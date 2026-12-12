@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>모바일 레이아웃 테스트</title>
+<style>
+html,body{margin:0;background:#020a06}
+.wrap{display:flex;gap:24px;padding:20px;align-items:flex-start}
+.frame{background:#111;border-radius:18px;overflow:hidden;border:1px solid #333;box-shadow:0 20px 50px #000}
+.frame iframe{display:block;border:0}
+.lab{color:#9ab;font:12px/1.4 sans-serif;padding:6px 4px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div>
+    <div class="lab">390 × 844 (iPhone 14)</div>
+    <div class="frame"><iframe src="index.html?m=390" width="390" height="844"></iframe></div>
+  </div>
+  <div>
+    <div class="lab">360 × 780 (Android)</div>
+    <div class="frame"><iframe src="index.html?m=360" width="360" height="780"></iframe></div>
+  </div>
+</div>
+</body>
+</html>
