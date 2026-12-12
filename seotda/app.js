@@ -1465,16 +1465,16 @@
     document.querySelectorAll('.modal').forEach((m) => {
       m.addEventListener('click', (e) => {
         if (e.target === m) {
-          if (m.id === 'modalResult') { clearNext(); hideResult(); if (G.stage === 'result') startHand(false); }
-          else hideModal(m.id);
+          clearNext();
+          hideModal(m.id);
         }
       });
     });
     window.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
         document.querySelectorAll('.modal:not([hidden])').forEach((m) => {
-          if (m.id === 'modalResult') { clearNext(); hideResult(); if (G.stage === 'result') startHand(false); }
-          else hideModal(m.id);
+          clearNext();
+          hideModal(m.id);
         });
       }
       if (e.key === 'Enter' && G.stage === 'result' && !document.getElementById('modalResult').hidden) {
