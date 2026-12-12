@@ -252,10 +252,38 @@
       let size = 0;
       for (const p of players) size += Math.max(0, Math.min(p.committed, lvl) - prev);
       const eligible = players.filter((p) => !p.folded && p.committed >= lvl);
-      if (size > 0) pots.push({ size, level: lvl, eligible });
+      if (size > 0) {
+        // 받을 사람이 없는 상위 구간(정상 흐름에선 없음)은 아래 판에 합칩니다 — 쩐이 사라지지 않게
+        if (!eligible.length && pots.length) {
+          pots[pots.length - 1].size += size;
+        } else {
+          pots.push({ size, level: lvl, eligible });
+        }
+      }
       prev = lvl;
     }
     return pots;
+  }
+
+  /** 판돈 분배 (사이드 팟·동점 포함) */
+  function computePayouts(list) {
+    const pots = computePots(G.players);
+    const payout = new Map();
+    const winInfo = [];
+    for (const pot of pots) {
+      const cont = list.filter((x) => pot.eligible.includes(x.p));
+      if (!cont.length) continue;
+      const best = Math.max(...cont.map((x) => x.h.value));
+      const ws = cont.filter((x) => x.h.value === best);
+      const share = Math.floor(pot.size / ws.length);
+      let rem = pot.size - share * ws.length;
+      ws.forEach((x, i) => {
+        const amt = share + (i === 0 ? rem : 0);
+        payout.set(x.p, (payout.get(x.p) || 0) + amt);
+        winInfo.push({ p: x.p, h: x.h, amt, tied: ws.length > 1 });
+      });
+    }
+    return { payout, winInfo, pots };
   }
 
   /* ---------------- 6. 사운드 ---------------- */
@@ -406,11 +434,23 @@
     if (!el) return;
     const sig = (cards || []).map((c) => c.id).join('|');
     if (el.dataset.sig !== sig) {
+      const prevCount = Number(el.dataset.count || 0);
       el.dataset.sig = sig;
+      el.dataset.count = String((cards || []).length);
       el.innerHTML = (cards || []).map((c) => cardHTML(c, opt.size || '')).join('');
       const kids = [...el.children];
+      // 이미 깔려 있던 카드는 애니메이션 없이 앞면 유지, 새 카드만 뒤집기
+      kids.forEach((node, i) => {
+        if (i < prevCount) {
+          node.classList.add('no-anim');
+          node.classList.toggle('up', !!upList[i]);
+        }
+      });
       requestAnimationFrame(() => {
-        kids.forEach((node, i) => node.classList.toggle('up', !!upList[i]));
+        kids.forEach((node, i) => {
+          node.classList.remove('no-anim');
+          if (i >= prevCount) node.classList.toggle('up', !!upList[i]);
+        });
       });
     } else {
       [...el.children].forEach((node, i) => {
@@ -457,6 +497,7 @@
           <div class="seat-cards"></div>
           <div class="seat-name"><span class="nm">${p.emoji} ${p.name}</span><span class="tag">${p.style}</span></div>
           <div class="seat-chips">—</div>
+          <div class="seat-bet"></div>
           <div class="seat-hand"></div>
         </div>`).join('');
       seatEls.clear();
@@ -469,6 +510,11 @@
       const up = p.cards.map((c, i) => (i === 0 || G.revealAll || p.revealed) && !p.folded);
       syncCards(dots, p.cards, up, { size: p.cards.length >= 3 ? 'tiny' : 'small', win: p.winner, dim: p.folded ? p.cards.map((_, i) => i) : null });
       el.querySelector('.seat-chips').innerHTML = `<b>${fmt(p.chips)}</b>쩐`;
+      const bEl = el.querySelector('.seat-bet');
+      if (bEl) {
+        const show = G.stage === 'betting' && p.roundCommitted > 0 && !p.folded;
+        bEl.textContent = show ? '베팅 +' + fmt(p.roundCommitted) : '';
+      }
       const hEl = el.querySelector('.seat-hand');
       hEl.textContent = p.showHand || '';
       // 상태 배지
@@ -1025,22 +1071,7 @@
     }
 
     // 승자 결정
-    const pots = computePots(G.players);
-    const payout = new Map();
-    const winInfo = [];
-    for (const pot of pots) {
-      const cont = list.filter((x) => pot.eligible.includes(x.p));
-      if (!cont.length) continue;
-      const best = Math.max(...cont.map((x) => x.h.value));
-      const ws = cont.filter((x) => x.h.value === best);
-      const share = Math.floor(pot.size / ws.length);
-      let rem = pot.size - share * ws.length;
-      ws.forEach((x, i) => {
-        const amt = share + (i === 0 ? rem : 0);
-        payout.set(x.p, (payout.get(x.p) || 0) + amt);
-        winInfo.push({ p: x.p, h: x.h, amt, tied: ws.length > 1 });
-      });
-    }
+    const { payout, winInfo } = computePayouts(list);
 
     G.players.forEach((p) => {
       const amt = payout.get(p) || 0;
@@ -1440,7 +1471,7 @@
   /* ---------------- 19. 디버그/테스트 훅 ---------------- */
   window.__seotda = {
     G, S, evalPair, handFor, comboOptions, autoExclude, applyConditionals, gusaTrigger,
-    computePots, availableActions, strengthOf, makeDeck, computeBase, startHand, render,
+    computePots, computePayouts, availableActions, strengthOf, makeDeck, computeBase, startHand, render,
     MONTH_DATA, aiChoose, potTotal,
   };
 
