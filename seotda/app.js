@@ -328,12 +328,14 @@
       [...host.children].forEach((el) => seatMap.set(el.dataset.id, el));
     }
     const pos = seatPositions(opps.length);
+    const feltH = $('#felt') ? $('#felt').clientHeight : 600;
+    const short = feltH > 0 && feltH < 360;
     opps.forEach((p, i) => {
       const el = seatMap.get(p.id);
       if (!el) return;
       const pt = pos[i] || { x: 50, y: 20 };
       el.style.left = pt.x + '%';
-      el.style.top = pt.y + '%';
+      el.style.top = Math.max(3, pt.y - (short ? 9 : 0)) + '%';
       el.querySelector('.ch').textContent = fmt(p.chips) + '쩐';
       el.querySelector('.nm').textContent = p.nick;
       const ups = visibleCards(p).map((c) => !!c);

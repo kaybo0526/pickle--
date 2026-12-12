@@ -564,7 +564,7 @@ b,strong{font-weight:800}
   position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
   width:min(560px,88%);max-height:88%;overflow:auto;z-index:7;
   padding:18px 20px 16px;border-radius:18px;
-  background:linear-gradient(165deg,rgba(16,40,29,.97),rgba(6,18,12,.97));
+  background:linear-gradient(165deg,#102a1e,#08160f);
   border:1px solid rgba(242,214,139,.35);
   box-shadow:0 24px 60px rgba(0,0,0,.6), 0 0 0 1px rgba(0,0,0,.4);
   animation:respop .35s cubic-bezier(.2,.9,.3,1);
@@ -740,14 +740,77 @@ b,strong{font-weight:800}
 
 /* 로테이트 힌트 */
 .rotatehint{display:none}
+@media (max-width:520px){
+  .gbar{flex-wrap:nowrap;gap:6px;padding:6px 8px;min-height:46px}
+  .gmode,.ghand{display:none}
+  .groom{max-width:34vw;font-size:12px}
+  .gmychip{padding:4px 8px}
+  .gmychip i{display:none}
+  .gmychip b{font-size:12px}
+  .ghostbtn{height:30px;padding:0 8px;font-size:11px}
+  .iconbtn{width:30px;height:30px;font-size:14px;border-radius:9px}
+  .gbar-right{gap:5px}
+}
 @media (orientation:portrait) and (max-width:820px){
   .rotatehint{
-    display:block;position:fixed;right:12px;bottom:96px;z-index:30;
-    font-size:11px;font-weight:800;padding:8px 12px;border-radius:999px;
-    background:rgba(10,28,20,.9);border:1px solid rgba(242,214,139,.35);color:#ffe9b8;
+    display:block;position:fixed;right:10px;top:56px;z-index:30;
+    font-size:11px;font-weight:800;padding:7px 11px;border-radius:999px;
+    background:rgba(10,28,20,.92);border:1px solid rgba(242,214,139,.35);color:#ffe9b8;
     box-shadow:0 8px 20px rgba(0,0,0,.45);
   }
 }
+/* 짧은 화면(가로 폰 등) */
+@media (max-height:560px){
+  .gbar{min-height:42px;padding:4px 10px}
+  .groom{font-size:13px}
+  .gbar-mid{display:none}
+  .gmain{padding:6px 8px;gap:8px}
+  .mezone{padding:6px 10px 7px;bottom:6px;width:min(96%,620px)}
+  .me-head{margin-bottom:4px}
+  .me-nm{font-size:12px}
+  .me-ch,.me-bet{font-size:10px}
+  .me-hand{font-size:12px}
+  .me-hand b{font-size:13px}
+  .card.lg{--cw:54px}
+  .card.md{--cw:44px}
+  .card.sm{--cw:38px}
+  .me-cards{min-height:calc(54px * 1.36)}
+  .combo-row{margin-top:4px}
+  .combo-chip{font-size:10px;padding:3px 7px}
+  .seat{width:124px;padding:5px 7px 6px}
+  .seat-av{width:20px;height:20px;font-size:10px}
+  .seat-id .nm{font-size:11px}
+  .seat-id .ch{font-size:10px}
+  .seat-foot .hn,.seat-foot .bet{font-size:9px}
+  .seat-foot{margin-top:3px;min-height:12px}
+  .pot b{font-size:22px}
+  .roundpill{font-size:9px;padding:3px 9px}
+  .actionbar{padding:6px 10px 8px;gap:8px}
+  .btn-act{height:40px;min-width:58px;font-size:13px;padding:0 9px}
+  .btn-act small{display:none}
+  .turnmeter{min-width:90px;flex:0 1 130px}
+  .turnmeter b{font-size:12px}
+  .acthint{font-size:11px}
+  .handpanel{flex:1 1 100%}
+  .gside{flex-direction:row;gap:6px}
+  .logpanel{display:none}
+  .hp-head{padding:6px 9px;font-size:11px}
+  .hp-body{padding:6px 9px 8px}
+  .hp-ladder{display:none}
+  .hp-now b{font-size:13px}
+  .checkring{width:96px;height:96px}
+  .checkring b{font-size:36px}
+  .bigbanner b{font-size:22px}
+  .resultcard{padding:12px 14px;width:min(520px,92%)}
+  .rc-title{font-size:17px}
+  .rc-row{font-size:11px;padding:5px 8px}
+}
+
+/* 스크롤바 */
+*::-webkit-scrollbar{width:8px;height:8px}
+*::-webkit-scrollbar-thumb{background:rgba(255,255,255,.16);border-radius:4px}
+*::-webkit-scrollbar-thumb:hover{background:rgba(255,255,255,.26)}
+*::-webkit-scrollbar-track{background:transparent}
 
 /* 애니메이션 */
 @keyframes checkpop{from{transform:scale(.82);opacity:0}to{transform:scale(1);opacity:1}}
