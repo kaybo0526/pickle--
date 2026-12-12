@@ -519,7 +519,7 @@
       const el = seatEls.get(p.id);
       if (!el) continue;
       const dots = el.querySelector('.seat-cards');
-      const up = p.cards.map((c, i) => (i === 0 || G.revealAll || p.revealed) && !p.folded);
+      const up = p.cards.map((c, i) => i === 0 || G.revealAll);
       syncCards(dots, p.cards, up, { size: p.cards.length >= 3 ? 'tiny' : 'small', win: p.winner, dim: p.folded ? p.cards.map((_, i) => i) : null });
       el.querySelector('.seat-chips').innerHTML = `<b>${fmt(p.chips)}</b>쩐`;
       const bEl = el.querySelector('.seat-bet');

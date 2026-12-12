@@ -536,9 +536,21 @@ h1,h2,h3{margin:0}
   :root{--cardw:56px}
   .hud{display:none}
 }
-@media (min-width:901px) and (min-height:760px){
-  :root{--cardw:80px}
+@media (min-width:901px){
+  .seat-cards .card.small{--cardw:62px}
+  .seat-cards .card.tiny{--cardw:46px}
+  .seat{max-width:260px}
   .potbox b{font-size:28px}
+}
+@media (min-width:901px) and (min-height:760px){
+  :root{--cardw:88px}
+  .potbox b{font-size:30px}
+  .roundpill{font-size:11.5px}
+}
+@media (min-width:1200px) and (min-height:860px){
+  :root{--cardw:98px}
+  .seat-cards .card.small{--cardw:70px}
+  .seat-cards .card.tiny{--cardw:52px}
 }
 @media (prefers-reduced-motion:reduce){
   *{animation-duration:.001s !important;transition-duration:.001s !important}
