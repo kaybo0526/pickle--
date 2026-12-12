@@ -182,7 +182,7 @@
     for (let k = 8; k >= 1; k--) LADDER.push({ n: k + '끗', t: 7 });
     LADDER.push({ n: '망통', t: 7 });
   })();
-  const TIER_LABEL = ['최강', '광땡급', '광땡급', '장땡', '땡급', '특수패', '끗사리'];
+  const TIER_LABEL = ['최강', '광땡급', '광땡급', '장땡', '땡급', '특수패', '끗사리', '끗사리'];
 
   function rankPos(h) {
     if (!h) return -1;
@@ -1953,7 +1953,11 @@
     };
     const hpCollapse = $('#hpCollapse');
     const isPhone = () => window.matchMedia('(max-width: 900px)').matches;
-    const syncHpBtn = () => { if (hpCollapse) hpCollapse.textContent = isPhone() ? '✕' : (ui.handPanel.classList.contains('collapsed') ? '+' : '−'); };
+    const syncHpBtn = () => {
+      if (!hpCollapse) return;
+      hpCollapse.textContent = isPhone() ? '✕' : (ui.handPanel.classList.contains('collapsed') ? '+' : '−');
+      hpCollapse.setAttribute('aria-label', isPhone() ? '패 비교 닫기' : '접기');
+    };
     if (hpCollapse) hpCollapse.onclick = () => {
       if (isPhone()) {
         ui.handPanel.classList.remove('open');
