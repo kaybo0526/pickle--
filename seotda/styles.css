@@ -99,6 +99,7 @@ b,strong{font-weight:800}
 .card.md{--cw:74px}
 .card.lg{--cw:92px}
 .card.xl{--cw:112px}
+@media (min-width:1200px){.card.lg{--cw:clamp(88px,6.2vw,126px)}}
 .card-inner{
   position:absolute;inset:0;transform-style:preserve-3d;
   transition:transform .46s cubic-bezier(.2,.75,.25,1);
@@ -213,7 +214,7 @@ b,strong{font-weight:800}
 /* =========================================================
    홈
    ========================================================= */
-.sc-home{padding:14px clamp(12px,2.4vw,28px) 18px;gap:14px;overflow:auto}
+.sc-home{padding:14px clamp(12px,2.4vw,28px) 18px;gap:14px;overflow:auto;display:flex;flex-direction:column}
 .home-top{display:flex;align-items:center;gap:16px;flex:0 0 auto}
 .brand{display:flex;align-items:baseline;gap:8px}
 .brand-main{
@@ -230,7 +231,8 @@ b,strong{font-weight:800}
 .home-tools{margin-left:auto;display:flex;align-items:center;gap:8px}
 
 .home-body{
-  flex:1;min-height:0;display:grid;gap:14px;
+  flex:0 0 auto;display:grid;gap:14px;margin:auto 0;
+  height:clamp(220px,42vh,340px);
   grid-template-columns:minmax(220px,1fr) minmax(0,2.1fr) minmax(220px,1fr);
   grid-template-rows:minmax(0,1fr);
 }
@@ -259,9 +261,9 @@ b,strong{font-weight:800}
 .modes{display:grid;gap:12px;grid-template-columns:repeat(3,minmax(0,1fr))}
 @media (max-width:720px){.modes{grid-template-columns:1fr}}
 .modecard{
-  position:relative;border-radius:18px;padding:18px 18px 16px;text-align:left;
+  position:relative;border-radius:18px;padding:18px;text-align:left;
   border:1px solid rgba(255,255,255,.12);
-  display:flex;flex-direction:column;gap:6px;min-height:132px;justify-content:flex-end;
+  display:flex;flex-direction:column;gap:8px;justify-content:center;align-items:flex-start;
   background:linear-gradient(155deg,rgba(255,255,255,.09),rgba(255,255,255,.02));
   transition:transform .16s ease, box-shadow .2s ease, border-color .2s;
   overflow:hidden;
@@ -525,9 +527,11 @@ b,strong{font-weight:800}
 /* ---- 패 확인 카운트다운 ---- */
 .checkoverlay{
   position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;
-  background:radial-gradient(circle at 50% 45%,rgba(0,0,0,.42),rgba(0,0,0,.1) 60%,transparent 75%);
+  background:radial-gradient(circle at 50% 45%,rgba(0,0,0,.5),rgba(0,0,0,.16) 60%,transparent 78%);
   z-index:6;
 }
+.checkoverlay[hidden]{display:none}
+.felt.checking .center{opacity:.12;transition:opacity .3s}
 .checkring{
   width:132px;height:132px;border-radius:50%;display:grid;place-items:center;gap:0;
   background:rgba(4,16,11,.65);border:2px solid rgba(242,214,139,.55);
@@ -653,6 +657,7 @@ b,strong{font-weight:800}
 .turnmeter{
   display:flex;align-items:center;gap:8px;min-width:150px;flex:0 1 240px;
 }
+.turnmeter[hidden]{display:none}
 .turnmeter i{display:block;height:8px;border-radius:5px;flex:1;background:linear-gradient(90deg,#5ce39b,#f2d68b);transition:width .12s linear}
 .turnmeter b{font-size:15px;font-weight:900;color:#ffe9b8;min-width:26px;text-align:right}
 
@@ -795,7 +800,7 @@ b,strong{font-weight:800}
   .card.lg{--cw:62px}
   .card.md{--cw:50px}
   .seat{width:132px;padding:7px 8px}
-  .home-body{grid-template-columns:1fr;grid-template-rows:auto auto minmax(120px,1fr)}
+  .home-body{grid-template-columns:1fr;grid-template-rows:auto auto minmax(120px,1fr);height:auto}
   .modes{grid-template-columns:1fr 1fr}
   .modecard.solo{grid-column:1 / -1;min-height:104px}
 }

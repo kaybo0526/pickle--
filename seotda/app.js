@@ -337,7 +337,7 @@
       el.querySelector('.ch').textContent = fmt(p.chips) + '쩐';
       el.querySelector('.nm').textContent = p.nick;
       const ups = visibleCards(p).map((c) => !!c);
-      syncCards(el.querySelector('.seat-cards'), visibleCards(p), p.cards.length >= 3 ? 'xs' : 'sm', ups);
+      syncCards(el.querySelector('.seat-cards'), visibleCards(p), p.cards.length >= 3 ? 'sm' : 'md', ups);
       const badge = el.querySelector('.seat-badge');
       const st = p.folded ? '다이' : p.allIn ? '올인' : '';
       badge.textContent = st;
@@ -380,6 +380,9 @@
     const h = sealed ? null : SD.handFor(me);
     if (!me.cards.length) {
       $('#meHandName').innerHTML = '<span class="dim">패를 기다리는 중…</span>';
+    } else if (me.cards.length === 1 && me.cards[0]) {
+      const c0 = me.cards[0];
+      $('#meHandName').innerHTML = `<b>${c0.month}월 ${c0.type === 'gwang' ? '광' : c0.type === 'tti' ? '띠' : '열끗'}</b> <span class="dim">· 한 장 더 받습니다</span>`;
     } else if (sealed || !h) {
       $('#meHandName').innerHTML = `<span class="dim">${me.cards.length}장 · 확인 중</span>`;
     } else {
@@ -596,9 +599,13 @@
 
   /* ---- 카운트다운 / 결과 ---- */
   function showCheck() {
+    const f = $('#felt');
+    if (f) f.classList.add('checking');
     $('#checkOverlay').hidden = false;
   }
   function hideCheck() {
+    const f = $('#felt');
+    if (f) f.classList.remove('checking');
     $('#checkOverlay').hidden = true;
   }
 
