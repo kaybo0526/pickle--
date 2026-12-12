@@ -593,6 +593,7 @@
     const p = me();
     let txt = '';
     if (G.stage === 'idle') txt = '준비';
+    else if (G.stage === 'deal') txt = '패 나누는 중';
     else if (G.stage === 'betting') txt = `${G.bettingRound}라운드 베팅 · 기준 ${fmt(G.baseStake)}쩐`;
     else if (G.stage === 'showdown') txt = '패 공개';
     else if (G.stage === 'result') txt = '결과';
@@ -993,6 +994,7 @@
     if (liveCount() <= 1) return settleByFold();
 
     // 2장
+    G.stage = 'deal';
     G.players.forEach((p) => { p.cards.push(G.deck.pop()); });
     if (G.mode === 3) G.players.filter((p) => !p.isHuman).forEach((p) => aiChooseCombo(p));
     else G.players.forEach((p) => { p.sel = null; });
@@ -1003,6 +1005,7 @@
     if (liveCount() <= 1) return settleByFold();
 
     if (G.mode === 3) {
+      G.stage = 'deal';
       G.players.forEach((p) => { p.cards.push(G.deck.pop()); });
       G.players.filter((p) => !p.isHuman).forEach((p) => aiChooseCombo(p));
       render();
