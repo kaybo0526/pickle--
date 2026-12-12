@@ -3,151 +3,289 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>섯다 · AI 대전</title>
-<meta name="theme-color" content="#07231a">
-<meta name="description" content="한게임 스타일 고화질 화투로 즐기는 한국식 섯다 웹게임 — 2장 패방 · 3장 패방 · 쪼기 · 족보 비교">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%2307231a'/%3E%3Ctext x='32' y='44' font-size='30' text-anchor='middle' fill='%23e9c877' font-family='serif'%3E%E7%87%BB%3C/text%3E%3C/svg%3E">
-<link rel="stylesheet" href="styles.css?v=20261213k17">
+<meta name="theme-color" content="#07120f">
+<title>섯다 · 멀티 대전</title>
+<meta name="description" content="링크만 열면 바로 함께 하는 실시간 멀티 섯다 — 2장 패방 · 3장 패방 · AI 연습">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2312240f'/%3E%3Ctext x='32' y='45' font-size='32' font-weight='900' text-anchor='middle' fill='%23e9c877' font-family='serif'%3E%E7%87%BB%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="styles.css?v=20261213a1">
 </head>
 <body>
-<!-- 화투 공용 defs (종이 질감·광택·금박) -->
-<svg id="hwatuDefs" width="0" height="0" aria-hidden="true" focusable="false">
-  <defs>
-    <pattern id="paperGrain" width="7" height="7" patternUnits="userSpaceOnUse">
-      <circle cx="1.1" cy="1.5" r=".55" fill="#7a5c34" opacity=".10"/>
-      <circle cx="4.6" cy="4.4" r=".48" fill="#7a5c34" opacity=".085"/>
-      <circle cx="2.8" cy=".8" r=".4" fill="#ffffff" opacity=".45"/>
-      <circle cx="5.9" cy="2.2" r=".34" fill="#7a5c34" opacity=".07"/>
-    </pattern>
-    <linearGradient id="glossG" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#ffffff" stop-opacity=".62"/>
-      <stop offset=".28" stop-color="#ffffff" stop-opacity=".12"/>
-      <stop offset=".46" stop-color="#ffffff" stop-opacity="0"/>
-      <stop offset=".72" stop-color="#ffefc4" stop-opacity=".10"/>
-      <stop offset="1" stop-color="#ffffff" stop-opacity=".42"/>
-    </linearGradient>
-    <radialGradient id="gwangGlow" cx=".5" cy=".5" r=".5">
-      <stop offset="0" stop-color="#ffe9a3" stop-opacity=".9"/>
-      <stop offset=".55" stop-color="#e6bd6a" stop-opacity=".35"/>
-      <stop offset="1" stop-color="#e0b45c" stop-opacity="0"/>
-    </radialGradient>
-    <linearGradient id="goldG" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#fbe9b0"/>
-      <stop offset=".45" stop-color="#d8ae52"/>
-      <stop offset="1" stop-color="#a87d24"/>
-    </linearGradient>
-  </defs>
-</svg>
-
 <div id="app">
-  <header class="topbar">
-    <div class="brand">
-      <span class="brand-main">섯다</span>
-      <span class="brand-sub">SEOTDA · AI 대전</span>
-    </div>
-    <div class="hud">
-      <div class="stat"><label>내 쩐</label><b id="hudChips">20,000</b></div>
-      <div class="stat"><label>전적</label><b id="hudRecord">0승 0패</b></div>
-      <div class="stat stake"><label>판돈 기준</label><b id="hudStake">1,000</b></div>
-    </div>
-    <div class="topbtns">
-      <button id="btnSound" class="icon" type="button" aria-label="효과음">🔊</button>
-      <button id="btnRules" class="ghost" type="button">족보표</button>
-      <button id="btnSettings" class="ghost" type="button">설정</button>
-    </div>
-  </header>
 
-  <div class="body">
-    <main class="board" id="board">
-      <div class="watermark" aria-hidden="true">섯다</div>
-      <section class="opponents" id="opponents" aria-label="상대 플레이어"></section>
+  <!-- ================= 닉네임 ================= -->
+  <section class="screen sc-nick" id="scNick" hidden>
+    <div class="nickwrap">
+      <div class="brandbig">
+        <span class="bb-main">섯다</span>
+        <span class="bb-sub">SEOTDA · 실시간 멀티 대전</span>
+      </div>
+      <p class="nicklead">닉네임을 정하면 바로 홈으로 들어갑니다.</p>
+      <div class="nickform">
+        <input id="nickInput" type="text" maxlength="10" placeholder="닉네임 (2~10자)" autocomplete="off" aria-label="닉네임">
+        <button id="nickGo" class="btn primary big" type="button">들어가기</button>
+      </div>
+      <p class="nickerr" id="nickErr" role="alert"></p>
+    </div>
+  </section>
 
-      <section class="center">
-        <div class="roundpill" id="roundPill">준비</div>
-        <div class="potbox">
-          <span class="potlabel">판돈</span>
-          <b id="potValue">0</b>
-          <span class="potunit">쩐</span>
-        </div>
-        <div class="potchips" id="potChips" aria-hidden="true"></div>
+  <!-- ================= 홈 ================= -->
+  <section class="screen sc-home" id="scHome" hidden>
+    <header class="home-top">
+      <div class="brand">
+        <span class="brand-main">섯다</span>
+        <span class="brand-sub">멀티 대전</span>
+      </div>
+      <div class="home-me">
+        <span class="me-nick" id="homeNick">—</span>
+        <button class="linkbtn" id="btnChangeNick" type="button">변경</button>
+      </div>
+      <div class="home-tools">
+        <span class="netpill" id="netPill">연결 중…</span>
+        <button class="iconbtn" id="btnSound" type="button" aria-label="효과음">🔊</button>
+        <button class="ghostbtn" id="btnRules" type="button">족보표</button>
+      </div>
+    </header>
+
+    <div class="home-body">
+      <section class="wallet">
+        <div class="wallet-lab">현재 보유 쩐</div>
+        <div class="wallet-val"><b id="homeChips">20,000</b><span>쩐</span></div>
+        <div class="wallet-sub" id="homeRecord">0승 0패</div>
+        <button class="btn charge" id="btnCharge" type="button" hidden>+ 20,000쩐 충전</button>
       </section>
 
-      <section class="myside" id="mySide">
-        <div class="seat-head my-head">
-          <div class="avatar me"><span>나</span></div>
-          <div class="seat-meta">
-            <div class="me-hand" id="myHandName">패를 기다리는 중…</div>
-            <div class="me-chips" id="mySeatChips">20,000쩐</div>
+      <section class="modes">
+        <button class="modecard m2" data-mode="2" type="button">
+          <span class="mc-tag">멀티</span>
+          <b>2장 패방</b>
+          <small>두 장으로 빠르게 승부</small>
+        </button>
+        <button class="modecard m3" data-mode="3" type="button">
+          <span class="mc-tag">멀티</span>
+          <b>3장 패방</b>
+          <small>세 장 중 최고 조합</small>
+        </button>
+        <button class="modecard solo" id="btnSolo" type="button">
+          <span class="mc-tag gold">혼자</span>
+          <b>AI와 연습모드</b>
+          <small>1~3명 AI와 연습</small>
+        </button>
+      </section>
+
+      <section class="online">
+        <div class="online-head">
+          <span>지금 접속 중</span>
+          <b id="onlineCount">0</b>
+        </div>
+        <ul class="online-list" id="onlineList"></ul>
+        <p class="online-empty" id="onlineEmpty">접속자를 찾는 중…</p>
+      </section>
+    </div>
+  </section>
+
+  <!-- ================= 로비 ================= -->
+  <section class="screen sc-lobby" id="scLobby" hidden>
+    <header class="bar">
+      <button class="backbtn" id="lobbyBack" type="button">← 홈</button>
+      <div class="bar-title"><b id="lobbyTitle">2장 패방</b><span>방을 만들거나 참가하세요</span></div>
+      <span class="netpill" id="lobbyNet">연결 중…</span>
+    </header>
+    <div class="lobby-body">
+      <section class="mkroom">
+        <h2>방 만들기</h2>
+        <label class="field">
+          <span>방 이름</span>
+          <input id="roomName" type="text" maxlength="16" placeholder="예: 양평 고수방">
+        </label>
+        <label class="field">
+          <span>비밀번호 <i>(선택)</i></span>
+          <input id="roomPw" type="text" maxlength="8" placeholder="없으면 비워두세요" autocomplete="off">
+        </label>
+        <div class="field">
+          <span>인원</span>
+          <div class="seg" id="maxSeg">
+            <button type="button" data-max="2">2명</button>
+            <button type="button" data-max="3">3명</button>
+            <button type="button" data-max="4" class="on">4명</button>
           </div>
         </div>
-        <div class="my-hand" id="myHand"></div>
-        <div class="combo-row" id="comboRow"></div>
-        <div class="me-bet" id="myBet"></div>
+        <button class="btn primary big" id="btnCreate" type="button">방 만들기</button>
+        <p class="hintline" id="createHint"></p>
       </section>
 
-      <div class="actionbar" id="actions"></div>
-    </main>
-
-    <aside class="sidecol">
-      <section class="handpanel" id="handPanel" aria-label="내 패 족보 비교">
-        <div class="hp-head">
-          <span class="hp-title">내 패 <em>vs</em> 족보</span>
-          <span class="hp-tier" id="hpTier">—</span>
-          <button class="hp-collapse" id="hpCollapse" type="button" aria-label="접기">−</button>
+      <section class="roomlist-wrap">
+        <div class="rl-head">
+          <h2>방 목록</h2>
+          <span class="rl-live" id="rlLive">● 실시간</span>
         </div>
-        <div class="hp-body" id="hpBody">
-          <div class="hp-empty">패를 기다리는 중…</div>
-        </div>
+        <ul class="roomlist" id="roomList"></ul>
+        <p class="rl-empty" id="rlEmpty">아직 열린 방이 없습니다. 첫 방을 만들어 보세요.</p>
       </section>
+    </div>
+  </section>
 
-      <div class="logpanel" id="logPanel">
-        <div class="loghead">
-          <h3>배팅 로그</h3>
-          <button class="logclose" id="logClose" type="button" aria-label="닫기">✕</button>
-        </div>
-        <div class="loglist" id="logList"></div>
-        <div class="logfoot" id="logFoot"></div>
+  <!-- ================= 대기실 ================= -->
+  <section class="screen sc-wait" id="scWait" hidden>
+    <header class="bar">
+      <button class="backbtn" id="waitLeave" type="button">← 나가기</button>
+      <div class="bar-title"><b id="waitName">방</b><span id="waitMeta">2장 패방 · 0/4</span></div>
+      <span class="netpill" id="waitNet">연결 중…</span>
+    </header>
+    <div class="wait-body">
+      <div class="wait-seats" id="waitSeats"></div>
+      <div class="wait-foot">
+        <p class="wait-tip" id="waitTip">모두 준비하면 방장이 시작할 수 있습니다.</p>
+        <button class="btn ready" id="btnReady" type="button">준비</button>
+        <button class="btn primary big" id="btnStart" type="button" hidden>시작</button>
       </div>
-    </aside>
-  </div>
+    </div>
+  </section>
 
-  <button class="logtoggle" id="logToggle" type="button">로그</button>
-  <button class="hptoggle" id="hpToggle" type="button">패 비교</button>
+  <!-- ================= 게임 ================= -->
+  <section class="screen sc-game" id="scGame" hidden>
+    <header class="gbar">
+      <div class="gbar-left">
+        <span class="groom" id="gRoom">—</span>
+        <span class="gmode" id="gMode">2장</span>
+        <span class="ghand" id="gHand">1판</span>
+      </div>
+      <div class="gbar-mid">
+        <span class="gstake" id="gStake">기준 1,000</span>
+      </div>
+      <div class="gbar-right">
+        <span class="gmychip"><i>내 쩐</i><b id="gMyChips">20,000</b></span>
+        <button class="iconbtn" id="gSound" type="button" aria-label="효과음">🔊</button>
+        <button class="ghostbtn" id="gRules" type="button">족보표</button>
+        <button class="ghostbtn" id="gLeave" type="button">나가기</button>
+      </div>
+    </header>
+
+    <div class="gmain">
+      <div class="feltwrap">
+        <div class="felt" id="felt">
+          <div class="felt-glow" aria-hidden="true"></div>
+          <div class="seats" id="seats"></div>
+
+          <div class="center">
+            <div class="roundpill" id="roundPill">준비</div>
+            <div class="pot">
+              <span class="pot-lab">판돈</span>
+              <b id="potValue">0</b>
+              <div class="pot-chips" id="potChips" aria-hidden="true"></div>
+            </div>
+          </div>
+
+          <div class="mezone" id="meZone">
+            <div class="me-head">
+              <span class="me-nm" id="meNick">나</span>
+              <span class="me-ch" id="meChips">20,000쩐</span>
+              <span class="me-bet" id="meBet"></span>
+            </div>
+            <div class="me-row">
+              <div class="me-cards" id="meCards"></div>
+              <div class="me-side">
+                <div class="me-hand" id="meHandName"><span class="dim">패를 기다리는 중…</span></div>
+                <div class="combo-row" id="comboRow"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="checkoverlay" id="checkOverlay" hidden>
+            <div class="checkring">
+              <b id="checkNum">5</b>
+              <span>패 확인</span>
+            </div>
+          </div>
+
+          <div class="resultcard" id="resultCard" hidden></div>
+        </div>
+      </div>
+
+      <aside class="gside">
+        <section class="handpanel">
+          <div class="hp-head">
+            <span>내 패 <em>vs</em> 족보</span>
+            <span class="hp-tier" id="hpTier">—</span>
+          </div>
+          <div class="hp-body" id="hpBody">
+            <div class="hp-empty">패가 오면 여기서 바로 비교됩니다</div>
+          </div>
+        </section>
+        <section class="logpanel">
+          <div class="log-head">배팅 로그</div>
+          <div class="log-list" id="logList"></div>
+        </section>
+      </aside>
+    </div>
+
+    <div class="actionbar" id="actionBar">
+      <div class="turnmeter" id="turnMeter" hidden><i id="turnFill"></i><b id="turnNum">10</b></div>
+      <div class="acts" id="acts"></div>
+      <div class="acthint" id="actHint"></div>
+    </div>
+
+    <button class="rotatehint" id="rotateHint" type="button">가로로 돌리면 표가 넓게 보입니다 ⟳</button>
+  </section>
 </div>
 
 <!-- 족보표 -->
 <div class="modal" id="modalRules" hidden>
-  <div class="sheet sheet-wide" role="dialog" aria-modal="true" aria-labelledby="rulesTitle">
+  <div class="sheet wide" role="dialog" aria-modal="true" aria-labelledby="rulesTitle">
     <div class="sheet-head">
       <h2 id="rulesTitle">섯다 족보표</h2>
-      <button class="sheet-close" data-close="modalRules" type="button" aria-label="닫기">✕</button>
+      <button class="xbtn" data-close="modalRules" type="button" aria-label="닫기">✕</button>
     </div>
     <div class="sheet-body" id="rulesBody"></div>
   </div>
 </div>
 
-<!-- 설정 -->
-<div class="modal" id="modalSetup" hidden>
-  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="setupTitle">
+<!-- 비밀번호 -->
+<div class="modal" id="modalPw" hidden>
+  <div class="sheet small" role="dialog" aria-modal="true" aria-labelledby="pwTitle">
     <div class="sheet-head">
-      <h2 id="setupTitle">게임 설정</h2>
-      <button class="sheet-close" data-close="modalSetup" type="button" aria-label="닫기">✕</button>
+      <h2 id="pwTitle">비밀번호</h2>
+      <button class="xbtn" data-close="modalPw" type="button" aria-label="닫기">✕</button>
     </div>
-    <div class="sheet-body" id="setupBody"></div>
+    <div class="sheet-body">
+      <p class="pwlead" id="pwLead">방 비밀번호를 입력하세요.</p>
+      <input id="pwInput" type="text" inputmode="numeric" maxlength="8" autocomplete="off" aria-label="비밀번호">
+      <p class="pwerr" id="pwErr" role="alert"></p>
+      <div class="rowbtns">
+        <button class="btn ghost" data-close="modalPw" type="button">취소</button>
+        <button class="btn primary" id="pwGo" type="button">참가</button>
+      </div>
+    </div>
   </div>
 </div>
 
-<!-- 결과 -->
-<div class="modal" id="modalResult" hidden>
-  <div class="sheet sheet-result" role="dialog" aria-modal="true" aria-labelledby="resultTitle">
-    <div class="sheet-head">
-      <h2 id="resultTitle">결과</h2>
+<!-- 알림 -->
+<div class="modal" id="modalNotice" hidden>
+  <div class="sheet small" role="dialog" aria-modal="true" aria-labelledby="noticeTitle">
+    <div class="sheet-head"><h2 id="noticeTitle">알림</h2></div>
+    <div class="sheet-body">
+      <p class="noticelead" id="noticeText"></p>
+      <div class="rowbtns"><button class="btn primary" id="noticeOk" type="button">확인</button></div>
     </div>
-    <div class="sheet-body" id="resultBody"></div>
   </div>
 </div>
 
-<script src="cards.js?v=20261213k17"></script>
-<script src="app.js?v=20261213k17"></script>
+<!-- 연습모드 설정 -->
+<div class="modal" id="modalSolo" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="soloTitle">
+    <div class="sheet-head">
+      <h2 id="soloTitle">AI 연습모드</h2>
+      <button class="xbtn" data-close="modalSolo" type="button" aria-label="닫기">✕</button>
+    </div>
+    <div class="sheet-body" id="soloBody"></div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script src="mqtt.min.js?v=20261213a1"></script>
+<script src="cards.js?v=20261213a1"></script>
+<script src="engine.js?v=20261213a1"></script>
+<script src="net.js?v=20261213a1"></script>
+<script src="app.js?v=20261213a1"></script>
 </body>
 </html>
