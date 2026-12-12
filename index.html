@@ -278,11 +278,11 @@
   .btn.primary{background:var(--ink);border-color:var(--ink);color:#fff}
   .btn.primary:hover{background:#332b24}
 
-  .empty{
+  .noresults{
     text-align:center;padding:52px 20px;color:var(--ink-3);
     border:1px dashed var(--line);border-radius:var(--radius);background:#fffdfa;
   }
-  .empty b{display:block;color:var(--ink);font-size:15px;margin-bottom:6px}
+  .noresults b{display:block;color:var(--ink);font-size:15px;margin-bottom:6px}
 
   /* ---------- notes ---------- */
   section.notes{padding:44px 0 80px}
@@ -843,7 +843,7 @@ function render(){
   el.count.innerHTML = `총 <b>${list.length}곳</b> ${state.filter!=="all"||state.q?"(전체 "+DATA.length+"곳 중)":""}`;
 
   if (!list.length){
-    el.cards.innerHTML = `<div class="empty" style="grid-column:1/-1"><b>조건에 맞는 헤어샵이 없습니다</b>검색어를 줄이거나 필터를 '전체'로 바꿔 보세요.</div>`;
+    el.cards.innerHTML = `<div class="noresults" style="grid-column:1/-1"><b>조건에 맞는 헤어샵이 없습니다</b>검색어를 줄이거나 필터를 '전체'로 바꿔 보세요.</div>`;
     el.tbody.innerHTML = "";
     return;
   }
