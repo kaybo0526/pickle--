@@ -1119,6 +1119,7 @@
         kickFromRoom(p.id, 'bankrupt');
       }
       // 방장 쩐이 0이면 위에서 처리됨
+      T.players = T.players.filter((p) => p.id === VIEW.myId || ROOM.players.some((r) => r.id === p.id));
       const remain = T.players.length;
       if (remain < 2) {
         await sleep(900);
@@ -1614,7 +1615,6 @@
     if (msg.t === 'timer') {
       if (!amIHost) {
         setTimer(msg.kind, msg.id, msg.ms, msg.total || 10000);
-        if (msg.kind === 'turn') renderGame();
       }
       return;
     }
@@ -1708,8 +1708,14 @@
       const p = ROOM.players.find((q) => q.id === msg.from);
       if (p) {
         ROOM.players = ROOM.players.filter((q) => q.id !== msg.from);
-        if (T) T.players = T.players.filter((q) => q.id !== msg.from);
+        if (T && T.phase !== 'result' && T.phase !== 'idle') {
+          const tp = T.players.find((q) => q.id === msg.from);
+          if (tp) { tp.folded = true; logSys(p.nick + '님이 나갔습니다 (다이 처리)'); }
+        } else if (T) {
+          T.players = T.players.filter((q) => q.id !== msg.from);
+        }
         syncRoom();
+        if (T) sync();
         if (ROOM.players.length < 2 && ROOM.status === 'playing') {
           G.stop = true;
           backToWaiting(p.nick + '님이 나갔습니다. 새 참가자를 기다립니다.');
@@ -1767,13 +1773,13 @@
      --------------------------------------------------------- */
   function localAct(key) {
     const me = myPlayer();
-    if (!me || !ACT || ACT.pid !== me.id) return;
+    if (!me || !T || T.phase !== 'betting' || T.turnId !== me.id) return;
     const legal = SD.legalActions(me, ctxOf(me));
     if (!legal[key] || !legal[key].enabled) { toast((legal[key] && legal[key].reason) || '지금은 할 수 없습니다', true); return; }
-    if (VIEW.role === 'host' || VIEW.role === 'solo') {
-      ACT.finish(key);
-    } else {
+    if (VIEW.role === 'guest') {
       Net.sendRoom({ t: 'act', from: Net.SID, key });
+    } else if (ACT && ACT.pid === me.id) {
+      ACT.finish(key);
     }
   }
 
@@ -1984,6 +1990,9 @@
           Net.setNick(W.nick);
           Net.publishPresence(true);
         }
+        if (s === 'fail') {
+          setTimeout(() => { if (!Net.connected) Net.connect(); }, 3500);
+        }
       },
       onPresence: (list) => {
         presenceCache = list;
@@ -2013,6 +2022,11 @@
       goNick(false);
     }
     requestAnimationFrame(tickLoop);
+    setInterval(() => {
+      if (!Net.connected) return;
+      if (screen === 'scHome') { presenceCache = Net.presenceList(); renderOnline(); }
+      if (screen === 'scLobby') { allRooms = Net.roomList(); renderRoomList(); }
+    }, 12000);
   }
 
   function handlePresenceForRoom(list) {
