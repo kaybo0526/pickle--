@@ -1938,6 +1938,15 @@
     $('#nickGo').onclick = submitNick;
     $('#nickInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') submitNick(); });
     $('#btnChangeNick').onclick = () => goNick(true);
+    $('#btnCopyUrl').onclick = async () => {
+      const url = 'https://kaybo0526.github.io/pickle--/seotda/';
+      try {
+        await navigator.clipboard.writeText(url);
+        toast('주소를 복사했습니다');
+      } catch (e) {
+        toast('주소를 직접 복사해 주세요: ' + url);
+      }
+    };
     $('#btnCharge').onclick = () => {
       W.chips = 20000; saveWallet(); renderHome(); toast('20,000쩐을 충전했습니다');
     };
@@ -1978,6 +1987,14 @@
 
   function $$(sel) { return [...document.querySelectorAll(sel)]; }
 
+  function fillModeCards() {
+    const mk = (m) => ({ month: m, type: (m === 1 || m === 3 || m === 8) ? 'gwang' : 'yeol', id: m + 'H', name: m + '열' });
+    const sets = [[mk(3), mk(8)], [mk(1), mk(3), mk(8)], [mk(2), mk(7)]];
+    document.querySelectorAll('.mc-cards').forEach((el, i) => {
+      el.innerHTML = (sets[i] || []).map((c) => C.miniHTML(c)).join('');
+    });
+  }
+
   function showRules() {
     $('#rulesBody').innerHTML = rulesHTML();
     openModal('modalRules');
@@ -1988,6 +2005,7 @@
      --------------------------------------------------------- */
   function boot() {
     bind();
+    fillModeCards();
     Net.init({
       onStatus: (s) => {
         setNetPill($('#netPill'), s);
