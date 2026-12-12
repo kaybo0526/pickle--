@@ -23,6 +23,7 @@
   --serif:"Apple SD Gothic Neo","Nanum Myeongjo","Noto Serif KR",serif;
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+#hwatuDefs{position:absolute;left:0;top:0;width:0;height:0;overflow:hidden}
 html,body{margin:0;padding:0;height:100%}
 body{
   font-family:var(--font);
@@ -245,7 +246,7 @@ h1,h2,h3{margin:0}
   text-shadow:0 1px 6px rgba(0,0,0,.6);
 }
 @keyframes floatUp{0%{opacity:0;transform:translate(-50%,6px)}20%{opacity:1}100%{opacity:0;transform:translate(-50%,-16px)}}
-.potchips{height:42px;display:flex;align-items:flex-end;justify-content:center;margin-top:-3px}
+.potchips{height:46px;display:flex;align-items:flex-end;justify-content:center;margin-top:-3px}
 .potchips svg{height:100%;width:auto;display:block;filter:drop-shadow(0 4px 6px rgba(0,0,0,.35))}
 
 /* ---------- my side ---------- */
@@ -545,7 +546,7 @@ h1,h2,h3{margin:0}
 }
 .hp-tier.expect{background:linear-gradient(180deg,#cfead9,#7cb79a);color:#0a2a1c}
 .hp-collapse{font-size:14px;color:#a9c0b1;padding:0 2px 0 4px;line-height:1}
-.hp-body{overflow-y:auto;min-height:0;font-size:11.5px;color:#cfe0d5;padding-top:7px;scrollbar-width:thin}
+.hp-body{overflow-x:hidden;overflow-y:auto;min-height:0;font-size:11.5px;color:#cfe0d5;padding-top:7px;scrollbar-width:thin}
 .hp-body::-webkit-scrollbar{width:4px}
 .hp-body::-webkit-scrollbar-thumb{background:rgba(233,200,119,.25);border-radius:3px}
 .hp-empty{color:#8fa89a;font-size:11px;padding:14px 2px;text-align:center;display:flex;flex-direction:column;gap:4px;line-height:1.5}
@@ -586,7 +587,7 @@ h1,h2,h3{margin:0}
   margin-left:auto;font-size:8px;font-weight:900;color:#3a2604;
   background:linear-gradient(180deg,#ffe9b8,#d9ae5d);padding:1px 6px;border-radius:10px;white-space:nowrap;
 }
-.hp-count{font-size:9.5px;color:#9db3a4;margin-top:6px;text-align:right}
+.hp-count{font-size:9.5px;color:#9db3a4;margin-top:6px;text-align:right;line-height:1.5;word-break:keep-all}
 .hp-count b{color:#ffe3a3}
 .hp-cond{
   margin-top:6px;padding:6px 8px;border-radius:8px;font-size:9.5px;line-height:1.5;color:#c6d6c9;
@@ -599,9 +600,9 @@ h1,h2,h3{margin:0}
 .hp-target{display:flex;align-items:center;gap:6px;font-size:10.5px;padding:2.5px 2px}
 .hp-target .tn{font-weight:800;color:#efe8d6;min-width:48px}
 .hp-target .tc{color:#93ac9c;font-size:9px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1 1 auto}
-.hp-target .tp{margin-left:auto;display:flex;align-items:center;gap:4px;width:62px;flex:0 0 auto}
-.hp-target .tp i{display:block;height:4px;border-radius:4px;background:linear-gradient(90deg,#b9903c,#ffe9a8)}
-.hp-target .tp em{font-style:normal;font-size:8.5px;color:#b9cdbf;min-width:22px;text-align:right}
+.hp-target .tp{margin-left:auto;display:flex;align-items:center;width:56px;flex:0 0 auto;height:5px;border-radius:5px;background:rgba(255,255,255,.09);overflow:hidden}
+.hp-target .tp i{display:block;height:100%;border-radius:5px;background:linear-gradient(90deg,#b9903c,#ffe9a8)}
+.hp-target .tpc{font-style:normal;font-size:8.5px;color:#b9cdbf;width:24px;text-align:right;flex:0 0 auto}
 .hp-target.gwangttaeng .tn,.hp-target.ttaeng .tn{color:#ffd98a}
 
 /* ---------- log ---------- */

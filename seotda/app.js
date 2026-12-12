@@ -702,7 +702,7 @@
         <span class="hp-pos">${pos + 1}<i>/${total}위</i></span>
       </div>
       <div class="hp-meter"><i style="width:${clamp(100 - winPct, 3, 100)}%"></i></div>
-      <div class="hp-meter-lab"><span>최강</span><span>상위 ${Math.max(1, winPct)}%</span><span>최약</span></div>
+      <div class="hp-meter-lab"><span>최강</span><span>${total}개 중 ${pos + 1}번째</span><span>최약</span></div>
       <div class="hp-ladder">${rows}</div>
       <div class="hp-count">위로 <b>${pos}</b>개 · 아래로 <b>${total - pos - 1}</b>개</div>
       ${condNote}
@@ -733,7 +733,7 @@
           return `<div class="hp-target ${t.h.kind}">
             <span class="tn">${t.h.name}</span>
             <span class="tc">${t.h.sub}</span>
-            <span class="tp"><i style="width:${clamp(pct * 2, 5, 100)}%"></i><em>${pct}%</em></span>
+            <span class="tp"><i style="width:${clamp(pct * 2, 5, 100)}%"></i></span><em class="tpc">${pct}%</em>
           </div>`;
         }).join('')}
       </div>
