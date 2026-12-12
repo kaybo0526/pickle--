@@ -30,7 +30,7 @@
     --shadow-lg:0 2px 4px rgba(63,45,30,.05), 0 18px 44px -18px rgba(63,45,30,.24);
   }
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-  html{-webkit-text-size-adjust:100%}
+  html{-webkit-text-size-adjust:100%;scroll-behavior:smooth}
   body{
     margin:0;
     background:var(--bg);
@@ -125,7 +125,7 @@
   .toolbar{
     position:sticky;top:0;z-index:40;
     margin-top:26px;
-    padding:12px 0 12px;
+    padding:calc(12px + env(safe-area-inset-top)) 0 12px;
     background:rgba(251,247,242,.9);
     backdrop-filter:blur(14px) saturate(1.4);
     border-bottom:1px solid var(--line);
@@ -144,6 +144,7 @@
   .search input::placeholder{color:#a89d90}
   .search input:focus{border-color:#cfb49c;box-shadow:0 0 0 3px rgba(181,97,63,.1)}
   select{
+    flex:1 1 150px;min-width:0;
     height:44px;border-radius:12px;border:1px solid var(--line);
     background:var(--card);color:var(--ink);font:inherit;font-size:14px;font-weight:600;
     padding:0 34px 0 13px;
@@ -196,6 +197,7 @@
     background:var(--card);border:1px solid var(--line);
     border-radius:var(--radius);box-shadow:var(--shadow);
     overflow:hidden;
+    scroll-margin-top:104px;
     animation:rise .35s ease both;
   }
   @keyframes rise{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
@@ -354,7 +356,7 @@
       <p class="sec-sub">상황별 4곳</p>
     </div>
     <div class="picks">
-      <a class="pick" href="#s2">
+      <a class="pick" href="#s1">
         <span class="tag">가장 가까움</span>
         <span class="name">신정아헤어</span>
         <span class="why">양일고에서 도보 4분, 300m. 수업 끝나고 잠깐 들르기 좋은 거리.</span>
@@ -698,6 +700,7 @@ const el = {
 };
 
 function fmt(n){ return n.toLocaleString("ko-KR"); }
+function km(v){ return (Math.round(v*10)/10).toFixed(1); }
 
 function representativeRating(s){
   const cands = [];
@@ -743,7 +746,7 @@ function ratingCell(x){
 
 function cardHTML(s, idx){
   const badges = [];
-  badges.push(`<span class="b walk">도보 ${s.walkMin}분 · ${s.walkKm}km</span>`);
+  badges.push(`<span class="b walk">도보 ${s.walkMin}분 · ${km(s.walkKm)}km</span>`);
   if (s.tags.men) badges.push(`<span class="b men">남성컷</span>`);
   if (s.tags.student) badges.push(`<span class="b stu">학생컷 공개</span>`);
   if (s.tags.alone) badges.push(`<span class="b one">1인 예약제</span>`);
@@ -780,7 +783,7 @@ function cardHTML(s, idx){
     <div class="rating-row">
       <div class="rk ${s.naver?"":"empty"}">
         <span class="src">네이버</span>
-        <span class="sc ${s.naver && s.naver.r ? "na" : "small"}">${s.naver ? (s.naver.r ? s.naver.r.toFixed(2) : "리뷰만") : "—"}</span>
+        <span class="sc ${s.naver && s.naver.r ? "na" : "small"}">${s.naver ? (s.naver.r ? s.naver.r.toFixed(2) : "별점 미표시") : "—"}</span>
         <span class="cnt">${s.naver ? fmt(s.naver.n)+"건" : "정보 없음"}</span>
       </div>
       <div class="rk ${s.kakao?"":"empty"}">
@@ -801,7 +804,7 @@ function cardHTML(s, idx){
       <div class="irow"><span class="k">영업시간</span><span class="v">${s.hours}</span></div>
       <div class="irow"><span class="k">휴무</span><span class="v">${s.closed}</span></div>
       <div class="irow"><span class="k">전화</span><span class="v"><b>${s.phone}</b></span></div>
-      <div class="irow"><span class="k">양일고</span><span class="v">도보 <b>${s.walkMin}분</b> (${s.walkKm}km)</span></div>
+      <div class="irow"><span class="k">양일고</span><span class="v">도보 <b>${s.walkMin}분</b> (${km(s.walkKm)}km)</span></div>
     </div>
 
     <div class="proscons">
@@ -825,7 +828,7 @@ function rowHTML(s){
   const cut = s.prices ? s.prices.find(p=>/컷|컷트/.test(p[0])) : null;
   return `<tr>
     <td class="nm">${s.name}</td>
-    <td>${s.walkMin}분 <span class="ge">${s.walkKm}km</span></td>
+    <td>${s.walkMin}분 <span class="ge">${km(s.walkKm)}km</span></td>
     <td>${ratingCell(s.naver)}</td>
     <td>${ratingCell(s.kakao)}</td>
     <td>${ratingCell(s.google)}</td>
