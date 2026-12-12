@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>섯다 · AI 대전</title>
+<meta name="theme-color" content="#07231a">
+<meta name="description" content="AI와 대결하는 한국식 섯다 웹게임 — 2장 패방 · 3장 패방">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%2307231a'/%3E%3Ctext x='32' y='44' font-size='30' text-anchor='middle' fill='%23e9c877' font-family='serif'%3E%E7%87%BB%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div id="app">
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-main">섯다</span>
+      <span class="brand-sub">SEOTDA · AI 대전</span>
+    </div>
+    <div class="hud">
+      <div class="stat"><label>내 쩐</label><b id="hudChips">20,000</b></div>
+      <div class="stat"><label>전적</label><b id="hudRecord">0승 0패</b></div>
+      <div class="stat stake"><label>판돈 기준</label><b id="hudStake">1,000</b></div>
+    </div>
+    <div class="topbtns">
+      <button id="btnRules" class="ghost" type="button">족보표</button>
+      <button id="btnSettings" class="ghost" type="button">설정</button>
+    </div>
+  </header>
+
+  <div class="body">
+    <main class="board" id="board">
+      <section class="opponents" id="opponents" aria-label="상대 플레이어"></section>
+
+      <section class="center">
+        <div class="roundpill" id="roundPill">준비</div>
+        <div class="potbox">
+          <span class="potlabel">판돈</span>
+          <b id="potValue">0</b>
+        </div>
+        <div class="potchips" id="potChips" aria-hidden="true"></div>
+      </section>
+
+      <section class="myside">
+        <div class="me-head">
+          <span class="me-name">나</span>
+          <span class="me-hand" id="myHandName">패를 기다리는 중…</span>
+          <span class="me-chips" id="mySeatChips">20,000쩐</span>
+        </div>
+        <div class="my-hand" id="myHand"></div>
+        <div class="combo-row" id="comboRow"></div>
+        <div class="me-bet" id="myBet"></div>
+      </section>
+
+      <div class="actionbar" id="actions"></div>
+    </main>
+
+    <aside class="logpanel" id="logPanel">
+      <div class="loghead">
+        <h3>배팅 로그</h3>
+        <button class="logclose" id="logClose" type="button" aria-label="닫기">✕</button>
+      </div>
+      <div class="loglist" id="logList"></div>
+      <div class="logfoot" id="logFoot"></div>
+    </aside>
+  </div>
+
+  <button class="logtoggle" id="logToggle" type="button">배팅 로그</button>
+</div>
+
+<!-- 족보표 -->
+<div class="modal" id="modalRules" hidden>
+  <div class="sheet sheet-wide" role="dialog" aria-modal="true" aria-labelledby="rulesTitle">
+    <div class="sheet-head">
+      <h2 id="rulesTitle">섯다 족보표</h2>
+      <button class="sheet-close" data-close="modalRules" type="button" aria-label="닫기">✕</button>
+    </div>
+    <div class="sheet-body" id="rulesBody"></div>
+  </div>
+</div>
+
+<!-- 설정 -->
+<div class="modal" id="modalSetup" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="setupTitle">
+    <div class="sheet-head">
+      <h2 id="setupTitle">게임 설정</h2>
+      <button class="sheet-close" data-close="modalSetup" type="button" aria-label="닫기">✕</button>
+    </div>
+    <div class="sheet-body" id="setupBody"></div>
+  </div>
+</div>
+
+<!-- 결과 -->
+<div class="modal" id="modalResult" hidden>
+  <div class="sheet sheet-result" role="dialog" aria-modal="true" aria-labelledby="resultTitle">
+    <div class="sheet-head">
+      <h2 id="resultTitle">결과</h2>
+    </div>
+    <div class="sheet-body" id="resultBody"></div>
+  </div>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>
