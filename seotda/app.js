@@ -620,7 +620,7 @@
       const b = document.createElement('button');
       b.className = 'btn-act wide';
       b.type = 'button';
-      b.innerHTML = `다음 판 <small>${fmt(G.baseStake)}쩐 판돈</small>`;
+      b.innerHTML = `다음 판 <small>새 패 받기</small>`;
       b.onclick = () => { clearNext(); startHand(false); };
       box.appendChild(b);
       return;
@@ -1220,7 +1220,7 @@
     `;
     showModal('modalResult');
     $('#btnNextHand').onclick = () => { clearNext(); hideResult(); startHand(false); };
-    $('#btnResultRules').onclick = () => { clearNext(); showRules(); };
+    $('#btnResultRules').onclick = () => { clearNext(); hideResult(); showRules(); };
   }
 
   function hideResult() { hideModal('modalResult'); }
@@ -1444,6 +1444,7 @@
   /* ---------------- 18. 부팅 ---------------- */
   window.addEventListener('error', (e) => {
     try {
+      window.__seotdaErrors = (window.__seotdaErrors || 0) + 1;
       console.error('[seotda]', e.message);
       if (G.busy) {
         G.busy = false;
