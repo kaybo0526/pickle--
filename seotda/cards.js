@@ -50,8 +50,12 @@
         s += `<ellipse cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" rx="${(rr * 0.40).toFixed(1)}" ry="${(rr * 0.115).toFixed(1)}" fill="${col}" transform="rotate(${(a * 180 / Math.PI).toFixed(1)} ${px.toFixed(1)} ${py.toFixed(1)})"/>`;
       }
     }
-    s += `<circle cx="${cx}" cy="${cy}" r="${(r * 0.2).toFixed(1)}" fill="${c2}"/>`;
-    s += `<circle cx="${cx}" cy="${cy}" r="${(r * 0.11).toFixed(1)}" fill="#f7e2a4"/>`;
+    s += `<circle cx="${cx}" cy="${cy}" r="${(r * 0.21).toFixed(1)}" fill="${c2}"/>`;
+    s += `<circle cx="${cx}" cy="${cy}" r="${(r * 0.21).toFixed(1)}" fill="none" stroke="#8a5c07" stroke-width="1.4"/>`;
+    for (let i = 0; i < 8; i++) {
+      const a = (Math.PI * 2 / 8) * i;
+      s += `<circle cx="${(cx + Math.cos(a) * r * 0.1).toFixed(1)}" cy="${(cy + Math.sin(a) * r * 0.1).toFixed(1)}" r="${(r * 0.03).toFixed(1)}" fill="#f7e2a4" opacity=".9"/>`;
+    }
     s += `<g fill="${c1}" opacity=".9">`;
     for (let i = 0; i < 6; i++) {
       const a = (Math.PI * 2 / 6) * i + 0.3;
@@ -75,7 +79,7 @@
     return `<g transform="translate(${x},${baseY}) scale(${s})">
       <path d="M-7 0 C-11 -62 -13 -124 -7 -176 C-5 -189 9 -190 12 -176 C8 -124 6 -62 10 0 Z" fill="#6b4326"/>
       <path d="M-3 -10 C-2 -64 1 -126 4 -172" stroke="#9a6a3f" stroke-width="2.4" fill="none" opacity=".55"/>
-      <g fill="#194f2e">
+      <g fill="#194f2e" stroke="#123c22" stroke-width=".8">
         <ellipse cx="-30" cy="-64" rx="42" ry="16" transform="rotate(-8 -30 -64)"/>
         <ellipse cx="30" cy="-86" rx="40" ry="15" transform="rotate(7 30 -86)"/>
         <ellipse cx="-8" cy="-122" rx="34" ry="14" transform="rotate(-4 -8 -122)"/>
@@ -428,7 +432,7 @@
       <circle cx="108" cy="78" r="9" fill="#fff8dd" opacity=".55"/>
       <circle cx="136" cy="106" r="5" fill="#e8d29a" opacity=".8"/>
       ${mountains()}
-      ${geese(72, 66, 1.3)}
+      ${geese(64, 58, 1.75)}
       <path d="M14 232 Q100 224 186 232" stroke="#26414f" stroke-width="2" fill="none" opacity=".4"/>
     </g>`,
     9: () => `<g>
