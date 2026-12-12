@@ -38,7 +38,7 @@
   }
 
   function mum(cx, cy, r, c1, c2) {
-    let s = '';
+    let s = `<circle cx="${cx}" cy="${cy}" r="${(r * 0.6).toFixed(1)}" fill="#d99a10"/><circle cx="${cx}" cy="${cy}" r="${(r * 0.44).toFixed(1)}" fill="#eab52c"/>`;
     const rings = [
       { k: 1.0, n: 18, col: '#d99a10' },
       { k: 0.82, n: 16, col: '#eab52c' },
@@ -82,6 +82,8 @@
         <ellipse cx="-8" cy="-122" rx="34" ry="14" transform="rotate(-4 -8 -122)"/>
         <ellipse cx="-50" cy="-98" rx="26" ry="11"/>
         <ellipse cx="42" cy="-118" rx="23" ry="10"/>
+        <ellipse cx="-4" cy="-166" rx="26" ry="11"/>
+        <ellipse cx="2" cy="-180" rx="15" ry="7"/>
       </g>
       <g fill="#2c7c46">
         <ellipse cx="-34" cy="-70" rx="28" ry="8.5" transform="rotate(-8 -34 -70)"/>
@@ -113,16 +115,16 @@
 
   function bird(x, y, s, flip) {
     return `<g transform="translate(${x},${y}) scale(${flip ? -s : s})">
-      <path d="M-30 4 C-38 0 -44 -4 -48 -12 C-40 -10 -33 -6 -26 -2 Z" fill="#4a2d18"/>
-      <ellipse cx="-4" cy="0" rx="17" ry="11" fill="#7a4b2a"/>
-      <path d="M-18 0 C-10 -10 6 -12 16 -6 C8 4 -8 6 -18 0 Z" fill="#8f5c33" opacity=".85"/>
-      <circle cx="14" cy="-9" r="8" fill="#8a5832"/>
-      <path d="M21 -8 l10 3 -10 4 z" fill="#e0a92a"/>
-      <circle cx="16.5" cy="-12" r="1.8" fill="#1d1a17"/>
-      <path d="M-4 -9 C-14 -22 -28 -24 -34 -16 C-24 -12 -14 -6 -4 -4 Z" fill="#5e3a20"/>
-      <path d="M-14 -2 l-14 8 16 -3 z" fill="#5e3a20"/>
-      <path d="M-6 10 l-1 8 M6 10 l1 8" stroke="#4a2d18" stroke-width="1.5" stroke-linecap="round"/>
-      <path d="M-16 2 C-18 6 -18 9 -16 12" stroke="#4a2d18" stroke-width="1.6" fill="none"/>
+      <path d="M-28 2 C-36 -2 -42 -6 -46 -14 C-38 -12 -31 -8 -24 -4 Z" fill="#4a2d18"/>
+      <path d="M-20 -2 C-10 -12 4 -14 14 -8 C18 2 8 9 -4 9 C-14 9 -20 5 -20 -2 Z" fill="#7a4b2a"/>
+      <path d="M-16 0 C-8 -6 4 -8 11 -4 C6 2 -6 4 -16 0 Z" fill="#8f5c33" opacity=".9"/>
+      <circle cx="17" cy="-9" r="7.4" fill="#8a5832"/>
+      <path d="M23 -9 l9 3 -9 4 z" fill="#e0a92a"/>
+      <circle cx="19" cy="-11.5" r="1.7" fill="#1d1a17"/>
+      <path d="M-10 -4 C-18 -14 -28 -16 -33 -10 C-25 -7 -17 -3 -10 -2 Z" fill="#5e3a20"/>
+      <path d="M-18 2 l-13 9 15 -4 z" fill="#5e3a20"/>
+      <path d="M-4 9 l-1 8 M5 9 l1 8" stroke="#4a2d18" stroke-width="1.5" stroke-linecap="round"/>
+      <path d="M-24 0 C-28 4 -30 8 -28 12" stroke="#4a2d18" stroke-width="1.6" fill="none"/>
     </g>`;
   }
 
@@ -213,16 +215,17 @@
       <path d="M24 -4 C44 -10 62 -8 78 -18" stroke="#3d8048" stroke-width="2.6" fill="none" stroke-linecap="round"/>
       <path d="M-44 -132 C-36 -144 -20 -142 -12 -132 C-22 -126 -36 -126 -44 -132 Z" fill="#2f6b3a"/>
       <g>
-        <ellipse cx="-38" cy="-136" rx="13" ry="7" transform="rotate(-34 -38 -136)" fill="#8e44ad"/>
-        <ellipse cx="-24" cy="-148" rx="13" ry="6.6" transform="rotate(30 -24 -148)" fill="#a15ec4"/>
-        <ellipse cx="-34" cy="-154" rx="12" ry="6" transform="rotate(-8 -34 -154)" fill="#7b3596"/>
-        <circle cx="-31" cy="-143" r="3.6" fill="#f2e3b6"/>
+        <ellipse cx="-40" cy="-138" rx="17" ry="8.6" transform="rotate(-34 -40 -138)" fill="#8e44ad"/>
+        <ellipse cx="-22" cy="-152" rx="17" ry="8.2" transform="rotate(30 -22 -152)" fill="#a15ec4"/>
+        <ellipse cx="-34" cy="-160" rx="15" ry="7.4" transform="rotate(-8 -34 -160)" fill="#7b3596"/>
+        <ellipse cx="-30" cy="-143" rx="12" ry="6" fill="#c07ad8"/>
+        <circle cx="-30" cy="-145" r="4.2" fill="#f2e3b6"/>
       </g>
       <g>
-        <ellipse cx="56" cy="-104" rx="12" ry="6.4" transform="rotate(38 56 -104)" fill="#a15ec4"/>
-        <ellipse cx="44" cy="-114" rx="12" ry="6" transform="rotate(-24 44 -114)" fill="#8e44ad"/>
-        <ellipse cx="54" cy="-118" rx="10" ry="5.2" transform="rotate(8 54 -118)" fill="#7b3596"/>
-        <circle cx="50" cy="-109" r="3.2" fill="#f2e3b6"/>
+        <ellipse cx="58" cy="-106" rx="16" ry="8" transform="rotate(38 58 -106)" fill="#a15ec4"/>
+        <ellipse cx="44" cy="-118" rx="15" ry="7.4" transform="rotate(-24 44 -118)" fill="#8e44ad"/>
+        <ellipse cx="56" cy="-122" rx="12" ry="6" transform="rotate(8 56 -122)" fill="#7b3596"/>
+        <circle cx="50" cy="-111" r="3.8" fill="#f2e3b6"/>
       </g>
       <g fill="#2f6b3a">
         <ellipse cx="-70" cy="-30" rx="14" ry="5.6" transform="rotate(-24 -70 -30)"/>
@@ -403,8 +406,8 @@
       ${grass(230, '#3f7a45')}
     </g>`,
     7: () => `<g>
-      ${bushClover(102, 226, 1.0, '#c0392b')}
-      ${boar(96, 200, 1.18)}
+      ${bushClover(102, 228, 1.12, '#c0392b')}
+      ${boar(92, 214, 0.98)}
       <path d="M14 232 Q100 224 186 232" stroke="#8a3b22" stroke-width="2" fill="none" opacity=".35"/>
       ${grass(230, '#2f6b3a')}
     </g>`,
