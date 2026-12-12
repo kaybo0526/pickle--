@@ -722,7 +722,7 @@ function matches(s){
   if (f === "men") return s.tags.men;
   if (f === "alone") return s.tags.alone;
   if (f === "park") return s.tags.park;
-  if (f === "sunday") return s.tags.sunday;
+  if (f === "sunday") return !!s.sunday;
   return true;
 }
 
