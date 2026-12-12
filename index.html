@@ -1153,7 +1153,7 @@ function cardHTML(s, idx){
 }
 
 function rowHTML(s){
-  const cut = s.prices ? s.prices.find(p=>/컷|컷트/.test(p[0])) : null;
+  const cut = s.prices ? s.prices.find(p=>/컷|컷트|커트/.test(p[0])) : null;
   return `<tr>
     <td class="nm">${s.name}</td>
     <td>${s.walkMin}분 <span class="ge">${km(s.walkKm)}km</span></td>
