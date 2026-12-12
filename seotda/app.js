@@ -744,8 +744,8 @@
       p.roundCommitted += pay;
       const isAllIn = p.chips <= 0;
       if (isAllIn) p.allIn = true;
-      p.bubble = { text: (key === 'allin' || isAllIn) ? '올인 ' + fmt(pay) : '+' + fmt(pay), cls: (key === 'allin' || isAllIn) ? 'allin' : '' };
       const label = key === 'allin' ? '올인' : key === 'call' ? '콜' : key === 'bing' ? '삥' : key === 'ddadang' ? '따당' : key === 'half' ? '하프' : key === 'max' ? '맥스' : '베팅';
+      p.bubble = { text: label + (isAllIn ? ' 올인' : ''), cls: (key === 'allin' || isAllIn) ? 'allin' : '' };
       logRow(p.isHuman ? '나' : p.name, label, '+' + fmt(pay), p.isHuman ? 'me' : '');
       sfx.chip();
     }
@@ -788,10 +788,22 @@
     return pick;
   }
 
+  function strengthOfCards(p) {
+    const h = handFor(p);
+    if (h) return strengthOf(h);
+    if (p.cards.length === 1) {
+      // 첫 장만 있을 때는 그 패의 급으로 판단
+      const t = p.cards[0].type;
+      if (t === 'gwang') return 0.58;
+      if (t === 'yeol') return 0.46;
+      return 0.30;
+    }
+    return 0.2;
+  }
+
   function aiChoose(p) {
     const acts = availableActions(p);
-    const h = handFor(p);
-    const s = strengthOf(h);
+    const s = strengthOfCards(p);
     const prof = p.prof;
     const opps = G.players.filter((q) => q !== p && !q.folded).length;
     const pot = potTotal();
@@ -804,7 +816,7 @@
     const adj = s * (gwangOut ? 0.94 : 1);
 
     if (toCall <= 0) {
-      if (adj >= 0.6 && rand() < 0.3 + prof.aggr * 0.6) {
+      if (adj >= 0.52 && rand() < 0.3 + prof.aggr * 0.6) {
         const k = pickRaiseKey(acts, adj, prof, p);
         if (k) return k;
       }
@@ -940,9 +952,11 @@
         const pay = Math.min(G.baseStake, p.chips);
         p.chips -= pay;
         p.committed += pay;
+        p.allIn = p.chips <= 0;
       });
     } else {
       G.startChips = G.players.map((p) => p.chips);
+      G.players.forEach((p) => { p.allIn = p.chips <= 0; });
     }
 
     G.dealer = (G.dealer + 1) % G.players.length;
@@ -998,7 +1012,7 @@
     G.bettingRound = n;
     G.highestBet = 0;
     G.raises = 0;
-    G.players.forEach((p) => { p.roundCommitted = 0; p.acted = false; p.bubble = null; });
+    G.players.forEach((p) => { p.roundCommitted = 0; p.acted = false; p.bubble = null; if (p.chips <= 0) p.allIn = true; });
     logSys(`${n}라운드 베팅 시작`);
     render();
     await sleep(260);
@@ -1021,7 +1035,8 @@
       } else {
         await sleep(380 + rand() * 420);
         const key = aiChoose(p);
-        applyAction(p, key);
+        let ok = applyAction(p, key);
+        if (!ok) ok = applyAction(p, 'die');
         render();
         await sleep(240);
       }
