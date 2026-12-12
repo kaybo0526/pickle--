@@ -104,9 +104,10 @@
     if (lo === 4 && hi === 6) return mkHand('special', '세륙', '4+6', 1635);
 
     // 끗
-    if (k === 0) return mkHand('kkut', '망통', '0끗', KKUT_VAL(0));
-    if (k === 9) return mkHand('kkut', '갑오', '9끗', KKUT_VAL(9));
-    return mkHand('kkut', k + '끗', k + '끗', KKUT_VAL(k));
+    const pairTxt = lo + '+' + hi;
+    if (k === 0) return mkHand('kkut', '망통', pairTxt + ' = 0끗', KKUT_VAL(0));
+    if (k === 9) return mkHand('kkut', '갑오', pairTxt + ' = 9끗', KKUT_VAL(9));
+    return mkHand('kkut', k + '끗', pairTxt + ' = ' + k + '끗', KKUT_VAL(k));
   }
 
   /** 3장에서 세 가지 2장 조합 */
@@ -588,6 +589,7 @@
         if ((k === 'call' || k === 'bing' || k === 'ddadang' || k === 'half' || k === 'max') && a.cost > 0) subTxt = '+' + fmt(a.cost);
         if (k === 'allin' && a.cost > 0) subTxt = '+' + fmt(a.cost);
         btn.innerHTML = `${label}${subTxt ? `<small>${subTxt}</small>` : ''}`;
+        if (a.reason) btn.title = a.reason;
         btn.onclick = () => humanAct(k);
         if (k === 'call' && a.cost > 0) btn.classList.add('hot');
         box.appendChild(btn);
@@ -684,7 +686,6 @@
 
     if (key === 'die') {
       p.folded = true;
-      p.bubble = { text: '다이', cls: 'die' };
       logRow(p.isHuman ? '나' : p.name, '다이', '', p.isHuman ? 'me' : '');
       sfx.fold();
     } else if (key === 'check') {
@@ -858,11 +859,24 @@
     }
   }
 
+  function rebuildKeepingChips() {
+    const hc = me() ? me().chips : S.chips;
+    const hn = G.handNo;
+    const dl = G.dealer;
+    buildPlayers();
+    me().chips = hc;
+    G.handNo = hn;
+    G.dealer = dl;
+  }
+
   async function startHand(carry) {
     if (G.busy) return;
     G.busy = true;
     clearNext();
     hideResult();
+    if (!carry && G.players.length - 1 !== S.aiCount) rebuildKeepingChips();
+    G.mode = S.mode;
+    G.aiCount = S.aiCount;
     G.stage = 'deal';
     G.lastGusa = null;
     resetHandState(carry);
@@ -1105,8 +1119,7 @@
   function showResult(res) {
     const body = $('#resultBody');
     const meP = res.human;
-    let title, cls;
-    if (res.byFold) {
+    let title, cls;    if (res.byFold) {
       title = res.humanWon ? '모두 다이 — 내가 가져갑니다' : '모두 다이';
       cls = res.humanWon ? 'win' : 'lose';
     } else if (res.humanWon) {
@@ -1119,10 +1132,10 @@
     const rows = res.winInfo.map((w) => ({
       p: w.p, h: w.h, amt: w.amt,
     }));
-    // 표시 순서: 승자 → 나머지
+    // 표시 순서: 승자 → 나머지 (모두 표시)
     const order = [];
     res.winInfo.forEach((w) => { if (!order.includes(w.p)) order.push(w.p); });
-    res.list.forEach((x) => { if (!order.includes(x.p)) order.push(x.p); });
+    G.players.forEach((p) => { if (!order.includes(p)) order.push(p); });
 
     body.innerHTML = `
       <div class="result-hero">
@@ -1203,8 +1216,8 @@
         ['장삐', '1 + 10', ''], ['장사', '4 + 10', ''], ['세륙', '4 + 6', ''],
       ] },
       { title: '끗 — 두 수의 합 끝자리', items: [
-        ['갑오', '9끗', '9끗'], ['8끗', '8끗', ''], ['7끗', '7끗', ''], ['6끗', '6끗', ''],
-        ['5끗', '5끗', ''], ['4끗', '4끗', ''], ['3끗', '3끗', ''], ['2끗', '2끗', ''], ['1끗', '1끗', ''], ['망통', '0끗', ''],
+        ['갑오', '2+7, 4+5 …', '9끗'], ['8끗', '1+7, 2+6 …', ''], ['7끗', '1+6, 3+4 …', ''], ['6끗', '1+5, 2+4 …', ''],
+        ['5끗', '2+3, 6+9 …', ''], ['4끗', '1+3, 6+8 …', ''], ['3끗', '6+7, 8+5 …', ''], ['2끗', '4+8, 5+7 …', ''], ['1끗', '2+9, 5+6 …', ''], ['망통', '2+8, 3+7 …', '0끗'],
       ] },
     ];
     let rank = 1;
@@ -1330,17 +1343,10 @@
   }
 
   function applySetupChange() {
-    G.mode = S.mode;
-    G.aiCount = S.aiCount;
-    if (G.busy) return; // 진행 중인 판이 끝난 뒤 다음 판부터 적용
-    // 대기 중이면 새 구성으로 새 판
-    const chips = me() ? me().chips : S.chips;
-    S.chips = chips;
-    buildPlayers();
+    if (G.busy) { toast('이번 판이 끝나면 새 설정으로 시작합니다'); return; }
+    if (G.stage === 'idle') { startHand(false); return; }
+    toast('다음 판부터 적용됩니다');
     render();
-    clearNext();
-    hideResult();
-    startHand(false);
   }
 
   /* ---------------- 16. 사용자 조작 ---------------- */
@@ -1353,7 +1359,6 @@
     const resume = G.awaiting;
     G.awaiting = null;
     applyAction(p, key);
-    render();
     resume();
   }
 
