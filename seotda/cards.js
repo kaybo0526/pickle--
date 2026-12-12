@@ -38,38 +38,37 @@
   }
 
   function mum(cx, cy, r, c1, c2) {
-    let s = `<circle cx="${cx}" cy="${cy}" r="${(r * 0.6).toFixed(1)}" fill="#d99a10"/><circle cx="${cx}" cy="${cy}" r="${(r * 0.44).toFixed(1)}" fill="#eab52c"/>`;
-    const rings = [
-      { k: 1.0, n: 18, col: '#d99a10' },
-      { k: 0.82, n: 16, col: '#eab52c' },
-      { k: 0.62, n: 12, col: '#f5d072' },
-      { k: 0.42, n: 9, col: c2 },
-    ];
-    rings.forEach((ring, ri) => {
-      const rr = r * ring.k;
-      for (let i = 0; i < ring.n; i++) {
-        const a = (Math.PI * 2 / ring.n) * i + ri * 0.24;
-        const px = cx + Math.cos(a) * rr * 0.42;
-        const py = cy + Math.sin(a) * rr * 0.42;
-        s += `<ellipse cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" rx="${(rr * 0.34).toFixed(1)}" ry="${(rr * 0.15).toFixed(1)}" fill="${ring.col}" transform="rotate(${(a * 180 / Math.PI + 90).toFixed(1)} ${px.toFixed(1)} ${py.toFixed(1)})"/>`;
+    let s = '';
+    for (let ring = 0; ring < 3; ring++) {
+      const rr = r * (1 - ring * 0.24);
+      const n = 20 - ring * 4;
+      const col = ['#d99a10', '#efb92f', '#f7d97e'][ring];
+      for (let i = 0; i < n; i++) {
+        const a = (Math.PI * 2 / n) * i + ring * 0.16;
+        const px = cx + Math.cos(a) * rr * 0.44;
+        const py = cy + Math.sin(a) * rr * 0.44;
+        s += `<ellipse cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" rx="${(rr * 0.40).toFixed(1)}" ry="${(rr * 0.115).toFixed(1)}" fill="${col}" transform="rotate(${(a * 180 / Math.PI).toFixed(1)} ${px.toFixed(1)} ${py.toFixed(1)})"/>`;
       }
-    });
-    s += `<circle cx="${cx}" cy="${cy}" r="${(r * 0.26).toFixed(1)}" fill="${c2}"/>`;
-    s += `<circle cx="${cx}" cy="${cy}" r="${(r * 0.15).toFixed(1)}" fill="#f7e2a4"/>`;
+    }
+    s += `<circle cx="${cx}" cy="${cy}" r="${(r * 0.2).toFixed(1)}" fill="${c2}"/>`;
+    s += `<circle cx="${cx}" cy="${cy}" r="${(r * 0.11).toFixed(1)}" fill="#f7e2a4"/>`;
     s += `<g fill="${c1}" opacity=".9">`;
-    for (let i = 0; i < 5; i++) {
-      const a = (Math.PI * 2 / 6) * i;
-      s += `<circle cx="${(cx + Math.cos(a) * r * 0.3).toFixed(1)}" cy="${(cy + Math.sin(a) * r * 0.3).toFixed(1)}" r="${(r * 0.05).toFixed(1)}"/>`;
+    for (let i = 0; i < 6; i++) {
+      const a = (Math.PI * 2 / 6) * i + 0.3;
+      s += `<circle cx="${(cx + Math.cos(a) * r * 0.13).toFixed(1)}" cy="${(cy + Math.sin(a) * r * 0.13).toFixed(1)}" r="${(r * 0.028).toFixed(1)}"/>`;
     }
     s += '</g>';
     return s;
   }
 
   function mapleLeaf(cx, cy, s, fill, rot) {
-    return `<g transform="translate(${cx},${cy}) rotate(${rot || 0}) scale(${s})">
-      <path d="M0 -28 L5 -13 L15 -19 L12 -8 L24 -9 L16 0 L26 7 L13 9 L15 20 L5 13 L0 26 L-5 13 L-15 20 L-13 9 L-26 7 L-16 0 L-24 -9 L-12 -8 L-15 -19 L-5 -13 Z" fill="${fill}"/>
-      <path d="M0 24 L0 -20 M0 6 L-14 1 M0 6 L13 1 M0 -7 L-8 -13 M0 -7 L7 -13" stroke="#6f2412" stroke-width="1.8" fill="none" opacity=".62" stroke-linecap="round"/>
-    </g>`;
+    let g = '';
+    for (let i = 0; i < 5; i++) {
+      g += `<g transform="rotate(${i * 72})"><path d="M0 4 C-7 -2 -9 -11 -7 -18 L-2.5 -14 L0 -26 L2.5 -14 L7 -18 C9 -11 7 -2 0 4 Z" fill="${fill}"/></g>`;
+    }
+    g += `<path d="M0 5 L0 19" stroke="#6f2412" stroke-width="2.6" stroke-linecap="round"/><circle r="2.2" fill="#6f2412"/>`;
+    g += `<g stroke="#6f2412" stroke-width=".9" opacity=".55" fill="none"><path d="M0 0 L0 -16"/><path d="M0 0 L-11 -7"/><path d="M0 0 L11 -7"/></g>`;
+    return `<g transform="translate(${cx},${cy}) rotate(${rot || 0}) scale(${s})">${g}</g>`;
   }
 
   function pineTree(x, baseY, s) {
@@ -99,32 +98,34 @@
 
   function crane(x, y, s, flip) {
     return `<g transform="translate(${x},${y}) scale(${flip ? -s : s})">
-      <path d="M-32 6 C-42 -2 -48 -6 -56 -16 C-46 -13 -36 -8 -26 -3 Z" fill="#2b2620"/>
-      <path d="M-28 1 C-16 -12 12 -14 26 -3 C18 11 -10 13 -28 1 Z" fill="#fdfbf2" stroke="#e0d4b8" stroke-width=".8"/>
-      <path d="M-8 -7 C2 -24 20 -31 34 -25 C26 -14 14 -4 0 1 Z" fill="#f4efe0" stroke="#d5c9ac" stroke-width=".9"/>
-      <path d="M2 -9 C12 -19 24 -24 33 -23" stroke="#c9bca0" stroke-width="1.1" fill="none"/>
-      <path d="M24 -3 C34 -11 40 -22 38 -33" stroke="#fdfbf2" stroke-width="5" fill="none" stroke-linecap="round"/>
-      <circle cx="38.5" cy="-36" r="4.8" fill="#fdfbf2"/>
-      <path d="M42 -37 l11 2.8 -11 3.6 z" fill="#c9a24a"/>
-      <circle cx="40" cy="-40" r="2" fill="#c8342a"/>
-      <circle cx="39.4" cy="-37" r=".9" fill="#1d1a17"/>
-      <path d="M-8 10 L-10 26 M4 10 L6 26" stroke="#8a6b3a" stroke-width="1.7" stroke-linecap="round"/>
-      <path d="M-10 26 l-5 4 M-10 26 l4 4 M6 26 l-4 4 M6 26 l5 4" stroke="#8a6b3a" stroke-width="1.5" stroke-linecap="round"/>
+      <path d="M-26 4 C-36 0 -44 -6 -50 -16 C-42 -10 -34 -6 -24 -2 Z" fill="#2b2620"/>
+      <path d="M-24 0 C-14 -11 10 -13 24 -3 C16 10 -8 12 -24 0 Z" fill="#fdfbf2" stroke="#e2d6bb" stroke-width=".7"/>
+      <path d="M-12 -6 C-2 -14 12 -15 22 -9 C14 -2 -2 0 -12 -6 Z" fill="#f3eddd" stroke="#d9cdb0" stroke-width=".7"/>
+      <path d="M-6 -8 C0 -12 10 -13 18 -10" stroke="#c6b99b" stroke-width="1.2" fill="none"/>
+      <path d="M-16 8 C-14 12 -10 14 -6 14" stroke="#c8342a" stroke-width="0" fill="none"/>
+      <path d="M22 -2 C32 -10 37 -20 35 -31" stroke="#fdfbf2" stroke-width="4.8" fill="none" stroke-linecap="round"/>
+      <circle cx="35.5" cy="-34" r="4.6" fill="#fdfbf2"/>
+      <path d="M39 -35 l10 2.6 -10 3.4 z" fill="#c9a24a"/>
+      <circle cx="37" cy="-38" r="1.9" fill="#c8342a"/>
+      <circle cx="36.4" cy="-35" r=".9" fill="#1d1a17"/>
+      <path d="M-8 10 L-10 25 M3 10 L5 25" stroke="#8a6b3a" stroke-width="1.7" stroke-linecap="round"/>
+      <path d="M-10 25 l-5 4 M-10 25 l4 4 M5 25 l-4 4 M5 25 l5 4" stroke="#8a6b3a" stroke-width="1.4" stroke-linecap="round"/>
+      <path d="M18 -4 C24 -8 30 -7 33 -4" stroke="#e6dcc4" stroke-width="1.8" fill="none"/>
     </g>`;
   }
 
   function bird(x, y, s, flip) {
     return `<g transform="translate(${x},${y}) scale(${flip ? -s : s})">
-      <path d="M-28 2 C-36 -2 -42 -6 -46 -14 C-38 -12 -31 -8 -24 -4 Z" fill="#4a2d18"/>
-      <path d="M-20 -2 C-10 -12 4 -14 14 -8 C18 2 8 9 -4 9 C-14 9 -20 5 -20 -2 Z" fill="#7a4b2a"/>
-      <path d="M-16 0 C-8 -6 4 -8 11 -4 C6 2 -6 4 -16 0 Z" fill="#8f5c33" opacity=".9"/>
-      <circle cx="17" cy="-9" r="7.4" fill="#8a5832"/>
-      <path d="M23 -9 l9 3 -9 4 z" fill="#e0a92a"/>
-      <circle cx="19" cy="-11.5" r="1.7" fill="#1d1a17"/>
-      <path d="M-10 -4 C-18 -14 -28 -16 -33 -10 C-25 -7 -17 -3 -10 -2 Z" fill="#5e3a20"/>
-      <path d="M-18 2 l-13 9 15 -4 z" fill="#5e3a20"/>
-      <path d="M-4 9 l-1 8 M5 9 l1 8" stroke="#4a2d18" stroke-width="1.5" stroke-linecap="round"/>
-      <path d="M-24 0 C-28 4 -30 8 -28 12" stroke="#4a2d18" stroke-width="1.6" fill="none"/>
+      <path d="M-26 4 C-32 0 -38 -2 -42 -8 C-34 -8 -27 -5 -22 -1 Z" fill="#4a2d18"/>
+      <path d="M-22 -4 C-14 -14 2 -16 12 -9 C16 0 8 8 -4 8 C-14 8 -21 4 -22 -4 Z" fill="#7a4b2a"/>
+      <path d="M-12 -2 C-5 -8 5 -9 11 -6 C5 0 -5 2 -12 -2 Z" fill="#a4713f" opacity=".9"/>
+      <path d="M-4 -6 C-8 -14 -16 -17 -22 -14 C-16 -10 -10 -6 -4 -4 Z" fill="#5e3a20"/>
+      <circle cx="14" cy="-10" r="7.6" fill="#8a5832"/>
+      <path d="M20 -10 l10 3 -10 4 z" fill="#e0a92a"/>
+      <circle cx="16.5" cy="-12.5" r="1.8" fill="#1d1a17"/>
+      <circle cx="17" cy="-13" r=".7" fill="#fff" opacity=".8"/>
+      <path d="M-6 8 l-1 7 M4 8 l1 7" stroke="#4a2d18" stroke-width="1.5" stroke-linecap="round"/>
+      <path d="M-22 0 C-26 4 -27 8 -25 12" stroke="#4a2d18" stroke-width="1.6" fill="none"/>
     </g>`;
   }
 
@@ -146,20 +147,20 @@
   function boar(x, y, s) {
     return `<g transform="translate(${x},${y}) scale(${s})">
       <path d="M-34 6 C-40 -12 -24 -26 0 -26 C26 -26 40 -14 39 0 C39 12 24 18 2 18 C-16 18 -32 15 -34 6 Z" fill="#3b3229"/>
-      <path d="M-20 -22 C-10 -28 12 -28 24 -20 C14 -15 -6 -14 -20 -22 Z" fill="#55493a" opacity=".8"/>
-      <path d="M-34 6 C-48 2 -58 8 -60 16 C-54 23 -42 21 -32 15 Z" fill="#4a3f33"/>
-      <path d="M-60 16 C-66 14 -68 18 -65 21 C-62 23 -58 21 -56 18 Z" fill="#5a4d3e"/>
-      <path d="M-60 14 C-64 7 -66 4 -70 2 C-67 8 -65 12 -64 16 Z" fill="#e8e0cc"/>
-      <path d="M-56 21 C-54 25 -50 27 -46 26" stroke="#e8e0cc" stroke-width="2.4" fill="none" stroke-linecap="round"/>
-      <circle cx="-46" cy="6" r="2.2" fill="#f4ecd8"/>
+      <path d="M-2 -26 C10 -30 24 -26 31 -18 C24 -14 10 -16 -2 -20 Z" fill="#5a4c3c" opacity=".9"/>
+      <g stroke="#2c251d" stroke-width="2" stroke-linecap="round" opacity=".9">
+        <path d="M-14 -22 l3 -7 M-4 -24 l2 -8 M6 -24 l2 -8 M16 -22 l3 -7"/>
+      </g>
+      <path d="M-34 6 C-46 2 -56 8 -58 16 C-52 23 -40 21 -32 15 Z" fill="#4a3f33"/>
+      <path d="M-58 16 C-64 14 -66 18 -63 21 C-60 23 -56 21 -54 18 Z" fill="#5a4d3e"/>
+      <path d="M-58 13 C-62 6 -64 2 -68 0 C-65 6 -63 11 -62 15 Z" fill="#e8e0cc"/>
+      <path d="M-54 21 C-52 25 -48 27 -44 26" stroke="#efe8d6" stroke-width="2.6" fill="none" stroke-linecap="round"/>
+      <circle cx="-44" cy="6" r="2.2" fill="#f4ecd8"/>
       <path d="M-24 -24 C-30 -34 -40 -38 -46 -35 C-40 -30 -34 -26 -28 -21 Z" fill="#2c251d"/>
-      <path d="M-8 -26 C-4 -38 6 -42 14 -39 C6 -34 1 -30 -2 -24 Z" fill="#2c251d"/>
       <path d="M-8 17 l0 11 M10 17 l0 11 M26 15 l0 11" stroke="#2c251d" stroke-width="5" stroke-linecap="round"/>
       <path d="M34 2 C42 0 48 4 48 10" stroke="#2c251d" stroke-width="2.4" fill="none" stroke-linecap="round"/>
-      <path d="M-6 8 C6 4 18 5 28 11" stroke="#5c5040" stroke-width="1.6" fill="none"/>
-      <g stroke="#2c251d" stroke-width="1.4" opacity=".7">
-        <path d="M-4 -8 l6 4 M8 -10 l6 4 M20 -9 l6 4"/>
-      </g>
+      <path d="M-6 9 C6 5 18 6 28 12" stroke="#5c5040" stroke-width="1.6" fill="none"/>
+      <path d="M-26 2 C-22 8 -16 11 -8 11" stroke="#2c251d" stroke-width="1.2" fill="none" opacity=".6"/>
     </g>`;
   }
 
@@ -214,18 +215,23 @@
       <path d="M-30 -6 C-50 -18 -66 -16 -82 -26" stroke="#3d8048" stroke-width="3" fill="none" stroke-linecap="round"/>
       <path d="M24 -4 C44 -10 62 -8 78 -18" stroke="#3d8048" stroke-width="2.6" fill="none" stroke-linecap="round"/>
       <path d="M-44 -132 C-36 -144 -20 -142 -12 -132 C-22 -126 -36 -126 -44 -132 Z" fill="#2f6b3a"/>
-      <g>
-        <ellipse cx="-40" cy="-138" rx="17" ry="8.6" transform="rotate(-34 -40 -138)" fill="#8e44ad"/>
-        <ellipse cx="-22" cy="-152" rx="17" ry="8.2" transform="rotate(30 -22 -152)" fill="#a15ec4"/>
-        <ellipse cx="-34" cy="-160" rx="15" ry="7.4" transform="rotate(-8 -34 -160)" fill="#7b3596"/>
-        <ellipse cx="-30" cy="-143" rx="12" ry="6" fill="#c07ad8"/>
-        <circle cx="-30" cy="-145" r="4.2" fill="#f2e3b6"/>
+      <g transform="translate(-30,-146) rotate(-12)">
+        <ellipse cx="0" cy="-13" rx="6" ry="13" fill="#9a4fbb"/>
+        <ellipse cx="-12" cy="-3" rx="5.6" ry="11" transform="rotate(52 -12 -3)" fill="#a15ec4"/>
+        <ellipse cx="12" cy="-3" rx="5.6" ry="11" transform="rotate(-52 12 -3)" fill="#a15ec4"/>
+        <ellipse cx="-6" cy="5" rx="5" ry="9" transform="rotate(22 -6 5)" fill="#8e44ad"/>
+        <ellipse cx="6" cy="5" rx="5" ry="9" transform="rotate(-22 6 5)" fill="#8e44ad"/>
+        <path d="M0 8 C-5 12 -5 16 0 18 C5 16 5 12 0 8 Z" fill="#6f2d8a"/>
+        <circle cx="0" cy="0" r="3.4" fill="#f2e3b6"/>
       </g>
-      <g>
-        <ellipse cx="58" cy="-106" rx="16" ry="8" transform="rotate(38 58 -106)" fill="#a15ec4"/>
-        <ellipse cx="44" cy="-118" rx="15" ry="7.4" transform="rotate(-24 44 -118)" fill="#8e44ad"/>
-        <ellipse cx="56" cy="-122" rx="12" ry="6" transform="rotate(8 56 -122)" fill="#7b3596"/>
-        <circle cx="50" cy="-111" r="3.8" fill="#f2e3b6"/>
+      <g transform="translate(52,-110) rotate(14) scale(.86)">
+        <ellipse cx="0" cy="-13" rx="6" ry="13" fill="#a15ec4"/>
+        <ellipse cx="-12" cy="-3" rx="5.6" ry="11" transform="rotate(52 -12 -3)" fill="#b57ad0"/>
+        <ellipse cx="12" cy="-3" rx="5.6" ry="11" transform="rotate(-52 12 -3)" fill="#b57ad0"/>
+        <ellipse cx="-6" cy="5" rx="5" ry="9" transform="rotate(22 -6 5)" fill="#8e44ad"/>
+        <ellipse cx="6" cy="5" rx="5" ry="9" transform="rotate(-22 6 5)" fill="#8e44ad"/>
+        <path d="M0 8 C-5 12 -5 16 0 18 C5 16 5 12 0 8 Z" fill="#6f2d8a"/>
+        <circle cx="0" cy="0" r="3.4" fill="#f2e3b6"/>
       </g>
       <g fill="#2f6b3a">
         <ellipse cx="-70" cy="-30" rx="14" ry="5.6" transform="rotate(-24 -70 -30)"/>
@@ -261,16 +267,20 @@
   function bushClover(x, y, s, col) {
     let out = `<g transform="translate(${x},${y}) scale(${s})">`;
     for (let i = 0; i < 3; i++) {
-      const bx = -30 + i * 28;
-      out += `<path d="M${bx} 0 C${bx - 8} -34 ${bx + 6} -74 ${bx - 2} -112" stroke="#8a3b22" stroke-width="2.6" fill="none"/>`;
-      for (let j = 0; j < 8; j++) {
-        const t = j / 7;
-        const yy = -8 - t * 102;
-        const xx = bx + Math.sin(t * 5 + i) * 9;
-        out += `<ellipse cx="${xx.toFixed(1)}" cy="${yy.toFixed(1)}" rx="7" ry="4.4" fill="${j % 3 === 0 ? '#a3231c' : col}" transform="rotate(${(t * 90 - 40).toFixed(0)} ${xx.toFixed(1)} ${yy.toFixed(1)})"/>`;
-        out += `<path d="M${xx.toFixed(1)} ${(yy - 3).toFixed(1)} l0 6" stroke="#5e1d12" stroke-width=".8" opacity=".5"/>`;
+      const bx = -30 + i * 30;
+      out += `<path d="M${bx} 0 C${bx - 8} -34 ${bx + 6} -74 ${bx - 2} -114" stroke="#7a3220" stroke-width="2.6" fill="none"/>`;
+      for (let j = 0; j < 7; j++) {
+        const t = j / 6;
+        const yy = -6 - t * 104;
+        const xx = bx + Math.sin(t * 4 + i) * 8;
+        const dir = j % 2 ? 1 : -1;
+        out += `<ellipse cx="${(xx + dir * 8).toFixed(1)}" cy="${yy.toFixed(1)}" rx="7.5" ry="4.2" fill="${j % 3 === 0 ? '#a3231c' : col}" transform="rotate(${dir * 34} ${xx.toFixed(1)} ${yy.toFixed(1)})"/>`;
+        out += `<path d="M${(xx + dir * 2).toFixed(1)} ${yy.toFixed(1)} l${dir * 11} 0" stroke="#5e1d12" stroke-width=".8" opacity=".45"/>`;
       }
-      out += `<circle cx="${(bx - 4).toFixed(1)}" cy="-114" r="4" fill="#a3231c"/>`;
+      for (let k = 0; k < 3; k++) {
+        const fx = bx + Math.sin(k * 1.4 + i) * 10;
+        out += `<path d="M${fx.toFixed(1)} -112 C${(fx - 5).toFixed(1)} -122 ${(fx - 2).toFixed(1)} -130 ${(fx + 2).toFixed(1)} -134 C${(fx + 6).toFixed(1)} -128 ${(fx + 5).toFixed(1)} -119 ${(fx + 1).toFixed(1)} -112 Z" fill="${col}"/>`;
+      }
     }
     out += '</g>';
     return out;
