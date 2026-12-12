@@ -683,7 +683,7 @@
     const winPct = Math.round((pos / (total - 1)) * 100);
     let rows = '';
     let shownAbove = false, shownBelow = false;
-    for (let i = Math.max(0, pos - 3); i <= Math.min(total - 1, pos + 3); i++) {
+    for (let i = Math.max(0, pos - 2); i <= Math.min(total - 1, pos + 2); i++) {
       const e = LADDER[i];
       if (i < pos && !shownAbove) {
         rows += `<div class="hp-group above">▲ 나를 이기는 패</div>`;

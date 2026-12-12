@@ -361,6 +361,7 @@ h1,h2,h3{margin:0}
 .btn-act.bing,.btn-act.ddadang,.btn-act.half,.btn-act.max{background:linear-gradient(180deg,#fff0c4,#ecc87a 55%,#c99f3f);color:#2c1e06}
 .btn-act.hot{animation:hot 1.6s ease-in-out infinite}
 @keyframes hot{0%,100%{box-shadow:0 4px 0 #7d5f18,0 8px 16px rgba(0,0,0,.45)}50%{box-shadow:0 4px 0 #7d5f18,0 0 0 3px rgba(255,222,140,.35),0 8px 22px rgba(255,190,90,.4)}}
+.btn-act.die{grid-column:span 2}
 .btn-act.wide{grid-column:span 4;min-height:56px;font-size:15px}
 .actionbar .hint{
   grid-column:span 4;text-align:center;font-size:11.5px;color:#a9c4b3;padding:16px 0 14px;
@@ -546,7 +547,7 @@ h1,h2,h3{margin:0}
 }
 .hp-tier.expect{background:linear-gradient(180deg,#cfead9,#7cb79a);color:#0a2a1c}
 .hp-collapse{font-size:14px;color:#a9c0b1;padding:0 2px 0 4px;line-height:1}
-.hp-body{overflow-x:hidden;overflow-y:auto;min-height:0;font-size:11.5px;color:#cfe0d5;padding-top:7px;scrollbar-width:thin}
+.hp-body{overflow-x:hidden;overflow-y:auto;min-height:0;font-size:11.5px;color:#cfe0d5;padding:7px 3px 2px 0;scrollbar-width:thin}
 .hp-body::-webkit-scrollbar{width:4px}
 .hp-body::-webkit-scrollbar-thumb{background:rgba(233,200,119,.25);border-radius:3px}
 .hp-empty{color:#8fa89a;font-size:11px;padding:14px 2px;text-align:center;display:flex;flex-direction:column;gap:4px;line-height:1.5}

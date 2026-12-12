@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>연출 QA</title>
+<link rel="stylesheet" href="styles.css?v=20261213k9">
+<style>
+body{overflow:auto;padding:24px;background:#07150f}
+.stage{position:relative;width:820px;height:560px;margin:0 auto;border-radius:26px;padding:14px;
+  background:linear-gradient(180deg,#6b4526,#33200f 60%,#22140a);
+  box-shadow:0 22px 54px rgba(0,0,0,.6), inset 0 0 0 1px rgba(255,220,160,.28);overflow:hidden}
+.stage::before{content:"";position:absolute;inset:8px;border-radius:19px;
+  background:radial-gradient(120% 88% at 50% 28%, #1d6b4b, #12503a 38%, #0a2f22 72%, #061a12)}
+.row{display:flex;gap:26px;justify-content:center;align-items:flex-start;position:relative;z-index:2;margin-top:20px}
+.seat{max-width:260px;flex:1}
+</style>
+</head>
+<body>
+<svg id="hwatuDefs" width="0" height="0" aria-hidden="true"><defs>
+  <pattern id="paperGrain" width="7" height="7" patternUnits="userSpaceOnUse">
+    <circle cx="1.1" cy="1.5" r=".55" fill="#7a5c34" opacity=".10"/><circle cx="4.6" cy="4.4" r=".48" fill="#7a5c34" opacity=".085"/>
+    <circle cx="2.8" cy=".8" r=".4" fill="#ffffff" opacity=".45"/><circle cx="5.9" cy="2.2" r=".34" fill="#7a5c34" opacity=".07"/>
+  </pattern>
+  <linearGradient id="glossG" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".62"/><stop offset=".28" stop-color="#fff" stop-opacity=".12"/><stop offset=".46" stop-color="#fff" stop-opacity="0"/><stop offset=".72" stop-color="#ffefc4" stop-opacity=".1"/><stop offset="1" stop-color="#fff" stop-opacity=".42"/></linearGradient>
+  <radialGradient id="gwangGlow" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#ffe9a3" stop-opacity=".9"/><stop offset=".55" stop-color="#e6bd6a" stop-opacity=".35"/><stop offset="1" stop-color="#e0b45c" stop-opacity="0"/></radialGradient>
+  <linearGradient id="goldG" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fbe9b0"/><stop offset=".45" stop-color="#d8ae52"/><stop offset="1" stop-color="#a87d24"/></linearGradient>
+</defs></svg>
+
+<div class="stage" id="stage">
+  <div class="row">
+    <div class="seat spot">
+      <div class="seat-head">
+        <div class="avatar"><span>🧔</span></div>
+        <div class="seat-meta"><div class="seat-name"><span class="nm">김사장</span><span class="tag">타이트</span></div><div class="seat-chips"><b>18,800</b>쩐</div></div>
+        <div class="badgestate">올인</div>
+      </div>
+      <div class="seat-cards" id="c1"></div>
+      <div class="seat-hand">38광땡</div>
+      <div class="callout half"><b>하프!!</b><small>+7,200</small></div>
+    </div>
+    <div class="seat">
+      <div class="seat-head">
+        <div class="avatar"><span>🕶️</span></div>
+        <div class="seat-meta"><div class="seat-name"><span class="nm">왕부자</span><span class="tag">블러프</span></div><div class="seat-chips"><b>18,800</b>쩐</div></div>
+      </div>
+      <div class="seat-cards" id="c2"></div>
+      <div class="seat-hand">4끗</div>
+      <div class="callout allin"><b>올인!!</b><small>+18,800</small></div>
+    </div>
+  </div>
+  <div class="center" style="position:absolute;left:0;right:0;top:300px;height:140px">
+    <div class="roundpill hot">패 공개</div>
+    <div class="potbox"><span class="potlabel">판돈</span><b>32,400</b><span class="potunit">쩐</span></div>
+    <div class="potchips" id="pot"></div>
+  </div>
+  <div class="bigbanner gwang"><b>38광땡!</b><small>광땡 — 판을 지배합니다</small></div>
+</div>
+
+<div class="stage" style="margin-top:26px">
+  <div class="row">
+    <div class="seat"><div class="seat-head"><div class="avatar"><span>👴</span></div><div class="seat-meta"><div class="seat-name"><span class="nm">박노인</span></div><div class="seat-chips"><b>9,000</b>쩐</div></div></div>
+      <div class="seat-cards" id="c3"></div><div class="seat-hand">장땡</div>
+      <div class="callout call"><b>콜</b><small>+1,200</small></div>
+    </div>
+    <div class="seat"><div class="seat-head"><div class="avatar"><span>🧑</span></div><div class="seat-meta"><div class="seat-name"><span class="nm">영수</span></div><div class="seat-chips"><b>9,000</b>쩐</div></div></div>
+      <div class="seat-cards" id="c4"></div><div class="seat-hand">알리</div>
+      <div class="callout die"><b>다이…</b></div>
+    </div>
+  </div>
+  <div class="center" style="position:absolute;left:0;right:0;top:300px;height:140px">
+    <div class="roundpill">3라운드 베팅 · 기준 1,200쩐</div>
+    <div class="potbox"><span class="potlabel">판돈</span><b>9,600</b><span class="potunit">쩐</span></div>
+    <div class="potchips" id="pot2"></div>
+  </div>
+  <div class="flashfx gwang"></div>
+</div>
+
+<script src="cards.js?v=20261213k9"></script>
+<script>
+(function(){
+  const deck={};
+  const all=[];
+  for(const md of HWATU.MONTH_DATA){
+    const isG=HWATU.GWANG_MONTHS.includes(md.m);
+    all.push({id:md.m+'H',month:md.m,type:isG?'gwang':'yeol',name:md.m+(isG?'광':'열')});
+    all.push({id:md.m+'T',month:md.m,type:'tti',name:md.m+'띠'});
+  }
+  const byId=id=>all.find(c=>c.id===id);
+  function fill(el,ids,cls){el.innerHTML=ids.map(id=>`<div class="card up ${cls||''}"><div class="card-inner"><div class="face front">${HWATU.faceSVG(byId(id))}</div><div class="face back"></div></div></div>`).join('')}
+  fill(document.getElementById('c1'),['3H','8H'],'small');
+  fill(document.getElementById('c2'),['6H','5T'],'small');
+  fill(document.getElementById('c3'),['10H','10T'],'small');
+  fill(document.getElementById('c4'),['1H','2H'],'small');
+  const chips=(n)=>{const s=n.reduce((a,b)=>a+b,0);let h='';for(let i=0;i<s;i++){h+=`<ellipse cx="${28+ (i%4)*36}" cy="${46-Math.floor(i/4)*6}" rx="18" ry="7" fill="${i%2?'#b3342a':'#e9c877'}"/>`}return h};
+  document.getElementById('pot').innerHTML='<svg viewBox="0 0 164 52">'+chips([4,3,3])+'</svg>';
+  document.getElementById('pot2').innerHTML='<svg viewBox="0 0 164 52">'+chips([2,2,1,1])+'</svg>';
+})();
+</script>
+</body>
+</html>
