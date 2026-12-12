@@ -1952,10 +1952,19 @@
       document.body.classList.toggle('hp-open', open);
     };
     const hpCollapse = $('#hpCollapse');
+    const isPhone = () => window.matchMedia('(max-width: 900px)').matches;
+    const syncHpBtn = () => { if (hpCollapse) hpCollapse.textContent = isPhone() ? '✕' : (ui.handPanel.classList.contains('collapsed') ? '+' : '−'); };
     if (hpCollapse) hpCollapse.onclick = () => {
+      if (isPhone()) {
+        ui.handPanel.classList.remove('open');
+        document.body.classList.remove('hp-open');
+        return;
+      }
       ui.handPanel.classList.toggle('collapsed');
-      hpCollapse.textContent = ui.handPanel.classList.contains('collapsed') ? '+' : '−';
+      syncHpBtn();
     };
+    syncHpBtn();
+    window.addEventListener('resize', () => { syncHpBtn(); if (!isPhone()) document.body.classList.remove('hp-open'); });
     document.querySelectorAll('[data-close]').forEach((b) => {
       b.onclick = () => hideModal(b.dataset.close);
     });

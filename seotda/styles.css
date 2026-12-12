@@ -774,7 +774,7 @@ h1,h2,h3{margin:0}
   .hp-open .hptoggle{opacity:0;pointer-events:none}
   .handpanel.open{transform:none}
   .handpanel.collapsed .hp-body{display:none}
-  .hp-collapse{display:none}
+  .hp-collapse{display:block;font-size:15px;padding:0 2px 0 6px}
   .logpanel{
     position:fixed;top:0;right:0;bottom:0;width:83vw;max-width:330px;margin:0;
     border-radius:0;transform:translateX(103%);
