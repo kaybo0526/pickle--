@@ -405,7 +405,7 @@
     const art = isPic
       ? motif(card.month)
       : `<g transform="translate(50,56) scale(.66) translate(-50,-56)">${motif(card.month)}</g>${ribbon(md)}`;
-    return `<svg viewBox="0 0 100 150" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="${card.name}">
+    return `<svg viewBox="0 0 100 150" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
       <rect x="2.5" y="2.5" width="95" height="145" rx="9" fill="#f8f2e2" stroke="#a8271f" stroke-width="3"/>
       <rect x="7.5" y="7.5" width="85" height="135" rx="6" fill="none" stroke="#d9c69c" stroke-width="1.1"/>
       ${art}
@@ -420,12 +420,19 @@
   }
 
   function cardHTML(card, cls) {
-    return `<div class="card ${cls || ''}" data-cid="${card.id}">
+    return `<div class="card ${cls || ''}" data-cid="${card.id}" data-name="${card.name}" role="img" aria-label="뒷면">
       <div class="card-inner">
         <div class="face front">${faceSVG(card)}</div>
         <div class="face back"></div>
       </div>
     </div>`;
+  }
+
+  function setCardA11y(node, up) {
+    if (!node) return;
+    node.setAttribute('aria-label', up ? (node.dataset.name || '패') : '뒷면');
+    const front = node.querySelector('.face.front');
+    if (front) front.setAttribute('aria-hidden', up ? 'false' : 'true');
   }
 
   /** 카드 DOM을 유지하며 앞/뒤만 갱신 (뒤집기 애니메이션 유지) */
@@ -444,17 +451,22 @@
         if (i < prevCount) {
           node.classList.add('no-anim');
           node.classList.toggle('up', !!upList[i]);
+          setCardA11y(node, !!upList[i]);
         }
       });
       requestAnimationFrame(() => {
         kids.forEach((node, i) => {
           node.classList.remove('no-anim');
-          if (i >= prevCount) node.classList.toggle('up', !!upList[i]);
+          if (i >= prevCount) {
+            node.classList.toggle('up', !!upList[i]);
+            setCardA11y(node, !!upList[i]);
+          }
         });
       });
     } else {
       [...el.children].forEach((node, i) => {
         node.classList.toggle('up', !!upList[i]);
+        setCardA11y(node, !!upList[i]);
         if (opt.picked) node.classList.toggle('picked', opt.picked.includes(i));
         if (opt.dim) node.classList.toggle('dimmed', opt.dim.includes(i));
         if (opt.win) node.classList.toggle('win', !!opt.win);
