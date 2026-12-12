@@ -412,7 +412,7 @@ h1,h2,h3{margin:0}
 
 /* ---------- showdown fx ---------- */
 .bigbanner{
-  position:absolute;left:50%;top:52%;transform:translate(-50%,-50%);
+  position:absolute;left:50%;top:58%;transform:translate(-50%,-50%);
   z-index:26;text-align:center;pointer-events:none;padding:14px 34px;border-radius:18px;
   background:radial-gradient(70% 110% at 50% 50%, rgba(3,12,8,.82) 0%, rgba(3,12,8,.45) 55%, transparent 78%);
   animation:bannerPop .5s cubic-bezier(.2,1.35,.35,1) both;
