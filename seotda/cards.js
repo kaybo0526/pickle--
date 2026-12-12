@@ -39,23 +39,30 @@
 
   function mum(cx, cy, r, c1, c2) {
     let s = '';
-    for (let ring = 0; ring < 3; ring++) {
-      const rr = r * (1 - ring * 0.24);
-      const n = 14 - ring * 3;
-      for (let i = 0; i < n; i++) {
-        const a = (Math.PI * 2 / n) * i + ring * 0.22;
-        const px = cx + Math.cos(a) * rr * 0.56;
-        const py = cy + Math.sin(a) * rr * 0.56;
-        s += `<ellipse cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" rx="${(rr * 0.33).toFixed(1)}" ry="${(rr * 0.12).toFixed(1)}" fill="${ring === 2 ? c2 : c1}" transform="rotate(${(a * 180 / Math.PI + 90).toFixed(1)} ${px.toFixed(1)} ${py.toFixed(1)})"/>`;
+    const rings = [
+      { k: 1.0, n: 16, col: c1, w: 0.38, h: 0.16 },
+      { k: 0.84, n: 14, col: '#eab52c', w: 0.36, h: 0.16 },
+      { k: 0.66, n: 12, col: '#f2cd62', w: 0.34, h: 0.15 },
+      { k: 0.48, n: 10, col: c2, w: 0.32, h: 0.15 },
+    ];
+    rings.forEach((ring, ri) => {
+      const rr = r * ring.k;
+      for (let i = 0; i < ring.n; i++) {
+        const a = (Math.PI * 2 / ring.n) * i + ri * 0.2;
+        const px = cx + Math.cos(a) * rr * 0.5;
+        const py = cy + Math.sin(a) * rr * 0.5;
+        s += `<ellipse cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" rx="${(rr * ring.w).toFixed(1)}" ry="${(rr * ring.h).toFixed(1)}" fill="${ring.col}" transform="rotate(${(a * 180 / Math.PI + 90).toFixed(1)} ${px.toFixed(1)} ${py.toFixed(1)})"/>`;
       }
-    }
+    });
+    s += `<circle cx="${cx}" cy="${cy}" r="${(r * 0.16).toFixed(1)}" fill="#8a5c07"/>`;
+    s += `<circle cx="${cx}" cy="${cy}" r="${(r * 0.09).toFixed(1)}" fill="#f7e2a4"/>`;
     return s;
   }
 
   function mapleLeaf(cx, cy, s, fill, rot, dark) {
     return `<g transform="translate(${cx},${cy}) rotate(${rot || 0}) scale(${s})">
-      <path d="M0 17 L-3 6 L-14 11 L-8 1 L-19 -5 L-7 -7 L-10 -18 L0 -11 L10 -18 L7 -7 L19 -5 L8 1 L14 11 L3 6 Z" fill="${fill}"/>
-      <path d="M0 11 L0 -3 M0 2 L-7 -2 M0 2 L7 -2" stroke="${dark || '#7c2a17'}" stroke-width="1.1" fill="none" opacity=".8"/>
+      <path d="M0 -27 L4 -13 L13 -18 L11 -8 L22 -9 L15 -1 L24 5 L12 7 L14 17 L4 11 L0 23 L-4 11 L-14 17 L-12 7 L-24 5 L-15 -1 L-22 -9 L-11 -8 L-13 -18 L-4 -13 Z" fill="${fill}"/>
+      <path d="M0 21 L0 -18 M0 6 L-13 1 M0 6 L12 1 M0 -6 L-8 -12 M0 -6 L7 -12" stroke="${dark || '#7c2a17'}" stroke-width="1.6" fill="none" opacity=".7" stroke-linecap="round"/>
     </g>`;
   }
 
@@ -134,14 +141,17 @@
   function deer(x, y, s) {
     return `<g transform="translate(${x},${y}) scale(${s})">
       <path d="M-30 6 C-32 -8 -20 -18 -2 -18 C16 -18 28 -10 28 0 C28 10 14 14 -2 14 C-16 14 -28 13 -30 6 Z" fill="#8a5a34"/>
-      <path d="M-30 4 C-40 -2 -48 -12 -46 -20 C-40 -14 -32 -8 -24 -4 Z" fill="#96703f"/>
-      <path d="M-46 -20 C-48 -28 -52 -32 -58 -32 C-54 -28 -52 -24 -50 -18 Z" fill="#96703f"/>
-      <path d="M-44 -24 C-46 -34 -42 -40 -36 -42 C-38 -36 -36 -30 -38 -24 Z" fill="#96703f"/>
-      <path d="M-42 -30 L-34 -30 M-42 -34 L-33 -36" stroke="#6b4326" stroke-width="2" fill="none"/>
-      <circle cx="-48" cy="-18" r="1.8" fill="#2a1c10"/>
-      <path d="M-12 14 l0 8 M10 14 l0 8" stroke="#6b4326" stroke-width="4" stroke-linecap="round"/>
+      <path d="M-18 -14 C-22 -22 -20 -30 -14 -34 C-12 -28 -10 -22 -8 -16 Z" fill="#8a5a34"/>
+      <path d="M-10 -16 C-8 -26 -2 -32 6 -34 C2 -28 0 -22 -2 -16 Z" fill="#8a5a34"/>
+      <path d="M-24 -10 C-30 -18 -36 -20 -42 -19 C-36 -15 -32 -11 -28 -6 Z" fill="#96703f"/>
+      <path d="M-40 -19 C-44 -27 -42 -33 -37 -37 C-36 -30 -36 -25 -34 -20 Z" fill="#96703f"/>
+      <path d="M-40 -19 C-48 -22 -53 -27 -54 -33 C-49 -31 -45 -27 -39 -23 Z" fill="#96703f"/>
+      <path d="M-42 -25 L-33 -25 M-44 -30 L-34 -33 M-46 -32 L-52 -38" stroke="#5f3a1f" stroke-width="2.2" stroke-linecap="round" fill="none"/>
+      <circle cx="-40" cy="-16" r="2.4" fill="#2a1c10"/>
+      <path d="M-12 14 l0 9 M10 14 l0 9 M20 12 l0 9" stroke="#6b4326" stroke-width="4.4" stroke-linecap="round"/>
+      <path d="M-30 0 C-22 4 -14 4 -6 1" stroke="#734a29" stroke-width="1.6" fill="none" opacity=".8"/>
       <g fill="#f0e6cf" opacity=".85">
-        <circle cx="-14" cy="-4" r="2.2"/><circle cx="-4" cy="-8" r="1.8"/><circle cx="6" cy="-2" r="2"/><circle cx="14" cy="-9" r="1.6"/><circle cx="18" cy="2" r="1.8"/>
+        <circle cx="-14" cy="-6" r="2.4"/><circle cx="-3" cy="-10" r="2"/><circle cx="7" cy="-3" r="2.2"/><circle cx="15" cy="-11" r="1.8"/><circle cx="19" cy="1" r="2"/><circle cx="-20" cy="-2" r="1.8"/>
       </g>
     </g>`;
   }
@@ -334,20 +344,21 @@
       <path d="M18 206 Q100 198 182 206" stroke="#26414f" stroke-width="2" fill="none" opacity=".5"/>
     </g>`,
     9: () => `<g>
-      ${mum(96, 108, 56, '#e2a51c', '#b57d0d')}
-      <path d="M96 152 C96 164 92 172 92 180" stroke="#2f6b3a" stroke-width="3" fill="none"/>
-      <ellipse cx="66" cy="172" rx="14" ry="6" fill="#2f6b3a" transform="rotate(-18 66 172)"/>
-      <ellipse cx="124" cy="178" rx="13" ry="5.6" fill="#2f6b3a" transform="rotate(14 124 178)"/>
+      ${mum(100, 104, 62, '#e2a51c', '#b57d0d')}
+      <path d="M100 158 C100 168 96 176 94 184" stroke="#2f6b3a" stroke-width="3" fill="none"/>
+      <ellipse cx="66" cy="170" rx="16" ry="7" fill="#2f6b3a" transform="rotate(-18 66 170)"/>
+      <ellipse cx="132" cy="176" rx="14" ry="6" fill="#2f6b3a" transform="rotate(14 132 176)"/>
       ${cup()}
     </g>`,
     10: () => `<g>
-      <path d="M24 76 C50 72 66 88 84 96 C104 104 118 96 134 84" stroke="#7c3b1a" stroke-width="3" fill="none" stroke-linecap="round"/>
-      <path d="M84 96 C88 116 84 132 74 146" stroke="#7c3b1a" stroke-width="2.2" fill="none" stroke-linecap="round"/>
-      ${mapleLeaf(150, 60, 1.15, '#c0392b', -18)}
-      ${mapleLeaf(128, 84, 0.95, '#b3541e', 22)}
-      ${mapleLeaf(102, 52, 0.8, '#d8542a', -8)}
-      ${mapleLeaf(66, 150, 0.8, '#b3541e', 12)}
-      ${deer(96, 180, 1.06)}
+      <path d="M24 70 C50 66 66 82 84 92 C104 102 118 94 136 82" stroke="#7c3b1a" stroke-width="3" fill="none" stroke-linecap="round"/>
+      <path d="M84 92 C88 114 84 130 76 144" stroke="#7c3b1a" stroke-width="2.2" fill="none" stroke-linecap="round"/>
+      <path d="M52 74 C44 86 34 92 24 92" stroke="#7c3b1a" stroke-width="2" fill="none" stroke-linecap="round"/>
+      ${mapleLeaf(154, 62, 1.05, '#c0392b', 14)}
+      ${mapleLeaf(128, 46, 0.86, '#b3541e', -22)}
+      ${mapleLeaf(44, 96, 0.78, '#d8542a', -8)}
+      ${mapleLeaf(64, 142, 0.72, '#b3541e', 24)}
+      ${deer(104, 184, 1.45)}
       <path d="M18 206 Q100 198 182 206" stroke="#7c3b1a" stroke-width="2" fill="none" opacity=".4"/>
     </g>`,
   };
@@ -389,8 +400,8 @@
     const isTti = card.type === 'tti';
     const pic = ART[card.month]();
     const art = isTti
-      ? `<g transform="translate(100,126) scale(.78) translate(-100,-126)">${pic}</g>${ribbonBand(md)}`
-      : pic;
+      ? `<g transform="translate(100,126) scale(.8) translate(-100,-126)">${pic}</g>${ribbonBand(md)}`
+      : `<g transform="translate(100,150) scale(1.12) translate(-100,-150)">${pic}</g>`;
     const numSize = card.month === 10 ? 12 : 14.5;
     return `<svg viewBox="0 0 200 300" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false">
       <rect x="2.6" y="2.6" width="194.8" height="294.8" rx="16" fill="#b3231c"/>

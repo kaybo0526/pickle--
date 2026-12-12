@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>화투 카드 갤러리</title>
+<link rel="stylesheet" href="styles.css?v=20261213k">
+<style>
+body{overflow:auto;background:#0a1f16;padding:24px}
+.gal{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:18px;max-width:1400px;margin:0 auto}
+.gcell{display:flex;flex-direction:column;gap:6px;align-items:center}
+.gcell .card{width:180px;animation:none}
+.gcell .card .card-inner{transform:rotateY(0)}
+.glab{font-size:12px;color:#e9c877;font-weight:800}
+</style>
+</head>
+<body>
+<svg id="hwatuDefs" width="0" height="0" aria-hidden="true"><defs>
+  <pattern id="paperGrain" width="7" height="7" patternUnits="userSpaceOnUse">
+    <circle cx="1.1" cy="1.5" r=".55" fill="#7a5c34" opacity=".10"/>
+    <circle cx="4.6" cy="4.4" r=".48" fill="#7a5c34" opacity=".085"/>
+    <circle cx="2.8" cy=".8" r=".4" fill="#ffffff" opacity=".45"/>
+    <circle cx="5.9" cy="2.2" r=".34" fill="#7a5c34" opacity=".07"/>
+  </pattern>
+  <linearGradient id="glossG" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0" stop-color="#ffffff" stop-opacity=".62"/>
+    <stop offset=".28" stop-color="#ffffff" stop-opacity=".12"/>
+    <stop offset=".46" stop-color="#ffffff" stop-opacity="0"/>
+    <stop offset=".72" stop-color="#ffefc4" stop-opacity=".10"/>
+    <stop offset="1" stop-color="#ffffff" stop-opacity=".42"/>
+  </linearGradient>
+  <radialGradient id="gwangGlow" cx=".5" cy=".5" r=".5">
+    <stop offset="0" stop-color="#ffe9a3" stop-opacity=".9"/>
+    <stop offset=".55" stop-color="#e6bd6a" stop-opacity=".35"/>
+    <stop offset="1" stop-color="#e0b45c" stop-opacity="0"/>
+  </radialGradient>
+  <linearGradient id="goldG" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0" stop-color="#fbe9b0"/><stop offset=".45" stop-color="#d8ae52"/><stop offset="1" stop-color="#a87d24"/>
+  </linearGradient>
+</defs></svg>
+<div class="gal" id="gal"></div>
+<script src="cards.js?v=20261213k"></script>
+<script>
+(function(){
+  const g=document.getElementById('gal');
+  const deck=[];
+  for(const md of HWATU.MONTH_DATA){
+    const isG=HWATU.GWANG_MONTHS.includes(md.m);
+    deck.push({id:md.m+'H',month:md.m,type:isG?'gwang':'yeol',name:md.m+(isG?'광':'열')});
+    deck.push({id:md.m+'T',month:md.m,type:'tti',name:md.m+'띠'});
+  }
+  g.innerHTML=deck.map(c=>`<div class="gcell"><div class="card up">${'<div class="card-inner"><div class="face front">'+HWATU.faceSVG(c)+'</div><div class="face back"></div></div>'}</div><div class="glab">${c.name}</div></div>`).join('');
+})();
+</script>
+</body>
+</html>

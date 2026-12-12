@@ -84,7 +84,7 @@ h1,h2,h3{margin:0}
 .icon.off{opacity:.55;filter:grayscale(.6)}
 
 /* ---------- body split ---------- */
-.body{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 336px;gap:10px;padding:0 10px 10px}
+.body{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 336px;grid-template-rows:minmax(0,1fr);gap:10px;padding:0 10px 10px;overflow:hidden}
 .sidecol{display:flex;flex-direction:column;gap:8px;min-height:0;padding-top:10px}
 
 /* ---------- board : wood rail + felt ---------- */
@@ -196,7 +196,7 @@ h1,h2,h3{margin:0}
 @keyframes spotPulse{0%,100%{box-shadow:0 0 0 1px rgba(255,224,138,.45),0 0 24px rgba(255,196,90,.32), inset 0 1px 0 rgba(255,255,255,.1)}50%{box-shadow:0 0 0 1px rgba(255,224,138,.9),0 0 44px rgba(255,196,90,.6), inset 0 1px 0 rgba(255,255,255,.16)}}
 .seat-cards{
   display:flex;gap:3px;justify-content:center;align-items:flex-end;
-  min-height:calc(var(--cardw) * 1.34);position:relative;padding-top:2px;
+  min-height:calc(var(--cardw) * 1.42);position:relative;padding-top:2px;
 }
 .seat-hand{
   font-size:10px;font-weight:800;color:#ffd98a;min-height:12px;letter-spacing:.02em;
@@ -245,7 +245,7 @@ h1,h2,h3{margin:0}
   text-shadow:0 1px 6px rgba(0,0,0,.6);
 }
 @keyframes floatUp{0%{opacity:0;transform:translate(-50%,6px)}20%{opacity:1}100%{opacity:0;transform:translate(-50%,-16px)}}
-.potchips{height:34px;display:flex;align-items:flex-end;justify-content:center;margin-top:-2px}
+.potchips{height:42px;display:flex;align-items:flex-end;justify-content:center;margin-top:-3px}
 .potchips svg{height:100%;width:auto;display:block;filter:drop-shadow(0 4px 6px rgba(0,0,0,.35))}
 
 /* ---------- my side ---------- */
@@ -256,7 +256,7 @@ h1,h2,h3{margin:0}
   border-radius:15px;
   transition:box-shadow .25s ease, background .25s ease;
 }
-.myside.turn{box-shadow:inset 0 0 0 1px rgba(255,214,130,.3), 0 0 24px rgba(255,190,90,.12)}
+.myside.turn{background:radial-gradient(80% 130% at 50% 100%, rgba(255,214,130,.10), transparent 72%)}
 .myside.spot{background:radial-gradient(90% 120% at 50% 100%, rgba(255,214,120,.2), transparent)}
 .myside.folded{opacity:.6}
 .my-head{justify-content:center;gap:9px;width:auto}
@@ -316,8 +316,8 @@ h1,h2,h3{margin:0}
   background:radial-gradient(circle at 38% 32%, rgba(255,235,190,.16), transparent 70%);
   text-shadow:0 1px 2px rgba(0,0,0,.5);position:relative;z-index:1;
 }
-.card.small{width:calc(var(--cardw) * .84)}
-.card.tiny{width:calc(var(--cardw) * .62)}
+.card.small{width:calc(var(--cardw) * .94)}
+.card.tiny{width:calc(var(--cardw) * .7)}
 .card.picked .face.front{outline:2px solid #ffd27a;outline-offset:-2px}
 .card.dimmed{opacity:.4;filter:saturate(.55)}
 .card.win .face.front{box-shadow:0 0 0 2px #ffe08a, 0 0 24px rgba(255,214,120,.65)}
