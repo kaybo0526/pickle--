@@ -128,7 +128,7 @@ h1,h2,h3{margin:0}
 /* ---------- opponents ---------- */
 .opponents{
   display:flex;justify-content:center;align-items:flex-start;gap:6px;
-  flex:1 1 auto;min-height:0;position:relative;z-index:2;
+  flex:0 0 auto;position:relative;z-index:2;
   padding-top:2px;
 }
 .seat{
@@ -180,8 +180,8 @@ h1,h2,h3{margin:0}
 /* ---------- center / pot ---------- */
 .center{
   position:relative;z-index:2;
-  display:flex;flex-direction:column;align-items:center;gap:4px;
-  padding:6px 0 4px;flex:0 0 auto;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;
+  padding:6px 0 4px;flex:1 1 auto;min-height:0;
 }
 .roundpill{
   font-size:10.5px;font-weight:800;letter-spacing:.08em;
@@ -351,10 +351,11 @@ h1,h2,h3{margin:0}
 .logrow.lose .what{color:#ff9f8a;font-weight:800}
 .logfoot{padding:8px 12px 10px;border-top:1px solid rgba(233,200,119,.12);font-size:10px;color:#8ba394;line-height:1.5}
 .logtoggle{
-  display:none;position:fixed;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));
-  z-index:20;padding:8px 12px;border-radius:20px;font-size:11px;font-weight:800;
+  display:none;position:fixed;right:0;top:42%;transform:translateY(-50%);
+  z-index:20;padding:12px 7px;border-radius:12px 0 0 12px;
+  font-size:10.5px;font-weight:800;letter-spacing:.14em;writing-mode:vertical-rl;
   color:#2a1c04;background:linear-gradient(180deg,#ffe9b8,#d6ac5c);
-  box-shadow:0 6px 16px rgba(0,0,0,.5);
+  box-shadow:-4px 6px 16px rgba(0,0,0,.45);
 }
 
 /* ---------- modals ---------- */
@@ -519,9 +520,11 @@ h1,h2,h3{margin:0}
   .seat-name .tag{display:none}
   .seat-chips{font-size:10px}
   .seat-hand{font-size:9.5px}
+  .seat-cards .card.small{--cardw:44px}
+  .seat-cards .card.tiny{--cardw:34px}
   .potbox b{font-size:21px}
   .my-hand{min-height:calc(var(--cardw) * 1.5)}
-  .actionbar{gap:5px;padding:6px 2px 2px}
+  .actionbar{gap:5px;padding:6px 2px calc(2px + env(safe-area-inset-bottom))}
   .btn-act{padding:7px 2px 6px;font-size:12px;border-radius:11px;min-height:48px}
   .btn-act small{font-size:9px}
   .me-hand{font-size:11.5px}
