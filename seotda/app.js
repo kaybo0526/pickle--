@@ -1611,7 +1611,9 @@
     const meP = res.human;
     let title, cls;
     if (res.byFold) {
-      title = res.humanWon ? '모두 다이 — 내가 가져갑니다' : '모두 다이';
+      const winner = res.winInfo[0] && res.winInfo[0].p;
+      title = res.humanWon ? '모두 다이 — 내가 가져갑니다'
+        : (winner ? `${winner.name} 승리` : '모두 다이');
       cls = res.humanWon ? 'win' : 'lose';
     } else if (res.humanWon) {
       title = res.tied ? '무승부 — 판돈 나눔' : '이겼습니다!';
@@ -1627,7 +1629,8 @@
     body.innerHTML = `
       <div class="result-hero">
         <div class="big ${cls}">${title}</div>
-        <div class="sub">${res.winInfo.length ? `족보 <b>${res.winInfo[0].h ? res.winInfo[0].h.name : ''}</b> · 판돈 ${fmt(potTotal())}쩐` : ''}</div>
+        <div class="sub">${res.winInfo.length && res.winInfo[0].h ? `족보 <b>${res.winInfo[0].h.name}</b> · 판돈 ${fmt(potTotal())}쩐`
+          : `모두 다이 · 판돈 ${fmt(potTotal())}쩐`}</div>
       </div>
       <div class="result-list">
         ${order.map((p) => {
