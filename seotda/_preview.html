@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="UTF-8"><title>미리보기</title>
+<style>body{margin:0;background:#111;display:flex;gap:16px;padding:12px;font-family:sans-serif;color:#ccc}
+iframe{border:1px solid #333;border-radius:8px;background:#000}</style></head>
+<body>
+<div>
+  <div>390×844 (세로)</div>
+  <iframe id="p" src="index.html?preview=1" width="390" height="844"></iframe>
+</div>
+<div>
+  <div>844×390 (가로)</div>
+  <iframe id="l" src="index.html?preview=2" width="844" height="390"></iframe>
+</div>
+<script>
+  function boot(id) {
+    const f = document.getElementById(id);
+    const tick = setInterval(() => {
+      try {
+        const w = f.contentWindow;
+        if (w && w.__seotda && w.__seotda.screen === 'scHome') {
+          clearInterval(tick);
+          w.__seotda.startSolo();
+        }
+      } catch (e) { /* ignore */ }
+    }, 400);
+  }
+  boot('p'); boot('l');
+</script>
+</body></html>
