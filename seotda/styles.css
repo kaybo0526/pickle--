@@ -764,8 +764,8 @@ h1,h2,h3{margin:0}
   .body{grid-template-columns:minmax(0,1fr);gap:0;padding:0 8px 8px}
   .sidecol{display:block;padding:0}
   .handpanel{
-    position:fixed;left:8px;right:8px;bottom:calc(122px + env(safe-area-inset-bottom));
-    z-index:46;max-height:44dvh;transform:translateY(140%);
+    position:fixed;left:8px;right:8px;top:calc(60px + env(safe-area-inset-top));
+    z-index:46;max-height:46dvh;transform:translateY(-130%);
     background:linear-gradient(180deg,#123526,#071d15);
     transition:transform .3s cubic-bezier(.2,.8,.3,1);
     box-shadow:0 14px 44px rgba(0,0,0,.7), 0 0 0 1px rgba(233,200,119,.25);
