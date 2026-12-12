@@ -764,46 +764,52 @@ b,strong{font-weight:800}
   .gbar{min-height:42px;padding:4px 10px}
   .groom{font-size:13px}
   .gbar-mid{display:none}
-  .gmain{padding:6px 8px;gap:8px}
-  .mezone{padding:6px 10px 7px;bottom:6px;width:min(96%,620px)}
-  .me-head{margin-bottom:4px}
-  .me-nm{font-size:12px}
+  .gmain{grid-template-columns:minmax(0,1fr) 208px;grid-template-rows:minmax(0,1fr);padding:6px 8px;gap:8px}
+  .gside{flex-direction:column;gap:6px}
+  .mezone{padding:5px 9px 6px;bottom:5px;width:min(94%,560px)}
+  .me-head{margin-bottom:3px}
+  .me-nm{font-size:11px}
   .me-ch,.me-bet{font-size:10px}
-  .me-hand{font-size:12px}
-  .me-hand b{font-size:13px}
-  .card.lg{--cw:54px}
-  .card.md{--cw:44px}
-  .card.sm{--cw:38px}
-  .me-cards{min-height:calc(54px * 1.36)}
-  .combo-row{margin-top:4px}
-  .combo-chip{font-size:10px;padding:3px 7px}
-  .seat{width:124px;padding:5px 7px 6px}
-  .seat-av{width:20px;height:20px;font-size:10px}
-  .seat-id .nm{font-size:11px}
-  .seat-id .ch{font-size:10px}
+  .me-row{gap:10px}
+  .me-hand{font-size:11px}
+  .me-hand b{font-size:12px}
+  .card.lg{--cw:46px}
+  .card.md{--cw:38px}
+  .card.sm{--cw:32px}
+  .me-cards{min-height:calc(46px * 1.36)}
+  .combo-row{margin-top:3px}
+  .combo-chip{font-size:9px;padding:2px 6px}
+  .seat{width:112px;padding:4px 6px 5px}
+  .seat-av{width:18px;height:18px;font-size:9px}
+  .seat-id .nm{font-size:10px}
+  .seat-id .ch{font-size:9px}
   .seat-foot .hn,.seat-foot .bet{font-size:9px}
-  .seat-foot{margin-top:3px;min-height:12px}
-  .pot b{font-size:22px}
+  .seat-foot{margin-top:2px;min-height:10px}
+  .seat-cards{margin-top:4px;gap:3px}
+  .pot b{font-size:20px}
+  .pot-lab,.pot-chips{display:none}
   .roundpill{font-size:9px;padding:3px 9px}
   .actionbar{padding:6px 10px 8px;gap:8px}
-  .btn-act{height:40px;min-width:58px;font-size:13px;padding:0 9px}
+  .btn-act{height:38px;min-width:54px;font-size:12px;padding:0 8px}
   .btn-act small{display:none}
-  .turnmeter{min-width:90px;flex:0 1 130px}
+  .turnmeter{min-width:80px;flex:0 1 120px}
   .turnmeter b{font-size:12px}
   .acthint{font-size:11px}
   .handpanel{flex:1 1 100%}
-  .gside{flex-direction:row;gap:6px}
   .logpanel{display:none}
-  .hp-head{padding:6px 9px;font-size:11px}
+  .hp-head{padding:6px 9px;font-size:10px}
   .hp-body{padding:6px 9px 8px}
   .hp-ladder{display:none}
-  .hp-now b{font-size:13px}
-  .checkring{width:96px;height:96px}
-  .checkring b{font-size:36px}
-  .bigbanner b{font-size:22px}
-  .resultcard{padding:12px 14px;width:min(520px,92%)}
-  .rc-title{font-size:17px}
-  .rc-row{font-size:11px;padding:5px 8px}
+  .hp-now b{font-size:12px}
+  .hp-targets{display:none}
+  .checkring{width:84px;height:84px}
+  .checkring b{font-size:32px}
+  .checkring span{font-size:9px}
+  .bigbanner b{font-size:18px}
+  .resultcard{padding:10px 12px;width:min(480px,94%)}
+  .rc-title{font-size:15px}
+  .rc-row{font-size:10px;padding:4px 7px}
+  .rc-foot{margin-top:8px}
 }
 
 /* 스크롤바 */
