@@ -335,11 +335,12 @@
       if (!el) return;
       const pt = pos[i] || { x: 50, y: 20 };
       el.style.left = pt.x + '%';
-      el.style.top = Math.max(3, pt.y - (short ? 9 : 0)) + '%';
+      el.style.top = Math.max(1, pt.y - (short ? 15 : 0)) + '%';
       el.querySelector('.ch').textContent = fmt(p.chips) + '쩐';
       el.querySelector('.nm').textContent = p.nick;
       const ups = visibleCards(p).map((c) => !!c);
-      syncCards(el.querySelector('.seat-cards'), visibleCards(p), p.cards.length >= 3 ? 'sm' : 'md', ups);
+      const sz = p.cards.length >= 3 ? 'xs' : (short ? 'sm' : 'md');
+      syncCards(el.querySelector('.seat-cards'), visibleCards(p), sz, ups);
       const badge = el.querySelector('.seat-badge');
       const st = p.folded ? '다이' : p.allIn ? '올인' : '';
       badge.textContent = st;
