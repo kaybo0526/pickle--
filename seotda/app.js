@@ -578,21 +578,21 @@
   function potChipsSVG(total) {
     const unit = Math.max(1, G.baseStake);
     const n = clamp(Math.round(total / unit), 0, 22);
-    const per = 6;
-    const px = [26, 62, 98, 134];
-    let s = '<svg viewBox="0 0 160 46" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">';
+    const per = 7;
+    const px = [28, 64, 100, 136];
+    let s = '<svg viewBox="0 0 164 52" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">';
     let rest = n;
     for (let c = 0; c < 4 && rest > 0; c++) {
       const cnt = Math.min(per, rest);
       rest -= cnt;
       for (let j = 0; j < cnt; j++) {
-        const y = 40 - j * 4.6;
+        const y = 46 - j * 5.2;
         const gold = (c + j) % 2 === 0;
-        s += `<ellipse cx="${px[c]}" cy="${y}" rx="16" ry="6.4" fill="${gold ? '#e9c877' : '#b3342a'}" stroke="${gold ? '#8a651d' : '#6d1414'}" stroke-width="1"/>`;
-        s += `<ellipse cx="${px[c]}" cy="${y - 1.6}" rx="12" ry="4.2" fill="${gold ? '#f7e3af' : '#c8524a'}" opacity=".55"/>`;
-        s += `<rect x="${px[c] - 2}" y="${y - 1}" width="4" height="2" rx="1" fill="#3a2604" opacity=".25"/>`;
+        s += `<ellipse cx="${px[c]}" cy="${y}" rx="18" ry="7.2" fill="${gold ? '#e9c877' : '#b3342a'}" stroke="${gold ? '#8a651d' : '#6d1414'}" stroke-width="1.1"/>`;
+        s += `<ellipse cx="${px[c]}" cy="${y - 1.9}" rx="13.5" ry="4.8" fill="${gold ? '#f7e3af' : '#c8524a'}" opacity=".6"/>`;
+        s += `<rect x="${px[c] - 2.2}" y="${y - 1.3}" width="4.4" height="2.2" rx="1" fill="#3a2604" opacity=".25"/>`;
       }
-      s += `<ellipse cx="${px[c]}" cy="${40 - cnt * 4.6 + 1}" rx="17" ry="2.2" fill="#000" opacity=".22"/>`;
+      s += `<ellipse cx="${px[c]}" cy="${46 - cnt * 5.2 + 1.4}" rx="19" ry="2.6" fill="#000" opacity=".22"/>`;
     }
     s += '</svg>';
     return s;
@@ -1944,7 +1944,10 @@
     $('#logToggle').onclick = () => ui.logPanel.classList.add('open');
     $('#logClose').onclick = () => ui.logPanel.classList.remove('open');
     const hpToggle = $('#hpToggle');
-    if (hpToggle) hpToggle.onclick = () => ui.handPanel.classList.toggle('open');
+    if (hpToggle) hpToggle.onclick = () => {
+      const open = ui.handPanel.classList.toggle('open');
+      document.body.classList.toggle('hp-open', open);
+    };
     const hpCollapse = $('#hpCollapse');
     if (hpCollapse) hpCollapse.onclick = () => {
       ui.handPanel.classList.toggle('collapsed');
