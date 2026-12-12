@@ -661,10 +661,12 @@
      로그
      --------------------------------------------------------- */
   function logRow(who, what, amt, cls) {
+    if (!T) return;
     T.log.push({ who, what, amt: amt || '', cls: cls || '' });
     if (T.log.length > 80) T.log.shift();
   }
   function logSys(text) {
+    if (!T) return;
     T.log.push({ sys: text });
     if (T.log.length > 80) T.log.shift();
   }
@@ -806,7 +808,7 @@
 
   function sync() {
     renderGame();
-    if (VIEW.role === 'host') publishState();
+    if (VIEW.role === 'host' && T) publishState();
   }
 
   async function checkPhase(sec, label) {
@@ -1544,7 +1546,7 @@
 
   function backToWaiting(tip) {
     ROOM.status = 'waiting';
-    T.phase = 'idle';
+    if (T) T.phase = 'idle';
     ROOM.players.forEach((p) => { p.ready = p.id === ROOM.hostId; });
     // 게임 플레이어 → 방 플레이어 쩐 동기화
     syncPlayersToRoom();
@@ -1614,6 +1616,14 @@
      네트워크 이벤트
      --------------------------------------------------------- */
   function onRoomEvent(msg) {
+    try {
+      handleRoomEvent(msg);
+    } catch (e) {
+      errors.push('room: ' + (e && e.message));
+    }
+  }
+
+  function handleRoomEvent(msg) {
     if (!msg || !msg.t) return;
     const amIHost = VIEW.role === 'host';
 
@@ -1706,9 +1716,9 @@
         id: msg.from, nick, chips: Math.max(100, Number(msg.chips) || 20000),
         ready: false, connected: true,
       });
-      Net.sendRoom({ t: 'joined', to: msg.from, roomId: ROOM.id, room: roomPayload() });
-      logSys(nick + ' 입장');
       syncRoom();
+      if (T) logSys(nick + ' 입장');
+      Net.sendRoom({ t: 'joined', to: msg.from, roomId: ROOM.id, room: roomPayload() });
       return;
     }
     if (msg.t === 'leave') {
