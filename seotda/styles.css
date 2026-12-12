@@ -549,7 +549,7 @@ b,strong{font-weight:800}
   z-index:6;
 }
 .checkoverlay[hidden]{display:none}
-.felt.checking .center{opacity:.12;transition:opacity .3s}
+.felt.checking .center{opacity:0;transition:opacity .25s}
 .checkring{
   width:132px;height:132px;border-radius:50%;display:grid;place-items:center;gap:0;
   background:rgba(4,16,11,.65);border:2px solid rgba(242,214,139,.55);
