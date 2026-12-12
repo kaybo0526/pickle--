@@ -45,6 +45,8 @@
   let cb = {};
   let connecting = null;
 
+  const DBG = { topics: [], subacks: [], connects: 0, closes: 0, reconnects: 0 };
+
   const topic = {
     presence: (id) => `${NS}/presence/${id}`,
     presenceAll: `${NS}/presence/+`,
@@ -120,6 +122,8 @@
 
   function attach() {
     client.on('message', (t, payload) => {
+      DBG.topics.push(t);
+      if (DBG.topics.length > 40) DBG.topics.shift();
       const msg = decode(payload);
       if (!msg) return;
       if (t.startsWith(`${NS}/presence/`)) { knowPresence(msg); return; }
@@ -133,6 +137,7 @@
       }
     });
     client.on('connect', () => {
+      DBG.connects++;
       setStatus('on');
       subs.clear();
       for (const s of [topic.presenceAll, topic.rooms]) sub(s);
@@ -142,9 +147,11 @@
       if (cb.onUp) cb.onUp();
     });
     client.on('close', () => {
+      DBG.closes++;
       if (status !== 'off') setStatus('off');
       stopHeartbeat();
     });
+    client.on('reconnect', () => { DBG.reconnects++; });
     client.on('offline', () => setStatus('off'));
     client.on('error', () => { /* 다음 브로커로 재시도 */ });
   }
@@ -162,7 +169,10 @@
     const key = t;
     if (subs.has(key)) return;
     subs.add(key);
-    client.subscribe(t, { qos: 0 }, () => {});
+    client.subscribe(t, { qos: 0 }, (err, granted) => {
+      DBG.subacks.push({ t, err: err ? String(err.message || err) : '', granted: granted ? granted.length : -1 });
+      if (DBG.subacks.length > 24) DBG.subacks.shift();
+    });
   }
   function unsub(t) {
     subs.delete(t);
@@ -235,6 +245,7 @@
   }
 
   window.SDNet = {
+    get debug() { return { subs: [...subs], topics: DBG.topics.slice(-12), subacks: DBG.subacks.slice(-12), connects: DBG.connects, closes: DBG.closes, reconnects: DBG.reconnects, brokerIdx }; },
     NS, SID, rid,
     get broker() { return BROKERS[brokerIdx % BROKERS.length]; },
     get status() { return status; },
