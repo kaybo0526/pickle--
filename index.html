@@ -1,0 +1,864 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>양일고 주변 헤어샵 분석 · 양평읍 미용실 가격·후기 비교</title>
+<meta name="description" content="경기도 양평군 양평읍 양일고등학교 주변 미용실·헤어샵 14곳을 도보 거리, 가격, 실제 후기, 영업시간 기준으로 정리했습니다. (2026.12.13 기준)">
+<meta name="theme-color" content="#fbf7f2">
+<meta property="og:title" content="양일고 주변 헤어샵 분석">
+<meta property="og:description" content="양평읍 14곳 미용실 — 도보 거리·가격표·실제 후기 비교 (2026.12.13 기준)">
+<meta property="og:type" content="website">
+<style>
+  :root{
+    --bg:#fbf7f2;
+    --bg-soft:#f4ece2;
+    --card:#ffffff;
+    --ink:#1f1b17;
+    --ink-2:#4a423a;
+    --ink-3:#857a6e;
+    --line:#e8ded1;
+    --line-2:#f0e8dd;
+    --accent:#b5613f;
+    --accent-soft:#f7e6dc;
+    --sage:#5f7a63;
+    --sage-soft:#e8efe7;
+    --gold:#a9832f;
+    --gold-soft:#f7efdb;
+    --radius:18px;
+    --shadow:0 1px 2px rgba(63,45,30,.04), 0 8px 24px -12px rgba(63,45,30,.16);
+    --shadow-lg:0 2px 4px rgba(63,45,30,.05), 0 18px 44px -18px rgba(63,45,30,.24);
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html{-webkit-text-size-adjust:100%}
+  body{
+    margin:0;
+    background:var(--bg);
+    color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Pretendard","Malgun Gothic","맑은 고딕",system-ui,sans-serif;
+    font-size:16px;
+    line-height:1.6;
+    letter-spacing:-.01em;
+    word-break:keep-all;
+    overflow-wrap:anywhere;
+  }
+  .wrap{width:100%;max-width:1080px;margin:0 auto;padding:0 20px}
+
+  /* ---------- hero ---------- */
+  header.hero{
+    position:relative;
+    padding:calc(env(safe-area-inset-top) + 44px) 0 30px;
+    background:
+      radial-gradient(120% 90% at 88% -10%, #f6e3d6 0%, rgba(246,227,214,0) 58%),
+      radial-gradient(90% 80% at 0% 0%, #eef2ea 0%, rgba(238,242,234,0) 55%),
+      var(--bg);
+    border-bottom:1px solid var(--line-2);
+  }
+  .kicker{
+    display:inline-flex;align-items:center;gap:7px;
+    font-size:12.5px;font-weight:700;letter-spacing:.02em;
+    color:var(--accent);
+    background:rgba(255,255,255,.72);
+    border:1px solid var(--line);
+    padding:6px 12px;border-radius:999px;
+    backdrop-filter:blur(6px);
+  }
+  .kicker .dot{width:6px;height:6px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+  h1{
+    margin:16px 0 0;
+    font-size:clamp(27px,7.4vw,42px);
+    line-height:1.24;
+    letter-spacing:-.035em;
+    font-weight:800;
+  }
+  h1 em{font-style:normal;color:var(--accent);}
+  .sub{
+    margin:14px 0 0;max-width:56ch;
+    color:var(--ink-2);font-size:15px;line-height:1.68;
+  }
+  .meta-row{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}
+  .meta-pill{
+    display:inline-flex;align-items:center;gap:6px;
+    font-size:12.5px;color:var(--ink-2);
+    background:var(--card);border:1px solid var(--line);
+    padding:7px 12px;border-radius:10px;font-weight:600;
+    box-shadow:0 1px 1px rgba(63,45,30,.03);
+  }
+  .meta-pill b{color:var(--ink);font-weight:700}
+
+  /* ---------- quick picks ---------- */
+  section.block{padding:36px 0 4px}
+  .sec-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-bottom:16px}
+  h2{
+    margin:0;font-size:19px;font-weight:800;letter-spacing:-.03em;
+    display:flex;align-items:center;gap:9px;
+  }
+  h2::before{content:"";width:4px;height:18px;border-radius:2px;background:var(--accent);display:block}
+  .sec-sub{margin:0;font-size:12.5px;color:var(--ink-3);font-weight:600}
+
+  .picks{
+    display:grid;gap:12px;
+    grid-template-columns:repeat(auto-fit,minmax(230px,1fr));
+  }
+  .pick{
+    position:relative;overflow:hidden;
+    background:var(--card);border:1px solid var(--line);
+    border-radius:var(--radius);padding:16px 17px 17px;
+    box-shadow:var(--shadow);
+    text-decoration:none;color:inherit;
+    display:flex;flex-direction:column;gap:6px;
+    transition:transform .18s ease, box-shadow .18s ease, border-color .18s ease;
+  }
+  .pick:hover{transform:translateY(-2px);box-shadow:var(--shadow-lg);border-color:#dccdbb}
+  .pick .tag{
+    font-size:11px;font-weight:800;letter-spacing:.04em;
+    color:var(--accent);background:var(--accent-soft);
+    align-self:flex-start;padding:4px 9px;border-radius:7px;
+  }
+  .pick.g .tag{color:var(--sage);background:var(--sage-soft)}
+  .pick.y .tag{color:var(--gold);background:var(--gold-soft)}
+  .pick .name{font-size:17px;font-weight:800;letter-spacing:-.03em}
+  .pick .why{font-size:13px;color:var(--ink-2);line-height:1.55}
+  .pick .val{font-size:12.5px;color:var(--ink-3);font-weight:600;margin-top:2px}
+
+  /* ---------- toolbar ---------- */
+  .toolbar{
+    position:sticky;top:0;z-index:40;
+    margin-top:26px;
+    padding:12px 0 12px;
+    background:rgba(251,247,242,.9);
+    backdrop-filter:blur(14px) saturate(1.4);
+    border-bottom:1px solid var(--line);
+  }
+  .tool-inner{display:flex;gap:9px;align-items:center;flex-wrap:wrap}
+  .search{
+    position:relative;flex:1 1 200px;min-width:0;
+  }
+  .search svg{position:absolute;left:12px;top:50%;transform:translateY(-50%);opacity:.45}
+  .search input{
+    width:100%;height:44px;border-radius:12px;
+    border:1px solid var(--line);background:var(--card);
+    padding:0 12px 0 36px;font:inherit;font-size:14.5px;color:var(--ink);
+    outline:none;transition:border-color .15s, box-shadow .15s;
+  }
+  .search input::placeholder{color:#a89d90}
+  .search input:focus{border-color:#cfb49c;box-shadow:0 0 0 3px rgba(181,97,63,.1)}
+  select{
+    height:44px;border-radius:12px;border:1px solid var(--line);
+    background:var(--card);color:var(--ink);font:inherit;font-size:14px;font-weight:600;
+    padding:0 34px 0 13px;
+    appearance:none;-webkit-appearance:none;
+    background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none'><path d='M1 1.5 6 6.5 11 1.5' stroke='%23857a6e' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'/></svg>");
+    background-repeat:no-repeat;background-position:right 13px center;
+    outline:none;cursor:pointer;
+  }
+  select:focus{border-color:#cfb49c;box-shadow:0 0 0 3px rgba(181,97,63,.1)}
+  .chips{display:flex;gap:7px;overflow-x:auto;padding:10px 0 2px;margin:0 -20px;padding-left:20px;padding-right:20px;scrollbar-width:none}
+  .chips::-webkit-scrollbar{display:none}
+  .chip{
+    flex:0 0 auto;
+    border:1px solid var(--line);background:var(--card);color:var(--ink-2);
+    font:inherit;font-size:13px;font-weight:700;
+    padding:8px 14px;border-radius:999px;cursor:pointer;white-space:nowrap;
+    transition:.15s;
+  }
+  .chip[aria-pressed="true"]{background:var(--ink);border-color:var(--ink);color:#fff}
+  .count{font-size:12.5px;color:var(--ink-3);font-weight:600;margin:14px 0 12px;display:block}
+  .count b{color:var(--accent)}
+
+  /* ---------- table ---------- */
+  .table-wrap{
+    display:none;
+    border:1px solid var(--line);border-radius:var(--radius);
+    overflow:hidden;background:var(--card);box-shadow:var(--shadow);
+  }
+  table{width:100%;border-collapse:collapse;font-size:13.5px}
+  thead th{
+    text-align:left;font-size:11.5px;letter-spacing:.04em;text-transform:uppercase;
+    color:var(--ink-3);font-weight:800;
+    background:#faf5ee;padding:11px 12px;border-bottom:1px solid var(--line);
+    white-space:nowrap;
+  }
+  tbody td{padding:12px;border-bottom:1px solid var(--line-2);vertical-align:middle}
+  tbody tr:last-child td{border-bottom:0}
+  tbody tr:hover{background:#fdfaf6}
+  td.nm{font-weight:800;letter-spacing:-.02em;white-space:nowrap}
+  td.nm small{display:block;font-weight:600;color:var(--ink-3);font-size:11.5px;letter-spacing:0}
+  .rating-badge{display:inline-flex;align-items:center;gap:4px;font-weight:800;font-size:13px;white-space:nowrap}
+  .rating-badge span{color:var(--ink-3);font-weight:600;font-size:11.5px}
+  .ge{color:var(--ink-3);font-weight:600;font-size:12.5px}
+  .tlink{color:var(--accent);font-weight:800;text-decoration:none;font-size:12.5px}
+  .tlink:hover{text-decoration:underline}
+
+  /* ---------- cards ---------- */
+  .cards{display:grid;gap:14px;grid-template-columns:1fr}
+  .card{
+    background:var(--card);border:1px solid var(--line);
+    border-radius:var(--radius);box-shadow:var(--shadow);
+    overflow:hidden;
+    animation:rise .35s ease both;
+  }
+  @keyframes rise{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+  .card-top{padding:17px 18px 0}
+  .card-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+  .card-name{font-size:19px;font-weight:800;letter-spacing:-.035em;line-height:1.3;margin:0}
+  .rank{
+    flex:0 0 auto;width:27px;height:27px;border-radius:9px;
+    background:var(--bg-soft);color:var(--ink-3);
+    display:grid;place-items:center;font-size:12px;font-weight:800;
+  }
+  .card-addr{margin:5px 0 0;font-size:12.5px;color:var(--ink-3);line-height:1.5}
+  .badges{display:flex;flex-wrap:wrap;gap:6px;margin-top:11px}
+  .b{
+    font-size:11.5px;font-weight:800;padding:4px 9px;border-radius:7px;
+    background:var(--bg-soft);color:var(--ink-2);white-space:nowrap;
+  }
+  .b.walk{background:var(--accent-soft);color:var(--accent)}
+  .b.men{background:#e9eff3;color:#41657c}
+  .b.stu{background:var(--sage-soft);color:var(--sage)}
+  .b.one{background:var(--gold-soft);color:var(--gold)}
+  .b.park{background:#eceff6;color:#55617e}
+
+  .rating-row{
+    display:grid;grid-template-columns:repeat(3,1fr);gap:8px;
+    margin:15px 18px 0;padding:12px;border-radius:12px;
+    background:#faf6f0;border:1px solid var(--line-2);
+  }
+  .rk{text-align:center;min-width:0}
+  .rk .src{font-size:10.5px;font-weight:800;color:var(--ink-3);letter-spacing:.03em;display:block;margin-bottom:2px}
+  .rk .sc{font-size:16px;font-weight:800;letter-spacing:-.02em;line-height:1.2}
+  .rk .sc.na{color:#2f9e44}
+  .rk .cnt{font-size:10.5px;color:var(--ink-3);font-weight:600;display:block}
+  .rk.empty .sc{font-size:13px;color:#b9afa2;font-weight:700}
+  .rk .sc.small{font-size:12px;color:var(--ink-3);font-weight:800}
+
+  .price-box{margin:14px 18px 0;border:1px dashed #e3d5c3;border-radius:12px;padding:12px 13px;background:#fffdfa}
+  .price-title{font-size:11.5px;font-weight:800;color:var(--ink-3);letter-spacing:.03em;margin:0 0 8px;display:flex;justify-content:space-between;align-items:center}
+  .price-title em{font-style:normal;font-weight:700;color:var(--accent);font-size:10.5px}
+  .plist{display:grid;grid-template-columns:1fr auto;gap:6px 12px;margin:0;font-size:13px}
+  .plist dt{color:var(--ink-2);font-weight:600}
+  .plist dd{margin:0;text-align:right;font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap}
+  .plist dt.hl, .plist dd.hl{color:var(--accent)}
+  .pnone{margin:0;font-size:12.5px;color:var(--ink-3);line-height:1.6}
+
+  .info{margin:14px 18px 0;display:grid;gap:7px}
+  .irow{display:flex;gap:9px;font-size:13px;line-height:1.5;align-items:flex-start}
+  .irow .k{flex:0 0 62px;font-size:11.5px;font-weight:800;color:var(--ink-3);padding-top:2px;letter-spacing:.02em}
+  .irow .v{color:var(--ink-2);font-weight:600;min-width:0}
+  .irow .v b{font-weight:800;color:var(--ink)}
+
+  .proscons{margin:14px 18px 0;display:grid;gap:10px}
+  .pc{display:grid;gap:3px}
+  .pc .h{font-size:11.5px;font-weight:800;letter-spacing:.03em}
+  .pc.plus .h{color:var(--sage)}
+  .pc.minus .h{color:var(--accent)}
+  .pc ul{margin:0;padding-left:15px;display:grid;gap:3px}
+  .pc li{font-size:12.8px;color:var(--ink-2);line-height:1.55}
+  .pc li::marker{color:#c9bcac}
+
+  .quote{
+    margin:12px 18px 0;padding:11px 13px;border-left:3px solid #e6d3c2;
+    background:#fdf8f3;border-radius:0 10px 10px 0;
+    font-size:12.5px;color:var(--ink-2);line-height:1.62;
+  }
+  .quote .who{display:block;margin-top:5px;font-size:11px;color:var(--ink-3);font-weight:700}
+
+  .actions{display:flex;gap:8px;margin:15px 18px 18px;flex-wrap:wrap}
+  .btn{
+    flex:1 1 auto;min-width:110px;
+    display:inline-flex;align-items:center;justify-content:center;gap:6px;
+    height:42px;border-radius:11px;text-decoration:none;
+    font-size:13.5px;font-weight:800;letter-spacing:-.01em;
+    border:1px solid var(--line);background:var(--card);color:var(--ink);
+    transition:.15s;
+  }
+  .btn:hover{border-color:#dccdbb;background:#fffaf4}
+  .btn.primary{background:var(--ink);border-color:var(--ink);color:#fff}
+  .btn.primary:hover{background:#332b24}
+
+  .empty{
+    text-align:center;padding:52px 20px;color:var(--ink-3);
+    border:1px dashed var(--line);border-radius:var(--radius);background:#fffdfa;
+  }
+  .empty b{display:block;color:var(--ink);font-size:15px;margin-bottom:6px}
+
+  /* ---------- notes ---------- */
+  section.notes{padding:44px 0 80px}
+  .note-card{
+    background:var(--card);border:1px solid var(--line);border-radius:var(--radius);
+    padding:20px;box-shadow:var(--shadow);
+  }
+  .note-card h3{margin:0 0 10px;font-size:15px;font-weight:800;letter-spacing:-.02em}
+  .note-card p, .note-card li{font-size:13px;color:var(--ink-2);line-height:1.7}
+  .note-card ul{margin:0 0 4px;padding-left:17px;display:grid;gap:5px}
+  .note-card p{margin:0 0 10px}
+  .srcs{display:grid;gap:8px;margin-top:14px}
+  .src{display:flex;gap:10px;font-size:12.5px;color:var(--ink-2);line-height:1.6;padding-top:8px;border-top:1px solid var(--line-2)}
+  .src .n{flex:0 0 74px;font-weight:800;color:var(--ink-3);font-size:11.5px;letter-spacing:.02em;padding-top:1px}
+
+  footer{
+    border-top:1px solid var(--line);background:var(--bg-soft);
+    padding:26px 0 calc(34px + env(safe-area-inset-bottom));
+    text-align:center;color:var(--ink-3);font-size:12px;line-height:1.7;
+  }
+  footer b{color:var(--ink-2)}
+  .totop{display:inline-block;margin-top:10px;color:var(--accent);font-weight:800;text-decoration:none;font-size:12.5px}
+
+  /* ---------- responsive ---------- */
+  @media (min-width:620px){
+    .cards{grid-template-columns:repeat(2,1fr)}
+    .wrap{padding:0 28px}
+    .chips{margin:0;padding-left:0;padding-right:0}
+    .toolbar{position:static;background:transparent;backdrop-filter:none;border-bottom:0;padding-top:0}
+  }
+  @media (min-width:960px){
+    header.hero{padding-top:64px}
+    .table-wrap{display:block}
+    .cards{grid-template-columns:repeat(3,1fr)}
+    .card-name{font-size:17.5px}
+    .rating-row{margin-left:16px;margin-right:16px;padding:10px 8px}
+    .price-box,.info,.proscons,.quote,.actions{margin-left:16px;margin-right:16px}
+    .card-top{padding-left:16px;padding-right:16px}
+    .plist{font-size:12.5px}
+    .count{margin-top:22px}
+  }
+  @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <div class="wrap">
+    <span class="kicker"><span class="dot"></span>2026.12.13 기준 · 직접 조사</span>
+    <h1>양일고 주변 <em>헤어샵</em><br>한눈에 비교</h1>
+    <p class="sub">
+      경기도 양평군 양평읍 <b>양일고등학교</b>에서 걸어갈 수 있는 미용실·헤어샵 <b>14곳</b>을
+      도보 시간, 실제 가격표, 손님 후기, 영업시간으로 정리했습니다.
+      확인되지 않은 가격은 비워 두었습니다.
+    </p>
+    <div class="meta-row">
+      <span class="meta-pill">📍 <b>양일고등학교</b> 관문2길 9</span>
+      <span class="meta-pill">🚶 도보 <b>4~41분</b></span>
+      <span class="meta-pill">💰 학생컷 <b>1만원대</b>부터</span>
+      <span class="meta-pill">🗂️ <b>14곳</b> 분석</span>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+
+  <!-- quick picks -->
+  <section class="block" id="picks">
+    <div class="sec-head">
+      <h2>먼저 볼 만한 곳</h2>
+      <p class="sec-sub">상황별 4곳</p>
+    </div>
+    <div class="picks">
+      <a class="pick" href="#s2">
+        <span class="tag">가장 가까움</span>
+        <span class="name">신정아헤어</span>
+        <span class="why">양일고에서 도보 4분, 300m. 수업 끝나고 잠깐 들르기 좋은 거리.</span>
+        <span class="val">단, 리뷰 평가가 갈립니다 ↓</span>
+      </a>
+      <a class="pick g" href="#s9">
+        <span class="tag">가성비 1위</span>
+        <span class="name">오땡큐헤어 양평점</span>
+        <span class="why">남학생 컷 10,000원 · 여학생 12,000원. 네이버 별점 4.93(평점 23명).</span>
+        <span class="val">1인 예약제 · 도보 20분</span>
+      </a>
+      <a class="pick y" href="#s11">
+        <span class="tag">리뷰 최다</span>
+        <span class="name">KES미용실</span>
+        <span class="why">네이버 리뷰 1,138건. 학생컷 15,000원에 펌·염색 라인업이 가장 넓습니다.</span>
+        <span class="val">단, 월·화 휴무 · 도보 20분</span>
+      </a>
+      <a class="pick" href="#s5">
+        <span class="tag">남성컷 특화</span>
+        <span class="name">맨스클럽</span>
+        <span class="why">이름 그대로 남성 전문. 구글 리뷰 47건으로 동네에서 표본이 많은 편.</span>
+        <span class="val">도보 9분 · 일요일 휴무</span>
+      </a>
+    </div>
+  </section>
+
+  <!-- toolbar -->
+  <div class="toolbar" id="toolbar">
+    <div class="tool-inner">
+      <label class="search">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="11" cy="11" r="7" stroke="#857a6e" stroke-width="2"/><path d="m16.5 16.5 4 4" stroke="#857a6e" stroke-width="2" stroke-linecap="round"/></svg>
+        <input id="q" type="search" placeholder="샵 이름·주소로 검색" autocomplete="off" aria-label="헤어샵 검색">
+      </label>
+      <select id="sort" aria-label="정렬 기준">
+        <option value="walk">거리 가까운 순</option>
+        <option value="price">컷 가격 싼 순</option>
+        <option value="naver">네이버 리뷰 많은 순</option>
+        <option value="kakao">카카오 별점 높은 순</option>
+        <option value="google">구글 평점 높은 순</option>
+      </select>
+    </div>
+    <div class="chips" id="chips">
+      <button class="chip" data-f="all" aria-pressed="true">전체</button>
+      <button class="chip" data-f="student" aria-pressed="false">학생컷 가격 공개</button>
+      <button class="chip" data-f="men" aria-pressed="false">남성컷 특화</button>
+      <button class="chip" data-f="alone" aria-pressed="false">1인 예약제</button>
+      <button class="chip" data-f="park" aria-pressed="false">주차 가능</button>
+      <button class="chip" data-f="sunday" aria-pressed="false">일요일 영업</button>
+    </div>
+  </div>
+
+  <span class="count" id="count"></span>
+
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>헤어샵</th>
+          <th>양일고에서</th>
+          <th>네이버</th>
+          <th>카카오</th>
+          <th>구글</th>
+          <th>컷 가격</th>
+          <th>휴무</th>
+          <th>지도</th>
+        </tr>
+      </thead>
+      <tbody id="tbody"></tbody>
+    </table>
+  </div>
+
+  <div class="cards" id="cards" style="margin-top:16px"></div>
+
+  <!-- notes -->
+  <section class="notes" id="notes">
+    <div class="sec-head">
+      <h2>읽는 방법 &amp; 출처</h2>
+    </div>
+    <div class="note-card">
+      <h3>숫자를 읽을 때</h3>
+      <ul>
+        <li><b>거리·도보 시간</b>은 카카오맵 도보 경로 기준(양일고등학교 → 각 매장)입니다. 횡단보도·골목을 반영한 실제 보행 경로라 직선거리보다 깁니다.</li>
+        <li><b>평점은 채널마다 다릅니다.</b> 네이버 플레이스는 예약 후 작성된 리뷰가 많고, 카카오맵·구글은 예약 없이 지나가며 남긴 리뷰가 섞입니다. 같은 매장도 숫자가 크게 벌어질 수 있어 세 채널을 모두 표시했습니다.</li>
+        <li><b>리뷰 수가 적은 곳(2~5건)의 별점</b>은 한두 명의 평가로도 크게 흔들립니다. 5.0이어도 "검증된 최고"가 아니라 "아직 나쁜 말이 없다"에 가깝습니다.</li>
+        <li><b>가격</b>은 매장이 네이버 플레이스에 <u>공개한 기본가</u>입니다. 기장 추가(어깨 아래 +2~3만원, 가슴 아래 +3~4만원), 샴푸비 별도, 할인 전 가격인 경우가 있어 방문 전 확인이 필요합니다.</li>
+        <li><b>가격 미공개</b>로 표시한 곳은 가격표를 게시하지 않은 매장입니다. 추정하지 않았습니다.</li>
+      </ul>
+      <h3 style="margin-top:18px">출처</h3>
+      <div class="srcs">
+        <div class="src"><span class="n">지도·경로</span><span>카카오맵 장소 정보 및 도보 경로 API (거리·소요시간·영업시간)</span></div>
+        <div class="src"><span class="n">평점·후기</span><span>네이버 플레이스 방문자 리뷰, 카카오맵 방문 후기, 구글 맵스 평점 — 2026.12.13 조회</span></div>
+        <div class="src"><span class="n">가격</span><span>네이버 플레이스 '가격' 탭에 매장이 등록한 메뉴 (2026.12.13 조회)</span></div>
+        <div class="src"><span class="n">영업시간</span><span>카카오맵·네이버 플레이스 표기 및 매장 안내 블로그</span></div>
+      </div>
+      <p style="margin-top:16px;font-size:12.5px;color:var(--ink-3)">
+        이 페이지는 공개된 정보를 정리한 참고 자료입니다. 가격·영업시간·휴무일은 예고 없이 바뀌므로,
+        결제 전 매장에 직접 확인하시고 방문을 결정하세요. 리뷰 문장은 원문을 줄여 옮긴 것이며, 매장과 이해관계가 없습니다.
+      </p>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <b>양일고 주변 헤어샵 분석</b><br>
+    경기도 양평군 양평읍 · 2026년 12월 13일 기준 · 14곳<br>
+    <a class="totop" href="#picks">↑ 맨 위로</a>
+  </div>
+</footer>
+
+<script>
+const SCHOOL = {name:"양일고등학교", addr:"경기 양평군 양평읍 관문2길 9"};
+
+/* r = 평점, n = 리뷰 수. null = 해당 채널에 평점 없음 */
+const DATA = [
+  {
+    id:"s1", name:"신정아헤어", addr:"경기 양평군 양평읍 관문길 24 1층",
+    phone:"031-773-8391", walkMin:4, walkKm:0.3,
+    hours:"매일 09:30 – 18:30", closed:"휴무일 표기 없음", sunday:true,
+    tags:{men:false, student:false, alone:false, park:false},
+    naver:null, kakao:{r:1.0,n:2}, google:{r:4.6,n:14},
+    minCut:null, prices:null,
+    pros:["양일고 정문에서 가장 가까운 곳 — 도보 4분, 300m","구글 평점 4.6 (14건)으로 무난한 편","매일 09:30–18:30, 일요일도 영업"],
+    cons:["카카오 후기 2건은 모두 1.0점 — '급해서 갔는데 5분 만에 커트를 끝냈다'는 지적","채널 간 평가 격차가 큼(카카오 1.0 vs 구글 4.6)","가격표 미공개"],
+    quote:{t:"급해서 커트하러 갔는데 역대급 망작. … 커트는 그냥 생각없이 막 자르시네요.",who:"카카오맵 후기 · 2024.03 · 별점 1.0"},
+    links:{kakao:"http://place.map.kakao.com/1468190461"}
+  },
+  {
+    id:"s2", name:"최미용실", addr:"경기 양평군 양평읍 관문길 10 1층",
+    phone:"031-772-9730", walkMin:6, walkKm:0.4,
+    hours:"영업시간 미확인", closed:"미확인", sunday:false,
+    tags:{men:false, student:false, alone:false, park:true},
+    naver:null, kakao:{r:5.0,n:2}, google:null,
+    minCut:null, prices:null,
+    pros:["카카오 후기 모두 5.0 — '원장님 인심이 좋고 커트도 잘한다'","'가격도 저렴함' 언급 (2021년 후기)","주차 태그 있음"],
+    cons:["후기 2건뿐이고 최신이 2023년 — 최근 상태는 알 수 없음","'오전에는 사람이 많다'는 후기, 짧은 시술은 저녁 추천","가격·영업시간 미공개"],
+    quote:{t:"미용실 사장님께서 머리를 기막히게 잘 잘라주시고 인심도 좋으신 편. 가격도 저렴함. 오전중에는 사람이 많아서 … 저녁 시간대에 가는 것을 추천함.",who:"카카오맵 후기 · 2021.04 · 별점 5.0"},
+    links:{kakao:"http://place.map.kakao.com/10844335"}
+  },
+  {
+    id:"s3", name:"유미미용실", addr:"경기 양평군 양평읍 관문길8번길 7-10",
+    phone:"031-771-7063", walkMin:7, walkKm:0.5,
+    hours:"영업시간 미확인", closed:"미확인", sunday:false,
+    tags:{men:false, student:false, alone:false, park:false},
+    naver:null, kakao:{r:5.0,n:2}, google:null,
+    minCut:null, prices:null,
+    pros:["카카오 별점 5.0 (2건) — 키워드는 가격·전문성·친절","양평역 2번 출구에서 395m, 관문길 골목 안쪽이라 조용함"],
+    cons:["리뷰 2건뿐이고 본문이 공개되지 않아 구체적 판단이 어려움","가격·영업시간 미공개 — 방문 전 전화 확인 필요"],
+    quote:null,
+    links:{kakao:"http://place.map.kakao.com/17286888"}
+  },
+  {
+    id:"s4", name:"플라타헤어", addr:"경기 양평군 양평읍 중앙로 64-4",
+    phone:"031-8079-7089", walkMin:8, walkKm:0.5,
+    hours:"월–금 10:00 – 19:00 · 토 10:00 – 17:00", closed:"매주 일요일", sunday:false,
+    tags:{men:false, student:false, alone:false, park:false},
+    naver:null, kakao:{r:5.0,n:3}, google:null,
+    minCut:null, prices:null,
+    pros:["카카오 리뷰 3건 전부 5.0, 세 명 모두 '전문성'과 '친절'에 체크","2024년 2월 개업한 신규 매장 — 시설이 깨끗할 가능성","에이바헤어와 같은 중앙로 64번지 블록, 접근성 좋음"],
+    cons:["리뷰 3건뿐 — 아직 표본이 얇음","일요일 휴무, 토요일은 17시 마감","가격표 미공개"],
+    quote:null,
+    links:{kakao:"http://place.map.kakao.com/1860418855"}
+  },
+  {
+    id:"s5", name:"맨스클럽", addr:"경기 양평군 양평읍 양평시장1길 16 2층",
+    phone:"031-775-6013", walkMin:9, walkKm:0.6,
+    hours:"월–금 10:00 – 19:00 · 토 10:00 – 18:00", closed:"매주 일요일", sunday:false,
+    tags:{men:true, student:false, alone:false, park:false},
+    naver:null, kakao:{r:4.2,n:5}, google:{r:4.2,n:47},
+    minCut:null, prices:null,
+    pros:["남성 컷 중심 매장 — 남자 머리 손질이 주력","구글 리뷰 47건으로 양평읍 안에서 표본이 많은 편, 평점 4.2","양평시장 안쪽이라 시장 볼 때 같이 들르기 좋음"],
+    cons:["리뷰 본문이 공개되지 않아 구체적 강·약점 파악 불가","일요일 휴무, 평일 19시 마감","가격표 미공개"],
+    quote:null,
+    links:{kakao:"http://place.map.kakao.com/11786542"}
+  },
+  {
+    id:"s6", name:"에이바헤어 경기양평점", addr:"경기 양평군 양평읍 중앙로 64-22 2층",
+    phone:"0507-1371-2896", walkMin:11, walkKm:0.7,
+    hours:"매일 10:00 – 20:00 (매장 안내 기준)", closed:"휴무일 표기 없음 · 확인 필요", sunday:true,
+    tags:{men:true, student:true, alone:false, park:true},
+    naver:{r:null,n:1015}, kakao:{r:3.4,n:5}, google:null,
+    minCut:17000,
+    prices:[
+      ["학생컷","17,000원"],["남성컷","19,000원"],["여성컷","21,000원"],
+      ["커트 + 다운펌","38,000원"],["남성 펌","70,000원"],["일반펌","77,000원"],
+      ["매직스트레이트","160,000원"],["볼륨매직","170,000원"],["매직셋팅펌","180,000원"],
+      ["남성 볼륨매직","120,000원"],["뿌리염색","66,000원"],["전체염색","100,000원"],
+      ["모발클리닉","60,000원"]
+    ],
+    pros:["네이버 리뷰 1,015건 — 양평읍 최대 규모 중 하나. '원하는 스타일로 잘해줘요' 801명, '친절해요' 672명, '시술이 꼼꼼해요' 477명","남자 커트 후기 다수 — '남자머리는 남자쌤이 잘한다는 개똥지론인데 커트 잘하시고 관리법도 자세히 설명해주셔서'","학생컷 17,000원·남성컷 19,000원, 가격표를 투명하게 공개","스타일리스트별 예약(하준·도이·희연·제니 등)이 가능"],
+    cons:["카카오 별점은 3.4(5건) — 2026.10 '머리하느라 4시간 앉아있었는데' 1점 후기 존재","샴푸비가 별도라는 안내가 후기에 있음","표기 가격이 '할인 전 가격'이라 실제 결제액은 다를 수 있음","기장 추가: 어깨 아래 +30,000 / 가슴 아래 +40,000"],
+    quote:{t:"지인의 소개로 처음 가서 남자 원장님께 커트했어요. 편안하고 과장됨 없이 잘 잘라주셨고, 고객의 요구에 귀 기울여주시는 점이 좋았어요.",who:"카카오맵 후기 · 2026.07 · 별점 5.0"},
+    links:{kakao:"http://place.map.kakao.com/1612246571", naver:"https://m.place.naver.com/hairshop/1511120688"}
+  },
+  {
+    id:"s7", name:"빅토리아헤어", addr:"경기 양평군 양평읍 양근로 194",
+    phone:"031-773-5905", walkMin:14, walkKm:0.9,
+    hours:"영업시간 미확인", closed:"매주 화요일", sunday:false,
+    tags:{men:false, student:false, alone:false, park:false},
+    naver:null, kakao:{r:3.0,n:2}, google:null,
+    minCut:null, prices:null,
+    pros:["2014년 개업한 오래된 매장 — 동네 단골 기반","'C컬 펌·커트 맘에 들었다, 원장님 전문적인 느낌' 후기(2022)","의자 8석 규모로 대기 공간이 있는 편"],
+    cons:["카카오 별점 3.0 — '펌이 2주 만에 풀려서 전화했더니 내가 관리 못한 탓이라 했다'는 2019년 1점 후기","후기 2건 모두 2019·2022년 — 최근 평가가 아님","화요일 휴무, 가격표 미공개"],
+    quote:{t:"펌이 2주만에 풀려서 전화를 했더니 내가 관리 못했거나 상하거나 머리에 힘이 없어서…",who:"카카오맵 후기 · 2019.05 · 별점 1.0"},
+    links:{kakao:"http://place.map.kakao.com/23210297"}
+  },
+  {
+    id:"s8", name:"차올라헤어", addr:"경기 양평군 양평읍 중앙로 12 그린아파트 2차 1층",
+    phone:"0507-1329-2677", walkMin:15, walkKm:1.0,
+    hours:"10:00 – 20:00 (매장 안내 기준)", closed:"매주 일요일", sunday:false,
+    tags:{men:true, student:true, alone:true, park:true},
+    naver:{r:null,n:551}, kakao:null, google:null,
+    minCut:20000,
+    prices:[
+      ["학생컷","20,000원"],["남성컷","20,000원"],["여성컷","22,000원"],
+      ["디자인펌 S / M / L","70,000 / 80,000 / 90,000원"],
+      ["디지털펌·매직 S (클리닉 포함)","135,000원"],
+      ["매직셋팅 S (클리닉 포함)","165,000원"],
+      ["뿌리염색","50,000원"],["염색 S / M","70,000 / 80,000원"],
+      ["클리닉","50,000원"]
+    ],
+    pros:["네이버 리뷰 551건 — '원하는 스타일로 잘해줘요' 293명, '시술이 꼼꼼해요' 266명, '가격이 합리적이에요' 86명","1인 예약제 — '다른 예약자 없이 내 머리에만 집중해주는 시스템'이 차별점이라는 단골 후기","남자아이 커트도 '바리깡으로 슥슥이 아니라 두상에 맞춰 꼼꼼히' 잘라준다는 후기","주차 편하다는 언급 여러 건"],
+    cons:["1인 운영이라 예약이 잘 차는 편 — '예약하기 힘들지만 매번 오는 곳'","일요일 휴무, 20시 마감","펌·염색 가격대가 높은 편(매직셋팅 16.5만원~)"],
+    quote:{t:"남자아이 머리 자르러 첫 방문했는데 왜 예약이 힘든지 알겠어요. … 여기는 오래걸려도 개개인 두상에 맞춰서 꼼꼼히 잘라주시고 … 만족도 너무 높고 앞으로 단골 예약이에요.",who:"네이버 플레이스 방문자 리뷰 · 2026.10"},
+    links:{naver:"https://m.place.naver.com/hairshop/1045991358"}
+  },
+  {
+    id:"s9", name:"오땡큐헤어 양평점", addr:"경기 양평군 양평읍 남북로 88 2층",
+    phone:"0507-1480-2451", walkMin:20, walkKm:1.2,
+    hours:"영업시간 미확인 (10:00 오픈 표기)", closed:"매주 일요일", sunday:false,
+    tags:{men:true, student:true, alone:true, park:true},
+    naver:{r:4.93,n:102}, kakao:null, google:null,
+    minCut:10000,
+    prices:[
+      ["남학생 / 유아 컷트","10,000원"],["여학생 컷트","12,000원"],
+      ["남자 컷트","13,000원"],["여자 컷트","15,000원"],
+      ["일반펌","40,000–70,000원"],["매직스트레이트","60,000–100,000원"],
+      ["볼륨매직스트레이트","80,000–120,000원"],["셋팅펌","90,000–110,000원"],
+      ["매직셋팅펌","130,000–150,000원"],
+      ["뿌리염색(어두운 새치)","25,000원"],["두피 스케일링","23,000원"]
+    ],
+    pros:["학생 컷이 양평읍에서 가장 저렴 — 남학생 10,000원 / 여학생 12,000원","네이버 별점 4.93 (평점 참여 23명, 리뷰 102건). '가격이 합리적이에요' 39명","'남자 머리를 잘해요' 태그가 붙은 후기 다수 — 가르마펌·다운펌 후기","1인 예약제, 주차·발렛 가능","리뷰에 '양평 가성비 미용실'이라는 제목이 반복될 정도로 가성비 평가가 일관됨"],
+    cons:["일요일 휴무","롯데마트 방향이라 양일고에서는 도보 20분(1.2km)","리뷰가 예약 고객 중심이라 호평 편향 가능성"],
+    quote:{t:"1인 예약제로 좋고 원장님 정성, 기술, 약품 가성비 모든게 너무 맘에 들게 해 주세요. … 내 머리 특성은 내가 제일 아니까 얘기 듣고 반영해 주는 데가 별로 없잖아요.",who:"네이버 플레이스 방문자 리뷰 · 2026.12"},
+    links:{naver:"https://m.place.naver.com/hairshop/2040761051"}
+  },
+  {
+    id:"s10", name:"우리헤어샵", addr:"경기 양평군 양평읍 시민로 93",
+    phone:"031-775-5110", walkMin:20, walkKm:1.2,
+    hours:"매일 09:00 – 19:00", closed:"휴무일 표기 없음", sunday:true,
+    tags:{men:false, student:false, alone:false, park:false},
+    naver:null, kakao:{r:5.0,n:2}, google:{r:4.8,n:5},
+    minCut:null, prices:null,
+    pros:["카카오 5.0(2건)·구글 4.8(5건)으로 두 채널 모두 높음","키워드는 '친절' 2명, '가격' 1명","매일 09:00–19:00로 일요일도 영업"],
+    cons:["리뷰가 2~5건 수준이라 표본이 얇음","가격표 미공개","도보 20분(1.2km)으로 가까운 편은 아님"],
+    quote:null,
+    links:{kakao:"http://place.map.kakao.com/9296429"}
+  },
+  {
+    id:"s11", name:"KES미용실", addr:"경기 양평군 양평읍 남북로 79 1층",
+    phone:"031-773-2110", walkMin:20, walkKm:1.3,
+    hours:"09:00 – 18:00", closed:"매주 월요일 · 화요일", sunday:true,
+    tags:{men:true, student:true, alone:false, park:false},
+    naver:{r:null,n:1138}, kakao:null, google:{r:4.8,n:11},
+    minCut:15000,
+    prices:[
+      ["학생컷","15,000원"],["성인컷","18,000원"],["컷 + 다운펌","38,000원"],
+      ["여성 일반펌","66,000원"],["남성 일반펌","77,000원"],
+      ["셋팅펌","120,000원"],["매직","120,000원"],["볼륨매직","150,000원"],
+      ["매직셋팅","180,000원"],["남성 아이롱펌","150,000원"],
+      ["뿌리염색","55,000원"],["전체염색","77,000원"],
+      ["베이직 클리닉","55,000원"],["히노키 클리닉","120,000원"]
+    ],
+    pros:["네이버 리뷰 1,138건 — 14곳 중 최다. '원하는 스타일로 잘해줘요' 529명, '친절해요' 481명, '시술이 꼼꼼해요' 386명","구글 평점 4.8(11건) — 채널을 가리지 않고 높은 편","학생컷 15,000원, 펌·매직·클리닉까지 가격표를 가장 폭넓게 공개","원장(은숙)·부원장(나은) 지정 후기가 많아 담당자 선택이 가능","장애인 편의시설 등록 매장, 일요일도 09:00–18:00 영업"],
+    cons:["월·화 연속 휴무 — 주 초에 급하면 곤란","18시 마감이라 방과 후 늦게 가면 촉박함","남북로 쪽이라 양일고에서 도보 20분(1.3km)","예약 리뷰 비중이 높아 호평 편향 가능성"],
+    quote:{t:"옆머리가 많이 뜨는 편이라 다운펌과 투블럭으로 정리했습니다. 옆부분이 깔끔해지니 전체적인 인상도 단정해 보이네요.",who:"네이버 플레이스 방문자 리뷰 · 2026.11"},
+    links:{kakao:"http://place.map.kakao.com/22483176", naver:"https://m.place.naver.com/hairshop/36024769"}
+  },
+  {
+    id:"s12", name:"로이드밤헤어 롯데마트 양평점", addr:"경기 양평군 양평읍 남북로 76 롯데마트 2층",
+    phone:"031-772-3904", walkMin:22, walkKm:1.4,
+    hours:"매일 10:00 – 20:00 (매장 안내 기준)", closed:"표기 불명확 · 확인 필요", sunday:false,
+    tags:{men:false, student:false, alone:false, park:true},
+    naver:{r:null,n:1407}, kakao:{r:1.3,n:6}, google:{r:2.7,n:27},
+    minCut:null,
+    prices:[
+      ["디자인펌","66,000원"],["매직셋팅·볼륨매직 (건강모)","139,000원"],
+      ["매직셋팅·볼륨매직 (손상모)","159,000원"],["맨즈 전체염색","55,000원"],
+      ["뿌리염색","44,000원"],["루이시스 밀본 3단계 클리닉","77,000원"],
+      ["로델리아 토모미 클리닉","55,000원"],["콜라겐 단백질 크리닉","33,000원"]
+    ],
+    pros:["네이버 리뷰 1,407건 — 조사한 14곳 중 최다. 예약 후기에는 '원하는 스타일로 잘해줘요' 응답 923명","스타일리스트가 여러 명(혜영·상연·수민 등)이라 원하는 담당자를 골라 예약 가능","롯데마트 2층 — 장보면서 이용 가능, 주차 편함","쿠폰·네이버페이 할인 운영"],
+    cons:["평가가 채널마다 크게 갈림 — 네이버는 긍정 일색인데 카카오 1.3(6건)·구글 2.7(27건)","컷(커트) 가격이 가격표에 없음 — 펌·클리닉만 공개","도보 22분(1.4km)으로 양일고에서 가장 먼 축"],
+    quote:{t:"레이어드컷으로 층을 자연스럽게 살려주셔서 얼굴형도 예뻐 보이고, 볼륨매직까지 하니 차분하네요. … 아침마다 손질하기도 편해졌어요!",who:"네이버 플레이스 방문자 리뷰 · 2026.12"},
+    links:{kakao:"http://place.map.kakao.com/1191828931", naver:"https://m.place.naver.com/hairshop/1850941937"}
+  },
+  {
+    id:"s13", name:"오렌지헤어", addr:"경기 양평군 양평읍 양근로 314 1층",
+    phone:"0507-1391-8101", walkMin:24, walkKm:1.5,
+    hours:"09:30 영업 시작 (마감 미확인)", closed:"미확인", sunday:false,
+    tags:{men:true, student:true, alone:false, park:false},
+    naver:{r:null,n:251}, kakao:null, google:{r:5.0,n:2},
+    minCut:12000,
+    prices:[
+      ["주니어컷(유아·초등) 남","12,000원"],["남성컷","15,000원"],
+      ["주니어컷(유아·초등) 여","15,000원"],["여성컷","18,000원"],
+      ["드라이","18,000원"],["부분펌(다운펌)","20,000원"],
+      ["베이직펌 · 스타일펌","80,000원"],["아이롱펌","80,000원"],
+      ["셋팅 / 디지털","130,000원"],["매직","130,000원"],
+      ["염색","60,000원"],["탈색","80,000원"],["3단계 클리닉","70,000원"]
+    ],
+    pros:["네이버 리뷰 251건 — 가격표를 공개한 매장 중 컷 단가가 낮은 편(남성 15,000원)","펌 종류가 세분화되어 있어 원하는 스타일을 골라 잡기 쉬움","셋팅·매직 130,000원으로 인근 대형 매장보다 3~5만원 저렴","리버파크어반 아파트 입구, GS편의점 옆이라 찾기 쉬움"],
+    cons:["양근로 남단이라 양일고에서 도보 24분(1.5km) — 걸어가기엔 먼 편","휴무일·마감시간 미확인","구글 평점은 5.0이지만 2건뿐"],
+    quote:null,
+    links:{naver:"https://m.place.naver.com/hairshop/1452087251"}
+  },
+  {
+    id:"s14", name:"히든잼바버샵", addr:"경기 양평군 양평읍 중앙로167번길 101",
+    phone:"010-2763-2880", walkMin:41, walkKm:2.5,
+    hours:"11:00 – 22:00 (브레이크 12:30 – 13:30)", closed:"매주 화요일", sunday:true,
+    tags:{men:true, student:false, alone:false, park:true},
+    naver:null, kakao:{r:3.5,n:2}, google:null,
+    minCut:null, prices:null,
+    pros:["바버샵 — 남성 컷·셰이빙 전문","22시까지 영업해서 학교 끝나고 늦게도 가능","무료 주차, 화요일만 휴무"],
+    cons:["양일고에서 2.5km, 도보 41분 — 걸어가기 어려운 거리","카카오 후기 2건(3.5점)뿐이라 판단 근거가 부족","가격표 미공개"],
+    quote:null,
+    links:{kakao:"http://place.map.kakao.com/1522071761"}
+  }
+];
+
+/* ---- state ---- */
+const state = {q:"", sort:"walk", filter:"all"};
+
+const el = {
+  q: document.getElementById("q"),
+  sort: document.getElementById("sort"),
+  chips: document.getElementById("chips"),
+  cards: document.getElementById("cards"),
+  tbody: document.getElementById("tbody"),
+  count: document.getElementById("count")
+};
+
+function fmt(n){ return n.toLocaleString("ko-KR"); }
+
+function representativeRating(s){
+  const cands = [];
+  if (s.naver && s.naver.r) cands.push({r:s.naver.r, n:s.naver.n, src:"naver"});
+  if (s.kakao && s.kakao.r && s.kakao.n >= 2) cands.push({r:s.kakao.r, n:s.kakao.n, src:"kakao"});
+  if (s.google && s.google.r && s.google.n >= 2) cands.push({r:s.google.r, n:s.google.n, src:"google"});
+  if (!cands.length) return null;
+  return cands.sort((a,b)=> b.n - a.n)[0];
+}
+
+function matches(s){
+  const q = state.q.trim().toLowerCase();
+  if (q && !(s.name.toLowerCase().includes(q) || s.addr.toLowerCase().includes(q))) return false;
+  const f = state.filter;
+  if (f === "student") return s.tags.student;
+  if (f === "men") return s.tags.men;
+  if (f === "alone") return s.tags.alone;
+  if (f === "park") return s.tags.park;
+  if (f === "sunday") return s.tags.sunday;
+  return true;
+}
+
+function sorted(list){
+  const arr = list.slice();
+  const big = 1e9;
+  switch(state.sort){
+    case "walk":  arr.sort((a,b)=> a.walkMin - b.walkMin || a.walkKm - b.walkKm); break;
+    case "price": arr.sort((a,b)=> (a.minCut ?? big) - (b.minCut ?? big) || a.walkMin - b.walkMin); break;
+    case "naver": arr.sort((a,b)=> (b.naver?.n ?? 0) - (a.naver?.n ?? 0) || a.walkMin - b.walkMin); break;
+    case "kakao": arr.sort((a,b)=> (b.kakao?.r ?? -1) - (a.kakao?.r ?? -1) || a.walkMin - b.walkMin); break;
+    case "google":arr.sort((a,b)=> (b.google?.r ?? -1) - (a.google?.r ?? -1) || a.walkMin - b.walkMin); break;
+  }
+  return arr;
+}
+
+function ratingCell(x){
+  if (!x || !x.r) {
+    return x ? `<span class="rating-badge" style="color:#b9afa2"><span>${fmt(x.n)}건</span></span>`
+             : `<span class="ge">—</span>`;
+  }
+  return `<span class="rating-badge">${x.r.toFixed(2).replace(/0$/,"")} <span>· ${fmt(x.n)}건</span></span>`;
+}
+
+function cardHTML(s, idx){
+  const badges = [];
+  badges.push(`<span class="b walk">도보 ${s.walkMin}분 · ${s.walkKm}km</span>`);
+  if (s.tags.men) badges.push(`<span class="b men">남성컷</span>`);
+  if (s.tags.student) badges.push(`<span class="b stu">학생컷 공개</span>`);
+  if (s.tags.alone) badges.push(`<span class="b one">1인 예약제</span>`);
+  if (s.tags.park) badges.push(`<span class="b park">주차</span>`);
+
+  const priceHTML = s.prices
+    ? `<div class="price-box">
+         <p class="price-title"><span>가격표 · 네이버 플레이스 등록가</span><em>기본가</em></p>
+         <dl class="plist">
+           ${s.prices.map(([k,v],i)=>`<dt class="${i<4?"hl":""}">${k}</dt><dd class="${i<4?"hl":""}">${v}</dd>`).join("")}
+         </dl>
+       </div>`
+    : `<div class="price-box">
+         <p class="price-title"><span>가격</span></p>
+         <p class="pnone">가격 미공개 — 매장이 가격표를 게시하지 않았습니다. <b>문의</b> 필요.</p>
+       </div>`;
+
+  const links = [];
+  if (s.links.kakao) links.push(`<a class="btn primary" href="${s.links.kakao}" target="_blank" rel="noopener">카카오맵</a>`);
+  if (s.links.naver) links.push(`<a class="btn ${s.links.kakao?"":"primary"}" href="${s.links.naver}" target="_blank" rel="noopener">네이버 플레이스</a>`);
+  links.push(`<a class="btn" href="tel:${s.phone.replace(/[^0-9+]/g,"")}">전화</a>`);
+
+  return `
+  <article class="card" id="${s.id}">
+    <div class="card-top">
+      <div class="card-head">
+        <h3 class="card-name">${s.name}</h3>
+        <span class="rank">${idx+1}</span>
+      </div>
+      <p class="card-addr">${s.addr}</p>
+      <div class="badges">${badges.join("")}</div>
+    </div>
+
+    <div class="rating-row">
+      <div class="rk ${s.naver?"":"empty"}">
+        <span class="src">네이버</span>
+        <span class="sc ${s.naver && s.naver.r ? "na" : "small"}">${s.naver ? (s.naver.r ? s.naver.r.toFixed(2) : "리뷰만") : "—"}</span>
+        <span class="cnt">${s.naver ? fmt(s.naver.n)+"건" : "정보 없음"}</span>
+      </div>
+      <div class="rk ${s.kakao?"":"empty"}">
+        <span class="src">카카오</span>
+        <span class="sc">${s.kakao ? s.kakao.r.toFixed(1) : "—"}</span>
+        <span class="cnt">${s.kakao ? fmt(s.kakao.n)+"건" : "정보 없음"}</span>
+      </div>
+      <div class="rk ${s.google?"":"empty"}">
+        <span class="src">구글</span>
+        <span class="sc">${s.google ? s.google.r.toFixed(1) : "—"}</span>
+        <span class="cnt">${s.google ? fmt(s.google.n)+"건" : "정보 없음"}</span>
+      </div>
+    </div>
+
+    ${priceHTML}
+
+    <div class="info">
+      <div class="irow"><span class="k">영업시간</span><span class="v">${s.hours}</span></div>
+      <div class="irow"><span class="k">휴무</span><span class="v">${s.closed}</span></div>
+      <div class="irow"><span class="k">전화</span><span class="v"><b>${s.phone}</b></span></div>
+      <div class="irow"><span class="k">양일고</span><span class="v">도보 <b>${s.walkMin}분</b> (${s.walkKm}km)</span></div>
+    </div>
+
+    <div class="proscons">
+      <div class="pc plus">
+        <span class="h">장점</span>
+        <ul>${s.pros.map(p=>`<li>${p}</li>`).join("")}</ul>
+      </div>
+      <div class="pc minus">
+        <span class="h">참고할 점</span>
+        <ul>${s.cons.map(p=>`<li>${p}</li>`).join("")}</ul>
+      </div>
+    </div>
+
+    ${s.quote ? `<blockquote class="quote">“${s.quote.t}”<span class="who">${s.quote.who}</span></blockquote>` : ``}
+
+    <div class="actions">${links.join("")}</div>
+  </article>`;
+}
+
+function rowHTML(s){
+  const cut = s.prices ? s.prices.find(p=>/컷|컷트/.test(p[0])) : null;
+  return `<tr>
+    <td class="nm">${s.name}</td>
+    <td>${s.walkMin}분 <span class="ge">${s.walkKm}km</span></td>
+    <td>${ratingCell(s.naver)}</td>
+    <td>${ratingCell(s.kakao)}</td>
+    <td>${ratingCell(s.google)}</td>
+    <td>${cut ? `<b>${cut[1]}</b>` : `<span class="ge">미공개</span>`}</td>
+    <td><span class="ge">${s.closed}</span></td>
+    <td><a class="tlink" href="#${s.id}">보기</a></td>
+  </tr>`;
+}
+
+function render(){
+  const list = sorted(DATA.filter(matches));
+  el.count.innerHTML = `총 <b>${list.length}곳</b> ${state.filter!=="all"||state.q?"(전체 "+DATA.length+"곳 중)":""}`;
+
+  if (!list.length){
+    el.cards.innerHTML = `<div class="empty" style="grid-column:1/-1"><b>조건에 맞는 헤어샵이 없습니다</b>검색어를 줄이거나 필터를 '전체'로 바꿔 보세요.</div>`;
+    el.tbody.innerHTML = "";
+    return;
+  }
+  el.cards.innerHTML = list.map((s,i)=>cardHTML(s,i)).join("");
+  el.tbody.innerHTML = list.map(rowHTML).join("");
+}
+
+el.q.addEventListener("input", e=>{ state.q = e.target.value; render(); });
+el.sort.addEventListener("change", e=>{ state.sort = e.target.value; render(); });
+el.chips.addEventListener("click", e=>{
+  const b = e.target.closest(".chip");
+  if (!b) return;
+  state.filter = b.dataset.f;
+  [...el.chips.querySelectorAll(".chip")].forEach(c=>c.setAttribute("aria-pressed", String(c===b)));
+  render();
+});
+
+render();
+</script>
+</body>
+</html>
