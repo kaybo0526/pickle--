@@ -388,10 +388,17 @@
   function cardHTML(card, cls) {
     return `<div class="card ${cls || ''}" data-cid="${card.id}" data-name="${card.name}" role="img" aria-label="뒷면">
       <div class="card-inner">
-        <div class="face front">${faceSVG(card)}</div>
+        <div class="face front"></div>
         <div class="face back"><span class="peekmark">쪼기</span></div>
       </div>
     </div>`;
+  }
+
+  /** 앞면은 공개된 카드에만 그립니다 (숨은 패가 DOM에 남지 않게) */
+  function fillFace(node, card) {
+    if (!node || !card) return;
+    const f = node.querySelector('.face.front');
+    if (f && !f.firstChild) f.innerHTML = faceSVG(card);
   }
 
   function setCardA11y(node, up) {
@@ -414,6 +421,7 @@
       kids.forEach((node, i) => {
         if (i < prevCount) {
           node.classList.add('no-anim');
+          if (upList[i]) fillFace(node, cards[i]);
           node.classList.toggle('up', !!upList[i]);
           setCardA11y(node, !!upList[i]);
         }
@@ -422,6 +430,7 @@
         kids.forEach((node, i) => {
           node.classList.remove('no-anim');
           if (i >= prevCount) {
+            if (upList[i]) fillFace(node, cards[i]);
             node.classList.toggle('up', !!upList[i]);
             setCardA11y(node, !!upList[i]);
           }
@@ -429,6 +438,7 @@
       });
     }
     [...el.children].forEach((node, i) => {
+      if (upList[i]) fillFace(node, cards[i]);
       node.classList.toggle('up', !!upList[i]);
       setCardA11y(node, !!upList[i]);
       if (opt.picked) node.classList.toggle('picked', opt.picked.includes(i));
@@ -1461,9 +1471,9 @@
     showBigBanner('패 공개', G.mode === 3 ? '세 장 중 최고 조합으로 승부' : '두 장 승부', 'reveal');
     sfx.drum();
     ui.board.classList.add('showdown-dim');
-    await sleep(800);
+    await sleep(900);
     sfx.heartbeat();
-    await sleep(300);
+    await sleep(420);
 
     const live = G.players.filter((p) => !p.folded);
     const order = live.slice().sort((a, b) => (a.isHuman ? 1 : 0) - (b.isHuman ? 1 : 0));
@@ -1471,13 +1481,13 @@
       p.revealed = true;
       render();
       sfx.snap();
-      await sleep(360);
+      await sleep(460);
       const h = handFor(p);
       if (h) {
         p.showHand = h.name;
         render();
         sfx.handPop(h);
-        await sleep(300);
+        await sleep(420);
       }
     }
     G.revealAll = true;
@@ -1532,7 +1542,7 @@
       await sleep(1000);
     }
     sfx.handPop(best ? best.h : null);
-    await sleep(500);
+    await sleep(1100);
 
     const human = me();
     const humanWon = (payout.get(human) || 0) > 0;
@@ -1778,7 +1788,7 @@
         <div class="seg" id="segAi">
           ${[1, 2, 3].map((n) => `<button type="button" data-ai="${n}" class="${S.aiCount === n ? 'on' : ''}">${n}명</button>`).join('')}
         </div>
-        <div class="set-note">나 포함 ${S.aiCount + 1}명이 한 탁에서 겨룹니다.</div>
+        <div class="set-note" id="aiNote">나 포함 ${S.aiCount + 1}명이 한 탁에서 겨룹니다.</div>
       </div>
       <div class="set-row">
         <label>카드 쪼기</label>
@@ -1823,6 +1833,8 @@
         S.aiCount = Number(b.dataset.ai);
         persist();
         body.querySelectorAll('#segAi button').forEach((x) => x.classList.toggle('on', x === b));
+        const note = document.getElementById('aiNote');
+        if (note) note.textContent = '나 포함 ' + (S.aiCount + 1) + '명이 한 탁에서 겨룹니다.';
         applySetupChange();
       };
     });
