@@ -214,7 +214,7 @@ b,strong{font-weight:800}
 /* =========================================================
    홈
    ========================================================= */
-.sc-home{padding:14px clamp(12px,2.4vw,28px) 18px;gap:14px;overflow:auto;display:flex;flex-direction:column}
+.sc-home{padding:14px clamp(12px,2.4vw,28px) 18px;gap:14px;overflow:auto}
 .home-top{display:flex;align-items:center;gap:16px;flex:0 0 auto}
 .brand{display:flex;align-items:baseline;gap:8px}
 .brand-main{
