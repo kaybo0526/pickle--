@@ -331,6 +331,131 @@
     return 0.2;
   }
 
+  /* =========================================================
+     AI 판단 — 공개 정보만 쓴다
+     ------------------------------------------------
+     AI가 참고하는 것: 내 카드 · 아직 나오지 않은 덱(확률) ·
+       상대가 '공개한' 카드(월·광) · 상대의 보유 쩐 · 이번 판 베팅 액션 · 팟 오즈
+     AI가 절대 보지 않는 것: 다른 플레이어의 비공개 카드
+       (ctx에 비공개 패가 들어와도 이 함수는 읽지 않는다)
+     ========================================================= */
+  const clamp01 = (v) => Math.max(0, Math.min(1, v));
+
+  /* 카드 조합의 기본 서열 값 (2장: 한 조합, 3장: 가장 센 두 장) */
+  function bestBase(cards) {
+    if (!cards || cards.length < 2) return 0;
+    if (cards.length === 2) {
+      const h = evalPair(cards[0], cards[1]);
+      return h ? h.baseValue : 0;
+    }
+    let best = 0;
+    for (const o of comboOptions(cards)) if (o.hand && o.hand.baseValue > best) best = o.hand.baseValue;
+    return best;
+  }
+
+  /**
+   * 내 카드 + 남은 덱만으로 계산한 승률 (상대 수만큼 무작위 패와 견준다).
+   * 3장 패방에서 아직 2장이면 세 번째 장 기대값까지 반영한다.
+   */
+  function equityOf(p, mode, opps, samples) {
+    const mine = (p && p.cards ? p.cards : []).filter(Boolean);
+    if (mine.length < 2) return 0.25;
+    const m = mode === 3 ? 3 : 2;
+    const deck = makeDeck().filter((c) => !mine.some((x) => x.id === c.id));
+    const needSelf = Math.max(0, m - mine.length);
+    const nOpp = Math.max(1, Math.min(3, opps || 1));
+    const n = Math.max(40, Math.min(400, samples || 240));
+    let score = 0;
+    for (let s = 0; s < n; s++) {
+      const d = shuffle(deck);
+      let idx = 0;
+      const myCards = mine.slice();
+      for (let k = 0; k < needSelf; k++) if (idx < d.length) myCards.push(d[idx++]);
+      const myV = bestBase(myCards);
+      let other = -1;
+      for (let o = 0; o < nOpp; o++) {
+        if (idx + m > d.length) break;
+        const v = bestBase(d.slice(idx, idx + m));
+        idx += m;
+        if (v > other) other = v;
+      }
+      if (myV > other) score += 1;
+      else if (myV === other) score += 0.5;
+    }
+    return score / n;
+  }
+
+  /** 상대가 공개한 카드로 읽는 위협도 — 광(광땡·광 조합)과 높은 월(땡)을 본다 */
+  function publicThreat(ctx, skill) {
+    const pub = (ctx && ctx.oppCards) || [];
+    let t = 0;
+    for (const c of pub) {
+      if (!c) continue;
+      if (c.gwang) t += 0.5;
+      else if (c.month >= 9) t += 0.22;
+      else if (c.month >= 7) t += 0.1;
+    }
+    return Math.min(1, t * (0.45 + (skill || 0) * 0.55));
+  }
+
+  const ACT_WEIGHT = { check: 0, call: 0.16, bing: 0.32, ddadang: 0.58, half: 0.64, max: 0.84, allin: 1 };
+  /** 이번 라운드 상대들의 베팅 액션 강도 (체크 0 ~ 올인 1) */
+  function pressureOf(ctx) {
+    const acts = (ctx && ctx.oppActs) || [];
+    if (!acts.length) return 0;
+    let sum = 0;
+    for (const k of acts) sum += ACT_WEIGHT[k] != null ? ACT_WEIGHT[k] : 0.2;
+    return Math.min(1, sum / acts.length);
+  }
+
+  /** 특수패 보정 — 공개된 판 분위기(광·높은 월)와 맞을 때만 힘을 준다 */
+  function specialBonus(p, ctx, skill) {
+    const h = handFor(p);
+    if (!h || !h.flag) return 0;
+    const pub = (ctx && ctx.oppCards) || [];
+    const gwangSeen = pub.filter((c) => c && c.gwang).length;
+    const highSeen = pub.filter((c) => c && c.month >= 8).length;
+    const k = 0.5 + (skill || 0) * 0.5;
+    if (h.flag === 'amhaeng' && gwangSeen > 0) return 0.2 * k;
+    if (h.flag === 'ttaengjabi' && (highSeen > 0 || pub.length >= 2)) return 0.1 * k;
+    if (h.flag === 'gusa') return 0.04 * k;
+    return 0;
+  }
+
+  /* ---- 레이팅 — 기본 쩐 20,000 = 1,000점 · 평균 쩐 2배마다 +300 · 내보낸 AI 1명당 +150 ---- */
+  const RATING_BASE = 1000;
+  const RATING_BASE_CHIPS = 20000;
+  function ratingOf(avgChips, sentCount) {
+    const avg = Number.isFinite(avgChips) && avgChips > 0 ? avgChips : RATING_BASE_CHIPS;
+    const mult = Math.max(0.1, avg / RATING_BASE_CHIPS);
+    const avgPart = Math.round((300 * Math.log(mult)) / Math.LN2);
+    const sentPart = 150 * Math.max(0, Math.floor(sentCount || 0));
+    return Math.max(100, RATING_BASE + avgPart + sentPart);
+  }
+
+  /**
+   * 파산한 AI 자리에 들어올 새 AI의 보유 쩐.
+   * 생존자(나 포함) 중 꼴등보다 많고 1등보다는 적게 — 상위 AI일수록 1등에 가깝게.
+   * 간격이 없으면(생존자 1명·전원 동일) 그 값 자체로 보정해 1등 초과/꼴등 미달을 만들지 않는다.
+   */
+  function aiEntryChips(prof, chipsList) {
+    const list = (chipsList || []).map(Number).filter((v) => Number.isFinite(v) && v > 0).sort((a, b) => a - b);
+    if (!list.length) {
+      const bank = (prof && prof.bank) || 20000;
+      return Math.max(1000, Math.round(bank / 1000) * 1000);
+    }
+    const lo = list[0];
+    const hi = list[list.length - 1];
+    if (hi - lo < 2000) {
+      const mid = Math.round((lo + hi) / 2 / 100) * 100;
+      return Math.max(lo, Math.min(hi, mid));
+    }
+    const tier = Math.max(1, Math.min(3, aiTier(prof)));
+    const ratio = 0.58 + tier * 0.05;              // 기본 0.63 ~ 상위 0.73
+    const raw = Math.round((lo + (hi - lo) * ratio) / 1000) * 1000;
+    return Math.max(lo + 1000, Math.min(hi - 1000, raw));
+  }
+
   function pickRaiseKey(acts, s, prof, p, ctx) {
     const keys = ['bing', 'ddadang', 'half', 'max'].filter((k) => acts[k] && acts[k].enabled);
     if (!keys.length) return null;
@@ -343,75 +468,113 @@
   }
 
   function aiChoose(p, ctx) {
+    ctx = ctx || {};
     const acts = legalActions(p, ctx);
     const prof = p.prof || AI_POOL[0];
-    /* 실력(skill)이 높을수록 내 패 강약을 정확히 안다 — 낮으면 오차가 크다 */
-    const skill = prof.skill == null ? 0.5 : prof.skill;
-    const s = Math.max(0, Math.min(1, strengthOfCards(p) + (Math.random() * 2 - 1) * 0.18 * (1 - skill)));
-    const opps = ctx.liveOthers;
-    const pot = ctx.pot;
-    const toCall = Math.max(0, ctx.highestBet - p.roundCommitted);
-    const potOdds = toCall > 0 ? toCall / (pot + toCall) : 0;
-    const need = 0.13 + potOdds * 0.85 + Math.max(0, opps - 1) * 0.085 + (prof.tight - 0.5) * 0.22;
-    const adj = s * (ctx.gwangOut ? 0.94 : 1);
+    const skill = clamp01(prof.skill == null ? 0.5 : prof.skill);
     const rnd = Math.random;
+    const opps = Math.max(1, ctx.liveOthers || 1);
+    const mode = ctx.mode === 3 ? 3 : 2;
+    const pot = Math.max(1, ctx.pot || 0);
+    const base = Math.max(1, ctx.base || 1000);
+    const toCall = Math.max(0, (ctx.highestBet || 0) - (p.roundCommitted || 0));
+    const potOdds = toCall > 0 ? toCall / (pot + toCall) : 0;
 
+    /* ① 내 패의 실제 승률 — 내 카드 + 아직 안 나온 덱으로만 시뮬레이션 */
+    const trueEq = equityOf(p, mode, opps, mode === 3 ? 200 : 300);
+    /* ② 실력만큼만 정확히 안다 — 실력이 낮으면 크게 오판한다 */
+    let eq = trueEq + (rnd() * 2 - 1) * 0.19 * (1 - skill);
+    /* ③ 상대가 공개한 카드(광·높은 월)로 위협을 읽는다 */
+    const threat = publicThreat(ctx, skill);
+    const pressure = pressureOf(ctx);
+    eq = clamp01(eq - threat * (1 - clamp01(eq)) * 0.4);
+    /* ④ 특수패는 분위기가 맞을 때만 힘을 준다 */
+    eq = clamp01(eq + specialBonus(p, ctx, skill));
+
+    const aggr = prof.aggr == null ? 0.5 : prof.aggr;
+    const tight = prof.tight == null ? 0.5 : prof.tight;
+    const bluff = prof.bluff == null ? 0.2 : prof.bluff;
+    const allinOK = !!(acts.allin && acts.allin.enabled);
+
+    /* ⑤ 콜 금액이 보유 쩐보다 큰 경우 — 무조건 다이하지 않고 승산을 따져 올인한다 */
+    if (toCall > 0 && p.chips <= toCall) {
+      if (!allinOK) return 'die';
+      const risk = p.chips / Math.max(1, pot + p.chips);
+      const needEq = Math.max(0.16, Math.min(0.92, risk * (0.8 + tight * 0.45) - pressure * 0.1 * skill));
+      if (eq >= Math.max(0.58, needEq)) return 'allin';                       /* 확실한 승산 */
+      if (eq >= needEq && rnd() < 0.45 + aggr * 0.35) return 'allin';         /* 팟 오즈가 맞으면 승부 */
+      if (p.chips <= pot * 0.22 && eq >= 0.26) return 'allin';                /* 적은 돈으로 큰 판 */
+      if (skill >= 0.72 && pressure >= 0.6 && eq >= 0.5 && p.chips <= pot * 0.75) return 'allin'; /* 센 베팅은 블러프로도 읽는다 */
+      if (rnd() < bluff * 0.22) return 'allin';
+      return 'die';
+    }
+
+    const valueBet = eq >= 0.6 + (tight - 0.5) * 0.12;
+    const thinValue = eq >= 0.44 && rnd() < 0.2 + aggr * 0.25;
+
+    /* 베팅이 없을 때 */
     if (toCall <= 0) {
-      if (adj >= 0.52 && rnd() < 0.3 + prof.aggr * 0.6) {
-        const k = pickRaiseKey(acts, adj, prof, p, ctx);
+      if (allinOK && eq >= 0.9 && rnd() < 0.22 + aggr * 0.3) return 'allin';
+      if (valueBet || thinValue) {
+        const k = pickRaiseKey(acts, eq, prof, p, ctx);
         if (k) return k;
       }
-      if (rnd() < prof.bluff * 0.3) {
-        const k = pickRaiseKey(acts, 0.5, prof, p, ctx);
-        if (k) return k;
-      }
+      if (rnd() < bluff * 0.22 && acts.bing && acts.bing.enabled) return 'bing';
+      if (allinOK && eq < 0.2 && rnd() < bluff * 0.12) return 'allin';        /* 가끔 큰 블러프 */
       return 'check';
     }
-    if (adj >= 0.84) {
-      if (rnd() > 0.22) {
-        const k = pickRaiseKey(acts, adj, prof, p, ctx);
-        if (k && rnd() < 0.65 + prof.aggr * 0.3) return k;
-      }
+
+    /* 콜 금액을 낼 수 있을 때 — 팟 오즈(potOdds)와 승률을 견준다 */
+    const required = Math.max(0.02, Math.min(0.92,
+      potOdds + 0.03 + (tight - 0.5) * 0.1 + pressure * 0.05 * (1 - skill * 0.5) - skill * 0.02));
+    if (eq >= 0.88) {
+      if (allinOK && (pressure >= 0.5 || rnd() < aggr * 0.45)) return 'allin';
+      const k = pickRaiseKey(acts, eq, prof, p, ctx);
+      if (k && rnd() < 0.62 + aggr * 0.3) return k;
       return 'call';
     }
-    if (adj >= need) {
-      if (adj > need + 0.10 && rnd() < prof.aggr * 0.5) {
-        const k = pickRaiseKey(acts, adj, prof, p, ctx);
-        if (k) return k;
-      }
+    if (eq >= required + 0.12) {
+      const k = pickRaiseKey(acts, eq, prof, p, ctx);
+      if (k && rnd() < aggr * 0.55) return k;
       return 'call';
     }
-    if (toCall <= Math.max(ctx.base * 0.5, pot * 0.04) && rnd() < 0.55 + adj * 0.4) return 'call';
-    if (rnd() < prof.bluff * 0.55 && toCall <= p.chips * 0.1) {
-      const k = pickRaiseKey(acts, 0.45, prof, p, ctx);
+    if (eq >= required) return 'call';
+    if (toCall <= Math.max(base * 0.45, pot * 0.05) && rnd() < 0.45 + eq * 0.5) return 'call';
+    if (rnd() < bluff * 0.4 && toCall <= p.chips * 0.12) {
+      const k = pickRaiseKey(acts, 0.5, prof, p, ctx);
       if (k) return k;
     }
     return 'die';
   }
 
-  function aiChooseCombo(p, gwangOut) {
-    if (p.cards.length < 3) { p.sel = null; return; }
+  /** 3장 중 낼 두 장 고르기 — 공개된 상대 카드 분위기만 참고한다 */
+  function aiChooseCombo(p, ctx) {
+    if (!p.cards || p.cards.length < 3) { p.sel = null; return; }
+    ctx = ctx || {};
     const opts = comboOptions(p.cards);
     const prof = p.prof || AI_POOL[0];
-    const skill = prof.skill == null ? 0.5 : prof.skill;
+    const skill = clamp01(prof.skill == null ? 0.5 : prof.skill);
     let best = opts[0];
     for (const o of opts) if (o.hand.baseValue > best.hand.baseValue) best = o;
     const specials = opts.filter((o) => o.hand.flag === 'amhaeng' || o.hand.flag === 'ttaengjabi');
     if (specials.length) {
       const sp = specials[0];
-      if (sp.hand.flag === 'amhaeng' && gwangOut) best = sp;
-      /* 실력이 좋을수록 조건부 특수패를 제대로 고른다 */
-      else if (Math.random() < prof.bluff * 0.6 * (1 - skill * 0.45)) best = sp;
+      const read = publicThreat(ctx, skill) >= 0.18;   /* 상대 공개 카드에 광·높은 월이 있다 */
+      if (sp.hand.flag === 'amhaeng' && read && skill >= 0.5) best = sp;
+      else if (sp.hand.flag === 'ttaengjabi' && read && skill >= 0.6) best = sp;
+      /* 실력이 낮을수록 조건부 특수패를 엉뚱하게 고르기도 한다 */
+      else if (Math.random() < (prof.bluff == null ? 0.2 : prof.bluff) * 0.6 * (1 - skill * 0.45)) best = sp;
     }
     p.sel = best.ex;
   }
 
   window.SD = {
-    MAX_RAISES_PER_ROUND, AI_POOL, AI_EXTRA_NAMES, aiTier, aiTierName, nextAiFor,
+    MAX_RAISES_PER_ROUND, AI_POOL, AI_EXTRA_NAMES, aiTier, aiTierName, nextAiFor, aiEntryChips,
     LADDER, TIER_LABEL, ACTION_LABELS,
     makeDeck, shuffle, evalPair, comboOptions, autoExclude, handFor,
     applyConditionals, gusaTrigger, strengthOf, rankPos, expectedTargets,
     computePots, computePayouts, baseStakeFor, legalActions,
     aiChoose, aiChooseCombo, strengthOfCards, round100,
+    bestBase, equityOf, publicThreat, pressureOf, ratingOf, RATING_BASE, RATING_BASE_CHIPS,
   };
 })();

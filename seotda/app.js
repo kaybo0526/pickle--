@@ -22,7 +22,7 @@
      저장
      --------------------------------------------------------- */
   const WKEY = 'seotda.v3';
-  const DEF = { nick: '', chips: 20000, wins: 0, losses: 0, draws: 0, muted: false, mode: 2, aiCount: 2, usedCoupons: [], aiRoster: [] };
+  const DEF = { nick: '', chips: 20000, wins: 0, losses: 0, draws: 0, muted: false, mode: 2, aiCount: 2, usedCoupons: [], aiRoster: [], aiSent: 0, aiRating: 1000 };
   let W = loadWallet();
 
   function loadWallet() {
@@ -38,6 +38,8 @@
       aiCount: [1, 2, 3].includes(s.aiCount) ? s.aiCount : 2,
       usedCoupons: Array.isArray(s.usedCoupons) ? s.usedCoupons.filter((c) => typeof c === 'string') : [],
       aiRoster: Array.isArray(s.aiRoster) ? s.aiRoster.filter((r) => r && r.prof && typeof r.prof.name === 'string') : [],
+      aiSent: Number.isFinite(s.aiSent) ? Math.max(0, Math.floor(s.aiSent)) : 0,
+      aiRating: Number.isFinite(s.aiRating) ? Math.round(s.aiRating) : 1000,
     };
   }
   function saveWallet() {
@@ -110,6 +112,13 @@
     tick: () => { tone(880, 0.05, 'triangle', 0.02); },
     fire: () => { noiseBurst(0.45, 0.05, 880, 0.45); tone(132, 0.45, 'sawtooth', 0.014, 82); },
     cheer: () => { [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.2, 'triangle', 0.05, null, i * 0.06)); noiseBurst(0.32, 0.06, 2600, 0.7); },
+    epic: () => {
+      [392, 523, 659, 784, 1047, 1319].forEach((f, i) => tone(f, 0.44, 'triangle', 0.05, null, i * 0.08));
+      tone(98, 0.7, 'sine', 0.17, 58, 0.02);
+      noiseBurst(0.5, 0.09, 2300, 0.6);
+      [523, 784, 1047, 1568].forEach((f, i) => tone(f, 0.5, 'square', 0.02, null, 0.62 + i * 0.07));
+      noiseBurst(0.36, 0.06, 4200, 0.9);
+    },
     sigh: () => { [392, 330, 262].forEach((f, i) => tone(f, 0.24, 'sine', 0.036, null, i * 0.08)); },
     special: () => { tone(210, 0.5, 'sawtooth', 0.05, 900); tone(900, 0.5, 'triangle', 0.05, 1760, 0.14); noiseBurst(0.55, 0.09, 1800, 0.6); },
     boom: () => { tone(58, 0.52, 'sine', 0.24, 34); noiseBurst(0.3, 0.17, 520, 0.6); },
@@ -202,20 +211,41 @@
     renderOnline();
   }
 
-  /* ---- 쿠폰 코드 — 1회용, 대소문자·공백 구분 없이 입력 가능 ---- */
+  /* ---- 쿠폰 코드 — 1회용, 대소문자·공백 구분 없이 입력 가능. 홈 상단 '쿠폰함' 모달에서 넣는다 ---- */
   const COUPONS = {
     SEOTDA100K: { chips: 100000, name: '섯다 100K 쿠폰' },
     DUNEPART3: { chips: 100000, name: '듄 파티3 기념 쿠폰' },
   };
   const normCode = (raw) => String(raw || '').toUpperCase().replace(/[\s\-_]/g, '');
 
-  function renderCouponState() {
-    const msg = $('#couponMsg');
-    if (!msg) return;
+  function couponMessage() {
     const used = (W.usedCoupons || []).length;
     const all = Object.keys(COUPONS).length;
-    if (!msg.textContent) msg.textContent = used ? `사용한 쿠폰 ${used}/${all}` : '쿠폰 코드를 넣으면 100,000쩐을 드립니다';
-    msg.className = 'cp-msg' + (used >= all ? ' done' : '');
+    return used >= all ? `사용한 쿠폰 ${used}/${all} · 모든 쿠폰을 사용했습니다` : `사용한 쿠폰 ${used}/${all}`;
+  }
+
+  function renderCouponState() {
+    const msg = $('#couponMsg');
+    const dot = $('#cpDot');
+    const left = Object.keys(COUPONS).length - (W.usedCoupons || []).length;
+    if (dot) dot.hidden = left <= 0;
+    const btn = $('#btnCouponBox');
+    if (btn) btn.title = left > 0 ? `쿠폰 ${left}장 남음` : '쿠폰을 모두 사용했습니다';
+    if (!msg) return;
+    msg.className = 'cp-msg' + (left <= 0 ? ' done' : '');
+    if (!msg.textContent || msg.dataset.auto !== '0') {
+      msg.textContent = couponMessage();
+      msg.dataset.auto = '1';
+    }
+  }
+
+  function openCouponBox() {
+    const msg = $('#couponMsg');
+    if (msg) { msg.textContent = couponMessage(); msg.dataset.auto = '1'; msg.className = 'cp-msg' + ((W.usedCoupons || []).length >= Object.keys(COUPONS).length ? ' done' : ''); }
+    const inp = $('#couponInput');
+    if (inp) inp.value = '';
+    openModal('modalCoupon');
+    if (inp) setTimeout(() => inp.focus(), 80);
   }
 
   function couponFlash() {
@@ -233,7 +263,7 @@
     const msg = $('#couponMsg');
     const code = normCode(inp ? inp.value : '');
     const show = (text, bad) => {
-      if (msg) { msg.textContent = text; msg.className = 'cp-msg' + (bad ? ' bad' : ' ok'); }
+      if (msg) { msg.textContent = text; msg.className = 'cp-msg' + (bad ? ' bad' : ' ok'); msg.dataset.auto = '0'; }
     };
     if (!code) { show('쿠폰 코드를 입력해 주세요.', true); toast('쿠폰 코드를 입력해 주세요', true); return; }
     const c = COUPONS[code];
@@ -292,11 +322,32 @@
   const liveList = () => (T && T.players ? T.players.filter((p) => !p.folded) : []);
   const potTotal = () => (T && T.players ? T.players.reduce((s, p) => s + p.committed, 0) : 0);
 
+  /** 다른 자리가 '공개한' 카드만 — AI·화면 모두 비공개 패는 보지 않는다 */
+  function publicCardsOf(q) {
+    if (!q || q.folded || !q.cards) return [];
+    if (T && (T.revealAll || q.revealed)) return q.cards.filter(Boolean);
+    const out = [];
+    if (q.open != null && q.cards[q.open]) out.push(q.cards[q.open]);
+    return out;
+  }
+
   function ctxOf(p) {
+    const others = T.players.filter((q) => q.id !== p.id && !q.folded);
+    const oppCards = [];
+    const oppActs = [];
+    for (const q of others) {
+      for (const c of publicCardsOf(q)) oppCards.push({ month: c.month, gwang: c.type === 'gwang' });
+      for (const k of (q.roundActs || [])) oppActs.push(k);
+    }
     return {
       highestBet: T.highestBet, base: T.base, raises: T.raises, pot: potTotal(),
-      liveOthers: T.players.filter((q) => q.id !== p.id && !q.folded).length,
-      gwangOut: T.players.some((q) => q.id !== p.id && !q.folded && q.cards[0] && q.cards[0].type === 'gwang'),
+      liveOthers: others.length,
+      gwangOut: oppCards.some((c) => c.gwang),
+      mode: T.mode,
+      round: T.round,
+      oppCards,
+      oppActs,
+      oppStacks: others.map((q) => q.chips),
     };
   }
 
@@ -307,6 +358,7 @@
       connected: true, revealed: false, winner: false, showHand: '', isBot: false, prof: null,
       open: null, pick: null, locked: false,
       sitOut: false, revN: 0, finalMode: false, final: null, profit: null,
+      roundActs: [],
     }, o);
   }
 
@@ -714,10 +766,108 @@
     renderHandPanel();
     renderChoice();
     renderJjogi();
+    renderHud();
     $('#gRoom').textContent = VIEW.room ? VIEW.room.name : (VIEW.role === 'solo' ? '연습모드' : '섯다');
     $('#gSound').textContent = W.muted ? '🔇' : '🔊';
     const me = myPlayer();
     if (me) updateWallet(me.chips);
+  }
+
+  /* ---- AI 대전 HUD — 내보낸 AI 수 · 레이팅 ---- */
+  /** 탁 참가자(나 포함)의 평균 보유 쩐 — 판돈에 들어간 몫까지 포함해 판중에도 흔들리지 않게 한다 */
+  function tableAvgChips() {
+    if (!T || !T.players || !T.players.length) return SD.RATING_BASE_CHIPS;
+    const sum = T.players.reduce((s, p) => s + Math.max(0, p.chips || 0) + Math.max(0, p.committed || 0), 0);
+    return sum / T.players.length;
+  }
+
+  function currentRating() {
+    return SD.ratingOf(tableAvgChips(), W.aiSent | 0);
+  }
+
+  function renderHud() {
+    const el = $('#aiHud');
+    if (!el) return;
+    const on = VIEW.role === 'solo' && !!T;
+    el.hidden = !on;
+    if (!on) return;
+    const avg = tableAvgChips();
+    const rating = currentRating();
+    W.aiRating = rating;
+    $('#ahSent').textContent = fmt(W.aiSent | 0) + '명';
+    $('#ahRating').textContent = fmt(rating);
+    $('#ahAvg').textContent = fmt(avg);
+    el.title = `레이팅 = 기본 1,000 + 평균 쩐(기준 20,000의 2배마다 +300) + 내보낸 AI 1명당 +150 · 지금 평균 ${fmt(avg)}쩐`;
+    scheduleHudPlace();
+  }
+
+  let hudRaf = 0;
+  function scheduleHudPlace() {
+    if (hudRaf) return;
+    hudRaf = requestAnimationFrame(() => { hudRaf = 0; placeHud(); });
+  }
+
+  /* HUD 위치 — 좌석·내 자리·중앙 판돈과 겹치지 않는 빈 모서리를 골라 놓는다 */
+  let hudPlaceKey = '';
+  function placeHud() {
+    const el = $('#aiHud');
+    const felt = $('#felt');
+    if (!el || !felt || el.hidden) return;
+    const fr = felt.getBoundingClientRect();
+    if (fr.width < 10 || fr.height < 10) return;
+    const key = [Math.round(fr.width), Math.round(fr.height), el.offsetWidth, el.offsetHeight,
+      T ? T.players.length : 0, Math.round(innerWidth), Math.round(innerHeight)].join('|');
+    if (key === hudPlaceKey) return;
+    hudPlaceKey = key;
+    const w = el.offsetWidth;
+    const h = el.offsetHeight;
+    const blockers = [];
+    const push = (node) => {
+      if (!node) return;
+      const b = node.getBoundingClientRect();
+      if (b.width > 0 && b.height > 0) blockers.push(b);
+    };
+    push($('#meZone'));
+    push($('#roundPill'));
+    push($('#potBox'));
+    [...document.querySelectorAll('#seats .seat')].forEach(push);
+    const gap = 8;
+    const maxX = fr.width - w - gap;
+    const maxY = fr.height - h - gap;
+    if (maxX < gap || maxY < gap) return;
+    const overlapAt = (x, y) => {
+      const l = fr.left + x, t = fr.top + y, r = l + w, b = t + h;
+      let ov = 0;
+      for (const q of blockers) {
+        const ix = Math.min(r, q.right) - Math.max(l, q.left);
+        const iy = Math.min(b, q.bottom) - Math.max(t, q.top);
+        if (ix > 0 && iy > 0) ov += ix * iy;
+      }
+      return ov;
+    };
+    /* ① 16px 격자로 빈 자리를 찾는다 (위쪽 → 왼쪽 우선) */
+    let best = null;
+    for (let y = gap; y <= maxY; y += 16) {
+      for (let x = gap; x <= maxX; x += 16) {
+        if (overlapAt(x, y) === 0) { best = { x, y }; break; }
+      }
+      if (best) break;
+    }
+    /* ② 빈 자리가 없으면 가장 덜 가리는 자리 */
+    if (!best) {
+      let bestOv = Infinity;
+      for (let y = gap; y <= maxY; y += 8) {
+        for (let x = gap; x <= maxX; x += 8) {
+          const ov = overlapAt(x, y);
+          if (ov < bestOv - 0.5) { bestOv = ov; best = { x, y }; }
+        }
+      }
+    }
+    if (!best) return;
+    el.style.left = Math.round(best.x) + 'px';
+    el.style.top = Math.round(best.y) + 'px';
+    el.style.right = 'auto';
+    el.style.bottom = 'auto';
   }
 
   function updateWallet(chips) {
@@ -1525,7 +1675,7 @@
       } else {
         T.players.forEach((p) => {
           if (p.isBot && p.cards.length === 3) {
-            SD.aiChooseCombo(p, ctxOf(p).gwangOut);
+            SD.aiChooseCombo(p, ctxOf(p));
             p.pick = p.sel;
             p.sel = null;
             p.locked = true;
@@ -1726,10 +1876,126 @@
 
   function flashBoard(kind) {
     const felt = $('#felt');
+    if (!felt) return;
     const f = document.createElement('div');
     f.className = 'flashfx ' + kind;
     felt.appendChild(f);
     setTimeout(() => f.remove(), 720);
+  }
+
+  /* ---------------------------------------------------------
+     초특급 승리 연출 — 매우 큰 판 이상 또는 광땡 이상으로 '쇼다운' 승리
+     (기권승·다이 승리는 절대 발동하지 않는다)
+     --------------------------------------------------------- */
+  /** 지금 판의 판돈 등급 — 0 없음 · 1 큰 판 · 2 매우 큰 판 · 3 역대급 올인 */
+  function potTierNow() {
+    const megaOn = !!(T && T.mega && T.mega.handNo === T.handNo);
+    return megaOn ? 3 : fireLevel();
+  }
+
+  /**
+   * 승리 연출 등급 — 쇼다운으로 실제 승부해 이겼을 때만 (기권승·다이 승리 제외)
+   *  2(초특급) : 장땡 이상(장땡·13·18·38광땡)으로 승리  또는  매우 큰 판 이상 + 명승부 대결
+   *              (땡vs땡, 땡vs땡잡이, 광땡vs암행어사)
+   *  1(큰 판 승리) : 매우 큰 판 이상을 장땡 미만·명승부 아닌 일반 패로 승리
+   *  0 : 연출 없음
+   */
+  function epicWinCheck(res) {
+    if (!T || !res) return null;
+    if (res.byFold || res.conceal || res.voidHand) return null;      // 기권승·다이 승리·무효판 제외
+    const wins = (res.winInfo || []).filter((w) => (w.amt || 0) > 0 && w.pid === VIEW.myId);
+    if (!wins.length) return null;
+    const hands = res.showHands || [];
+    const myHand = hands.find((h) => h.pid === VIEW.myId) || null;
+    const handName = wins[0].hand || (myHand && myHand.name) || '';
+    const tier = potTierNow();
+    const bigPot = tier >= 2;
+
+    const isJangTtaeng = handName === '장땡';
+    const isGwangTtaeng = /광땡/.test(handName) || !!(myHand && myHand.kind === 'gwangttaeng');
+    const topHand = isJangTtaeng || isGwangTtaeng;                    // 장땡 이상
+
+    const ttaengFight = hands.filter((h) => h.kind === 'ttaeng' || h.kind === 'gwangttaeng').length >= 2;
+    const jabiFight = hands.some((h) => h.flag === 'ttaengjabi' && h.value >= 1795)
+      && hands.some((h) => h.kind === 'ttaeng');
+    const amhaengFight = hands.some((h) => h.flag === 'amhaeng' && h.value >= 1920)
+      && hands.some((h) => h.kind === 'gwangttaeng' && h.value < 2000);
+    const myeongbattle = ttaengFight || jabiFight || amhaengFight;
+
+    const level = topHand ? 2 : (bigPot && myeongbattle) ? 2 : bigPot ? 1 : 0;
+    if (!level) return null;
+    return {
+      level, tier, bigPot, hand: handName, pot: res.pot || potTotal(),
+      topHand, myeongbattle,
+      fights: { ttaengFight, jabiFight, amhaengFight },
+    };
+  }
+
+  function screenFlash() {
+    const f = document.createElement('div');
+    f.className = 'screenflash';
+    document.body.appendChild(f);
+    setTimeout(() => f.remove(), 780);
+  }
+
+  function epicFirework(felt, k, count) {
+    const cx = 16 + Math.random() * 68;
+    const cy = 18 + Math.random() * 32;
+    const n = count || 24;
+    for (let i = 0; i < n; i++) {
+      const s = document.createElement('i');
+      s.className = 'ewpark' + (k % 2 ? ' b' : '');
+      s.style.left = cx + '%';
+      s.style.top = cy + '%';
+      const ang = (Math.PI * 2 * i) / n + Math.random() * 0.35;
+      const dist = 55 + Math.random() * 135;
+      s.style.setProperty('--dx', (Math.cos(ang) * dist).toFixed(0) + 'px');
+      s.style.setProperty('--dy', (Math.sin(ang) * dist).toFixed(0) + 'px');
+      s.style.animationDelay = (Math.random() * 90).toFixed(0) + 'ms';
+      s.style.filter = 'hue-rotate(' + Math.floor(Math.random() * 70) + 'deg)';
+      felt.appendChild(s);
+      setTimeout(() => s.remove(), 1600);
+    }
+    if (!W.muted) { if (k === 0) sfx.boom(); else sfx.fire(); }
+  }
+
+  let epicLastHand = -1;
+  function epicWinFx(info) {
+    const felt = $('#felt');
+    if (!felt || !info) return;
+    if (T && T.handNo === epicLastHand) return;
+    if (T) epicLastHand = T.handNo;
+    const big = info.level >= 2;
+    const tags = [];
+    if (info.tier >= 3) tags.push('역대급 올인 판');
+    else if (info.bigPot) tags.push('매우 큰 판');
+    if (info.topHand) tags.push(info.hand || '장땡 이상');
+    if (info.myeongbattle) tags.push(info.fights.amhaengFight ? '광땡 vs 암행어사' : info.fights.jabiFight ? '땡 vs 땡잡이' : '땡 vs 땡');
+    tags.push('판돈 ' + fmt(info.pot) + '쩐');
+    const el = document.createElement('div');
+    el.className = (big ? 'epicwin' : 'winfx') + (info.tier >= 3 ? ' mega' : '');
+    el.innerHTML = `<b>${big ? '초특급 승리!' : '큰 판 승리!'}</b><small>${escapeHTML(tags.join(' · '))}</small>`;
+    felt.appendChild(el);
+    const bursts = big ? 4 : 1;
+    for (let i = 0; i < bursts; i++) {
+      setTimeout(() => { if (felt.isConnected) epicFirework(felt, i, big ? 24 : 12); }, i * 250);
+    }
+    if (big) {
+      screenFlash();
+      setTimeout(() => flashBoard('gold'), 40);
+      setTimeout(() => flashBoard('red'), 260);
+      setTimeout(() => flashBoard('gold'), 520);
+      shakeFelt('strong');
+      if (!W.muted) sfx.epic();
+      try { if (navigator.vibrate) navigator.vibrate([0, 70, 50, 110, 60, 170]); } catch (e) { /* ignore */ }
+    } else {
+      flashBoard('gold');
+      shakeFelt('soft');
+      if (!W.muted) { sfx.cheer(); sfx.big(); }
+      try { if (navigator.vibrate) navigator.vibrate(80); } catch (e) { /* ignore */ }
+    }
+    setTimeout(() => el.classList.add('out'), big ? 2400 : 1800);
+    setTimeout(() => el.remove(), big ? 2950 : 2300);
   }
 
   /* ---------------------------------------------------------
@@ -1959,6 +2225,8 @@
       T.raises++;
       T.players.forEach((q) => { if (q !== p) q.acted = false; });
     }
+    if (!Array.isArray(p.roundActs)) p.roundActs = [];
+    p.roundActs.push(key);
     p.acted = true;
     return true;
   }
@@ -2005,7 +2273,7 @@
     T.round = n;
     T.highestBet = 0;
     T.raises = 0;
-    T.players.forEach((p) => { p.roundCommitted = 0; p.acted = false; if (p.chips <= 0) p.allIn = true; });
+    T.players.forEach((p) => { p.roundCommitted = 0; p.acted = false; p.roundActs = []; if (p.chips <= 0) p.allIn = true; });
     logSys(`${n}라운드 베팅`);
     sync();
     await sleep(650);
@@ -2355,6 +2623,7 @@
 
     finishHand({
       list: full, payout, startChips, pot: potTotal(),
+      showHands: full.map((x) => ({ pid: x.p.id, name: x.h.name, kind: x.h.kind, flag: x.h.flag || null, value: x.h.value })),
       winInfo: full.filter((x) => (payout.get(x.p) || 0) > 0).map((x) => ({
         pid: x.p.id, hand: x.h.name, amt: payout.get(x.p) || 0,
         tied: full.filter((y) => (payout.get(y.p) || 0) > 0 && y.h.value === x.h.value).length > 1,
@@ -2417,9 +2686,15 @@
     T.result = {
       winInfo: res.winInfo, pot: res.pot, byFold: !!res.byFold, voidHand: !!res.voidHand,
       startChips: res.startChips, winnerNick: res.winnerNick || '', conceal: !!res.conceal,
+      showHands: res.showHands || [],
     };
     const me = myPlayer();
     const myWin = res.winInfo.some((w) => w.pid === VIEW.myId);
+    /* 매우 큰 판 이상·광땡 이상을 쇼다운으로 이겼을 때만 초특급 승리 연출 (기권승 제외) */
+    if (myWin) {
+      const epic = epicWinCheck(res);
+      if (epic) setTimeout(() => epicWinFx(epic), 80);
+    }
     if (!res.voidHand) {
       if (myWin) {
         const tied = res.winInfo.some((w) => w.pid === VIEW.myId && w.tied);
@@ -2433,6 +2708,35 @@
     if (myWin) sfx.win(); else if (!res.voidHand) sfx.lose();
     showResultCard(res, VIEW.role !== 'guest');
     afterHand(res);
+  }
+
+  /** 파산한 AI 자리에 새 상위 AI를 앉힌다 — 보유 쩐은 지금 탁의 꼴등과 1등 사이 */
+  function replaceBrokeAi(broke) {
+    const entered = [];
+    for (const p of broke || []) {
+      const used = T.players.filter((q) => q.id !== p.id).map((q) => q.nick);
+      const prof = SD.nextAiFor(p.prof || SD.AI_POOL[0], used);
+      const alive = T.players
+        .filter((q) => q.id !== p.id && q.chips > 0)
+        .map((q) => q.chips);
+      const money = SD.aiEntryChips(prof, alive);
+      const oldName = p.nick;
+      p.nick = prof.name;
+      p.prof = prof;
+      p.chips = Math.max(1, Math.round(money));
+      p.profit = 0;
+      p.isBot = true;
+      p.showHand = '';
+      p.winner = false;
+      p.folded = false;
+      p.allIn = false;
+      p.roundCommitted = 0;
+      p.roundActs = [];
+      T._session[p.id] = p.chips;
+      logSys(`${oldName} 파산 — ${prof.name}(${SD.aiTierName(SD.aiTier(prof))}) ${fmt(p.chips)}쩐 들고 입장`);
+      entered.push(p);
+    }
+    return entered;
   }
 
   async function afterHand(res) {
@@ -2452,24 +2756,13 @@
         return;
       }
       if (broke.length) {
-        /* 파산한 AI는 빠지고, 다른 이름의 더 강하고 부자인 상위 AI가 새로 들어온다 */
-        broke.forEach((p) => {
-          const used = T.players.filter((q) => q.id !== p.id).map((q) => q.nick);
-          const prof = SD.nextAiFor(p.prof || SD.AI_POOL[0], used);
-          const oldName = p.nick;
-          p.nick = prof.name;
-          p.prof = prof;
-          p.chips = prof.bank || 20000;
-          p.profit = 0;
-          p.isBot = true;
-          p.showHand = '';
-          p.winner = false;
-          T._session[p.id] = p.chips;
-          logSys(`${oldName} 파산 — ${prof.name}(${SD.aiTierName(SD.aiTier(prof))}) ${fmt(p.chips)}쩐 들고 입장`);
-        });
+        /* 파산한 AI는 빠지고, 다른 이름의 더 강한 상위 AI가 새로 들어온다.
+           새 AI의 보유 쩐은 지금 탁의 생존자(나 포함) 최저~최고 사이에서 정한다. */
+        const entered = replaceBrokeAi(broke);
+        W.aiSent = (W.aiSent | 0) + broke.length;
         sync();
-        const last = broke[broke.length - 1];
-        if (last) {
+        if (entered.length) {
+          const last = entered[entered.length - 1];
           const tier = SD.aiTierName(SD.aiTier(last.prof));
           bigBanner('새 상대 입장', `${last.nick} · ${tier} AI · ${fmt(last.chips)}쩐`, 'special');
           toast(`${last.nick} 입장 — ${tier} AI · ${fmt(last.chips)}쩐`);
@@ -2568,6 +2861,7 @@
       p.allIn = false;
       p.acted = false;
       p.roundCommitted = 0;
+      p.roundActs = [];
       p.sel = null;
       p.open = null;
       p.pick = null;
@@ -2749,12 +3043,15 @@
     if (s.phase === 'result' && s.result) {
       if (lastResultHand !== s.handNo) {
         lastResultHand = s.handNo;
-        showResultCard({
+        const guestRes = {
           winInfo: s.result.winInfo || [], pot: s.result.pot || 0, byFold: s.result.byFold,
           startChips: s.result.startChips || {}, winnerNick: s.result.winnerNick || '',
-          conceal: !!s.result.conceal,
+          conceal: !!s.result.conceal, showHands: s.result.showHands || [],
           list: T.players.map((p) => ({ p })),
-        }, false);
+        };
+        const epic = epicWinCheck(guestRes);
+        if (epic) setTimeout(() => epicWinFx(epic), 80);
+        showResultCard(guestRes, false);
       }
     } else {
       hideResultCard();
@@ -3418,6 +3715,7 @@
       chips: Math.max(0, Math.round(p.chips)),
       profit: Math.round(profitOf(p)),
     }));
+    W.aiRating = currentRating();
     saveWallet();
   }
 
@@ -3437,6 +3735,11 @@
     SOLOINFO.savedCount = saved.length;
     SOLOINFO.at = Date.now();
     const me = newPlayer({ id: 'me', nick: W.nick || '나', chips: W.chips, ready: true });
+    if (lastPlace) {
+      /* AI 초기화 — 레이팅과 내보낸 AI 수도 함께 초기화 */
+      W.aiSent = 0;
+      W.aiRating = SD.RATING_BASE;
+    }
     const bots = use.map((r, i) => newPlayer({
       id: 'ai' + i, nick: r.prof.name, chips: Math.max(1000, r.chips), isBot: true, prof: r.prof, ready: true,
     }));
@@ -3552,12 +3855,13 @@
       </div>
       <div class="special-box">
         <h4>AI 연습모드 — 상대 교체와 이어하기</h4>
-        <p>AI가 <b>파산</b>하면 그 자리에서 빠지고, <b>다른 이름</b>의 <b>더 강하고 쩐이 더 많은 상위 AI</b>가 새로 들어옵니다(기본 → 상위 → 최상위).</p>
-        <p>AI 대전을 나갔다 다시 들어오면 <b>전판 AI 명단(이름·실력·보유 쩐·누적 손익)이 그대로 유지</b>됩니다. 단, 다시 들어올 때 <b>내 쩐이 참여 AI보다 적거나 0원(최하위)</b>이면 AI를 <b>초기화</b>하고 새 판으로 시작합니다.</p>
+        <p>AI가 <b>파산</b>하면 그 자리에서 빠지고, <b>다른 이름</b>의 <b>더 강한 상위 AI</b>가 새로 들어옵니다(기본 → 상위 → 최상위). 새 AI의 보유 쩐은 고정값이 아니라 <b>지금 탁에 남은 사람 중 꼴등보다 많고 1등보다는 적게</b> 정해집니다.</p>
+        <p>AI 대전을 나갔다 다시 들어오면 <b>전판 AI 명단(이름·실력·보유 쩐·누적 손익)이 그대로 유지</b>됩니다. 단, 다시 들어올 때 <b>내 쩐이 참여 AI보다 적거나 0원(최하위)</b>이면 AI를 <b>초기화</b>하고 새 판으로 시작합니다(레이팅·내보낸 AI 수도 함께 초기화).</p>
+        <p>경기 화면 왼쪽 위 HUD에 <b>내보낸 AI 수</b>와 <b>레이팅</b>이 나옵니다. 레이팅은 <b>기본 1,000</b>에서 시작해 참가자 <b>평균 쩐이 기준(20,000)의 2배가 될 때마다 +300</b>, <b>AI를 내보낼 때마다 +150</b>씩 올라갑니다.</p>
       </div>
       <div class="special-box">
-        <h4>쿠폰 코드</h4>
-        <p>홈 화면 보유 쩐 아래에 <b>쿠폰 코드</b>를 넣으면 <b>100,000쩐</b>이 바로 들어옵니다. 대소문자·공백은 구분하지 않으며, 한 코드는 <b>한 번만</b> 쓸 수 있습니다.</p>
+        <h4>쿠폰함</h4>
+        <p>홈 화면 위쪽 <b>쿠폰함</b> 버튼을 열어 <b>쿠폰 코드</b>를 넣으면 <b>100,000쩐</b>이 바로 들어옵니다. 대소문자·공백은 구분하지 않으며, 한 코드는 <b>한 번만</b> 쓸 수 있습니다.</p>
       </div>`;
     return html;
   }
@@ -3582,6 +3886,7 @@
       W.chips = 20000; saveWallet(); renderHome(); toast('20,000쩐을 충전했습니다');
     };
     $('#btnCoupon').onclick = redeemCoupon;
+    $('#btnCouponBox').onclick = openCouponBox;
     $('#couponInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') redeemCoupon(); });
     $('#btnSound').onclick = () => { W.muted = !W.muted; saveWallet(); renderHome(); };
     $('#gSound').onclick = () => { W.muted = !W.muted; saveWallet(); renderGame(); };
@@ -3616,7 +3921,7 @@
     window.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') $$('.modal:not([hidden])').forEach((m) => { m.hidden = true; });
     });
-    window.addEventListener('resize', () => { if (T) renderGame(); });
+    window.addEventListener('resize', () => { if (T) { hudPlaceKey = ''; renderGame(); } });
     bindJjogi();
   }
 
@@ -3765,6 +4070,36 @@
       if (i) i.value = code;
       redeemCoupon();
       return { chips: W.chips, used: (W.usedCoupons || []).slice(), msg: ($('#couponMsg') || {}).textContent };
+    },
+    openCoupon: () => openCouponBox(),
+    epicCheck: (res) => epicWinCheck(res),
+    epicOn: () => !!document.querySelector('.epicwin'),
+    ctx: (pid) => {
+      const p = pid ? byId(pid) : myPlayer();
+      return p ? ctxOf(p) : null;
+    },
+    hud: () => ({
+      on: !!($('#aiHud') && !$('#aiHud').hidden),
+      sent: W.aiSent | 0,
+      rating: W.aiRating | 0,
+      avg: Math.round(tableAvgChips()),
+      domSent: $('#ahSent') ? $('#ahSent').textContent : '',
+      domRating: $('#ahRating') ? $('#ahRating').textContent : '',
+    }),
+    bustAi: (pid) => {
+      const p = byId(pid);
+      if (!p || !p.isBot) return null;
+      const before = T.players.filter((q) => q.id !== p.id && q.chips > 0).map((q) => q.chips);
+      p.chips = 0;
+      const out = replaceBrokeAi([p]);
+      W.aiSent = (W.aiSent | 0) + 1;
+      sync();
+      return {
+        before, newChips: p.chips, name: p.nick,
+        lo: before.length ? Math.min(...before) : 0,
+        hi: before.length ? Math.max(...before) : 0,
+        entered: out.length,
+      };
     },
     setNick: (n) => { W.nick = n; saveWallet(); Net.setNick(n); renderHome(); },
     goHome, goNick,
