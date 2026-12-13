@@ -3284,10 +3284,11 @@
     }
     sync();
     if (myWin) sfx.win(); else if (!res.voidHand) sfx.lose();
-    /* 보스전 단두대 — 내 쩐이 입장금의 2배가 되면 축하 후 홈으로, 0원이면 패배 후 홈으로 */
+    /* 보스전 단두대 — 내 쩐이 입장금의 2배가 되면 축하 후 홈으로, 0원이면 패배 후 홈으로.
+       연출이 결과 카드에 가리지 않도록 결과 카드는 띄우지 않는다 */
     if (!res.voidHand && T && T.boss) {
       const duel = bossDuelState();
-      if (duel) { showResultCard(res, false); bossDuelFinish(duel, res); return; }
+      if (duel) { hideResultCard(); bossDuelFinish(duel, res); return; }
     }
     showResultCard(res, VIEW.role !== 'guest');
     afterHand(res);
