@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0e13">
+<title>체스 퍼즐 · Chess.com 레이팅 구간 훈련</title>
+<meta name="description" content="체스닷컴 퍼즐 레이팅 400~2500+를 100단위 구간으로 나눈 체스 전술 퍼즐 훈련장. 힌트, 적응형 레이팅, 테마별 통계 지원.">
+<meta property="og:title" content="체스 퍼즐 · Chess.com 레이팅 구간 훈련">
+<meta property="og:description" content="1,584개의 검증된 체스 퍼즐을 100단위 레이팅 구간으로. 힌트·스트릭·적응형 레이팅.">
+<meta property="og:type" content="website">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%E2%99%9F%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="styles.css?v=1">
+</head>
+<body>
+<div class="bg-glow" aria-hidden="true"></div>
+
+<header class="topbar">
+  <div class="brand">
+    <span class="logo" aria-hidden="true">♟</span>
+    <div class="brand-text">
+      <strong>체스 퍼즐</strong>
+      <span>Chess.com 레이팅 구간 훈련</span>
+    </div>
+  </div>
+
+  <div class="chips" id="chips">
+    <div class="chip rating" id="ratingChip" title="체스닷컴 퍼즐 레이팅 환산값">
+      <span class="chip-label">레이팅</span>
+      <span class="chip-value" id="ratingValue">400</span>
+    </div>
+    <div class="chip band" id="bandChip">
+      <span class="chip-label">구간</span>
+      <span class="chip-value" id="bandValue">400~499</span>
+    </div>
+    <div class="chip streak" id="streakChip" title="힌트 없이 연속 정답">
+      <span class="chip-icon">🔥</span>
+      <span class="chip-value" id="streakValue">0</span>
+    </div>
+    <div class="chip timer" id="timerChip">
+      <span class="chip-icon">⏱</span>
+      <span class="chip-value" id="timerValue">0:00</span>
+    </div>
+  </div>
+
+  <div class="top-actions">
+    <button class="icon-btn" id="soundBtn" title="소리 켜기/끄기" aria-label="소리 켜기/끄기">🔊</button>
+    <button class="icon-btn" id="flipBtn" title="보드 뒤집기" aria-label="보드 뒤집기">⇅</button>
+    <button class="icon-btn" id="statsBtn" title="통계" aria-label="통계">📊</button>
+  </div>
+</header>
+
+<main class="stage">
+  <div class="board-column">
+    <div class="board-frame">
+      <div class="board" id="board" aria-label="체스 보드">
+        <div class="squares" id="squares"></div>
+        <div class="marks" id="marks"></div>
+        <div class="pieces" id="pieces"></div>
+      </div>
+      <div class="promo" id="promo" hidden>
+        <div class="promo-card">
+          <p>프로모션 기물 선택</p>
+          <div class="promo-options" id="promoOptions"></div>
+        </div>
+      </div>
+      <div class="toast" id="toast" hidden></div>
+    </div>
+
+    <div class="under-board">
+      <div class="progress-wrap" title="현재 구간 내 진행도">
+        <div class="progress"><div class="progress-fill" id="bandProgress"></div></div>
+        <span id="bandProgressLabel">400~499 구간 · 0/72</span>
+      </div>
+      <button class="ghost-btn" id="bandBtn">구간 연습</button>
+    </div>
+  </div>
+
+  <section class="panel">
+    <div class="meta" id="meta"></div>
+
+    <div class="status" id="status">
+      <span class="status-main">퍼즐을 준비하는 중…</span>
+    </div>
+
+    <div class="hintbox" id="hintbox" hidden></div>
+
+    <div class="result" id="result" hidden>
+      <div class="result-head">
+        <span class="result-delta" id="resultDelta">+0</span>
+        <span class="result-title" id="resultTitle">정답!</span>
+      </div>
+      <div class="result-line" id="resultLine"></div>
+      <div class="review-bar" id="reviewBar" hidden>
+        <button class="mini-btn" id="reviewPrev">◀</button>
+        <span id="reviewLabel">1 / 1</span>
+        <button class="mini-btn" id="reviewNext">▶</button>
+        <button class="mini-btn wide" id="reviewExit">닫기</button>
+      </div>
+      <div class="solve-line" id="solveLine"></div>
+      <div class="explain" id="explain"></div>
+    </div>
+
+    <div class="controls">
+      <button class="btn" id="hintBtn">힌트 <span class="kbd-count" id="hintCount">0/2</span></button>
+      <button class="btn" id="giveUpBtn">정답 보기</button>
+      <button class="btn primary" id="nextBtn" disabled>다음 퍼즐 →</button>
+    </div>
+
+    <div class="panel-foot">
+      <span id="modeLabel">도전 모드 · 가장 쉬운 구간부터</span>
+      <button class="link-btn" id="modeToggle" hidden>도전 모드로</button>
+    </div>
+  </section>
+</main>
+
+<!-- 구간 연습 -->
+<div class="modal" id="bandModal" hidden>
+  <div class="modal-card">
+    <div class="modal-head">
+      <h2>구간 연습</h2>
+      <button class="icon-btn" data-close="bandModal">✕</button>
+    </div>
+    <p class="modal-sub">원하는 체스닷컴 퍼즐 레이팅 구간을 골라 집중 연습하세요. 연습 중에는 레이팅이 변하지 않습니다.</p>
+    <div class="band-grid" id="bandGrid"></div>
+    <div class="modal-foot">
+      <button class="btn" id="resetBtn">기록 초기화</button>
+    </div>
+  </div>
+</div>
+
+<!-- 통계 -->
+<div class="modal" id="statsModal" hidden>
+  <div class="modal-card">
+    <div class="modal-head">
+      <h2>내 기록</h2>
+      <button class="icon-btn" data-close="statsModal">✕</button>
+    </div>
+    <div class="stat-grid" id="statGrid"></div>
+    <h3 class="sec-title">테마별 정답률</h3>
+    <div class="theme-table" id="themeTable"></div>
+    <h3 class="sec-title">최근 기록</h3>
+    <div class="history" id="historyList"></div>
+    <p class="note">레이팅은 리체스 퍼즐 레이팅을 체스닷컴 퍼즐 레이팅으로 환산(−200)한 값입니다.
+      힌트 없이·빠르게·연속으로 맞출수록 더 오르고, 틀리거나 힌트를 쓰면 연속 기록이 끊깁니다.
+      구간은 현재 레이팅의 100단위(예: 600~699)이며, 레이팅이 오르면 다음 구간 퍼즐이 나옵니다.</p>
+  </div>
+</div>
+
+<footer class="site-foot">
+  <div class="foot-inner">
+    <span><b>1,584문제</b> · 100단위 22개 구간 · python-chess로 FEN·수순 전수 검증</span>
+    <span>퍼즐 출처: <a href="https://database.lichess.org/#puzzles" target="_blank" rel="noopener">Lichess Open Puzzle DB</a> (CC0)</span>
+    <span>기물 이미지: Colin M. L. Burnett (CC BY-SA 3.0)</span>
+    <span>레이팅: Lichess 퍼즐 레이팅을 체스닷컴 기준으로 환산(−200)</span>
+  </div>
+</footer>
+
+<script src="data/puzzles.js?v=1"></script>
+<script type="module" src="app.js?v=1"></script>
+</body>
+</html>
