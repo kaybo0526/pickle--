@@ -7,7 +7,7 @@
 <title>섯다 · 멀티 대전</title>
 <meta name="description" content="링크만 열면 바로 함께 하는 실시간 멀티 섯다 — 2장 패방 · 3장 패방 · AI 연습">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2312240f'/%3E%3Ctext x='32' y='45' font-size='32' font-weight='900' text-anchor='middle' fill='%23e9c877' font-family='serif'%3E%E7%87%BB%3C/text%3E%3C/svg%3E">
-<link rel="stylesheet" href="styles.css?v=20261213d7">
+<link rel="stylesheet" href="styles.css?v=20261214a1">
 </head>
 <body>
 <div id="app">
@@ -81,6 +81,12 @@
           <span class="mc-cards" aria-hidden="true"></span>
           <b>AI와 연습모드</b>
           <small>1~3명 AI와 연습</small>
+        </button>
+        <button class="modecard bossmode" id="btnBoss" type="button">
+          <span class="mc-tag red">1:1</span>
+          <span class="mc-cards" aria-hidden="true"></span>
+          <b>보스전</b>
+          <small>1대1 · 3장패 단두대</small>
         </button>
       </section>
 
@@ -178,6 +184,13 @@
         <button class="ghostbtn leavebtn" id="gLeave" type="button">나가기</button>
       </div>
     </header>
+
+    <div class="bossbar" id="bossBar" hidden>
+      <span class="bb-lab">단두대</span>
+      <span class="bb-nm" id="bbName">보스</span>
+      <div class="bb-track"><i id="bbFill"></i></div>
+      <b id="bbVal">0 / 0</b>
+    </div>
 
     <div class="gmain">
       <div class="feltwrap">
@@ -277,7 +290,7 @@
           </div>
         </section>
         <section class="rankpanel">
-          <div class="rp-head">손익 순위 <span>이번 판부터 누적</span></div>
+          <div class="rp-head">승리 순위 <span>승수 › 승률 › 딴 돈</span></div>
           <div class="rp-list" id="rankList"></div>
         </section>
       </aside>
@@ -405,6 +418,17 @@
   </div>
 </div>
 
+<!-- 보스전 설정 -->
+<div class="modal" id="modalBoss" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="bossTitle">
+    <div class="sheet-head">
+      <h2 id="bossTitle">보스전 · 단두대</h2>
+      <button class="xbtn" data-close="modalBoss" type="button" aria-label="닫기">✕</button>
+    </div>
+    <div class="sheet-body" id="bossBody"></div>
+  </div>
+</div>
+
 <!-- 연습모드 설정 -->
 <div class="modal" id="modalSolo" hidden>
   <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="soloTitle">
@@ -418,10 +442,10 @@
 
 <div class="toast" id="toast"></div>
 
-<script src="mqtt.min.js?v=20261213d7"></script>
-<script src="cards.js?v=20261213d7"></script>
-<script src="engine.js?v=20261213d7"></script>
-<script src="net.js?v=20261213d7"></script>
-<script src="app.js?v=20261213d7"></script>
+<script src="mqtt.min.js?v=20261214a1"></script>
+<script src="cards.js?v=20261214a1"></script>
+<script src="engine.js?v=20261214a1"></script>
+<script src="net.js?v=20261214a1"></script>
+<script src="app.js?v=20261214a1"></script>
 </body>
 </html>

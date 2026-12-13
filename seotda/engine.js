@@ -510,46 +510,133 @@
   /**
    * 내 카드 + 남은 덱만으로 계산한 승률 (상대 수만큼 무작위 패와 견준다).
    * 3장 패방에서 아직 2장이면 세 번째 장 기대값까지 반영한다.
+   *
+   * opts.known : 상대별로 '공개된' 카드(모르면 null) — 공개된 카드는 덱에서 빼고,
+   *              아는 상대는 그 카드를 들고 있는 것으로 조건을 걸어 시뮬레이션한다.
+   * opts.trust : 그 공개 정보를 얼마나 믿고 반영할지(0~1). 실력이 낮으면 덜 믿는다.
+   * 비공개 패는 이 함수에 들어오지 않는다 — 공개 카드와 남은 덱의 확률만 쓴다.
    */
-  function equityOf(p, mode, opps, samples) {
+  function equityOf(p, mode, opps, samples, opts) {
     const mine = (p && p.cards ? p.cards : []).filter(Boolean);
     if (mine.length < 2) return 0.25;
+    const o = opts || {};
+    const known = (o.known || []).slice(0, 3).map((c) => (c && c.id ? c : null));
+    const trust = clamp01(o.trust == null ? 1 : o.trust);
+    const hasKnown = known.some(Boolean);
     const m = mode === 3 ? 3 : 2;
-    const deck = makeDeck().filter((c) => !mine.some((x) => x.id === c.id));
+    const pubIds = known.filter(Boolean).map((c) => c.id);
+    const deck = makeDeck().filter((c) => !mine.some((x) => x.id === c.id) && pubIds.indexOf(c.id) < 0);
     const needSelf = Math.max(0, m - mine.length);
     const nOpp = Math.max(1, Math.min(3, opps || 1));
-    const n = Math.max(40, Math.min(400, samples || 240));
-    let score = 0;
-    for (let s = 0; s < n; s++) {
-      const d = shuffle(deck);
-      let idx = 0;
-      const myCards = mine.slice();
-      for (let k = 0; k < needSelf; k++) if (idx < d.length) myCards.push(d[idx++]);
-      const myV = bestBase(myCards);
-      let other = -1;
-      for (let o = 0; o < nOpp; o++) {
-        if (idx + m > d.length) break;
-        const v = bestBase(d.slice(idx, idx + m));
-        idx += m;
-        if (v > other) other = v;
+    const total = Math.max(40, Math.min(400, samples || 240));
+    const n = hasKnown && trust > 0 ? Math.max(30, Math.round(total / 2)) : total;
+
+    const run = (useKnown) => {
+      let score = 0;
+      for (let s = 0; s < n; s++) {
+        const d = shuffle(deck);
+        let idx = 0;
+        const myCards = mine.slice();
+        for (let k = 0; k < needSelf; k++) if (idx < d.length) myCards.push(d[idx++]);
+        const myV = bestBase(myCards);
+        let other = -1;
+        for (let oi = 0; oi < nOpp; oi++) {
+          const kc = useKnown ? known[oi] : null;
+          let hand = null;
+          if (kc) {
+            hand = [kc];
+            for (let k = 1; k < m; k++) if (idx < d.length) hand.push(d[idx++]);
+          } else {
+            if (idx + m > d.length) break;
+            hand = d.slice(idx, idx + m);
+            idx += m;
+          }
+          const v = bestBase(hand);
+          if (v > other) other = v;
+        }
+        if (myV > other) score += 1;
+        else if (myV === other) score += 0.5;
       }
-      if (myV > other) score += 1;
-      else if (myV === other) score += 0.5;
-    }
-    return score / n;
+      return score / n;
+    };
+
+    const eqBlind = run(false);
+    if (!hasKnown || trust <= 0) return eqBlind;
+    const eqRead = run(true);
+    return clamp01(eqBlind + (eqRead - eqBlind) * trust);
   }
 
-  /** 상대가 공개한 카드로 읽는 위협도 — 광(광땡·광 조합)과 높은 월(땡)을 본다 */
-  function publicThreat(ctx, skill) {
-    const pub = (ctx && ctx.oppCards) || [];
-    let t = 0;
-    for (const c of pub) {
-      if (!c) continue;
-      if (c.gwang) t += 0.5;
-      else if (c.month >= 9) t += 0.22;
-      else if (c.month >= 7) t += 0.1;
+  /* =========================================================
+     상대 공개 카드 읽기 — '그 카드 하나로 무엇까지 완성될 수 있나'
+     ---------------------------------------------------------
+     공개패 c 에 붙는 한 장만으로 만들어지는 위협을 센다.
+       · 같은 월  → 땡 (10월이면 장땡)
+       · 1·3·8광 → 13·18·38광땡
+       · 1·2·4·9·10·6·3·7 → 알리·독사·구삥·장삥·장사·세륙·땡잡이·암행어사·구사
+     남은 카드 중 그 짝이 상대의 숨은 자리(2장 방 1칸·3장 방 2칸)에 들어올 확률로
+     '무서운 패가 완성될 확률'을 구한다. 비공개 패는 쓰지 않는다.
+     ========================================================= */
+  const GWANG_M = [1, 3, 8];
+  /** 공개된 한 장에 붙어 위협이 되는 짝의 월 목록 (위협 가중치와 함께) */
+  function partnersOf(month) {
+    const out = [];
+    const add = (m, w, kind) => out.push({ m, w, kind });
+    add(month, month >= 8 ? 0.92 : 0.62, 'ttaeng');          /* 같은 월 = 땡 */
+    if (GWANG_M.indexOf(month) >= 0) {
+      for (const g of GWANG_M) if (g !== month) add(g, 0.98, 'gwang');   /* 13·18·38광땡 */
     }
-    return Math.min(1, t * (0.45 + (skill || 0) * 0.55));
+    if (month === 1) { add(2, 0.4, 'mid'); add(4, 0.4, 'mid'); add(9, 0.38, 'mid'); add(10, 0.38, 'mid'); }
+    else if (month === 2) add(1, 0.4, 'mid');
+    else if (month === 4) { add(1, 0.4, 'mid'); add(6, 0.38, 'mid'); add(10, 0.38, 'mid'); add(7, 0.3, 'special'); add(9, 0.22, 'gusa'); }
+    else if (month === 6) add(4, 0.38, 'mid');
+    else if (month === 9) { add(1, 0.38, 'mid'); add(4, 0.22, 'gusa'); }
+    else if (month === 10) { add(1, 0.38, 'mid'); add(4, 0.38, 'mid'); }
+    else if (month === 3) add(7, 0.3, 'special');
+    else if (month === 7) { add(3, 0.3, 'special'); add(4, 0.3, 'special'); }
+    return out;
+  }
+
+  /**
+   * 공개패 위협 분석 — 위협도(threat)와 함께 땡·광땡·특수패가 완성될 확률을 나눠 준다.
+   * 3장 조합 선택(땡잡이·암행어사)에서 어떤 특수패가 값어치 있는지 판단하는 데도 쓴다.
+   */
+  function publicRead(ctx) {
+    const pub = ((ctx && ctx.oppCards) || []).filter((c) => c && c.month);
+    const myLen = Math.max(2, (ctx && ctx.myCardCount) || 2);
+    const unknown = Math.max(5, 20 - myLen - pub.length);
+    const slots = (ctx && ctx.mode === 3) ? 2 : 1;      /* 공개된 한 장 말고 숨은 자리 */
+    const seen = new Set(pub.map((c) => c.id).filter(Boolean));
+    const mine = new Set(((ctx && ctx.myCardIds) || []));
+    const pOf = (k) => clamp01((k * slots) / unknown);
+    const res = { threat: 0, ttaeng: 0, gwang: 0, mid: 0, special: 0, gusa: 0, count: pub.length };
+    let miss = 1;      /* 어떤 위협도 완성되지 않을 확률 */
+    for (const c of pub) {
+      const ps = partnersOf(c.month);
+      const kinds = {};
+      for (const p of ps) {
+        /* 광땡은 그 달의 광(1·3·8 = H) 한 장만, 나머지는 월이 같으면 어느 카드든 붙는다.
+           이미 공개됐거나 내 손에 있는 카드는 남은 후보에서 뺀다 */
+        const cand = p.kind === 'gwang' ? [p.m + 'H'] : [p.m + 'H', p.m + 'T'];
+        const ids = cand.filter((id) => !seen.has(id) && !mine.has(id));
+        if (!ids.length) continue;
+        if (!kinds[p.kind]) kinds[p.kind] = { ids: new Set(), w: p.w };
+        ids.forEach((id) => kinds[p.kind].ids.add(id));
+        kinds[p.kind].w = Math.max(kinds[p.kind].w, p.w);
+      }
+      for (const k of Object.keys(kinds)) {
+        const g = kinds[k];
+        const pr = clamp01(pOf(g.ids.size) * g.w);
+        if (pr > (res[k] || 0)) res[k] = pr;
+        miss *= 1 - pr;
+      }
+    }
+    res.threat = clamp01(1 - miss);
+    return res;
+  }
+
+  /** 상대가 공개한 카드로 읽는 위협도 — publicRead 를 실력만큼 반영한 값 */
+  function publicThreat(ctx, skill) {
+    return clamp01(publicRead(ctx).threat * (0.45 + (skill || 0) * 0.55));
   }
 
   const ACT_WEIGHT = { check: 0, call: 0.16, bing: 0.32, ddadang: 0.58, half: 0.64, max: 0.84, allin: 1 };
@@ -560,6 +647,41 @@
     let sum = 0;
     for (const k of acts) sum += ACT_WEIGHT[k] != null ? ACT_WEIGHT[k] : 0.2;
     return Math.min(1, sum / acts.length);
+  }
+
+  /* =========================================================
+     상대 심리·베팅 패턴 읽기
+     ---------------------------------------------------------
+     ctx.oppStats = 상대별 세션 누적 액션 수 [{ acts, raises, calls, checks,
+                    folds, allins, big }]. 비공개 패·금액은 쓰지 않고
+     '얼마나 자주 크게 거는지 / 얼마나 자주 접는지'만 본다.
+     표본이 적으면 신뢰도를 낮추고, 실력(skill)이 높을수록 더 정확히 읽는다.
+     ========================================================= */
+  function tendencyOf(ctx, skill) {
+    const list = (ctx && ctx.oppStats) || [];
+    let acts = 0, raises = 0, calls = 0, checks = 0, folds = 0, allins = 0, big = 0, n = 0;
+    for (const s of list) {
+      if (!s) continue;
+      n++;
+      acts += Number(s.acts) || 0;
+      raises += Number(s.raises) || 0;
+      calls += Number(s.calls) || 0;
+      checks += Number(s.checks) || 0;
+      folds += Number(s.folds) || 0;
+      allins += Number(s.allins) || 0;
+      big += Number(s.big) || 0;
+    }
+    const sk = clamp01(skill == null ? 0.5 : skill);
+    const confidence = clamp01(acts / 10) * (0.35 + 0.65 * sk) * (n ? 1 : 0);
+    const rate = (v) => (acts > 0 ? v / acts : 0);
+    const raiseRate = acts ? rate(raises + allins) : 0.22;
+    const foldRate = acts ? rate(folds) : 0.24;
+    const aggr = acts ? (raises + allins * 1.35 + calls * 0.35 + checks * 0.05) / acts : 0.32;
+    return {
+      sample: acts, confidence, raiseRate, foldRate, aggr,
+      bigRate: acts ? rate(big) : 0.1,
+      loose: acts ? (calls + allins) / Math.max(1, calls + allins + folds) : 0.5,
+    };
   }
 
   /** 특수패 보정 — 공개된 판 분위기(광·높은 월)와 맞을 때만 힘을 준다 */
@@ -818,19 +940,33 @@
     const base = Math.max(1, ctx.base || 1000);
     const toCall = Math.max(0, (ctx.highestBet || 0) - (p.roundCommitted || 0));
     const potOdds = toCall > 0 ? toCall / (pot + toCall) : 0;
+    const headsUp = opps === 1;                        /* 1:1이면 상대 한 명의 성향에 집중 */
+    const spr = p.chips / pot;                         /* 남은 쩐 / 판돈 — 숏스택 판단 */
 
-    /* ① 내 패의 실제 승률 — 내 카드 + 아직 안 나온 덱으로만 시뮬레이션 */
-    const trueEq = equityOf(p, mode, opps, mode === 3 ? 200 : 300);
-    /* ② 실력만큼만 정확히 안다 — 성향마다 오판 폭이 다르다(계산형 정확 · 대범형 낙관) */
-    let eq = trueEq + (rnd() * 2 - 1) * 0.19 * (1 - skill) * st.eqNoise;
-    /* ③ 상대가 공개한 카드(광·높은 월)로 위협을 읽는다 — 눈치형이 가장 민감 */
-    const threat = clamp01(publicThreat(ctx, skill) * st.threat);
+    /* ① 상대 공개패 읽기 — 그 한 장으로 완성될 수 있는 최고 족보까지 */
+    const read = publicRead(ctx);
+    /* ② 내 승률 — 공개패를 아는 만큼 그 카드를 들고 있는 상대로 조건을 걸어 시뮬레이션
+          (실력이 낮으면 공개 정보를 덜 믿는다 — 사람처럼) */
+    const trust = clamp01(skill * (0.45 + 0.55 * skill));
+    let eq = equityOf(p, mode, opps, mode === 3 ? 180 : 260, { known: ctx.oppKnown || [], trust });
+    eq += (rnd() * 2 - 1) * 0.19 * (1 - skill) * st.eqNoise;   /* 실력만큼만 정확히 안다 */
+    /* ③ 공개패를 못 읽은 만큼 남는 막연한 두려움 — 눈치형이 가장 민감 */
     const pressure = clamp01(pressureOf(ctx) * (skey === 'read' ? 1.25 : 1));
-    eq = clamp01(eq - threat * (1 - clamp01(eq)) * 0.4);
+    const tend = tendencyOf(ctx, skill);
+    const fear = clamp01(read.threat * st.threat) * (1 - trust) * 0.5;
+    eq = clamp01(eq - fear * (1 - clamp01(eq)));
     /* ④ 특수패는 분위기가 맞을 때만 힘을 준다 */
     eq = clamp01(eq + specialBonus(p, ctx, skill) * (skey === 'read' ? 1.4 : skey === 'bold' ? 0.9 : 1));
     /* ⑤ 성향 편향 — 대범형은 자기 패를 크게, 안전형은 작게 본다 */
     eq = clamp01(eq + st.bias);
+
+    /* ⑥ 상대 성향 읽기 — 자주 크게 거는 상대는 블러프로 보고, 조용한 상대의 큰 베팅은 믿는다.
+          표본이 쌓일수록(confidence↑), 실력이 높을수록 이 읽기를 더 신뢰한다 */
+    const overbettor = tend.confidence * clamp01((tend.aggr - 0.32) / 0.68);
+    const nit = tend.confidence * clamp01((0.38 - tend.aggr) / 0.38);
+    const stealer = tend.confidence * clamp01((tend.foldRate - 0.22) / 0.5);
+    const bluffCatch = clamp01(overbettor * (0.5 + skill * 0.5) + (headsUp ? 0.05 : 0));
+    const respect = clamp01(nit * (0.4 + skill * 0.6) * (0.35 + pressure * 0.65));
 
     const aggr = prof.aggr == null ? st.aggr : prof.aggr;
     const tight = prof.tight == null ? st.tight : prof.tight;
@@ -839,55 +975,67 @@
     /* 성향별 블러프 빈도 */
     const bluffBet = bluff * (skey === 'bluff' ? 0.6 : skey === 'safe' ? 0.06 : 0.22);
 
-    /* ⑥ 콜 금액이 보유 쩐보다 큰 경우 — 무조건 다이하지 않고 승산을 따져 올인한다 */
+    /* ⑦ 콜 금액이 보유 쩐보다 큰 경우 — 무조건 다이하지 않고 승산을 따져 올인한다 */
     if (toCall > 0 && p.chips <= toCall) {
       if (!allinOK) return 'die';
       const risk = p.chips / Math.max(1, pot + p.chips);
-      const needEq = Math.max(0.16, Math.min(0.92, risk * (0.8 + tight * 0.45) - pressure * 0.1 * skill));
+      const needEq = Math.max(0.16, Math.min(0.92,
+        risk * (0.8 + tight * 0.45) - pressure * 0.1 * skill - bluffCatch * 0.05));
       const brave = skey === 'bold' ? 0.52 : skey === 'safe' ? 0.66 : 0.58;
       if (eq >= Math.max(brave, needEq)) return 'allin';                       /* 확실한 승산 */
-      const yn = (skey === 'bold' ? 0.72 : 0.45 + aggr * 0.35) * (skey === 'safe' ? 0.55 : 1);
+      const yn = (skey === 'bold' ? 0.72 : 0.45 + aggr * 0.35) * (skey === 'safe' ? 0.55 : 1) * (1 + bluffCatch * 0.4);
       if (eq >= needEq && rnd() < yn) return 'allin';                          /* 팟 오즈가 맞으면 승부 */
       if (p.chips <= pot * 0.22 && eq >= (skey === 'safe' ? 0.34 : 0.26)) return 'allin'; /* 적은 돈으로 큰 판 */
       if (skill >= 0.72 && pressure >= 0.6 && eq >= 0.5 && p.chips <= pot * 0.75) return 'allin'; /* 센 베팅은 블러프로도 읽는다 */
+      if (bluffCatch >= 0.3 && eq >= 0.3 && rnd() < 0.25 + bluffCatch * 0.45) return 'allin';
       if (rnd() < bluffBet * 0.7) return 'allin';
       return 'die';
     }
 
-    /* 성향별 가치 베팅 기준 — 대범형은 얇게도 걸고, 안전형은 확실할 때만 */
-    const valueBet = eq >= 0.6 + (tight - 0.5) * 0.12 - st.valueAdj;
-    const thinValue = eq >= 0.44 && rnd() < (0.2 + aggr * 0.25) * (skey === 'safe' ? 0.4 : 1);
+    /* 성향별 가치 베팅 기준 — 대범형은 얇게도 걸고, 안전형은 확실할 때만.
+       1:1에서는 같은 패로도 조금 더 얇게 건다(상대가 따라올 확률이 높다) */
+    const valueBet = eq >= 0.6 + (tight - 0.5) * 0.12 - st.valueAdj - (headsUp ? 0.02 : 0);
+    const thinValue = eq >= 0.44 && rnd() < (0.2 + aggr * 0.25) * (skey === 'safe' ? 0.4 : 1) * (headsUp ? 1.15 : 1);
 
     /* 베팅이 없을 때 */
     if (toCall <= 0) {
-      /* 트랩 — 눈치형·계산형은 아주 센 패에서 가끔 체크로 부른다 */
-      if ((skey === 'read' || skey === 'calc') && eq >= 0.88 && rnd() < 0.16) return 'check';
-      if (allinOK && eq >= 0.9 && rnd() < 0.22 + aggr * 0.3) return 'allin';
+      /* 유도 체크 — 자주 크게 거는 상대에게 센 패로 한 번 흘려보낸다(실력·표본만큼) */
+      const induce = 0.14 + (headsUp ? 0.08 : 0) + overbettor * 0.26 * skill;
+      if ((skey === 'read' || skey === 'calc' || skey === 'bold') && eq >= 0.85 && rnd() < induce) return 'check';
+      if (allinOK && eq >= 0.9 && rnd() < (0.22 + aggr * 0.3 + (headsUp ? 0.08 : 0)) * (spr <= 1.6 ? 1.2 : 1)) return 'allin';
       if (valueBet || thinValue) {
         const k = pickRaiseKey(acts, eq, prof, p, ctx);
         if (k) return k;
       }
-      if (rnd() < bluffBet && acts.bing && acts.bing.enabled) return 'bing';
-      if (allinOK && eq < 0.2 && rnd() < bluffBet * 0.55) return 'allin';     /* 가끔 큰 블러프 */
+      /* 스틸 — 상대가 자주 접는 성향이면 약한 패로도 삥을 띄운다 (1:1에서 더) */
+      const stealBet = bluffBet * (1 + stealer * 1.6) * (headsUp ? 1.25 : 0.9);
+      if (acts.bing && acts.bing.enabled && rnd() < stealBet) return 'bing';
+      if (allinOK && eq < 0.2 && rnd() < stealBet * 0.5) return 'allin';     /* 가끔 큰 블러프 */
       return 'check';
     }
 
     /* 콜 금액을 낼 수 있을 때 — 팟 오즈(potOdds)와 승률을 견준다 */
-    const required = Math.max(0.02, Math.min(0.92,
+    let required = Math.max(0.02, Math.min(0.92,
       potOdds + 0.03 + (tight - 0.5) * 0.1 + pressure * 0.05 * (1 - skill * 0.5) - skill * 0.02 + st.reqAdj));
+    required = Math.max(0.02, Math.min(0.94, required - bluffCatch * 0.07 + respect * 0.06));
     if (eq >= 0.88) {
-      if (allinOK && (pressure >= 0.5 || rnd() < aggr * 0.45)) return 'allin';
+      if (allinOK && (pressure >= 0.5 || spr <= 1.2 || rnd() < aggr * 0.45)) return 'allin';
       const k = pickRaiseKey(acts, eq, prof, p, ctx);
       if (k && rnd() < 0.62 + aggr * 0.3) return k;
       return 'call';
     }
-    const raiseFreq = Math.max(0.05, Math.min(0.95, aggr * 0.55 + st.raiseAdj));
+    const raiseFreq = Math.max(0.05, Math.min(0.95, aggr * 0.55 + st.raiseAdj + (headsUp ? 0.05 : 0)));
     if (eq >= required + 0.12) {
       const k = pickRaiseKey(acts, eq, prof, p, ctx);
       if (k && rnd() < raiseFreq) return k;
       return 'call';
     }
     if (eq >= required) return 'call';
+    /* 블러프 캐치 — 자주 크게 거는 상대이고 콜이 싸면, 승률이 조금 모자라도 받아 본다 */
+    if (bluffCatch >= 0.25 && eq >= 0.24 && toCall <= p.chips * (0.1 + 0.12 * bluffCatch)
+      && toCall <= pot * 0.6 && rnd() < 0.22 + bluffCatch * 0.55) return 'call';
+    /* 숏스택 — 남은 쩐이 판돈에 비해 적으면 애매한 콜 대신 올인/다이로 결판 */
+    if (spr <= 0.6) return (allinOK && eq >= 0.46 - aggr * 0.06) ? 'allin' : 'die';
     /* 대범형은 조금 모자라도 따라가고, 안전형은 애매하면 빨리 빠진다 */
     if (skey === 'bold' && eq >= required - 0.05 && rnd() < 0.45) return 'call';
     /* 실력이 낮은 AI는 팟 오즈를 놓치고 무리한 콜을 따라가기도 한다 */
@@ -901,6 +1049,14 @@
   }
 
   /** 3장 중 낼 두 장 고르기 — 공개된 상대 카드 분위기만 참고하고, 성향에 따라 고르는 법이 다르다 */
+  /**
+   * 3장 중 낼 두 장 고르기
+   * ---------------------------------------------------------
+   * 상대 공개패를 반영해 '조합마다 실제 승률'을 작게 시뮬레이션해서 고른다.
+   * 땡잡이(1~9땡)·암행어사(13·18광땡)·구사(판 뒤집기)의 조건까지 계산에 들어간다.
+   * 실력이 높을수록 시뮬레이션을 더 많이 돌리고 잡음이 적다.
+   * 안전형은 계산 그대로, 블러퍼·대범형은 가끔 다른 조합을 섞는다.
+   */
   function aiChooseCombo(p, ctx) {
     if (!p.cards || p.cards.length < 3) { p.sel = null; return; }
     ctx = ctx || {};
@@ -908,37 +1064,80 @@
     const prof = p.prof || AI_POOL[0];
     const skey = styleKeyOf(prof);
     const skill = clamp01(prof.skill == null ? 0.5 : prof.skill);
-    let best = opts[0];
-    for (const o of opts) if (o.hand.baseValue > best.hand.baseValue) best = o;
-    const specials = opts.filter((o) => o.hand.flag === 'amhaeng' || o.hand.flag === 'ttaengjabi');
-    const read = publicThreat(ctx, skill) >= 0.18;   /* 상대 공개 카드에 광·높은 월이 있다 */
-    /* 안전형은 언제나 가장 확실한(값이 가장 큰) 조합 — 나머지는 성향대로 */
-    if (skey !== 'safe') {
-      if (specials.length) {
-        const sp = specials[0];
-        if (skey === 'read' || skey === 'calc') {
-          if (sp.hand.flag === 'amhaeng' && read && skill >= 0.45) best = sp;
-          else if (sp.hand.flag === 'ttaengjabi' && read && skill >= 0.6) best = sp;
-        } else if (skey === 'bold') {
-          /* 대범형은 판이 뜨거우면 조건부 특수패로 크게 건다 */
-          if (read || pressureOf(ctx) >= 0.5) best = sp;
-        } else if (skey === 'bluff') {
-          if (read && skill >= 0.4 && Math.random() < 0.5) best = sp;
-          /* 블러퍼는 가끔 일부러 다른 조합을 골라 상대를 헷갈리게 한다 */
-          else if (Math.random() < 0.18) best = opts[Math.floor(Math.random() * opts.length)];
-        } else if (Math.random() < (prof.bluff == null ? 0.2 : prof.bluff) * 0.6 * (1 - skill * 0.45)) {
-          best = sp;
-        }
-      } else if (skey === 'bluff' && opts.length > 1 && Math.random() < 0.14) {
-        const alt = opts.filter((o) => o !== best);
-        if (alt.length) best = alt[Math.floor(Math.random() * alt.length)];
-      } else if (skey === 'bold' && opts.length > 1 && Math.random() < 0.08) {
-        /* 대범형은 조합 선택에도 자신감 — 가끔 두 번째로 센 조합을 민다 */
-        const alt = opts.filter((o) => o !== best);
-        if (alt.length) best = alt[Math.floor(Math.random() * alt.length)];
-      }
+    const n = 36 + Math.round(skill * 44);
+    const rated = opts.map((o) => {
+      const r = comboWinRate(p, o, ctx, n);
+      /* 실력이 낮으면 조합 판단에 흔들림이 있다 */
+      return { o, r: r + (Math.random() * 2 - 1) * (1 - skill) * 0.14 };
+    }).sort((a, b) => b.r - a.r);
+    let best = rated[0].o;
+    if (skey === 'bluff' && opts.length > 1 && Math.random() < 0.16) {
+      best = opts[Math.floor(Math.random() * opts.length)];
+    } else if (skey === 'bold' && rated.length > 1 && Math.random() < 0.1) {
+      /* 대범형은 조합 선택에도 자신감 — 가끔 두 번째로 좋은 조합을 민다 */
+      best = rated[1].o;
     }
     p.sel = best.ex;
+  }
+
+  /** 패 묶음에서 가장 센 두 장 조합 (상대 패 추정용) */
+  function bestHandOfCards(cards) {
+    if (!cards || cards.length < 2) return null;
+    if (cards.length === 2) return evalPair(cards[0], cards[1]);
+    let best = null;
+    for (const o of comboOptions(cards)) if (!best || o.hand.baseValue > best.baseValue) best = o.hand;
+    return best;
+  }
+
+  /**
+   * 두 패의 승부 — 1 이김 · 0.5 동점 · 0 짐 · -1 구사 재경기
+   * 쇼다운의 조건부 판정(암행어사·땡잡이·구사)을 그대로 따른다.
+   */
+  function duelOutcome(my, opp) {
+    if (!my || !opp) return 0;
+    if (my.flag === 'gusa') {
+      const lim = my.gusaType === 'meong' ? 1790 : 1660;
+      return opp.baseValue <= lim ? -1 : 0;
+    }
+    let mv = my.value;
+    if (my.flag === 'amhaeng' && opp.kind === 'gwangttaeng' && opp.value < 2000) mv = 1920;
+    if (my.flag === 'ttaengjabi' && opp.kind === 'ttaeng' && opp.month >= 1 && opp.month <= 9) mv = 1795;
+    return mv > opp.value ? 1 : mv === opp.value ? 0.5 : 0;
+  }
+
+  /**
+   * 3장 조합 하나의 승률 — 상대의 '공개된' 카드는 반영하고 나머지는 남은 덱에서 뽑는다.
+   * 구사(판 뒤집기)는 무승부에 가깝게 평가한다.
+   */
+  function comboWinRate(p, opt, ctx, samples) {
+    const mine = (p.cards || []).filter(Boolean);
+    const pair = mine.filter((_, i) => i !== opt.ex);
+    const myHand = pair.length >= 2 ? evalPair(pair[0], pair[1]) : null;
+    if (!myHand) return 0;
+    const known = ((ctx && ctx.oppKnown) || []).map((c) => (c && c.id ? c : null));
+    const pubIds = known.filter(Boolean).map((c) => c.id);
+    const deck = makeDeck().filter((c) => !mine.some((x) => x.id === c.id) && pubIds.indexOf(c.id) < 0);
+    const m = ctx && ctx.mode === 3 ? 3 : 2;
+    const n = Math.max(16, samples || 48);
+    let score = 0;
+    for (let s = 0; s < n; s++) {
+      const d = shuffle(deck);
+      let idx = 0;
+      const kc = known[0] || null;
+      let hand;
+      if (kc) {
+        hand = [kc];
+        for (let k = 1; k < m; k++) if (idx < d.length) hand.push(d[idx++]);
+      } else {
+        if (idx + m > d.length) continue;
+        hand = d.slice(idx, idx + m);
+        idx += m;
+      }
+      const opp = bestHandOfCards(hand);
+      const out = duelOutcome(myHand, opp);
+      score += out < 0 ? 0.5 : out;
+    }
+    return score / n;
   }
 
   window.SD = {
@@ -951,7 +1150,8 @@
     applyConditionals, gusaTrigger, strengthOf, rankPos, expectedTargets,
     computePots, computePayouts, baseStakeFor, legalActions,
     aiChoose, aiChooseCombo, strengthOfCards, round100,
-    bestBase, equityOf, publicThreat, pressureOf, ratingOf, RATING_BASE, RATING_BASE_CHIPS,
+    bestHandOfCards, duelOutcome, comboWinRate,
+    bestBase, equityOf, publicThreat, publicRead, pressureOf, tendencyOf, ratingOf, RATING_BASE, RATING_BASE_CHIPS,
     AI_BANDS, bandForRating, bandNameForRating, aiForRating, aiLevelName,
   };
 })();

@@ -28,6 +28,8 @@
   const DEF = { nick: '', chips: 20000, bank: 0, wins: 0, losses: 0, draws: 0, muted: false, mode: 2, aiCount: 2, usedCoupons: [], aiRoster: [], aiSent: 0, aiRating: 1000, aiHist: [], recentAi: [], stats: null };
   let W = loadWallet();
   if (!W.stats) W.stats = normStats(null, W);
+  /* 전적의 기준은 stats — 예전 승·패 카운터는 통계와 같은 숫자로 맞춰 둔다 */
+  W.wins = W.stats.wins; W.losses = W.stats.losses; W.draws = W.stats.draws;
 
   /* ---- 내 전적 통계 (localStorage 영구 저장) ---- */
   function emptyStats() {
@@ -37,7 +39,8 @@
       maxWin: 0, maxLoss: 0, maxPot: 0,
       byName: {},
       special: { jabi: 0, jabiWin: 0, amhaeng: 0, amhaengWin: 0, gusa: 0, gusaWin: 0, gusaLose: 0 },
-      since: 0, lastAt: 0,
+      boss: { played: 0, wins: 0 },
+      carried: 0, since: 0, lastAt: 0,
     };
   }
 
@@ -49,6 +52,9 @@
       const wins = w.wins | 0, losses = w.losses | 0, draws = w.draws | 0;
       s.wins = wins; s.losses = losses; s.draws = draws;
       s.played = wins + losses + draws;
+      /* 이전 버전에서 치른 판 — 판수·승패만 이월되고 세부 기록은 없다.
+         통계 모달이 이 사실을 안내한다 */
+      s.carried = s.played;
       s.bestStreak = 0;
       s.since = Date.now();
       return s;
@@ -70,6 +76,10 @@
     }
     const sp = raw.special && typeof raw.special === 'object' ? raw.special : {};
     Object.keys(s.special).forEach((k) => { s.special[k] = Math.max(0, num(sp[k])); });
+    const bs = raw.boss && typeof raw.boss === 'object' ? raw.boss : {};
+    s.boss.played = Math.max(0, num(bs.played));
+    s.boss.wins = Math.min(s.boss.played, Math.max(0, num(bs.wins)));
+    s.carried = Math.max(0, num(raw.carried));
     s.since = num(raw.since) || Date.now();
     s.lastAt = num(raw.lastAt);
     return s;
@@ -190,6 +200,8 @@
   let screen = '';
   function go(name) {
     screen = name;
+    /* 게임 화면에 새로 들어갈 때 이전 탁의 전적 중복 방지 표시를 초기화 */
+    if (name === 'scGame') statHandDone = -1;
     for (const id of SCREENS) {
       const el = document.getElementById(id);
       if (!el) continue;
@@ -272,9 +284,10 @@
     $('#homeChips').textContent = fmt(W.chips);
     fitChips($('#homeChips'));
     const parts = [];
-    if (W.wins) parts.push(W.wins + '승');
-    if (W.losses) parts.push(W.losses + '패');
-    if (W.draws) parts.push(W.draws + '무');
+    const st = statsOf();
+    if (st.wins) parts.push(st.wins + '승');
+    if (st.losses) parts.push(st.losses + '패');
+    if (st.draws) parts.push(st.draws + '무');
     $('#homeRecord').textContent = parts.length ? parts.join(' ') : '0승 0패';
     const rateEl = $('#homeStatRate');
     if (rateEl) rateEl.textContent = statWinRate() + '%';
@@ -491,11 +504,23 @@
   function ctxOf(p) {
     const others = T.players.filter((q) => q.id !== p.id && !q.folded);
     const oppCards = [];
+    const oppKnown = [];
     const oppActs = [];
+    const oppStats = [];
     for (const q of others) {
-      for (const c of publicCardsOf(q)) oppCards.push({ month: c.month, gwang: c.type === 'gwang' });
-      for (const k of (q.roundActs || [])) oppActs.push(k);
+      const pub = publicCardsOf(q);
+      for (const c of pub) oppCards.push({ id: c.id, month: c.month, type: c.type, gwang: c.type === 'gwang' });
+      const k = pub.find((c) => c && c.id) || null;
+      oppKnown.push(k ? { id: k.id, month: k.month, type: k.type } : null);
+      for (const a of (q.roundActs || [])) oppActs.push(a);
+      /* 성향 읽기용 — 액션 횟수만 넘긴다. 비공개 패·베팅 금액은 넘기지 않는다 */
+      const h = q.hist || {};
+      oppStats.push({
+        acts: h.acts | 0, raises: h.raises | 0, calls: h.calls | 0, checks: h.checks | 0,
+        folds: h.folds | 0, allins: h.allins | 0, big: h.big | 0,
+      });
     }
+    const mine = (p.cards || []).filter(Boolean);
     return {
       highestBet: T.highestBet, base: T.base, raises: T.raises, pot: potTotal(),
       liveOthers: others.length,
@@ -503,7 +528,11 @@
       mode: T.mode,
       round: T.round,
       oppCards,
+      oppKnown,
       oppActs,
+      oppStats,
+      myCardCount: mine.length,
+      myCardIds: mine.map((c) => c.id),
       oppStacks: others.map((q) => q.chips),
     };
   }
@@ -515,7 +544,7 @@
       connected: true, revealed: false, winner: false, showHand: '', isBot: false, prof: null,
       open: null, pick: null, locked: false,
       sitOut: false, revN: 0, finalMode: false, final: null, profit: null,
-      roundActs: [],
+      roundActs: [], hw: 0, hd: 0, hist: null,
     }, o);
   }
 
@@ -524,9 +553,10 @@
       mode, players, deck: [], dealer: -1, base: base || 1000,
       highestBet: 0, raises: 0, round: 0, turnId: null, phase: 'idle',
       handNo: 0, revealAll: false, result: null, log: [], carry: false, carryNo: 0,
-      concealWin: false,
+      concealWin: false, boss: null,
     };
     MY = { cards: [], handNo: -1, sel: null, open: null };
+    statHandDone = -1;
   }
 
   /* ---------------------------------------------------------
@@ -910,7 +940,7 @@
     el.scrollTop = el.scrollHeight;
   }
 
-  /* ---- 누적 손익 순위표 ---- */
+  /* ---- 누적 손익 계산 (순위표·연출 공통 기준) ---- */
   function profitOf(p) {
     if (!p) return 0;
     if (VIEW.role === 'guest' && p.profit != null) return p.profit;
@@ -918,25 +948,54 @@
     return p.chips - base;
   }
 
+  /* ---- 승리 순위 — 승수 ↓ → 승률 ↓ → 딴 돈 ↓ ---- */
+  function winRankRows() {
+    return T.players.map((p) => {
+      const w = Math.max(0, p.hw | 0);
+      const h = Math.max(0, p.hd | 0);
+      return { p, w, h, rate: h ? w / h : 0, d: profitOf(p) };
+    }).sort((a, b) => b.w - a.w || b.rate - a.rate || b.d - a.d
+      || String(a.p.nick).localeCompare(String(b.p.nick)));
+  }
+
   function renderRank() {
     const el = $('#rankList');
     if (!el || !T) return;
-    const rows = T.players.map((p) => ({ p, d: profitOf(p) }))
-      .sort((a, b) => b.d - a.d || a.p.nick.localeCompare(b.p.nick));
-    const max = Math.max(1, ...rows.map((r) => Math.abs(r.d)));
-    const sig = rows.map((r) => r.p.id + ':' + r.d).join(',') + '|' + VIEW.myId;
+    const rows = winRankRows();
+    const sig = rows.map((r) => r.p.id + ':' + r.w + ':' + r.h + ':' + r.d).join(',') + '|' + VIEW.myId;
     if (el.dataset.sig === sig) return;
     el.dataset.sig = sig;
     el.innerHTML = rows.map((r, i) => {
       const me = r.p.id === VIEW.myId;
       const cls = r.d > 0 ? 'plus' : r.d < 0 ? 'minus' : 'even';
+      const pct = r.h ? Math.round(r.rate * 100) : 0;
       return `<div class="rp-row ${cls}${me ? ' me' : ''}">
         <span class="rp-rk r${i + 1}">${i + 1}</span>
         <span class="rp-nm">${escapeHTML(r.p.nick)}${me ? ' <i>나</i>' : ''}</span>
         <span class="rp-d">${r.d > 0 ? '+' : ''}${fmt(r.d)}</span>
-        <span class="rp-bar"><i style="width:${clamp((Math.abs(r.d) / max) * 100, 2, 100)}%"></i></span>
+        <span class="rp-wins"><b>${fmt(r.w)}승</b><em>(${fmt(r.h)}판 · ${pct}%)</em></span>
       </div>`;
     }).join('');
+  }
+
+  /* ---- 보스전 단두대 진행 바 — 입장금에서 2배까지 얼마나 왔는지 ---- */
+  function renderBossBar() {
+    const el = $('#bossBar');
+    if (!el) return;
+    const on = !!(T && T.boss);
+    el.hidden = !on;
+    if (!on) return;
+    const me = myPlayer();
+    const start = Math.max(1, T.boss.startChips | 0);
+    const target = Math.max(start + 1, (T.boss.target | 0) || start * 2);
+    const chips = me ? Math.max(0, me.chips) : 0;
+    const pct = chips >= target ? 100 : clamp(((chips - start) / (target - start)) * 100, 0, 100);
+    const nm = $('#bbName');
+    if (nm) nm.textContent = T.boss.name;
+    const fill = $('#bbFill');
+    if (fill) fill.style.width = Math.max(2, Math.round(pct)) + '%';
+    const val = $('#bbVal');
+    if (val) val.textContent = `${fmt(chips)} / ${fmt(target)}쩐`;
   }
 
   /* 세로 화면 — 판은 화면에 꼭 차게, 정보는 아래로 스크롤. 단계가 바뀌면 판이 보이도록 위로 올린다 */
@@ -958,6 +1017,7 @@
     renderChoice();
     renderJjogi();
     renderHud();
+    renderBossBar();
     renderReserve();
     $('#gRoom').textContent = VIEW.room ? VIEW.room.name : (VIEW.role === 'solo' ? '연습모드' : '섯다');
     $('#gSound').textContent = W.muted ? '🔇' : '🔊';
@@ -1013,14 +1073,16 @@
     if (!on) return;
     const avg = tableAvgChips();
     const rating = currentRating();
-    W.aiRating = rating;
+    if (!T.boss) W.aiRating = rating;
     const band = (T && T.aiBand) || SD.bandForRating(rating);
     $('#ahSent').textContent = fmt(W.aiSent | 0) + '명';
     $('#ahRating').textContent = fmt(rating);
     $('#ahAvg').textContent = fmt(avg);
     const df = $('#ahDiff');
-    if (df) df.textContent = band.name;
-    el.title = `레이팅 ${fmt(rating)} → AI 난이도 ${band.name} (실력 ${band.skill[0].toFixed(2)}~${band.skill[1].toFixed(2)}) · 레이팅 = 기본 1,000 + 평균 쩐(기준 20,000의 2배마다 +300) + 내보낸 AI 1명당 +150 · 지금 평균 ${fmt(avg)}쩐`;
+    if (df) df.textContent = T && T.boss ? '보스' : band.name;
+    el.title = (T && T.boss)
+      ? `보스전 · ${T.boss.name} — 실력 1.00(보스) · 단두대 ${fmt(T.boss.target)}쩐 달성 시 승리`
+      : `레이팅 ${fmt(rating)} → AI 난이도 ${band.name} (실력 ${band.skill[0].toFixed(2)}~${band.skill[1].toFixed(2)}) · 레이팅 = 기본 1,000 + 평균 쩐(기준 20,000의 2배마다 +300) + 내보낸 AI 1명당 +150 · 지금 평균 ${fmt(avg)}쩐`;
     scheduleHudPlace();
   }
 
@@ -1132,14 +1194,24 @@
   }
 
   /**
-   * 한 판 기록 — res: 정산 결과 · ctx: { start, chips }
+   * 한 판 기록 — res: 정산 결과 · ctx: { start, chips, mode, boss, handNo }
    *  · 승/패/기권승·연승, 누적 손익, 최대 수익/손실, 최대 판돈, 족보별 승리, 특수패 적중
+   * 2장·3장·보스전·재경기·기권승·올인·나가기 예약 등 모든 종료 경로가
+   * finishHand / 게스트 결과 수신을 거쳐 이 함수로 들어온다.
    */
+  let statHandDone = -1;
   function recordHandStats(res, ctx) {
     if (!res || res.voidHand) return false;
     const start = Number(ctx && ctx.start);
     const end = Number(ctx && ctx.chips);
     if (!Number.isFinite(start) || !Number.isFinite(end)) return false;
+    /* 그 판에 참여하지 않은 사람(관전·중도 입장)의 판을 내 전적에 넣지 않는다 */
+    const ids = res.startChips && typeof res.startChips === 'object' ? Object.keys(res.startChips) : null;
+    if (ids && ids.length && ids.indexOf(VIEW.myId) < 0) return false;
+    /* 같은 판을 두 번 세지 않는다 */
+    const hno = ctx && Number.isFinite(Number(ctx.handNo)) ? Number(ctx.handNo) : null;
+    if (hno != null && statHandDone === hno) return false;
+
     const st = statsOf();
     const delta = Math.round(end - start);
     const myWin = (res.winInfo || []).find((w) => w.pid === VIEW.myId && (w.amt || 0) > 0) || null;
@@ -1152,6 +1224,10 @@
     if (delta < st.maxLoss) st.maxLoss = delta;
     const pot = Math.round(Number(res.pot) || 0);
     if (pot > st.maxPot) st.maxPot = pot;
+    if (ctx && ctx.boss) {
+      st.boss.played += 1;
+      if (myWin && !tied) st.boss.wins += 1;
+    }
 
     if (myWin && tied) {
       st.draws += 1;
@@ -1176,8 +1252,18 @@
     }
     clearSpecialPending();
     st.lastAt = Date.now();
+    if (hno != null) statHandDone = hno;
+    syncHomeRecord();
     saveWallet();
     return true;
+  }
+
+  /** 홈 승·패 기록은 통계(stats)를 기준으로 맞춘다 — 어느 모드에서 치렀든 같은 숫자가 보인다 */
+  function syncHomeRecord() {
+    const st = statsOf();
+    W.wins = st.wins;
+    W.losses = st.losses;
+    W.draws = st.draws;
   }
 
   function statWinRate() {
@@ -1202,6 +1288,15 @@
     return `<div class="st-cell${cls ? ' ' + cls : ''}"><span>${escapeHTML(label)}</span><b>${value}</b>${sub ? `<i>${sub}</i>` : ''}</div>`;
   }
 
+  /** 이전 버전에서 이월된 판수 — 판수·승패만 있고 세부 기록이 없는 판 */
+  function legacyCarried(st) {
+    if (!st) return 0;
+    if (st.carried > 0) return Math.min(st.played, st.carried);
+    const detail = Object.keys(st.byName || {}).reduce((s, k) => s + (st.byName[k] || 0), 0);
+    if (st.played > 0 && detail === 0 && st.maxPot === 0 && st.maxWin === 0 && st.maxLoss === 0) return st.played;
+    return 0;
+  }
+
   function statsHTML() {
     const st = statsOf();
     const rate = statWinRate();
@@ -1209,6 +1304,8 @@
     const sp = st.special;
     const profitCls = st.profit > 0 ? 'plus' : st.profit < 0 ? 'minus' : '';
     const since = statDate(st.since);
+    const carried = legacyCarried(st);
+    const boss = st.boss || { played: 0, wins: 0 };
     const handGroups = STAT_GROUPS.map((g) => `
       <div class="st-hgroup">
         <div class="st-hlabel">${g.title}</div>
@@ -1225,6 +1322,7 @@
       </div>
 
       ${st.played ? '' : '<div class="st-empty">아직 기록이 없습니다 — 한 판만 치르면 여기에 차곡차곡 쌓입니다.</div>'}
+      ${carried ? `<div class="st-legacy"><b>이전 버전 기록 ${fmt(carried)}판</b><span>그 판들은 <b>판수·승패만</b> 이월됐습니다. 세부 족보·최대 손익·특수패 기록은 이번 업데이트 이후 치른 판부터 쌓입니다.</span></div>` : ''}
 
       <div class="st-grid">
         ${statCell('총 판수', fmt(st.played))}
@@ -1234,6 +1332,7 @@
         ${statCell('무', fmt(st.draws), '판돈 나눔')}
         ${statCell('현재 연승', fmt(st.streak) + (st.streak ? '연승' : ''), st.streak ? '달리는 중' : '—', st.streak >= 3 ? 'hot' : '')}
         ${statCell('최다 연승', fmt(st.bestStreak) + '연승', st.bestStreak >= 3 ? '최고 기록' : '')}
+        ${boss.played ? statCell('보스전', fmt(boss.wins) + '승 ' + fmt(Math.max(0, boss.played - boss.wins)) + '패', `${fmt(boss.played)}판 · 단두대`, 'boss') : ''}
       </div>
 
       <div class="st-sec-title">한 판 기록</div>
@@ -2506,6 +2605,7 @@
         id: p.id, nick: p.nick, chips: p.chips, committed: p.committed, roundCommitted: p.roundCommitted,
         folded: p.folded, allIn: p.allIn, acted: p.acted, sel: p.sel, winner: p.winner,
         showHand: p.showHand, isBot: false, sitOut: !!p.sitOut, profit: profitOf(p),
+        hw: p.hw | 0, hd: p.hd | 0,
         revealed: p.revealed, open: p.open,
         finalMode: !!p.finalMode, revN: p.revN || 0,
         final: (p.finalMode && p.final && !T.concealWin) ? p.final : null,
@@ -2612,6 +2712,22 @@
     logSys(`${p.nick} 올인 — 손익 ${rank}위 · 초특급 판`);
   }
 
+  /** 상대 성향 기록 — 판단에 쓰는 건 액션 횟수뿐이다 */
+  function noteTell(p, key) {
+    if (!p) return;
+    if (!p.hist) p.hist = { acts: 0, raises: 0, calls: 0, checks: 0, folds: 0, allins: 0, big: 0 };
+    const h = p.hist;
+    h.acts++;
+    if (key === 'die') h.folds++;
+    else if (key === 'check') h.checks++;
+    else if (key === 'call') h.calls++;
+    else {
+      h.raises++;
+      if (key === 'allin') h.allins++;
+      if (key === 'max' || key === 'allin' || key === 'half' || key === 'ddadang') h.big++;
+    }
+  }
+
   function applyAction(p, key) {
     const legal = SD.legalActions(p, ctxOf(p));
     const a = legal[key];
@@ -2623,9 +2739,12 @@
       if (!Array.isArray(p.roundActs)) p.roundActs = [];
       p.roundActs.push('check');
       p.acted = true;
+      noteTell(p, 'check');
       logSys(`${p.nick} 올인 — 쇼다운까지 남습니다`);
       return true;
     }
+    /* AI가 읽는 상대 성향 — 베팅 액션만 기록(비공개 패·금액은 저장하지 않는다) */
+    noteTell(p, key);
     if (key === 'die') {
       p.folded = true;
       logRow(who, '다이', '', p.id === VIEW.myId ? 'me' : '');
@@ -2674,7 +2793,6 @@
     p.acted = true;
     return true;
   }
-
   function doAct(p, ms, legal, autoKey) {
     if (VIEW.role === 'solo' && p.isBot) {
       setTimer('turn', p.id, ms, ms);
@@ -3144,29 +3262,48 @@
     }
     if (!res.voidHand) {
       const tiedMine = res.winInfo.some((w) => w.pid === VIEW.myId && w.tied);
-      if (myWin) {
-        if (tiedMine) W.draws++; else W.wins++;
-      } else if (me && res.list.some((x) => x.p.id === VIEW.myId)) {
-        W.losses++;
-      }
+      /* 승리 순위 — 이번 판을 치른 사람 모두 판수+1, 이긴 사람(무승부 제외) 승수+1 */
+      bumpRankCounters(res);
       /* AI 대전 승률 기록 — 최근에 자주 이기면 큰손이 도전해 온다 */
       if (VIEW.role === 'solo') {
         pushAiResult(myWin ? (tiedMine ? 'd' : 'w') : 'l');
       }
-      /* 전적 통계 — 승·패·기권승·연승·손익·족보·특수패를 한 판 단위로 누적 */
-      if (VIEW.role === 'solo' || VIEW.role === 'host') {
+      /* 내 전적 — 솔로·보스전·방장 모두 이 한 곳에서 기록한다(참가자는 결과 수신 때).
+         승·패·기권승·연승·손익·족보·특수패를 한 판 단위로 누적 */
+      if (VIEW.role !== 'guest') {
         const meNow = myPlayer();
         recordHandStats(res, {
           start: (res.startChips || {})[VIEW.myId],
           chips: meNow ? meNow.chips : NaN,
+          mode: T.mode,
+          boss: !!T.boss,
+          handNo: T.handNo,
         });
       }
       saveWallet();
     }
     sync();
     if (myWin) sfx.win(); else if (!res.voidHand) sfx.lose();
+    /* 보스전 단두대 — 내 쩐이 입장금의 2배가 되면 축하 후 홈으로, 0원이면 패배 후 홈으로 */
+    if (!res.voidHand && T && T.boss) {
+      const duel = bossDuelState();
+      if (duel) { showResultCard(res, false); bossDuelFinish(duel, res); return; }
+    }
     showResultCard(res, VIEW.role !== 'guest');
     afterHand(res);
+  }
+
+  /** 승리 순위 집계 — 판에 들어온 사람 전원 판수+1, 이긴 사람(무승부는 제외) 승수+1 */
+  function bumpRankCounters(res) {
+    if (!T || !T.players) return;
+    const startIds = res && res.startChips && typeof res.startChips === 'object' ? Object.keys(res.startChips) : null;
+    const winners = new Set((res && res.winInfo ? res.winInfo : [])
+      .filter((w) => (w.amt || 0) > 0 && !w.tied).map((w) => w.pid));
+    T.players.forEach((p) => {
+      if (startIds && startIds.length && startIds.indexOf(p.id) < 0) return;
+      p.hd = (p.hd | 0) + 1;
+      if (winners.has(p.id)) p.hw = (p.hw | 0) + 1;
+    });
   }
 
   /* ---------------------------------------------------------
@@ -3321,7 +3458,7 @@
           : '쩐을 모두 잃었습니다. 홈에서 충전하고 다시 시작하세요.');
         return;
       }
-      if (broke.length && !RESERVE.on) {
+      if (broke.length && !RESERVE.on && !T.boss) {
         /* 파산한 AI는 빠지고, 다른 이름의 더 강한 상위 AI가 새로 들어온다.
            새 AI의 보유 쩐은 지금 탁의 생존자(나 포함) 최저~최고 사이에서 정한다. */
         const entered = replaceBrokeAi(broke);
@@ -3678,6 +3815,8 @@
         recordHandStats(guestRes, {
           start: (guestRes.startChips || {})[VIEW.myId],
           chips: mineP ? mineP.chips : NaN,
+          mode: s.mode,
+          handNo: s.handNo,
         });
         if (RESERVE.on) scheduleGuestReserveLeave();
       }
@@ -4462,7 +4601,7 @@
 
   /** 지금 탁의 AI(이름·실력 등급·보유 쩐·누적 손익)를 기기에 저장 */
   function persistAiRoster() {
-    if (VIEW.role !== 'solo' || !T) return;
+    if (VIEW.role !== 'solo' || !T || T.boss) return;
     W.aiRoster = T.players.filter((p) => p.isBot).map((p) => ({
       prof: Object.assign({}, p.prof),
       chips: Math.max(0, Math.round(p.chips)),
@@ -4524,6 +4663,181 @@
         ? `AI 판 초기화 — 내 쩐 ${fmt(W.chips)}쩐이 최하위(${fmt(aiMin)}쩐)라 ${bots.length}명 새로 구성`
         : `AI 판 유지 — 전판 ${bots.map((b) => b.nick).join(', ')}`);
     logSys(`AI 난이도 — ${band.name}(레이팅 ${fmt(T.aiRating)} · 실력 ${band.skill[0].toFixed(2)}~${band.skill[1].toFixed(2)})`);
+  }
+
+  /* ---------------------------------------------------------
+     보스전 — 1:1 · 3장패 단두대
+     ---------------------------------------------------------
+     · 상대: 최고 실력 보스 1명 (skill 1.00)
+     · 3장 패방 규칙 그대로 (1장 공개 → 베팅 → 쪼기 → 5초 조합 → 쇼다운)
+     · 보스 자금 = 내가 들고 들어간 쩐과 같은 금액
+     · 내 쩐이 입장금의 2배가 되면 즉시 승리, 0원이면 패배 — 어느 쪽이든 홈으로 복귀
+     · 덱은 SD.shuffle 로 100% 무작위로 섞기만 한다 (패 몰아주기·조작 없음)
+     --------------------------------------------------------- */
+  const BOSS = { next: null };
+
+  /** 받는 조사 고르기 — 앞말의 받침에 따라 을/를, 이/가 등 */
+  function josa(word, withJong, noJong) {
+    const s = String(word || '').trim();
+    if (!s) return noJong;
+    const code = s.charCodeAt(s.length - 1);
+    if (code < 0xac00 || code > 0xd7a3) return noJong;
+    return ((code - 0xac00) % 28) ? withJong : noJong;
+  }
+
+  /** 보스 프로필 — 실력 1.00, 보스 전용 이름·얼굴 */
+  function makeBossProfile() {
+    const pick = SD.nextSpecialFor('boss', [], W.recentAi || []);
+    const prof = SD.specialAiFor('boss', pick, SD.RATING_BASE);
+    prof.skill = 1;
+    prof.grade = 'boss';
+    prof.gradeName = '보스';
+    prof.band = 'pro';
+    prof.bandName = '보스';
+    prof.lv = 4;
+    return prof;
+  }
+
+  function openBoss() {
+    BOSS.next = makeBossProfile();
+    renderBossSheet();
+    openModal('modalBoss');
+  }
+
+  function renderBossSheet() {
+    const prof = BOSS.next || makeBossProfile();
+    BOSS.next = prof;
+    const chips = Math.max(0, Math.round(W.chips));
+    $('#bossBody').innerHTML = `
+      <div class="setrow">
+        <label>상대</label>
+        <div class="switchrow"><span>${prof.face} <b>${escapeHTML(prof.name)}</b> · 최고 실력 보스</span></div>
+        <div class="setnote">실력 <b>1.00</b> — 상대 공개패 위협, 베팅 심리(블러프·접는 빈도), 팟 오즈·남은 쩐, 3장 조합 선택을 가장 정교하게 판단합니다. 덱은 100% 무작위로 섞습니다(조작 없음).</div>
+      </div>
+      <div class="setrow">
+        <label>규칙</label>
+        <div class="switchrow"><span>1대1 · 3장 패방 · 단두대</span></div>
+        <div class="setnote">두 장 중 1장 공개 선택 → 1차 베팅 → 세 번째 장 쪼기 → 마지막 베팅 → 5초 조합 선택 → 쇼다운.</div>
+      </div>
+      <div class="setrow">
+        <label>자금</label>
+        <div class="switchrow"><span>보스도 나와 같은 <b>${fmt(chips)}쩐</b>으로 시작</span></div>
+        <div class="setnote">보스 자금 = 내가 들고 들어간 돈. 통장 ${fmt(bankVal())}쩐은 그대로 보관됩니다.</div>
+      </div>
+      <div class="setrow">
+        <label>단두대</label>
+        <div class="switchrow"><span>내 쩐 <b>${fmt(chips * 2)}쩐</b> 돌파 → 즉시 승리</span></div>
+        <div class="setnote">입장금의 2배가 되면 승리 축하 연출과 함께 홈으로 돌아옵니다. 0원이 되면 패배하고 홈으로 돌아갑니다.</div>
+      </div>
+      <div class="rowbtns">
+        <button class="btn ghost" data-close="modalBoss" type="button">취소</button>
+        <button class="btn primary" id="bossGo" type="button">보스전 입장</button>
+      </div>`;
+    const go = $('#bossGo');
+    if (go) go.onclick = () => { closeModal('modalBoss'); startBoss(); };
+  }
+
+  function startBoss() {
+    if (W.chips <= 0) {
+      if (bankVal() > 0) {
+        toast('손에 든 쩐이 없습니다 — 통장에서 출금해 주세요', true);
+        openBank('out');
+      } else {
+        toast('쩐을 충전한 뒤 시작하세요', true);
+      }
+      return;
+    }
+    const start = Math.max(1, Math.round(W.chips));
+    const prof = BOSS.next || makeBossProfile();
+    BOSS.next = null;
+    prof.bank = start;
+    VIEW.role = 'solo';
+    VIEW.myId = 'me';
+    VIEW.room = null;
+    RESERVE.on = false;
+    const me = newPlayer({ id: 'me', nick: W.nick || '나', chips: start, ready: true });
+    /* 보스 자금 = 내가 들고 들어간 돈과 정확히 같은 금액 */
+    const boss = newPlayer({ id: 'ai0', nick: prof.name, chips: start, isBot: true, prof, ready: true });
+    newTable([me, boss], 3, SD.baseStakeFor([start, start]));
+    T.boss = { startChips: start, target: start * 2, name: prof.name, grade: 'boss', at: Date.now() };
+    T._session = {};
+    T._session[me.id] = start;
+    T._session[boss.id] = start;
+    T.aiBand = SD.bandForRating(SD.RATING_BASE);
+    T.aiRating = SD.RATING_BASE;
+    T.dealer = -1;
+    hideResultCard();
+    go('scGame');
+    G.stop = false;
+    renderGame();
+    toast(`보스전 — ${prof.name} · 실력 1.00`);
+    runHand(false);
+    logSys(`── 보스전 · ${prof.name} · 1대1 3장패 단두대 ──`);
+    logSys(`보스 자금 ${fmt(start)}쩐 = 내 입장금 · ${fmt(start * 2)}쩐을 만들면 승리, 0원이면 패배`);
+  }
+
+  /** 단두대 판정 — 'win' | 'lose' | null */
+  function bossDuelState() {
+    if (!T || !T.boss) return null;
+    const me = myPlayer();
+    if (!me) return null;
+    const target = Math.max(1, T.boss.target | 0 || T.boss.startChips * 2);
+    if (me.chips >= target) return 'win';
+    /* 보스가 먼저 파산했어도 승리 — 내 쩐이 입장금보다 늘어나 있어야 한다 */
+    const bossDead = T.players.some((p) => p.isBot && p.chips <= 0);
+    if (bossDead && me.chips > T.boss.startChips) return 'win';
+    if (me.chips <= 0) return 'lose';
+    return null;
+  }
+
+  /** 단두대 종료 — 축하(또는 패배) 연출 후 홈으로 복귀 */
+  function bossDuelFinish(out, res) {
+    if (!T || !T.boss || G.stop) return;
+    const me = myPlayer();
+    const start = Math.max(0, T.boss.startChips | 0);
+    const chips = me ? Math.max(0, Math.round(me.chips)) : 0;
+    const bossName = T.boss.name;
+    const win = out === 'win';
+    T.boss.done = out;
+    W.chips = chips;
+    saveWallet();
+    G.stop = true;
+    if (G.nextTimer) clearTimeout(G.nextTimer);
+    if (G.nextIv) clearInterval(G.nextIv);
+    clearTimer();
+    hideChoice();
+    RESERVE.on = false;
+    if (!W.muted) { if (win) sfx.epic(); else sfx.lose(); }
+    try { if (navigator.vibrate) navigator.vibrate(win ? [0, 80, 60, 120, 60, 200] : 120); } catch (e) { /* ignore */ }
+    const felt = $('#felt');
+    if (win) {
+      bigBanner('단두대 승리!', `${fmt(chips)}쩐 · 입장 ${fmt(start)}쩐의 2배 돌파`, 'mega');
+      flashBoard('rainbow');
+      screenFlash();
+      if (felt) for (let i = 0; i < 5; i++) setTimeout(() => { if (felt.isConnected) epicFirework(felt, i, 26); }, i * 230);
+      logSys(`단두대 승리 — ${fmt(chips)}쩐 (입장 ${fmt(start)}쩐 × 2 달성)`);
+    } else {
+      bigBanner('단두대 패배', `${bossName}에게 쩐을 모두 잃었습니다`, 'lose');
+      flashBoard('red');
+      shakeFelt('strong');
+      logSys(`단두대 패배 — ${bossName}에게 파산`);
+    }
+    renderBossBar();
+    sync();
+    setTimeout(() => {
+      if (!T || !T.boss || VIEW.role !== 'solo') return;
+      hideResultCard();
+      T = null;
+      VIEW.role = null;
+      VIEW.room = null;
+      G.stop = false;
+      goHome();
+      renderHome();
+      notice(win
+        ? `보스전 승리! ${bossName}${josa(bossName, '을', '를')} 파산시키고 ${fmt(chips)}쩐을 들고 나왔습니다. (입장 ${fmt(start)}쩐 → ${fmt(chips)}쩐)`
+        : `보스전 패배 — ${bossName}에게 ${fmt(start)}쩐을 모두 잃었습니다.`
+          + (bankVal() > 0 ? ` 통장에 ${fmt(bankVal())}쩐이 있으니 홈 통장에서 출금해 다시 시작하세요.` : ' 홈에서 충전하고 다시 도전하세요.'));
+    }, win ? 3400 : 2600);
   }
 
   /* ---------------------------------------------------------
@@ -4626,6 +4940,12 @@
         <p>경기 화면 왼쪽 위 HUD에 <b>내보낸 AI 수</b>와 <b>레이팅</b>이 나옵니다. 레이팅은 <b>기본 1,000</b>에서 시작해 참가자 <b>평균 쩐이 기준(20,000)의 2배가 될 때마다 +300</b>, <b>AI를 내보낼 때마다 +150</b>씩 올라갑니다.</p>
       </div>
       <div class="special-box">
+        <h4>보스전 — 1대1 · 3장패 단두대</h4>
+        <p>홈의 <b>보스전</b> 카드로 들어갑니다. 상대는 <b>최고 실력 보스</b>(실력 1.00) 한 명이고, <b>3장 패방</b>으로 진행합니다 — 두 장 중 1장 공개 → 1차 베팅 → 세 번째 장 쪼기 → 마지막 베팅 → 5초 조합 선택 → 쇼다운.</p>
+        <p><b>보스 자금은 내가 들고 들어간 쩐과 같은 금액</b>입니다. 보스는 상대 공개패 위협, 베팅 심리(블러프·접는 빈도), 팟 오즈와 남은 쩐, 3장 조합을 가장 정교하게 판단합니다. 그래도 <b>덱은 100% 무작위로 섞습니다</b> — 패를 몰아주거나 조작하지 않습니다.</p>
+        <p><b>단두대</b>: 판이 끝나 내 쩐이 <b>입장금의 2배</b>가 되면 즉시 <b>승리 축하 연출</b> 후 홈으로 돌아옵니다. <b>0원</b>이 되면 패배하고 홈으로 돌아옵니다. 보스전 결과도 전적에 그대로 쌓입니다.</p>
+      </div>
+      <div class="special-box">
         <h4>쿠폰함</h4>
         <p>홈 화면 위쪽 <b>쿠폰함</b> 버튼을 열어 <b>쿠폰 코드</b>를 넣으면 코드에 정해진 <b>쩐</b>이 바로 들어옵니다(코드마다 금액이 다릅니다). 대소문자·공백은 구분하지 않으며, 한 코드는 <b>한 번만</b> 쓸 수 있습니다.</p>
       </div>`;
@@ -4675,6 +4995,7 @@
     $('#gStats').onclick = openStats;
     $$('.modecard[data-mode]').forEach((b) => { b.onclick = () => openLobby(Number(b.dataset.mode)); });
     $('#btnSolo').onclick = openSolo;
+    $('#btnBoss').onclick = openBoss;
     $('#lobbyBack').onclick = () => { goHome(); };
     $('#waitLeave').onclick = () => { leaveRoom(); };
     $('#gLeave').onclick = () => {
@@ -4734,7 +5055,7 @@
 
   function fillModeCards() {
     const mk = (m) => ({ month: m, type: (m === 1 || m === 3 || m === 8) ? 'gwang' : 'yeol', id: m + 'H', name: m + '열' });
-    const sets = [[mk(3), mk(8)], [mk(1), mk(3), mk(8)], [mk(2), mk(7)]];
+    const sets = [[mk(3), mk(8)], [mk(1), mk(3), mk(8)], [mk(2), mk(7)], [mk(4), mk(7), mk(9)]];
     document.querySelectorAll('.mc-cards').forEach((el, i) => {
       el.innerHTML = (sets[i] || []).map((c) => C.miniHTML(c)).join('');
     });
@@ -4876,6 +5197,11 @@
     band: () => { const r = currentRating(); const b = (T && T.aiBand) || SD.bandForRating(r); return { rating: Math.round(r), key: b.key, name: b.name, skill: b.skill.slice() }; },
     aiSkills: () => (T ? T.players.filter((p) => p.isBot).map((p) => ({ n: p.nick, lv: p.prof.lv, skill: p.prof.skill, band: p.prof.band, bluff: p.prof.bluff, chips: p.chips })) : []),
     startSolo, openLobby, createRoom, requestJoin,
+    /* 검증용 — 방장이 보내는 상태 메시지를 그대로 먹여 참가자 화면을 재현 */
+    guestState: (s, myId) => { VIEW.role = 'guest'; VIEW.myId = myId || 'g1'; applyState(s); },
+    openBoss, startBoss, renderBossSheet,
+    get boss() { return T && T.boss ? Object.assign({}, T.boss) : null; },
+    rank: () => (T ? winRankRows().map((r) => ({ id: r.p.id, nick: r.p.nick, wins: r.w, hands: r.h, rate: Math.round(r.rate * 100), net: r.d })) : []),
     get soloInfo() { return Object.assign({}, SOLOINFO); },
     aiRoster: () => (W.aiRoster || []).map((r) => ({ name: r.prof.name, lv: r.prof.lv || 1, chips: r.chips, profit: r.profit })),
     redeem: (code) => {
