@@ -544,6 +544,8 @@ function loadPuzzle(p) {
   clearSelection();
 
   promoEl.hidden = true;
+  const rb0 = $('reviewBtn');
+  if (rb0) rb0.hidden = false;
   resultEl.hidden = true;
   hintbox.hidden = true;
   $('nextBtn').disabled = true;
@@ -893,6 +895,8 @@ function enterReview() {
   cancelNext();
   S.review = 1;
   $('reviewBar').hidden = false;
+  const rb = $('reviewBtn');
+  if (rb) rb.hidden = true;
   renderReview();
 }
 function renderReview() {
@@ -1028,6 +1032,8 @@ $('reviewNext').onclick = () => { S.review = Math.min(S.puzzle.uci.length, S.rev
 $('reviewExit').onclick = () => {
   S.review = null;
   $('reviewBar').hidden = true;
+  const rb = $('reviewBtn');
+  if (rb) rb.hidden = false;
   buildSquares(isFlipped());
   rebuildPieces();
   clearSquareMarks();
@@ -1057,6 +1063,7 @@ resultEl.addEventListener('click', (e) => {
 });
 // 결과 카드에 수순 보기 버튼 주입
 const reviewBtn = document.createElement('button');
+reviewBtn.id = 'reviewBtn';
 reviewBtn.className = 'mini-btn wide';
 reviewBtn.dataset.review = '1';
 reviewBtn.textContent = '수순 보기';
