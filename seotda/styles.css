@@ -1899,3 +1899,97 @@ b,strong{font-weight:800}
   .bank-quick button{height:30px;font-size:11.5px}
   #bankAmt{height:40px;font-size:16px}
 }
+
+/* =========================================================
+   v3.6 · 세로 화면(휴대폰) — 판을 크게, 아래로 스크롤해서 패·족보·상황
+   · 상단바와 액션바는 화면에 고정, 가운데 판+정보 영역만 세로 스크롤
+   ========================================================= */
+@media (orientation:portrait) and (max-width:820px){
+  .sc-game{overflow:hidden}
+  .gmain{
+    display:flex;flex-direction:column;align-items:stretch;
+    gap:10px;padding:8px 8px 12px;
+    grid-template-columns:none;grid-template-rows:none;
+    overflow-y:auto;overflow-x:hidden;
+    overscroll-behavior:contain;-webkit-overflow-scrolling:touch;
+    scroll-behavior:smooth;
+  }
+  .feltwrap{display:block;flex:0 0 auto;min-height:0}
+  .felt{
+    height:calc(100dvh - 200px);min-height:400px;max-height:1000px;
+    border-radius:20px;
+  }
+  /* 판 위 요소를 키운다 — 좌석·카드·판돈 */
+  .seat{width:min(38%,158px);padding:8px 9px}
+  .seat-av{width:26px;height:26px;font-size:13px}
+  .seat-id .nm{font-size:12.5px}
+  .seat-id .ch{font-size:11.5px}
+  .seat-cards{gap:4px;margin-top:7px}
+  .seat-cards .card,.seat-cards .card.xs{--cw:46px}
+  .seat-foot .hn{font-size:11.5px}
+  .seat-foot .bet{font-size:11.5px}
+  .pot b{font-size:clamp(32px,10vw,46px)}
+  .pot-lab{font-size:11px}
+  .roundpill{font-size:12px;padding:5px 13px}
+  .mezone{width:min(96%,560px);bottom:10px;padding:10px 12px 12px}
+  .me-nm{font-size:14px}
+  .me-ch{font-size:12.5px}
+  .me-bet{font-size:12px}
+  .me-cards{gap:9px;min-height:calc(84px * 1.36)}
+  .me-cards .card,.me-cards .card.lg{--cw:84px}
+  .me-hand{font-size:15px}
+  .me-hand b{font-size:17.5px}
+  .combo-row{margin-top:7px;gap:7px}
+  .combo-chip{font-size:11.5px;padding:6px 10px}
+  /* HUD는 위쪽 한 줄 띠로 — 좌석이 아래에서 시작할 자리를 비운다 */
+  .aihud{flex-direction:row;align-items:center;gap:8px;left:7px;top:6px;padding:3px 9px;border-radius:10px}
+  .aihud .ah-avg{display:none}
+  /* 액션바가 스크롤 영역 위에 떠 보이도록 단단한 배경 */
+  .actionbar{
+    position:relative;
+    background:linear-gradient(180deg,rgba(5,16,11,.94),rgba(4,12,9,.99));
+    border-top:1px solid rgba(242,214,139,.18);
+    box-shadow:0 -10px 24px rgba(0,0,0,.45);
+    padding:10px 10px 10px;
+  }
+  /* 턴 제한 시간은 액션바 위쪽 얇은 띠로 — 버튼 자리를 넓게 */
+  .turnmeter{position:absolute;left:0;right:0;top:0;height:3px;min-width:0;width:auto;flex:none;gap:0}
+  .turnmeter i{height:3px;border-radius:0}
+  .turnmeter b{position:absolute;right:8px;top:3px;font-size:10px;line-height:1;min-width:0;padding:2px 5px;border-radius:6px;background:rgba(4,14,10,.75);color:#ffe9b8}
+  .acts{grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+  .btn-act{height:40px;font-size:13px}
+  .btn-act small{font-size:8.5px}
+  .acthint{min-height:0;font-size:11px}
+  /* 세로 화면은 판이 이미 크게 보이므로 '가로로 돌리세요' 안내는 띄우지 않는다 */
+  .rotatehint{display:none}
+  /* 토스트가 액션 버튼을 가리지 않게 액션바 위로 */
+  .toast{bottom:122px}
+  .center{top:52%}
+
+  /* 정보 패널은 판 아래로 — 세로로 쌓여 스크롤로 내려 본다 */
+  .gside{flex-direction:column;gap:10px;flex:0 0 auto;min-height:0}
+  .handpanel{flex:0 0 auto;min-height:0;max-height:none;overflow:visible}
+  .hp-body{flex:0 0 auto;overflow:visible;padding:10px 12px 14px}
+  .hp-ladder{max-height:min(48vh,460px);overflow:auto;overscroll-behavior:contain}
+  .hp-targets{max-height:none}
+  .rankpanel{flex:0 0 auto;min-height:0;max-height:none;overflow:visible}
+  .rp-list{flex:0 0 auto;overflow:visible}
+  .logpanel{display:none}
+
+  /* 오버레이·배너는 화면 기준으로 — 스크롤 위치와 관계없이 보이게 */
+  .resultcard{
+    position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);
+    width:min(560px,94vw);max-height:82dvh;overflow:auto;z-index:140;
+  }
+  /* 배너는 판돈과 내 패 사이 빈 자리에 — 좌석·내 카드를 가리지 않게 */
+  .bigbanner{
+    position:fixed;left:50%;top:auto;bottom:318px;
+    transform:translate(-50%,-50%);z-index:135;max-width:90vw;
+  }
+  .choiceoverlay,.jjogioverlay,.checkoverlay{position:fixed;inset:0;z-index:130}
+}
+@supports not (height: 100dvh){
+  @media (orientation:portrait) and (max-width:820px){
+    .felt{height:calc(100vh - 200px)}
+  }
+}

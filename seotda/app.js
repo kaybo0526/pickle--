@@ -207,7 +207,12 @@
     if (W.losses) parts.push(W.losses + '패');
     if (W.draws) parts.push(W.draws + '무');
     $('#homeRecord').textContent = parts.length ? parts.join(' ') : '0승 0패';
-    $('#btnCharge').hidden = W.chips > 0;
+    /* 무료 충전은 손에 든 쩐과 통장을 합쳐 정말 0원일 때만 — 통장에 돈이 있으면 출금 안내 */
+    const bankNow = W.bank | 0;
+    const broke = W.chips <= 0;
+    $('#btnCharge').hidden = !(broke && bankNow <= 0);
+    const bo = $('#btnBankOut');
+    if (bo) bo.hidden = !(broke && bankNow > 0);
     $('#btnSound').textContent = W.muted ? '🔇' : '🔊';
     $('#btnSound').classList.toggle('off', W.muted);
     renderBankBits();
@@ -538,7 +543,13 @@
     if (n <= 0) return [];
     const f = $('#felt');
     const narrow = !!f && f.clientWidth > 0 && f.clientWidth < 470;   // 휴대폰 세로
+    const tall = narrow && !!f && f.clientHeight >= 520;               // 세로로 길게 잡은 판
     if (n === 1) return [{ x: 50, y: 12 }];
+    if (tall) {
+      /* 세로 판 — 위쪽 HUD 띠와 겹치지 않게 좌석을 조금 내리고, 가운데 판돈을 아래로 */
+      if (n === 2) return [{ x: 26, y: 12 }, { x: 74, y: 12 }];
+      return [{ x: 17, y: 15 }, { x: 50, y: 6 }, { x: 83, y: 15 }];
+    }
     if (n === 2) return narrow ? [{ x: 26, y: 20 }, { x: 74, y: 20 }] : [{ x: 20, y: 20 }, { x: 80, y: 20 }];
     return narrow
       ? [{ x: 17, y: 26 }, { x: 50, y: 8 }, { x: 83, y: 26 }]
@@ -624,7 +635,9 @@
     $('#meNick').textContent = me.nick + (iAmFirst ? ' · 선' : '') + (VIEW.role === 'host' ? ' (방장)' : '');
     $('#meChips').textContent = fmt(me.chips) + '쩐';
     $('#gMyChips').textContent = fmt(me.chips);
-    const bet = me.roundCommitted > 0 ? `이번 라운드 +${fmt(me.roundCommitted)}` : (me.committed > 0 ? `누적 ${fmt(me.committed)}` : '');
+    const bet = me.allIn
+      ? '올인 · ' + (me.roundCommitted > 0 ? `이번 라운드 +${fmt(me.roundCommitted)}` : `누적 ${fmt(me.committed)}`)
+      : (me.roundCommitted > 0 ? `이번 라운드 +${fmt(me.roundCommitted)}` : (me.committed > 0 ? `누적 ${fmt(me.committed)}` : ''));
     $('#meBet').textContent = bet;
     const cards = visibleCards(me);
     const ups = upMask(me);
@@ -751,7 +764,7 @@
     box.innerHTML = '';
     if (!T) return;
     const me = myPlayer();
-    const myTurn = !!me && T.phase === 'betting' && T.turnId === me.id && !me.folded;
+    const myTurn = !!me && T.phase === 'betting' && T.turnId === me.id && !me.folded && !me.allIn && me.chips > 0;
     const meter = $('#turnMeter');
     const isActor = T.turnId && (T.phase === 'betting');
     meter.hidden = !isActor;
@@ -768,6 +781,7 @@
       else if (T.phase === 'deal') hint.textContent = '패를 나누는 중…';
       else if (T.phase === 'showdown') hint.textContent = '패를 까는 중…';
       else if (T.phase === 'result') hint.textContent = '';
+      else if (me && me.allIn && !me.folded) hint.textContent = '올인 — 추가 베팅이 와도 쇼다운까지 그대로 겨웁니다';
       else if (me && me.folded) hint.textContent = '다이했습니다 — 남은 승부를 지켜보세요';
       else hint.textContent = '';
       return;
@@ -833,6 +847,14 @@
         <span class="rp-bar"><i style="width:${clamp((Math.abs(r.d) / max) * 100, 2, 100)}%"></i></span>
       </div>`;
     }).join('');
+  }
+
+  /* 세로 화면 — 판은 화면에 꼭 차게, 정보는 아래로 스크롤. 단계가 바뀌면 판이 보이도록 위로 올린다 */
+  function scrollBoardTop() {
+    const sc = $('.gmain');
+    if (sc && sc.scrollTop > 0) {
+      try { sc.scrollTo({ top: 0, behavior: 'smooth' }); } catch (e) { sc.scrollTop = 0; }
+    }
   }
 
   function renderGame() {
@@ -1245,6 +1267,7 @@
     const kind = T ? (T.phase === 'open' ? 'open' : T.phase === 'combo' ? 'combo' : null) : null;
     const me = myPlayer();
     if (!kind || !me || me.folded) { el.hidden = true; return; }
+    if (el.hidden) scrollBoardTop();   /* 선택 창이 열리면 판이 보이게 위로 */
     el.hidden = false;
     const isOpen = kind === 'open';
     const local = CHOICE.kind === kind && CHOICE.chosen != null;
@@ -1828,6 +1851,7 @@
   function showResultCard(res, canNext) {
     const el = $('#resultCard');
     const fel = $('#felt');
+    scrollBoardTop();
     if (fel) fel.querySelectorAll('.bigbanner').forEach((n) => n.remove());
     el.hidden = false;
     const me = myPlayer();
@@ -2246,7 +2270,8 @@
     for (let k = 1; k <= n; k++) {
       const i = (from + k) % n;
       const p = T.players[i];
-      if (p && !p.folded && !p.allIn) return i;
+      /* 올인(쩐 0)인 사람에게는 턴이 돌아가지 않는다 */
+      if (p && !p.folded && !p.allIn && p.chips > 0) return i;
     }
     return -1;
   }
@@ -2254,7 +2279,7 @@
   function roundDone() {
     const inHand = T.players.filter((p) => !p.folded);
     if (inHand.length <= 1) return true;
-    const actors = inHand.filter((p) => !p.allIn);
+    const actors = inHand.filter((p) => !p.allIn && p.chips > 0);
     if (!actors.length) return true;
     return actors.every((p) => p.acted && p.roundCommitted >= T.highestBet);
   }
@@ -2293,6 +2318,15 @@
     const a = legal[key];
     if (!a || !a.enabled) return false;
     const who = p.nick;
+    if (key === 'die' && (p.allIn || p.chips <= 0)) {
+      /* 올인한 사람은 다이로 사라지지 않는다 — 더 큰 추가 베팅이 와도 쇼다운까지 남는다.
+         (다이 요청은 '체크'와 같게 처리해 판이 막히지 않게 한다) */
+      if (!Array.isArray(p.roundActs)) p.roundActs = [];
+      p.roundActs.push('check');
+      p.acted = true;
+      logSys(`${p.nick} 올인 — 쇼다운까지 남습니다`);
+      return true;
+    }
     if (key === 'die') {
       p.folded = true;
       logRow(who, '다이', '', p.id === VIEW.myId ? 'me' : '');
@@ -2384,7 +2418,7 @@
     T.round = n;
     T.highestBet = 0;
     T.raises = 0;
-    T.players.forEach((p) => { p.roundCommitted = 0; p.acted = false; p.roundActs = []; if (p.chips <= 0) p.allIn = true; });
+    T.players.forEach((p) => { p.roundCommitted = 0; p.acted = false; p.roundActs = []; if (p.chips <= 0) { p.allIn = true; } });
     logSys(`${n}라운드 베팅`);
     sync();
     await sleep(650);
@@ -2402,7 +2436,8 @@
       idx = T.players.findIndex((p) => p.id === T.turnId);
       if (idx < 0) break;
       const p = T.players[idx];
-      if (!p || p.folded || p.allIn) {
+      if (p && p.chips <= 0 && !p.allIn) p.allIn = true;   /* 쩐이 0이면 언제나 올인 취급 */
+      if (!p || p.folded || p.allIn || p.chips <= 0) {
         const nx = nextActorIdx(idx);
         if (nx < 0) break;
         T.turnId = T.players[nx].id;
@@ -2417,12 +2452,13 @@
         continue;
       }
       const legal = SD.legalActions(p, ctxOf(p));
-      const autoKey = legal.check ? 'check' : 'die';
+      const autoKey = (p.allIn || p.chips <= 0) ? 'check' : (legal.check ? 'check' : 'die');
       sync();
       const key = await doAct(p, TURN_MS, legal, autoKey);
       if (dead()) return;
       const ok = applyAction(p, key && legal[key] && legal[key].enabled ? key : autoKey);
       if (!ok) applyAction(p, autoKey);
+      if (!p.acted && (p.allIn || p.chips <= 0)) p.acted = true;   /* 올인은 턴을 잡지 않는다 — 판이 막히지 않게 */
       T.turnId = null;
       sync();
       await sleep(520);
@@ -2558,6 +2594,7 @@
     if (G.stop || !T) return 'stop';
     const tbl = T;
     const dead = () => G.stop || !T || T !== tbl;
+    scrollBoardTop();
     T.phase = 'showdown';
     T.turnId = null;
     clearTimer();
@@ -2986,6 +3023,7 @@
     T.concealWin = false;
     hideResultCard();
     hideChoice();
+    scrollBoardTop();
     if (JJ.on) jjogiClose();
     clearTimer();
     MY.announced = null;
@@ -3802,6 +3840,8 @@
     const me = myPlayer();
     if (!me || !T || T.phase !== 'betting' || T.turnId !== me.id) return;
     const legal = SD.legalActions(me, ctxOf(me));
+    /* 올인한 사람은 다이할 수 없다 — 요청이 와도 무시하고 그대로 둔다 */
+    if (key === 'die' && (me.allIn || me.chips <= 0)) return;
     if (!legal[key] || !legal[key].enabled) { toast((legal[key] && legal[key].reason) || '지금은 할 수 없습니다', true); return; }
     if (VIEW.role === 'guest') {
       Net.sendRoom({ t: 'act', from: Net.SID, key });
@@ -4112,7 +4152,20 @@
       }
     };
     $('#btnCharge').onclick = () => {
+      /* 손에 든 쩐과 통장을 합쳐 0원일 때만 파산 구제 충전 (통장 돈은 먼저 출금해야 한다) */
+      if (W.chips > 0) return;
+      if ((W.bank | 0) > 0) {
+        toast(`통장에 ${fmt(W.bank | 0)}쩐이 있습니다 — 통장에서 출금해 주세요`, true);
+        openBank('out');
+        renderHome();
+        return;
+      }
       W.chips = 20000; saveWallet(); renderHome(); toast('20,000쩐을 충전했습니다');
+    };
+    $('#btnBankOut').onclick = () => {
+      if ((W.bank | 0) <= 0) return;
+      toast('통장에서 쩐을 꺼내 다시 시작하세요');
+      openBank('out');
     };
     $('#btnCoupon').onclick = redeemCoupon;
     $('#btnCouponBox').onclick = openCouponBox;

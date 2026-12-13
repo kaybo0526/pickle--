@@ -186,7 +186,12 @@
     return [...map.values()].sort((a, b) => b.h.value - a.h.value);
   }
 
-  /* ---- 팟 / 정산 ---- */
+  /* ---- 팟 / 정산 ----
+     베팅 누적액(committed)을 금액 단계로 나눈 메인 팟 + 사이드 팟.
+     · 한 단계(level)의 팟은 그 금액까지 낸 사람 전원이 낸 몫의 합
+     · 그 팟을 받을 자격(eligible)은 '다이하지 않았고 그 금액까지 낸' 사람만
+       → 올인한 사람은 본인이 낸 금액 한도(자기 단계)까지의 팟에만 참여하고,
+         다른 사람들이 더 낸 초과분(사이드 팟)은 그 초과분을 낸 사람들끼리만 겨룬다 */
   function computePots(players) {
     const levels = [...new Set(players.map((p) => p.committed).filter((a) => a > 0))].sort((a, b) => a - b);
     const pots = [];
@@ -209,7 +214,10 @@
     const payout = new Map();
     const winInfo = [];
     for (const pot of pots) {
-      const cont = list.filter((x) => pot.eligible.includes(x.p));
+      let cont = list.filter((x) => pot.eligible.includes(x.p));
+      /* 자격자가 하나도 없는 팟(다이한 사람이 혼자 더 낸 몫)은 살아 있는 패들로 넘긴다.
+         쩐이 사라지지 않게 하는 안전장치 */
+      if (!cont.length) cont = list.slice();
       if (!cont.length) continue;
       const best = Math.max(...cont.map((x) => x.h.value));
       const ws = cont.filter((x) => x.h.value === best);
@@ -218,7 +226,7 @@
       ws.forEach((x, i) => {
         const amt = share + (i === 0 ? rem : 0);
         payout.set(x.p, (payout.get(x.p) || 0) + amt);
-        winInfo.push({ pid: x.p.id, h: x.h, amt, tied: ws.length > 1 });
+        winInfo.push({ pid: x.p.id, h: x.h, amt, tied: ws.length > 1, pot: pot.level, main: pot.level === pots[0].level });
       });
     }
     return { payout, winInfo, pots };
