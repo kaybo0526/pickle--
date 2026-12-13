@@ -106,6 +106,13 @@
     win: () => { [523, 659, 784, 1047, 1319].forEach((f, i) => tone(f, 0.26, 'triangle', 0.045, null, i * 0.09)); },
     lose: () => { [392, 330, 262].forEach((f, i) => tone(f, 0.28, 'sine', 0.04, null, i * 0.11)); },
     tick: () => { tone(880, 0.05, 'triangle', 0.02); },
+    fire: () => { noiseBurst(0.45, 0.05, 880, 0.45); tone(132, 0.45, 'sawtooth', 0.014, 82); },
+    cheer: () => { [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.2, 'triangle', 0.05, null, i * 0.06)); noiseBurst(0.32, 0.06, 2600, 0.7); },
+    sigh: () => { [392, 330, 262].forEach((f, i) => tone(f, 0.24, 'sine', 0.036, null, i * 0.08)); },
+    special: () => { tone(210, 0.5, 'sawtooth', 0.05, 900); tone(900, 0.5, 'triangle', 0.05, 1760, 0.14); noiseBurst(0.55, 0.09, 1800, 0.6); },
+    boom: () => { tone(58, 0.52, 'sine', 0.24, 34); noiseBurst(0.3, 0.17, 520, 0.6); },
+    whoosh: () => { noiseBurst(0.16, 0.07, 1200, 0.5); },
+    spark: () => { noiseBurst(0.12, 0.05, 4200, 1.6); tone(2400, 0.05, 'square', 0.014); },
   };
 
   /* ---------------------------------------------------------
@@ -168,6 +175,7 @@
   }
 
   function goHome() {
+    hideChoice();
     go('scHome');
     renderHome();
     if (W.nick) Net.setNick(W.nick);
@@ -237,6 +245,7 @@
       id: 'p', nick: '?', chips: 20000, cards: [], committed: 0, roundCommitted: 0,
       folded: false, allIn: false, acted: false, sel: null, ready: false,
       connected: true, revealed: false, winner: false, showHand: '', isBot: false, prof: null,
+      open: null, pick: null, locked: false,
     }, o);
   }
 
@@ -244,15 +253,15 @@
     T = {
       mode, players, deck: [], dealer: -1, base: base || 1000,
       highestBet: 0, raises: 0, round: 0, turnId: null, phase: 'idle',
-      handNo: 0, revealAll: false, result: null, log: [],
+      handNo: 0, revealAll: false, result: null, log: [], carry: false, carryNo: 0,
     };
-    MY = { cards: [], handNo: -1, sel: null };
+    MY = { cards: [], handNo: -1, sel: null, open: null };
   }
 
   /* ---------------------------------------------------------
      카드 렌더 헬퍼
      --------------------------------------------------------- */
-  function syncCards(el, cards, size, ups) {
+  function syncCards(el, cards, size, ups, openIdx) {
     if (!el) return;
     const ids = cards.map((c) => (c && c.id) || 'x').join(',');
     const key = ids + '|' + size;
@@ -272,6 +281,7 @@
       const c = cards[i];
       const up = !!(ups[i] && c);
       const isUp = node.classList.contains('up');
+      node.classList.toggle('opened', !!up && i === openIdx);
       if (up && !isUp) {
         node.querySelector('.face.front').innerHTML = C.faceHTML(c);
         node.classList.add('up');
@@ -289,7 +299,7 @@
     if (!p) return [];
     if (p.id === VIEW.myId) return p.cards;
     if (T.revealAll || p.revealed) return p.cards;
-    return p.cards.map(() => null);
+    return p.cards.map((c, i) => (p.open === i ? c : null));
   }
 
   /* ---------------------------------------------------------
@@ -340,7 +350,7 @@
       el.querySelector('.nm').textContent = p.nick;
       const ups = visibleCards(p).map((c) => !!c);
       const sz = p.cards.length >= 3 ? 'xs' : (short ? 'sm' : 'md');
-      syncCards(el.querySelector('.seat-cards'), visibleCards(p), sz, ups);
+      syncCards(el.querySelector('.seat-cards'), visibleCards(p), sz, ups, p.open);
       const badge = el.querySelector('.seat-badge');
       const st = p.folded ? '다이' : p.allIn ? '올인' : '';
       badge.textContent = st;
@@ -352,6 +362,7 @@
       el.classList.toggle('turn', T.phase === 'betting' && T.turnId === p.id);
       el.classList.toggle('folded', p.folded);
       el.classList.toggle('winner', !!p.winner);
+      el.classList.toggle('openmark', p.open != null && !p.folded);
       el.querySelector('.seat-timer i').style.width = (TIMER.id === p.id ? timerPct() : 100) + '%';
     });
   }
@@ -376,7 +387,7 @@
     $('#meBet').textContent = bet;
     const cards = visibleCards(me);
     const ups = cards.map((c) => !!c);
-    syncCards($('#meCards'), cards, 'lg', ups);
+    syncCards($('#meCards'), cards, 'lg', ups, me.open);
 
     // 내 패 이름
     const sealed = cards.some((c) => !c);
@@ -420,21 +431,67 @@
     return s;
   }
 
+  /* ---- 판돈 화력 단계 ---- */
+  const FIRE_LABEL = ['', '열기', '불꽃', '대화재'];
+  function potRatio() {
+    if (!T) return 0;
+    return potTotal() / Math.max(1, (T.base || 1000) * Math.max(2, T.players.length));
+  }
+  function fireLevel() {
+    if (!T) return 0;
+    const r = potRatio();
+    if (r >= 4.5) return 3;
+    if (r >= 2.2) return 2;
+    if (r >= 1.25) return 1;
+    return 0;
+  }
+  let lastFireLvl = 0;
+
   function renderCenter() {
-    $('#potValue').textContent = fmt(potTotal());
-    $('#potChips').innerHTML = potChipsHTML(potTotal());
+    const total = potTotal();
+    $('#potValue').textContent = fmt(total);
+    $('#potChips').innerHTML = potChipsHTML(total);
+    const lvl = fireLevel();
+    const pot = $('#potBox');
+    if (pot) {
+      pot.classList.toggle('fire1', lvl === 1);
+      pot.classList.toggle('fire2', lvl === 2);
+      pot.classList.toggle('fire3', lvl === 3);
+    }
+    const st = $('#potStage');
+    if (st) {
+      st.textContent = FIRE_LABEL[lvl] || '';
+      st.className = 'pot-stage' + (lvl ? ' on l' + lvl : '');
+    }
+    if (lvl > lastFireLvl && screen === 'scGame') {
+      sfx.fire();
+      const f = $('#felt');
+      if (f) {
+        f.classList.remove('heat' + lvl);
+        void f.offsetWidth;
+        f.classList.add('heat' + lvl);
+        setTimeout(() => f.classList.remove('heat' + lvl), 900);
+      }
+    }
+    if (lvl > lastFireLvl) bigBannerSafe(FIRE_LABEL[lvl] + '!', '판돈 ' + fmt(total) + '쩐');
+    lastFireLvl = lvl;
     const map = {
-      idle: '준비', deal: '패 나누는 중', check: '패 확인', betting: `${T.round}라운드 베팅`,
-      showdown: '패 공개', result: '결과',
+      idle: '준비', deal: '패 나누는 중', check: '패 확인', open: '공개 카드 선택',
+      betting: `${T.round}라운드 베팅`, combo: '조합 선택', showdown: '패 공개', result: '결과',
     };
     let txt = map[T.phase] || '준비';
-    if (T.phase === 'betting') txt += ` · 기준 ${fmt(T.base)}쩐`;
+    if (T.carry) txt = '재경기 · ' + txt;
+    else if (T.phase === 'betting') txt += ` · 기준 ${fmt(T.base)}쩐`;
     $('#roundPill').textContent = txt;
     $('#roundPill').classList.toggle('live', T.phase === 'betting');
-    $('#roundPill').classList.toggle('hot', T.phase === 'showdown');
+    $('#roundPill').classList.toggle('hot', T.phase === 'showdown' || (lvl >= 2 && T.phase !== 'result'));
     $('#gHand').textContent = T.handNo ? T.handNo + '판' : '';
     $('#gMode').textContent = T.mode + '장';
     $('#gStake').textContent = '기준 ' + fmt(T.base) + '쩐';
+  }
+
+  function bigBannerSafe(title, sub) {
+    if (T && T.phase !== 'result') bigBanner(title, sub);
   }
 
   function renderActions() {
@@ -504,6 +561,7 @@
     renderActions();
     renderLog();
     renderHandPanel();
+    renderChoice();
     $('#gRoom').textContent = VIEW.room ? VIEW.room.name : (VIEW.role === 'solo' ? '연습모드' : '섯다');
     $('#gSound').textContent = W.muted ? '🔇' : '🔊';
     const me = myPlayer();
@@ -612,6 +670,170 @@
     $('#checkOverlay').hidden = true;
   }
 
+  /* ---------------------------------------------------------
+     선택 오버레이 — 공개 카드 고르기 / 3장 조합 고르기
+     --------------------------------------------------------- */
+  const CHOICE = { kind: null, chosen: null, locked: {}, finish: null };
+
+  function cardTileHTML(c, up, extraCls) {
+    return `<div class="card lg up${c && c.type === 'gwang' ? ' gw' : ''}">
+      <div class="card-inner"><div class="face front">${c ? C.faceHTML(c) : ''}</div>
+      <div class="face back"><span>섯</span></div></div>${extraCls || ''}</div>`;
+  }
+
+  function renderChoice() {
+    const el = $('#choiceOverlay');
+    if (!el) return;
+    const kind = T ? (T.phase === 'open' ? 'open' : T.phase === 'combo' ? 'combo' : null) : null;
+    const me = myPlayer();
+    if (!kind || !me || me.folded) { el.hidden = true; return; }
+    el.hidden = false;
+    const isOpen = kind === 'open';
+    const local = CHOICE.kind === kind && CHOICE.chosen != null;
+    const chosen = local ? CHOICE.chosen : (isOpen ? me.open : me.sel);
+    $('#choiceTitle').textContent = isOpen ? '공개할 카드를 고르세요' : '낼 조합을 고르세요';
+    $('#choiceHint').textContent = isOpen
+      ? '상대에게 보일 카드 1장 — 시간 안에 고르지 않으면 첫 장이 공개됩니다'
+      : '3장 중 2장으로 승부 — 고르지 않으면 최고 조합으로 자동 선택';
+    const ok = $('#choiceOk');
+    ok.hidden = false;
+    const locked = !!CHOICE.locked[me.id];
+    ok.textContent = locked ? '확정됨 ✓' : '확정';
+    ok.classList.toggle('done', locked);
+    const body = $('#choiceBody');
+    if (isOpen) {
+      body.className = 'ch-body open';
+      body.innerHTML = me.cards.map((c, i) => `
+        <button type="button" class="pickcard${chosen === i ? ' on' : ''}" data-pick="${i}">
+          ${cardTileHTML(c, true)}
+          <span class="picktag">${chosen === i ? '이 카드 공개' : '공개하기'}</span>
+        </button>`).join('');
+    } else {
+      body.className = 'ch-body combo';
+      const opts = SD.comboOptions(me.cards);
+      const auto = SD.autoExclude(me.cards);
+      body.innerHTML = opts.map((o) => {
+        const pair = me.cards.filter((_, k) => k !== o.ex);
+        const isOn = (chosen == null ? auto : chosen) === o.ex;
+        return `<button type="button" class="pickcombo${isOn ? ' on' : ''}" data-pick="${o.ex}">
+          <span class="pcc-cards">${pair.map((c) => C.miniHTML(c)).join('')}</span>
+          <b>${o.hand.name}</b>
+          <span class="pcc-sub">${o.hand.sub}</span>
+          ${o.ex === auto ? '<span class="pcc-best">★ 최고</span>' : ''}
+        </button>`;
+      }).join('');
+    }
+  }
+  function hideChoice() {
+    const el = $('#choiceOverlay');
+    if (el) el.hidden = true;
+  }
+
+  function allHumansLocked() {
+    const humans = T.players.filter((p) => !p.isBot && !p.folded);
+    return humans.length > 0 && humans.every((p) => (p.id === VIEW.myId ? !!CHOICE.locked[VIEW.myId] : !!p.locked));
+  }
+
+  function localPick(v) {
+    const me = myPlayer();
+    if (!me || !T) return;
+    const kind = T.phase === 'open' ? 'open' : T.phase === 'combo' ? 'combo' : null;
+    if (!kind) return;
+    CHOICE.kind = kind;
+    CHOICE.chosen = v;
+    CHOICE.locked = {};
+    sfx.snap();
+    if (VIEW.role === 'guest') {
+      Net.sendRoom({ t: 'pick', from: Net.SID, kind, v });
+    } else {
+      me.pick = v;
+      renderChoice();
+    }
+  }
+
+  function localLock() {
+    const kind = T ? (T.phase === 'open' ? 'open' : T.phase === 'combo' ? 'combo' : null) : null;
+    if (!kind) return;
+    const me = myPlayer();
+    if (CHOICE.kind !== kind) { CHOICE.kind = kind; CHOICE.chosen = null; }
+    CHOICE.locked = {};
+    if (me) CHOICE.locked[me.id] = true;
+    if (VIEW.role === 'guest') Net.sendRoom({ t: 'lock', from: Net.SID, kind });
+    else {
+      if (me) me.locked = true;
+      if (CHOICE.finish && allHumansLocked()) CHOICE.finish();
+    }
+    renderChoice();
+  }
+
+  function botOpenIndex(p) {
+    if (!p.cards || p.cards.length < 2) return 0;
+    if (Math.random() < 0.22) return Math.random() < 0.5 ? 0 : 1;
+    const score = (c) => SD.expectedTargets(c).reduce((s, t) => s + t.h.value * t.count, 0);
+    return score(p.cards[0]) <= score(p.cards[1]) ? 0 : 1;
+  }
+
+  function applyChoices(kind) {
+    T.players.forEach((p) => {
+      if (p.folded) return;
+      const v = p.pick;
+      if (kind === 'open') {
+        if (p.cards.length >= 2) p.open = (v == null ? (p.open != null ? p.open : 0) : v);
+      } else if (p.cards.length === 3) {
+        p.sel = (v == null ? (p.sel != null ? p.sel : SD.autoExclude(p.cards)) : v);
+      }
+      p.pick = null;
+      p.locked = false;
+    });
+    CHOICE.locked = {};
+    T.phase = 'deal';
+    pushHands();
+    sync();
+  }
+
+  /** 공개 카드 / 조합 선택 5초 단계 (solo · host 진행) */
+  function choicePhase(kind, sec) {
+    return new Promise((resolve) => {
+      T.players.forEach((p) => { p.pick = null; p.locked = false; });
+      CHOICE.kind = kind;
+      CHOICE.chosen = null;
+      CHOICE.locked = {};
+      if (kind === 'open') {
+        T.players.forEach((p) => { if (p.isBot && p.cards.length >= 2) p.open = botOpenIndex(p); });
+      } else {
+        T.players.forEach((p) => { if (p.isBot && p.cards.length === 3) SD.aiChooseCombo(p, ctxOf(p).gwangOut); });
+      }
+      T.phase = kind;
+      pushHands();
+      sync();
+      const ms = sec * 1000;
+      const end = performance.now() + ms;
+      setTimer('choice', null, ms, ms);
+      $('#choiceNum').textContent = sec;
+      let done = false;
+      const finish = () => {
+        if (done) return;
+        done = true;
+        clearInterval(iv);
+        clearTimeout(to);
+        clearTimer('choice');
+        CHOICE.finish = null;
+        hideChoice();
+        applyChoices(kind);
+        resolve();
+      };
+      CHOICE.finish = finish;
+      const iv = setInterval(() => {
+        const left = Math.max(0, end - performance.now());
+        setTimer('choice', null, left, ms);
+        const n = $('#choiceNum');
+        if (n) n.textContent = Math.ceil(left / 1000) || 0;
+        if (VIEW.role === 'host') Net.sendRoom({ t: 'timer', kind: 'choice', ms: left, total: ms });
+      }, 250);
+      const to = setTimeout(finish, ms);
+    });
+  }
+
   function showResultCard(res, canNext) {
     const el = $('#resultCard');
     el.hidden = false;
@@ -677,7 +899,7 @@
   /* ---------------------------------------------------------
      연출
      --------------------------------------------------------- */
-  function callout(p, key, extra) {
+  function callout(p, key, extra, power) {
     const el = p.id === VIEW.myId ? $('#meZone') : seatMap.get(p.id);
     if (!el) return;
     const labels = {
@@ -685,13 +907,29 @@
       max: '맥스!!', allin: '올인!!', die: '다이…',
     };
     const d = document.createElement('div');
-    d.className = 'callout' + (key === 'die' ? ' die' : (key === 'max' || key === 'allin' || key === 'ddadang') ? ' big' : '');
+    const big = key === 'die' ? false : (power >= 2 || key === 'max' || key === 'allin' || key === 'ddadang');
+    d.className = 'callout' + (key === 'die' ? ' die' : big ? ' big' : '') + (power >= 2 && key !== 'die' ? ' huge' : '');
     d.innerHTML = `<b>${labels[key] || key}</b>${extra ? `<small>${extra}</small>` : ''}`;
     el.appendChild(d);
     setTimeout(() => d.remove(), 1400);
   }
 
-  function flyChips(p, amount, big) {
+  function potImpact(tier) {
+    const felt = $('#felt');
+    const potEl = felt && felt.querySelector('.pot');
+    if (!felt || !potEl) return;
+    const r = potEl.getBoundingClientRect();
+    const fr = felt.getBoundingClientRect();
+    const d = document.createElement('i');
+    d.className = 'potimpact t' + tier;
+    d.style.left = (r.left + r.width / 2 - fr.left) + 'px';
+    d.style.top = (r.top + r.height / 2 - fr.top) + 'px';
+    felt.appendChild(d);
+    setTimeout(() => d.remove(), 760);
+    for (let i = 0; i < (tier === 2 ? 12 : 6); i++) sparkAt(potEl, i);
+  }
+
+  function flyChips(p, amount, power) {
     const felt = $('#felt');
     if (!felt) return;
     const from = p.id === VIEW.myId ? $('#meZone') : seatMap.get(p.id);
@@ -704,18 +942,32 @@
     const sy = a.top + a.height / 2 - fr.top;
     const tx = b.left + b.width / 2 - fr.left;
     const ty = b.top + b.height / 2 - fr.top;
-    const n = big ? 8 : clamp(Math.round(amount / Math.max(200, T.base)) + 2, 3, 7);
+    const ratio = amount / Math.max(1, (T && T.base) || 1000);
+    const tier = power >= 2 ? 2 : power >= 1 ? Math.max(1, ratio >= 2.2 ? 2 : 1) : (ratio >= 2.2 ? 2 : ratio >= 1.05 ? 1 : 0);
+    const n = tier === 2 ? 12 + Math.round(Math.random() * 4) : tier === 1 ? 7 : 4;
+    const size = tier === 2 ? 21 : tier === 1 ? 17 : 14;
     for (let i = 0; i < n; i++) {
       const d = document.createElement('i');
-      d.className = 'flychip' + (i % 3 === 0 ? ' red' : i % 3 === 1 ? '' : ' ivory');
+      d.className = 'flychip' + (tier === 2 ? ' big' : '') + (i % 3 === 0 ? ' red' : i % 3 === 1 ? '' : ' ivory');
+      d.style.width = size + 'px';
+      d.style.height = size + 'px';
       d.style.left = sx + 'px';
       d.style.top = sy + 'px';
-      d.style.setProperty('--tx', `calc(-50% + ${(tx - sx) * (0.75 + Math.random() * 0.3)}px)`);
-      d.style.setProperty('--ty', `calc(-50% + ${(ty - sy) * (0.75 + Math.random() * 0.3)}px)`);
-      d.style.animationDelay = (i * 38) + 'ms';
+      d.style.setProperty('--tx', `calc(-50% + ${(tx - sx) * (0.72 + Math.random() * 0.34)}px)`);
+      d.style.setProperty('--ty', `calc(-50% + ${(ty - sy) * (0.72 + Math.random() * 0.34)}px)`);
+      d.style.animationDelay = (i * 34) + 'ms';
       felt.appendChild(d);
-      setTimeout(() => d.remove(), 900 + i * 40);
+      setTimeout(() => d.remove(), 1100 + i * 40);
     }
+    if (tier >= 1) potImpact(tier);
+    const box = $('#potBox');
+    if (box) {
+      box.classList.remove('pop');
+      void box.offsetWidth;
+      box.classList.add('pop');
+      setTimeout(() => box.classList.remove('pop'), 520);
+    }
+    if (tier === 2) shakeFelt('soft');
   }
 
   function bigBanner(title, sub) {
@@ -747,6 +999,9 @@
       const sec = Math.ceil(timerLeftSec());
       if (TIMER.kind === 'check') {
         const n = $('#checkNum');
+        if (n) n.textContent = sec;
+      } else if (TIMER.kind === 'choice') {
+        const n = $('#choiceNum');
         if (n) n.textContent = sec;
       } else if (TIMER.kind === 'next') {
         const c = $('#rcCount');
@@ -781,14 +1036,17 @@
      엔진 진행 (연습모드 = solo, 방장 = host)
      --------------------------------------------------------- */
   const CHECK_SEC = 5;
+  const OPEN_SEC = 5;
+  const COMBO_SEC = 5;
   const TURN_MS = 10000;
+  const MAX_CARRY = 30;
 
   function pushHands() {
     if (VIEW.role !== 'host') return;
     for (const p of T.players) {
       if (p.isBot) continue;
       if (p.id === VIEW.myId) continue;
-      Net.sendDirect(p.id, { t: 'hand', handNo: T.handNo, cards: p.cards, sel: p.sel });
+      Net.sendDirect(p.id, { t: 'hand', handNo: T.handNo, cards: p.cards, sel: p.sel, open: p.open });
     }
   }
 
@@ -799,11 +1057,12 @@
       handNo: T.handNo, mode: T.mode, phase: T.phase, base: T.base, round: T.round,
       highestBet: T.highestBet, raises: T.raises, turnId: T.turnId,
       revealAll: T.revealAll, result: T.result, log: T.log.slice(-30),
+      carry: !!T.carry, carryNo: T.carryNo,
       players: T.players.map((p) => ({
         id: p.id, nick: p.nick, chips: p.chips, committed: p.committed, roundCommitted: p.roundCommitted,
         folded: p.folded, allIn: p.allIn, acted: p.acted, sel: p.sel, winner: p.winner,
-        showHand: p.showHand, isBot: false, revealed: p.revealed,
-        cards: p.cards.map((c) => ((T.revealAll || p.revealed) ? c : null)),
+        showHand: p.showHand, isBot: false, revealed: p.revealed, open: p.open,
+        cards: p.cards.map((c, i) => ((T.revealAll || p.revealed) ? c : (p.open === i ? c : null))),
       })),
     };
     Net.sendRoom(snap);
@@ -858,7 +1117,7 @@
       sfx.fold();
     } else if (key === 'check') {
       logRow(who, '체크', '', p.id === VIEW.myId ? 'me' : '');
-      callout(p, 'check');
+      callout(p, 'check', '', 0);
       sfx.chip();
     } else {
       const pay = Math.min(a.cost, p.chips);
@@ -869,9 +1128,15 @@
       if (allin) p.allIn = true;
       const label = SD.ACTION_LABELS[key][0];
       logRow(who, label + (allin && key !== 'allin' ? ' 올인' : ''), '+' + fmt(pay), p.id === VIEW.myId ? 'me' : '');
-      callout(p, allin && key !== 'allin' ? 'allin' : key, '+' + fmt(pay));
-      flyChips(p, pay, key === 'max' || key === 'allin' || key === 'half' || allin);
-      if (key === 'max' || key === 'allin' || key === 'ddadang') sfx.big(); else sfx.chips();
+      const ratio = pay / Math.max(1, T.base);
+      const power = (key === 'max' || key === 'allin' || allin || key === 'ddadang') ? 2
+        : key === 'half' ? 1
+          : ratio >= 2.2 ? 2 : ratio >= 1.05 ? 1 : 0;
+      callout(p, allin && key !== 'allin' ? 'allin' : key, '+' + fmt(pay), power);
+      flyChips(p, pay, power);
+      if (power === 2) { sfx.big(); if (allin) sfx.boom(); }
+      else if (power === 1) sfx.chips();
+      else sfx.chip();
     }
     if (a.level > T.highestBet) {
       T.highestBet = a.level;
@@ -973,52 +1238,252 @@
     await sleep(300);
   }
 
-  function dealCardToAll() {
-    T.players.forEach((p) => { p.cards.push(T.deck.pop()); });
+  function dealCardsToAll(n) {
+    for (let k = 0; k < (n || 1); k++) {
+      T.players.forEach((p) => { p.cards.push(T.deck.pop()); });
+    }
     pushHands();
   }
 
-  /* ---- 쇼다운 ---- */
+  /* ---- 연출 헬퍼: 반응 · 스파크 · 진동 ---- */
+  function zoneOf(p) {
+    if (!p) return null;
+    return p.id === VIEW.myId ? $('#meZone') : seatMap.get(p.id);
+  }
+
+  function shakeFelt(kind) {
+    const f = $('#felt');
+    if (!f) return;
+    const cls = kind === 'strong' ? 'quake' : 'shake';
+    f.classList.remove('shake', 'quake');
+    void f.offsetWidth;
+    f.classList.add(cls);
+    setTimeout(() => f.classList.remove(cls), kind === 'strong' ? 620 : 420);
+  }
+
+  function sparkAt(el, i) {
+    const felt = $('#felt');
+    if (!felt || !el) return;
+    const r = el.getBoundingClientRect();
+    const fr = felt.getBoundingClientRect();
+    const cx = r.left + r.width / 2 - fr.left;
+    const cy = r.top + r.height / 2 - fr.top;
+    const s = document.createElement('i');
+    s.className = 'spark';
+    const ang = Math.random() * Math.PI * 2;
+    const dist = 34 + Math.random() * 96;
+    s.style.left = cx + 'px';
+    s.style.top = cy + 'px';
+    s.style.setProperty('--dx', (Math.cos(ang) * dist).toFixed(1) + 'px');
+    s.style.setProperty('--dy', (Math.sin(ang) * dist).toFixed(1) + 'px');
+    s.style.animationDelay = (i * 22) + 'ms';
+    felt.appendChild(s);
+    setTimeout(() => s.remove(), 900);
+  }
+
+  const REACT = {
+    cheer: { e: ['🎉', '🔥', '😆', '👏', '💥'], t: '기세 좋다!' },
+    big: { e: ['🎊', '🔥', '😱', '💥', '🏆', '✨'], t: '터졌다!' },
+    sigh: { e: ['😩', '💧', '😞', '🙄', '😮‍💨'], t: '아쉽다…' },
+    special: { e: ['⚡', '👑', '🎯', '💫', '🌀'], t: '특수패 적중!' },
+  };
+
+  function react(p, kind) {
+    const el = zoneOf(p);
+    if (!el) return;
+    const cfg = REACT[kind] || REACT.cheer;
+    el.querySelectorAll('.reactb').forEach((n) => n.remove());
+    const d = document.createElement('div');
+    d.className = 'reactb ' + kind;
+    d.innerHTML = `<span class="re-emoji">${cfg.e[Math.floor(Math.random() * cfg.e.length)]}</span>`
+      + `<span class="re-txt">${cfg.t}</span>`;
+    el.appendChild(d);
+    el.classList.remove('hit');
+    void el.offsetWidth;
+    el.classList.add('hit');
+    setTimeout(() => el.classList.remove('hit'), 640);
+    setTimeout(() => d.remove(), 1900);
+    const n = kind === 'special' ? 10 : kind === 'big' ? 9 : 6;
+    for (let i = 0; i < n; i++) sparkAt(el, i);
+  }
+
+  function isTtaengPlus(h) {
+    if (!h) return 0;
+    if (h.kind === 'gwangttaeng') return 3;
+    if (h.kind === 'ttaeng') return 2;
+    if (h.kind === 'special') return 1;
+    return 0;
+  }
+
+  function handTierFx(p, h, tier) {
+    const el = zoneOf(p);
+    if (!el) return;
+    el.classList.remove('tierup');
+    void el.offsetWidth;
+    el.classList.add('tierup');
+    setTimeout(() => el.classList.remove('tierup'), 1400);
+    const col = tier === 3 ? 'gold' : tier === 2 ? 'red' : 'gold';
+    flashBoard(col);
+    if (tier >= 2) { sfx.big(); shakeFelt(tier === 3 ? 'strong' : 'soft'); }
+    else sfx.ding();
+    const rings = document.createElement('div');
+    rings.className = 'tierrings t' + tier;
+    el.appendChild(rings);
+    setTimeout(() => rings.remove(), 1200);
+    for (let i = 0; i < 8; i++) sparkAt(el, i);
+    if (tier >= 2) bigBanner(h.name + '!', h.sub);
+  }
+
+  function specialFx(p, info) {
+    const label = info.type === 'gusa'
+      ? (info.meong ? '멍텅구리 구사 적중!' : '구사 적중!')
+      : info.type === 'amhaeng' ? '암행어사 — 광땡을 잡았다!' : '땡잡이 — 땡을 잡았다!';
+    bigBanner(label, info.sub || '');
+    flashBoard('gold');
+    flashBoard('red');
+    sfx.special();
+    setTimeout(() => sfx.boom(), 130);
+    shakeFelt('strong');
+    react(p, 'special');
+    if (info.captive) react(info.captive, 'sigh');
+    logSys(`${p.nick} · ${label}`);
+  }
+
+  /* ---- 쇼다운: 선부터 한 명씩 공개 ---- */
+  function revealOrder() {
+    const n = T.players.length;
+    const start = (((T.dealer == null ? 0 : T.dealer) + 1) % n + n) % n;
+    const order = [];
+    for (let k = 0; k < n; k++) {
+      const p = T.players[(start + k) % n];
+      if (p && !p.folded) order.push(p);
+    }
+    return order;
+  }
+
   async function showdown() {
-    if (G.stop) return;
+    if (G.stop) return 'stop';
     T.phase = 'showdown';
     T.turnId = null;
     clearTimer();
     T.players.forEach((p) => { p.showHand = ''; });
+    T.players.forEach((p) => {
+      if (!p.folded && p.cards.length === 3 && p.sel == null) p.sel = SD.autoExclude(p.cards);
+    });
     sync();
     if (!W.muted) sfx.drum();
-    bigBanner('패 공개', T.mode === 3 ? '세 장 중 최고 조합으로 승부' : '두 장 승부');
-    await sleep(900);
+    bigBanner('패 공개', T.carry ? '재경기 — 이월된 판돈 ' + fmt(potTotal()) + '쩐' : '선부터 차례로 공개합니다');
+    await sleep(820);
 
     const live = T.players.filter((p) => !p.folded);
-    for (const p of live) {
+    const full = live.map((p) => ({ p, h: SD.handFor(p) })).filter((x) => x.h);
+    SD.applyConditionals(full);
+    const gusaHand = SD.gusaTrigger(full);
+    const gusaPlayer = gusaHand ? ((full.find((x) => x.h === gusaHand) || {}).p || null) : null;
+    const order = revealOrder();
+    const shown = [];
+    const announced = new Set();
+    let leader = null;
+
+    for (const p of order) {
+      if (G.stop) return 'stop';
       p.revealed = true;
       pushHands();
       sync();
       sfx.snap();
-      await sleep(520);
-      const h = SD.handFor(p);
-      if (h) { p.showHand = h.name; sync(); await sleep(300); }
+      await sleep(430);
+      shown.push(p);
+      const list = shown.map((q) => ({ p: q, h: SD.handFor(q) })).filter((x) => x.h);
+      SD.applyConditionals(list);
+      const mine = ((list.find((x) => x.p === p) || {}).h) || null;
+      if (mine) p.showHand = mine.name;
+      sync();
+      await sleep(150);
+
+      // 특수패가 실제로 성공한 순간
+      for (const x of list) {
+        if (announced.has(x.p.id)) continue;
+        const h = x.h;
+        if (h.flag === 'amhaeng' && h.value >= 1920) {
+          announced.add(x.p.id);
+          const cap = list.find((y) => y.p !== x.p && y.h.kind === 'gwangttaeng' && y.h.value < 2000);
+          specialFx(x.p, { type: 'amhaeng', sub: '상대 광땡을 잡았습니다', captive: cap && cap.p });
+          await sleep(780);
+        } else if (h.flag === 'ttaengjabi' && h.value >= 1795) {
+          announced.add(x.p.id);
+          const cap = list.find((y) => y.p !== x.p && y.h.kind === 'ttaeng');
+          specialFx(x.p, { type: 'ttaengjabi', sub: '상대 땡을 잡았습니다', captive: cap && cap.p });
+          await sleep(780);
+        } else if (h.flag === 'gusa' && gusaHand && gusaPlayer && x.p === gusaPlayer) {
+          announced.add(x.p.id);
+          specialFx(x.p, { type: 'gusa', meong: h.gusaType === 'meong', sub: '판을 다시 엎습니다' });
+          await sleep(780);
+        }
+      }
+
+      const top = list.reduce((a, b) => (!a || b.h.value > a.h.value ? b : a), null);
+      const prevLeadVal = leader ? leader.h.value : -1;
+      const tier = isTtaengPlus(mine);
+      if (tier >= 2) {
+        handTierFx(p, mine, tier);
+        await sleep(560);
+      } else if (tier === 1) {
+        sfx.ding();
+      }
+      const isLead = top && top.p === p;
+      if (isLead && mine && mine.value > prevLeadVal) {
+        react(p, tier >= 2 ? 'big' : 'cheer');
+        sfx.cheer();
+      } else {
+        react(p, 'sigh');
+        sfx.sigh();
+      }
+      leader = top;
+      await sleep(320);
     }
+
     T.revealAll = true;
     sync();
-    await sleep(200);
+    await sleep(240);
 
-    const list = live.map((p) => ({ p, h: SD.handFor(p) })).filter((x) => x.h);
-    SD.applyConditionals(list.map((x) => ({ h: x.h })));
-
-    const gusa = SD.gusaTrigger(list);
-    if (gusa) {
-      bigBanner('구사!', gusa.gusaType === 'meong' ? '멍텅구리 구사 — 판을 다시 엎습니다' : '구사 — 판을 다시 엎습니다');
-      flashBoard('gold');
-      logSys(`구사 발생 (${gusa.name}) — 판돈 ${fmt(potTotal())}쩐 그대로 다시 엎습니다`);
-      await sleep(2200);
-      return 'gusa';
+    if (gusaHand) {
+      if (T.carryNo < MAX_CARRY) {
+        bigBanner(gusaHand.gusaType === 'meong' ? '멍텅구리 구사!' : '구사!', '판돈 ' + fmt(potTotal()) + '쩐을 그대로 재경기로 이월');
+        flashBoard('gold');
+        sfx.special();
+        sfx.boom();
+        logSys(`구사 발생 (${gusaHand.name}) — 판돈 ${fmt(potTotal())}쩐 이월`);
+        await sleep(2100);
+        return 'gusa';
+      }
+      logSys('재경기 한도 도달 — 판돈을 돌려줍니다');
+      T.players.forEach((p) => { p.chips += p.committed; p.committed = 0; });
+      pushHands();
+      sync();
+      await sleep(1200);
+      finishHand({ list: [], payout: new Map(), startChips: {}, pot: 0, winInfo: [], byFold: true, voidHand: true });
+      return 'done';
     }
 
     const startChips = {};
     T.players.forEach((p) => { startChips[p.id] = (T._startChips && T._startChips[p.id]) || 0; });
-    const { payout } = SD.computePayouts(T.players, list);
+    const res = SD.computePayouts(T.players, full);
+    const tieWin = res.winInfo.filter((w) => w.tied);
+    if (tieWin.length && T.carryNo < MAX_CARRY) {
+      const names = [...new Set(tieWin.map((w) => w.pid))]
+        .map((id) => (byId(id) ? byId(id).nick : '?')).join(', ');
+      bigBanner('무승부!', `${names} 같은 족보 — 판돈 ${fmt(potTotal())}쩐 이월`);
+      flashBoard('red');
+      sfx.boom();
+      sfx.sigh();
+      shakeFelt('strong');
+      logSys(`같은 족보 무승부 (${names}) — 판돈 ${fmt(potTotal())}쩐 이월`);
+      await sleep(2100);
+      return 'tie';
+    }
+    if (tieWin.length) logSys('재경기 한도 도달 — 판돈을 나눕니다');
+
+    const { payout } = res;
     T.players.forEach((p) => {
       const amt = payout.get(p) || 0;
       if (amt > 0) { p.chips += amt; p.winner = true; }
@@ -1026,7 +1491,7 @@
     pushHands();
     sync();
 
-    const best = list.reduce((a, b) => (b.h.value > (a ? a.h.value : -1) ? b : a), null);
+    const best = full.reduce((a, b) => (b.h.value > (a ? a.h.value : -1) ? b : a), null);
     if (best) {
       const h = best.h;
       const kind = h.kind === 'gwangttaeng' ? 'gold' : (h.kind === 'ttaeng' || h.kind === 'special') ? 'red' : '';
@@ -1034,10 +1499,10 @@
     }
 
     finishHand({
-      list, payout, startChips, pot: potTotal(),
-      winInfo: list.filter((x) => (payout.get(x.p) || 0) > 0).map((x) => ({
+      list: full, payout, startChips, pot: potTotal(),
+      winInfo: full.filter((x) => (payout.get(x.p) || 0) > 0).map((x) => ({
         pid: x.p.id, hand: x.h.name, amt: payout.get(x.p) || 0,
-        tied: list.filter((y) => (payout.get(y.p) || 0) > 0 && y.h.value === x.h.value).length > 1,
+        tied: full.filter((y) => (payout.get(y.p) || 0) > 0 && y.h.value === x.h.value).length > 1,
       })),
       byFold: false,
     });
@@ -1181,14 +1646,21 @@
 
   async function runHand(carry) {
     if (G.stop) return;
-    if (T.mode === 3 || T.mode === 2) { /* ok */ }
-    const startChips = {};
-    T.players.forEach((p) => { startChips[p.id] = p.chips; });
-    T._startChips = startChips;
+    if (!carry) {
+      const startChips = {};
+      T.players.forEach((p) => { startChips[p.id] = p.chips; });
+      T._startChips = startChips;
+      T.carry = false;
+      T.carryNo = 0;
+    } else {
+      T.carry = true;
+      T.carryNo++;
+    }
     T.handNo++;
     T.result = null;
     T.revealAll = false;
     hideResultCard();
+    hideChoice();
     clearTimer();
     T.players.forEach((p) => {
       p.cards = [];
@@ -1197,6 +1669,9 @@
       p.acted = false;
       p.roundCommitted = 0;
       p.sel = null;
+      p.open = null;
+      p.pick = null;
+      p.locked = false;
       p.revealed = false;
       p.winner = false;
       p.showHand = '';
@@ -1215,56 +1690,74 @@
         p.committed += ante;
         if (p.chips <= 0) p.allIn = true;
       });
+    } else {
+      logSys(`── 재경기 ${T.carryNo} · 이월 판돈 ${fmt(potTotal())}쩐 ──`);
     }
     T.deck = SD.shuffle(SD.makeDeck());
     T.highestBet = 0;
     T.raises = 0;
     T.round = 0;
+    lastFireLvl = fireLevel();
 
-    // 1장
-    dealCardToAll();
+    // ① 처음 2장을 한 번에
+    dealCardsToAll(2);
     sync();
     sfx.deal();
-    await sleep(760);
-    await checkPhase(CHECK_SEC);
+    setTimeout(() => sfx.deal(), 120);
+    await sleep(720);
+
+    if (carry) {
+      // 재경기: 공개 카드 선택 없이 2장 모두 비공개 → 1회 베팅 → 그 2장으로 승부
+      T.phase = 'check';
+      sync();
+      showCheck();
+      setTimer('check', null, 2500, 2500);
+      await sleep(2500);
+      hideCheck();
+      clearTimer('check');
+      await bettingRound(1);
+      if (G.stop) return;
+      if (liveList().length <= 1) { settleByFold(); return; }
+      const rc = await showdown();
+      await afterShowdown(rc);
+      return;
+    }
+
+    // ② 5초간 확인 + 공개할 카드 1장 선택
+    await choicePhase('open', OPEN_SEC);
+    if (G.stop) return;
+    if (liveList().length <= 1) { settleByFold(); return; }
+
+    // ③ 1장 공개된 상태에서 베팅
     await bettingRound(1);
     if (G.stop) return;
     if (liveList().length <= 1) { settleByFold(); return; }
 
-    // 2장
-    T.phase = 'deal';
-    dealCardToAll();
-    sync();
-    sfx.deal();
-    await sleep(760);
-    await checkPhase(CHECK_SEC);
-    await bettingRound(2);
-    if (G.stop) return;
-    if (liveList().length <= 1) { settleByFold(); return; }
-
+    // ④ 3장 패방: 마지막 한 장 더 받고 마지막 베팅
     if (T.mode === 3) {
       T.phase = 'deal';
-      dealCardToAll();
-      if (VIEW.role === 'solo') {
-        T.players.filter((p) => p.isBot).forEach((p) => SD.aiChooseCombo(p, ctxOf(p).gwangOut));
-      } else {
-        T.players.forEach((p) => { if (p.sel == null) p.sel = SD.autoExclude(p.cards); });
-      }
-      pushHands();
+      dealCardsToAll(1);
       sync();
       sfx.deal();
-      await sleep(800);
-      await checkPhase(CHECK_SEC);
-      await bettingRound(3);
+      await sleep(900);
+      await bettingRound(2);
+      if (G.stop) return;
+      if (liveList().length <= 1) { settleByFold(); return; }
+      // 5장 ⑤ 5초간 낼 조합(2장) 선택
+      await choicePhase('combo', COMBO_SEC);
       if (G.stop) return;
       if (liveList().length <= 1) { settleByFold(); return; }
     }
 
     const r = await showdown();
-    if (r === 'gusa') {
-      await sleep(200);
-      await runHand(true);
-    }
+    await afterShowdown(r);
+  }
+
+  async function afterShowdown(r) {
+    if (r !== 'gusa' && r !== 'tie') return;
+    if (G.stop) return;
+    await sleep(260);
+    await runHand(true);
   }
 
   /* ---------------------------------------------------------
@@ -1281,11 +1774,14 @@
       highestBet: s.highestBet, raises: s.raises, turnId: s.turnId,
       revealAll: !!s.revealAll, result: s.result || null, log: s.log || [],
       dealer: prev ? prev.dealer : 0, deck: [], players: [],
+      carry: !!s.carry, carryNo: s.carryNo || 0,
     };
     T.players = s.players.map((p) => newPlayer(Object.assign({}, p, { cards: p.cards || [] })));
     const mine = T.players.find((p) => p.id === VIEW.myId);
     if (mine && MY.handNo === s.handNo && MY.cards.length === mine.cards.length) {
       mine.cards = MY.cards.slice();
+      if (MY.sel != null) mine.sel = MY.sel;
+      if (MY.open != null) mine.open = MY.open;
     }
     renderGame();
     if (s.phase === 'result' && s.result) {
@@ -1766,6 +2262,21 @@
       }
       return;
     }
+    if (msg.t === 'pick') {
+      if (T.phase !== 'open' && T.phase !== 'combo') return;
+      if (msg.kind && msg.kind !== T.phase) return;
+      const p = byId(msg.from);
+      if (p) p.pick = Number(msg.v);
+      return;
+    }
+    if (msg.t === 'lock') {
+      const p = byId(msg.from);
+      if (p) {
+        p.locked = true;
+        if (CHOICE.finish && allHumansLocked()) CHOICE.finish();
+      }
+      return;
+    }
   }
 
   function onDirect(msg) {
@@ -1773,9 +2284,16 @@
     if (msg.t === 'hand') {
       MY.cards = (msg.cards || []).slice();
       MY.handNo = msg.handNo;
+      MY.sel = (msg.sel == null ? null : msg.sel);
+      MY.open = (msg.open == null ? null : msg.open);
       if (VIEW.role === 'guest' && T) {
         const mine = T.players.find((p) => p.id === VIEW.myId);
-        if (mine && MY.cards.length === mine.cards.length) { mine.cards = MY.cards.slice(); renderGame(); }
+        if (mine && MY.cards.length === mine.cards.length) {
+          mine.cards = MY.cards.slice();
+          mine.sel = MY.sel;
+          mine.open = MY.open;
+          renderGame();
+        }
       }
       return;
     }
@@ -1808,6 +2326,8 @@
     if (!btn) return;
     const me = myPlayer();
     if (!me || me.cards.length < 3) return;
+    if (T && T.phase === 'combo') { localPick(Number(btn.dataset.ex)); return; }
+    if (T && T.phase !== 'betting') { toast('조합은 이미 확정되었습니다'); return; }
     const ex = Number(btn.dataset.ex);
     me.sel = ex;
     sfx.snap();
@@ -1815,6 +2335,13 @@
     else if (VIEW.role === 'host') { pushHands(); sync(); }
     else renderGame();
   });
+
+  $('#choiceBody').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-pick]');
+    if (!b) return;
+    localPick(Number(b.dataset.pick));
+  });
+  $('#choiceOk').onclick = () => localLock();
 
   /* ---------------------------------------------------------
      연습모드
@@ -1831,7 +2358,7 @@
           <button type="button" data-mode="2" class="${W.mode === 2 ? 'on' : ''}">2장 패방</button>
           <button type="button" data-mode="3" class="${W.mode === 3 ? 'on' : ''}">3장 패방</button>
         </div>
-        <div class="setnote">2장은 두 번, 3장은 세 번 베팅합니다.</div>
+        <div class="setnote">2장은 베팅 1회, 3장은 베팅 2회 · 5초 공개카드/조합 선택</div>
       </div>
       <div class="setrow">
         <label>AI 상대</label>
@@ -1937,8 +2464,24 @@
         </dl>
       </div>
       <div class="special-box">
-        <h4>진행</h4>
-        <p>패를 받으면 <b>5초</b> 동안 확인합니다. 베팅은 <b>한 사람당 10초</b>이고, 시간이 지나면 자동으로 체크(베팅이 있으면 다이)됩니다.</p>
+        <h4>진행 — 2장 패방</h4>
+        <p>처음에 <b>두 장을 한 번에</b> 받습니다. <b>5초</b> 안에 둘 중 <b>공개할 카드 1장</b>을 고르고(고르지 않으면 첫 장 자동 공개), 공개된 상태에서 <b>베팅 1회</b> 뒤 쇼다운합니다.</p>
+      </div>
+      <div class="special-box">
+        <h4>진행 — 3장 패방</h4>
+        <p>두 장을 받고 <b>5초</b> 안에 공개할 카드 1장을 고른 뒤 <b>1차 베팅</b>. 이어서 마지막 <b>세 번째 카드</b>를 한 장 받아 <b>마지막 베팅</b>을 하고, <b>5초</b> 안에 세 장 중 <b>낼 두 장 조합</b>을 고릅니다(고르지 않으면 최고 조합 자동).</p>
+        <p>조합마다 족보 이름이 함께 보입니다. 상대가 더 높은 땡 같으면 땡잡이 조합을 직접 고를 수 있습니다.</p>
+      </div>
+      <div class="special-box">
+        <h4>재경기 — 판돈 이월</h4>
+        <p><b>구사</b>·<b>멍텅구리 구사</b>가 성공하거나 <b>같은 족보로 무승부</b>가 나면 판돈을 나누지 않고 그대로 <b>재경기 판</b>으로 넘깁니다.</p>
+        <p>재경기에서는 <b>두 장을 비공개로 새로 받아</b> 바로 <b>베팅 1회</b>를 하고, <b>그 두 장 그대로</b> 쇼다운합니다. (2장·3장 패방 공통)</p>
+      </div>
+      <div class="special-box">
+        <h4>진행 규칙</h4>
+        <p>베팅은 <b>한 사람당 10초</b>이고, 시간이 지나면 자동으로 체크(베팅이 있으면 다이)됩니다.</p>
+        <p>쇼다운은 <b>선부터 한 명씩</b> 차례로 패를 공개하며, 앞사람을 이기는 패가 나오면 환호하고 지는 패면 아쉬워합니다.</p>
+        <p>판돈이 커질수록 중앙 판돈에 <b>불</b>이 붙고(열기 → 불꽃 → 대화재), 큰 베팅일수록 칩이 크게 날아갑니다.</p>
         <p>쩐이 0이 되면 방에서 추방됩니다.</p>
       </div>`;
     return html;
@@ -2060,11 +2603,35 @@
       goNick(false);
     }
     requestAnimationFrame(tickLoop);
+    setInterval(emberLoop, 270);
     setInterval(() => {
       if (!Net.connected) return;
       if (screen === 'scHome') { presenceCache = Net.presenceList(); renderOnline(); }
       if (screen === 'scLobby') { allRooms = Net.roomList(); renderRoomList(); }
     }, 12000);
+  }
+
+  function emberLoop() {
+    if (screen !== 'scGame' || !T) return;
+    const lvl = fireLevel();
+    if (lvl < 2) return;
+    const felt = $('#felt');
+    const potEl = felt && felt.querySelector('.pot');
+    if (!felt || !potEl) return;
+    const r = potEl.getBoundingClientRect();
+    const fr = felt.getBoundingClientRect();
+    const cx = r.left + r.width / 2 - fr.left;
+    const cy = r.top - fr.top + 6;
+    const n = lvl === 3 ? 2 : 1;
+    for (let i = 0; i < n; i++) {
+      const e = document.createElement('i');
+      e.className = 'ember';
+      e.style.left = (cx + (Math.random() * 70 - 35)) + 'px';
+      e.style.top = cy + 'px';
+      e.style.setProperty('--edx', (Math.random() * 34 - 17).toFixed(0) + 'px');
+      felt.appendChild(e);
+      setTimeout(() => e.remove(), 1350);
+    }
   }
 
   function handlePresenceForRoom(list) {
@@ -2094,6 +2661,9 @@
     get screen() { return screen; },
     Net, SD,
     act: (key) => localAct(key),
+    pick: (ex) => localPick(ex),
+    lock: () => localLock(),
+    get choice() { return CHOICE; },
     sel: (ex) => {
       const me = myPlayer();
       if (!me) return;
