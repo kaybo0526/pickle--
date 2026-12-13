@@ -3018,13 +3018,14 @@
           const shark = entered.find((q) => q.shark);
           const last = entered[entered.length - 1];
           if (shark) {
-            /* 플레이어가 자주 이기는 중 — 큰손 도전자 등장 */
-            bigBanner('큰손 등장!', `${shark.nick} · ${aiTag(shark.prof)} · ${fmt(shark.chips)}쩐`, 'mega');
+            /* 플레이어가 자주 이기는 중 — 큰손 도전자 등장.
+               배너는 결과 카드에 가리지 않게 다음 판 시작 때 띄우고, 지금은 토스트로 알린다 */
+            G.entryBanner = { title: '큰손 등장!', sub: `${shark.nick} · ${aiTag(shark.prof)} · ${fmt(shark.chips)}쩐`, cls: 'mega' };
             toast(`큰손 ${shark.nick} 등장 — ${fmt(shark.chips)}쩐`);
             sfx.boom();
             setTimeout(() => sfx.special(), 90);
           } else {
-            bigBanner('새 상대 입장', `${last.nick} · ${aiTag(last.prof)} · ${fmt(last.chips)}쩐`, 'special');
+            G.entryBanner = { title: '새 상대 입장', sub: `${last.nick} · ${aiTag(last.prof)} · ${fmt(last.chips)}쩐`, cls: 'special' };
             toast(`${last.nick} 입장 — ${aiTag(last.prof)} · ${fmt(last.chips)}쩐`);
           }
         }
@@ -3122,6 +3123,11 @@
     hideResultCard();
     hideChoice();
     scrollBoardTop();
+    if (G.entryBanner) {
+      const eb = G.entryBanner;
+      G.entryBanner = null;
+      setTimeout(() => { if (T) bigBanner(eb.title, eb.sub, eb.cls); }, 650);
+    }
     if (JJ.on) jjogiClose();
     clearTimer();
     MY.announced = null;

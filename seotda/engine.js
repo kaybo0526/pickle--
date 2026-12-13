@@ -572,7 +572,7 @@
     if (o.shark) {
       const second = n > 1 ? list[1] : Math.round(top * 0.72);
       const target = second + (top - second) * (0.55 + rnd() * 0.4);
-      return Math.max(MIN, round100(Math.min(target, top * 1.15)));
+      return Math.max(MIN, round100(Math.min(target, top * 1.05)));
     }
     let hi;   // 넘지 않을 상한
     let lo;   // 밑돌지 않을 하한
