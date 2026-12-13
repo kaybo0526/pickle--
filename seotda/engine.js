@@ -50,8 +50,14 @@
       if (lo === 3 && hi === 8) return mkHand('gwangttaeng', '38광땡', '3광+8광', 2000);
       if (lo === 1 && hi === 8) return mkHand('gwangttaeng', '18광땡', '1광+8광', 1900);
       if (lo === 1 && hi === 3) return mkHand('gwangttaeng', '13광땡', '1광+3광', 1900);
-      if (lo === 4 && hi === 7) return mkHand('amhaeng', '암행어사', '4열+7열 · 광땡에 강함', 1510, { flag: 'amhaeng' });
-      if (lo === 3 && hi === 7) return mkHand('ttaengjabi', '땡잡이', '3광+7열 · 1~9땡에 강함', 1500, { flag: 'ttaengjabi' });
+    }
+    /* 특수패 — 카드 앞면에 열끗/띠 그림이 따로 없어 '월'로 판정한다
+       3월+7월 = 땡잡이 · 4월+7월 = 암행어사 (카드 종류 상관 없이) */
+    if (lo === 3 && hi === 7) {
+      return mkHand('ttaengjabi', '땡잡이', '3월+7월 · 1~9땡에 강함', 1500, { flag: 'ttaengjabi' });
+    }
+    if (lo === 4 && hi === 7) {
+      return mkHand('amhaeng', '암행어사', '4월+7월 · 광땡에 강함', 1510, { flag: 'amhaeng' });
     }
     if (lo === 4 && hi === 9) {
       const meong = bothPic;
@@ -62,8 +68,8 @@
     }
     if (lo === 1 && hi === 2) return mkHand('special', '알리', '1+2', 1660);
     if (lo === 1 && hi === 4) return mkHand('special', '독사', '1+4', 1655);
-    if (lo === 1 && hi === 9) return mkHand('special', '구삐', '1+9', 1650);
-    if (lo === 1 && hi === 10) return mkHand('special', '장삐', '1+10', 1645);
+    if (lo === 1 && hi === 9) return mkHand('special', '구삥', '1+9', 1650);
+    if (lo === 1 && hi === 10) return mkHand('special', '장삥', '1+10', 1645);
     if (lo === 4 && hi === 10) return mkHand('special', '장사', '4+10', 1640);
     if (lo === 4 && hi === 6) return mkHand('special', '세륙', '4+6', 1635);
 
@@ -143,17 +149,16 @@
     return 0.1;
   }
 
-  /* ---- 족보 사다리 (비교 패널) ---- */
+  /* ---- 족보 사다리 (비교 패널) ----
+     특수카드(땡잡이·암행어사·구사)는 순위 사다리에서 빠지고 별도 '특수카드' 구역에 설명된다 */
   const LADDER = [];
   (function buildLadder() {
     LADDER.push({ n: '38광땡', t: 0 });
-    LADDER.push({ n: '암행어사', t: 1, cond: true });
     LADDER.push({ n: '18광땡', t: 2 });
     LADDER.push({ n: '13광땡', t: 2 });
     LADDER.push({ n: '장땡', t: 3 });
-    LADDER.push({ n: '땡잡이', t: 4, cond: true });
     for (let m = 9; m >= 1; m--) LADDER.push({ n: m + '땡', t: 5 });
-    ['알리', '독사', '구삐', '장삐', '장사', '세륙'].forEach((n) => LADDER.push({ n, t: 6 }));
+    ['알리', '독사', '구삥', '장삥', '장사', '세륙'].forEach((n) => LADDER.push({ n, t: 6 }));
     LADDER.push({ n: '갑오', t: 7 });
     for (let k = 8; k >= 1; k--) LADDER.push({ n: k + '끗', t: 7 });
     LADDER.push({ n: '망통', t: 7 });
@@ -162,10 +167,9 @@
 
   function rankPos(h) {
     if (!h) return -1;
+    /* 특수카드는 족보 순위표 밖(-2) — 별도 구역에서 설명 */
+    if (h.flag) return -2;
     const idx = (name) => LADDER.findIndex((e) => e.n === name);
-    if (h.flag === 'amhaeng') return h.value >= 1920 ? idx('암행어사') : idx('1끗');
-    if (h.flag === 'ttaengjabi') return h.value >= 1795 ? idx('땡잡이') : idx('망통');
-    if (h.flag === 'gusa') return -2;
     if (h.name === '갑오') return idx('갑오');
     return idx(h.name);
   }
@@ -267,13 +271,53 @@
     half: ['하프', ''], max: ['맥스', ''], allin: ['올인', ''], die: ['다이', ''],
   };
 
-  /* ---- AI ---- */
+  /* ---- AI ----
+     lv = 실력 등급(1 기본 · 2 상위 · 3 최상위), skill = 0~1 판단 정확도,
+     bank = 그 AI가 들고 들어오는 보유 쩐. 파산하면 위 등급 AI가 새로 들어온다. */
   const AI_POOL = [
-    { name: '김사장', face: '🧔', style: '타이트', aggr: 0.32, bluff: 0.10, tight: 0.70 },
-    { name: '왕부자', face: '🕶️', style: '블러프', aggr: 0.80, bluff: 0.44, tight: 0.28 },
-    { name: '박노인', face: '👴', style: '노련', aggr: 0.55, bluff: 0.20, tight: 0.54 },
-    { name: '영수', face: '🧑', style: '호기심', aggr: 0.46, bluff: 0.30, tight: 0.40 },
+    { name: '김사장', face: '🧔', style: '타이트', aggr: 0.32, bluff: 0.10, tight: 0.70, lv: 1, skill: 0.44, bank: 20000 },
+    { name: '왕부자', face: '🕶️', style: '블러프', aggr: 0.80, bluff: 0.44, tight: 0.28, lv: 1, skill: 0.48, bank: 20000 },
+    { name: '박노인', face: '👴', style: '노련', aggr: 0.55, bluff: 0.20, tight: 0.54, lv: 1, skill: 0.56, bank: 20000 },
+    { name: '영수', face: '🧑', style: '호기심', aggr: 0.46, bluff: 0.30, tight: 0.40, lv: 1, skill: 0.40, bank: 20000 },
+    { name: '서부장', face: '🕴️', style: '노련', aggr: 0.62, bluff: 0.26, tight: 0.58, lv: 2, skill: 0.68, bank: 60000 },
+    { name: '백작', face: '🎩', style: '블러프', aggr: 0.86, bluff: 0.50, tight: 0.30, lv: 2, skill: 0.70, bank: 60000 },
+    { name: '진수', face: '🧑‍💼', style: '호기심', aggr: 0.52, bluff: 0.34, tight: 0.44, lv: 2, skill: 0.64, bank: 60000 },
+    { name: '대부', face: '👑', style: '냉혹', aggr: 0.74, bluff: 0.34, tight: 0.66, lv: 3, skill: 0.84, bank: 150000 },
+    { name: '킬러', face: '😎', style: '냉혹', aggr: 0.88, bluff: 0.40, tight: 0.60, lv: 3, skill: 0.86, bank: 150000 },
+    { name: '여사장', face: '💃', style: '노련', aggr: 0.66, bluff: 0.30, tight: 0.62, lv: 3, skill: 0.82, bank: 150000 },
   ];
+  /* 풀을 다 쓴 뒤에도 더 센 상대가 필요할 때 쓰는 이름 */
+  const AI_EXTRA_NAMES = ['회장', '명인', '타짜', '고수', '보스', '선생'];
+
+  const aiTier = (prof) => Math.max(1, (prof && prof.lv) || 1);
+  const aiTierName = (lv) => (lv >= 3 ? '최상위' : lv === 2 ? '상위' : '기본');
+
+  /** 파산한 AI 자리에 들어올 상위 AI — 더 센 실력 + 더 많은 쩐, 이름은 겹치지 않는다 */
+  function nextAiFor(prof, usedNames) {
+    const lv = aiTier(prof);
+    const used = new Set((usedNames || []).map((n) => String(n)));
+    const cands = AI_POOL.filter((a) => aiTier(a) > lv && !used.has(a.name));
+    if (cands.length) {
+      cands.sort((a, b) => aiTier(a) - aiTier(b) || (b.skill || 0) - (a.skill || 0) || b.bank - a.bank);
+      return cands[0];
+    }
+    const top = AI_POOL.reduce((m, a) => Math.max(m, aiTier(a)), 1);
+    const from = Math.max(top, lv);
+    const tier = from + 1;
+    const base = AI_POOL.filter((a) => aiTier(a) === from)[0] || AI_POOL[AI_POOL.length - 1];
+    let nm = AI_EXTRA_NAMES.find((n) => !used.has(n));
+    if (!nm) nm = '고수' + tier;
+    const k = tier - from;
+    return {
+      name: nm, face: '🐯', style: '냉혹',
+      aggr: Math.min(0.95, base.aggr + 0.05 * k),
+      bluff: Math.min(0.62, base.bluff + 0.03 * k),
+      tight: Math.min(0.82, base.tight + 0.03 * k),
+      lv: tier, skill: Math.min(0.97, (base.skill || 0.8) + 0.03 * k),
+      bank: Math.round((base.bank * Math.pow(2, k)) / 100) * 100,
+      gen: true,
+    };
+  }
 
   function strengthOfCards(p) {
     const h = handFor(p);
@@ -300,8 +344,10 @@
 
   function aiChoose(p, ctx) {
     const acts = legalActions(p, ctx);
-    const s = strengthOfCards(p);
     const prof = p.prof || AI_POOL[0];
+    /* 실력(skill)이 높을수록 내 패 강약을 정확히 안다 — 낮으면 오차가 크다 */
+    const skill = prof.skill == null ? 0.5 : prof.skill;
+    const s = Math.max(0, Math.min(1, strengthOfCards(p) + (Math.random() * 2 - 1) * 0.18 * (1 - skill)));
     const opps = ctx.liveOthers;
     const pot = ctx.pot;
     const toCall = Math.max(0, ctx.highestBet - p.roundCommitted);
@@ -346,19 +392,23 @@
   function aiChooseCombo(p, gwangOut) {
     if (p.cards.length < 3) { p.sel = null; return; }
     const opts = comboOptions(p.cards);
+    const prof = p.prof || AI_POOL[0];
+    const skill = prof.skill == null ? 0.5 : prof.skill;
     let best = opts[0];
     for (const o of opts) if (o.hand.baseValue > best.hand.baseValue) best = o;
     const specials = opts.filter((o) => o.hand.flag === 'amhaeng' || o.hand.flag === 'ttaengjabi');
     if (specials.length) {
       const sp = specials[0];
       if (sp.hand.flag === 'amhaeng' && gwangOut) best = sp;
-      else if (Math.random() < (p.prof ? p.prof.bluff : 0.2) * 0.6) best = sp;
+      /* 실력이 좋을수록 조건부 특수패를 제대로 고른다 */
+      else if (Math.random() < prof.bluff * 0.6 * (1 - skill * 0.45)) best = sp;
     }
     p.sel = best.ex;
   }
 
   window.SD = {
-    MAX_RAISES_PER_ROUND, AI_POOL, LADDER, TIER_LABEL, ACTION_LABELS,
+    MAX_RAISES_PER_ROUND, AI_POOL, AI_EXTRA_NAMES, aiTier, aiTierName, nextAiFor,
+    LADDER, TIER_LABEL, ACTION_LABELS,
     makeDeck, shuffle, evalPair, comboOptions, autoExclude, handFor,
     applyConditionals, gusaTrigger, strengthOf, rankPos, expectedTargets,
     computePots, computePayouts, baseStakeFor, legalActions,

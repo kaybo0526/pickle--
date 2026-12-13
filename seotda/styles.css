@@ -266,6 +266,29 @@ b,strong{font-weight:800}
 .wallet-val span{font-size:14px;color:var(--dim);font-weight:800}
 .wallet-sub{font-size:12px;color:var(--dim)}
 
+/* 쿠폰 코드 */
+.wallet .coupon{margin-top:13px;position:relative;z-index:1}
+.cp-lab{display:block;font-size:10.5px;font-weight:800;letter-spacing:.12em;color:var(--dim);margin-bottom:5px}
+.cp-row{display:flex;gap:6px}
+.cp-row input{
+  flex:1;min-width:0;height:36px;border-radius:10px;padding:0 10px;font-size:13px;font-weight:800;
+  background:rgba(0,0,0,.34);border:1px solid rgba(255,255,255,.14);color:#f3f7f4;
+  letter-spacing:.06em;text-transform:uppercase;font-family:inherit;
+}
+.cp-row input::placeholder{color:rgba(255,255,255,.3);letter-spacing:0;text-transform:none;font-weight:600}
+.cp-row input:focus{outline:none;border-color:rgba(242,214,139,.6);box-shadow:0 0 0 3px rgba(242,214,139,.13)}
+.cp-row .btn{flex:0 0 auto;height:36px;padding:0 15px;border-radius:10px;font-size:13px}
+.cp-msg{margin:6px 0 0;font-size:11px;line-height:1.35;color:var(--dim)}
+.cp-msg.ok{color:#8ff0b6}
+.cp-msg.bad{color:#ff9a86}
+.cp-msg.done{color:rgba(242,214,139,.78)}
+.wallet.cpflash{animation:cpflash 1.6s ease}
+@keyframes cpflash{
+  0%{box-shadow:0 0 0 0 rgba(242,214,139,0)}
+  16%{box-shadow:0 0 0 3px rgba(242,214,139,.6),0 0 38px rgba(242,214,139,.5)}
+  100%{box-shadow:0 0 0 0 rgba(242,214,139,0)}
+}
+
 .modes{display:grid;gap:12px;grid-template-columns:repeat(3,minmax(0,1fr))}
 @media (max-width:720px){.modes{grid-template-columns:1fr}}
 .modecard{
@@ -486,6 +509,12 @@ b,strong{font-weight:800}
 .seat-id{min-width:0;display:flex;flex-direction:column;line-height:1.15}
 .seat-id .nm{font-size:13px;font-weight:900;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .seat-id .ch{font-size:11px;color:#ffe0a0;font-weight:800}
+.seat-dealer{
+  align-self:flex-start;font-size:9px;font-weight:900;color:#2a1c02;line-height:1;
+  background:linear-gradient(160deg,#f7e3ab,#d8b463);padding:3px 6px;border-radius:999px;
+  box-shadow:0 2px 8px rgba(201,162,74,.35);flex:0 0 auto;
+}
+.seat-dealer[hidden]{display:none}
 .seat-badge{
   margin-left:auto;font-size:10px;font-weight:900;padding:2px 7px;border-radius:999px;
   background:rgba(224,83,63,.22);color:#ffb7a8;
@@ -1175,6 +1204,36 @@ b,strong{font-weight:800}
 .hp-ladder-head .up{color:#ffb59f}
 .hp-ladder-head .dn{color:#9fe8c4}
 .hp-ladder-head b{font-size:10px;opacity:.9}
+
+/* ---- 특수카드 구역 (족보 사다리 맨 밑) ---- */
+.hp-spec{margin-top:9px;padding-top:9px;border-top:1px dashed rgba(242,214,139,.28)}
+.hp-spec-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px;margin-bottom:6px}
+.hp-spec-head b{
+  font-size:11px;font-weight:900;letter-spacing:.06em;color:#ffe9b8;
+  background:rgba(242,214,139,.16);border:1px solid rgba(242,214,139,.32);
+  padding:2px 8px;border-radius:999px;
+}
+.hp-spec-head span{font-size:10px;color:var(--dim);font-weight:700}
+.hp-spec-row{
+  display:flex;flex-direction:column;gap:2px;padding:7px 8px;border-radius:9px;
+  background:rgba(255,255,255,.035);border:1px solid rgba(255,255,255,.07);margin-bottom:5px;
+}
+.hp-spec-row .hs-top{display:flex;align-items:baseline;gap:6px}
+.hp-spec-row .hs-top b{font-size:12px;font-weight:900;color:#e9dcc0}
+.hp-spec-row .hs-cards{font-size:9.5px;font-weight:800;color:#9fb8ab;background:rgba(255,255,255,.07);padding:1px 6px;border-radius:999px}
+.hp-spec-row .hs-me{margin-left:auto;font-size:9px;font-weight:800;color:#2a1c02;background:#f2d68b;padding:1px 6px;border-radius:999px}
+.hp-spec-row p{margin:1px 0;font-size:10.5px;line-height:1.4;color:#c8dacf}
+.hp-spec-row p em{font-style:normal;font-weight:900;font-size:9.5px;color:#ffd39a;margin-right:4px}
+.hp-spec-row .hs-lose{color:#d8b6ab}
+.hp-spec-row .hs-lose em{color:#ffb59f}
+.hp-spec-row .hs-plain{color:#a9bdb2}
+.hp-spec-row .hs-plain em{color:#9fe8c4}
+.hp-spec-row.mine{
+  background:rgba(242,214,139,.13);border-color:rgba(242,214,139,.5);
+  box-shadow:0 0 0 1px rgba(242,214,139,.25), 0 6px 18px rgba(0,0,0,.25);
+}
+.hp-spec-row.mine .hs-top b{color:#ffe9b8}
+.hp-now .hp-pos.sp{color:#ffd39a;font-weight:900}
 .hp-ladder{position:relative;max-height:200px;overflow:auto;padding-right:2px;overscroll-behavior:contain}
 .hp-special{
   margin-top:10px;padding:9px 10px;border-radius:11px;
@@ -1195,6 +1254,9 @@ b,strong{font-weight:800}
   animation:fadein .18s ease;
 }
 .jjogioverlay[hidden]{display:none}
+/* 쪼기 오버레이가 떠 있는 동안은 결과 배너를 위로 올려 카드를 가리지 않게 한다 */
+.felt.jjmode .bigbanner{top:11%;padding:10px 22px}
+.felt.jjmode .bigbanner b{font-size:clamp(20px,3vw,30px)}
 .jjogibox{
   width:min(430px,92%);padding:14px 18px 12px;border-radius:18px;text-align:center;
   background:linear-gradient(165deg,rgba(14,36,26,.97),rgba(6,16,11,.97));
@@ -1240,6 +1302,13 @@ b,strong{font-weight:800}
 .jg-foot{display:flex;align-items:center;gap:8px;font-size:10.5px;color:var(--dim);text-align:left;line-height:1.35}
 .jg-foot > span{flex:1}
 .jg-foot .btn{flex:0 0 auto;padding:7px 12px;font-size:11px;height:auto}
+.jg-wait{
+  margin-top:9px;padding:7px 10px;border-radius:9px;text-align:center;
+  font-size:11.5px;font-weight:800;color:#ffe9b8;letter-spacing:.02em;
+  background:rgba(242,214,139,.1);border:1px solid rgba(242,214,139,.28);
+}
+.jg-wait::before{content:"⏳ "}
+.jg-wait[hidden]{display:none}
 
 /* ---- 쪼기 결과: 내 화면 테두리 조명 / 김빠짐 ---- */
 .mezone.jjogi-glow{border-color:rgba(255,226,150,.95);animation:jjogiglow 1.15s ease-in-out 4}
