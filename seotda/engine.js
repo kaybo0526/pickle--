@@ -281,50 +281,117 @@
 
   /* ---- AI ----
      lv = 실력 등급(1 기본 · 2 상위 · 3 최상위), skill = 0~1 판단 정확도,
-     bank = 그 AI가 들고 들어오는 보유 쩐. 파산하면 위 등급 AI가 새로 들어온다. */
+     bank = 등급별 기준 자금. 파산하면 다른 이름·다른 성향의 AI가 새로 들어온다.
+
+     성향(style)은 이름표가 아니라 실제 플레이를 바꾼다 —
+       대범형 bold  : 좋은 패·기세에서 하프/맥스/올인을 크게, 얇은 가치 베팅, 늦게 다이
+       안전형 safe  : 확실한 패만 콜/체크, 불리하면 빠른 다이, 블러프 거의 없음
+       블러퍼 bluff : 약한 패에도 큰 베팅, 죽기 직전 엎어보기, 가끔 엉뚱한 3장 조합
+       계산형 calc  : 팟 오즈·승률 계산이 정확, 팟 크기에 맞춘 사이즈, 근거 없이 올인 안 함
+       눈치형 read  : 공개 카드·상대 베팅 압박을 크게 읽고, 센 패로 트랩 */
+  const AI_STYLES = {
+    bold: { key: 'bold', name: '대범형', aggr: 0.82, bluff: 0.36, tight: 0.34, bias: 0.035, reqAdj: -0.07, threat: 0.8, eqNoise: 1.15, raiseAdj: 0.14, valueAdj: 0.05 },
+    safe: { key: 'safe', name: '안전형', aggr: 0.34, bluff: 0.12, tight: 0.78, bias: -0.035, reqAdj: 0.09, threat: 1.2, eqNoise: 0.9, raiseAdj: -0.14, valueAdj: -0.06 },
+    bluff: { key: 'bluff', name: '블러퍼', aggr: 0.68, bluff: 0.54, tight: 0.38, bias: 0, reqAdj: 0.01, threat: 0.9, eqNoise: 1.05, raiseAdj: 0.04, valueAdj: 0 },
+    calc: { key: 'calc', name: '계산형', aggr: 0.52, bluff: 0.16, tight: 0.62, bias: 0, reqAdj: 0, threat: 1.1, eqNoise: 0.6, raiseAdj: -0.02, valueAdj: 0 },
+    read: { key: 'read', name: '눈치형', aggr: 0.56, bluff: 0.26, tight: 0.6, bias: 0, reqAdj: 0.03, threat: 1.5, eqNoise: 1, raiseAdj: 0, valueAdj: 0 },
+  };
+
+  /* 캐릭터 풀 20명 — 이름·얼굴·성향이 겹치지 않게 구성, 테이블 내 중복 금지 */
   const AI_POOL = [
-    { name: '김사장', face: '🧔', style: '타이트', aggr: 0.32, bluff: 0.10, tight: 0.70, lv: 1, skill: 0.44, bank: 20000 },
-    { name: '왕부자', face: '🕶️', style: '블러프', aggr: 0.80, bluff: 0.44, tight: 0.28, lv: 1, skill: 0.48, bank: 20000 },
-    { name: '박노인', face: '👴', style: '노련', aggr: 0.55, bluff: 0.20, tight: 0.54, lv: 1, skill: 0.56, bank: 20000 },
-    { name: '영수', face: '🧑', style: '호기심', aggr: 0.46, bluff: 0.30, tight: 0.40, lv: 1, skill: 0.40, bank: 20000 },
-    { name: '서부장', face: '🕴️', style: '노련', aggr: 0.62, bluff: 0.26, tight: 0.58, lv: 2, skill: 0.68, bank: 60000 },
-    { name: '백작', face: '🎩', style: '블러프', aggr: 0.86, bluff: 0.50, tight: 0.30, lv: 2, skill: 0.70, bank: 60000 },
-    { name: '진수', face: '🧑‍💼', style: '호기심', aggr: 0.52, bluff: 0.34, tight: 0.44, lv: 2, skill: 0.64, bank: 60000 },
-    { name: '대부', face: '👑', style: '냉혹', aggr: 0.74, bluff: 0.34, tight: 0.66, lv: 3, skill: 0.84, bank: 150000 },
-    { name: '킬러', face: '😎', style: '냉혹', aggr: 0.88, bluff: 0.40, tight: 0.60, lv: 3, skill: 0.86, bank: 150000 },
-    { name: '여사장', face: '💃', style: '노련', aggr: 0.66, bluff: 0.30, tight: 0.62, lv: 3, skill: 0.82, bank: 150000 },
-  ];
-  /* 풀을 다 쓴 뒤에도 더 센 상대가 필요할 때 쓰는 이름 */
+    { name: '김사장', face: '🧔', styleKey: 'safe', aggr: 0.34, bluff: 0.12, tight: 0.78, lv: 1, skill: 0.46, bank: 20000 },
+    { name: '영수', face: '🧑', styleKey: 'calc', aggr: 0.50, bluff: 0.14, tight: 0.60, lv: 1, skill: 0.42, bank: 20000 },
+    { name: '태산', face: '🐻', styleKey: 'bold', aggr: 0.84, bluff: 0.36, tight: 0.32, lv: 1, skill: 0.40, bank: 20000 },
+    { name: '순임', face: '👵', styleKey: 'safe', aggr: 0.30, bluff: 0.10, tight: 0.80, lv: 1, skill: 0.44, bank: 20000 },
+    { name: '동네형', face: '🧃', styleKey: 'bluff', aggr: 0.66, bluff: 0.56, tight: 0.40, lv: 1, skill: 0.38, bank: 20000 },
+    { name: '만석', face: '🥸', styleKey: 'read', aggr: 0.54, bluff: 0.24, tight: 0.58, lv: 1, skill: 0.48, bank: 20000 },
+    { name: '찬호', face: '🏍️', styleKey: 'bold', aggr: 0.80, bluff: 0.34, tight: 0.38, lv: 1, skill: 0.44, bank: 20000 },
+    { name: '미스터최', face: '🧥', styleKey: 'calc', aggr: 0.54, bluff: 0.18, tight: 0.64, lv: 1, skill: 0.50, bank: 20000 },
+    { name: '왕부자', face: '🕶️', styleKey: 'bluff', aggr: 0.70, bluff: 0.52, tight: 0.36, lv: 2, skill: 0.62, bank: 60000 },
+    { name: '서부장', face: '🕴️', styleKey: 'calc', aggr: 0.56, bluff: 0.16, tight: 0.60, lv: 2, skill: 0.68, bank: 60000 },
+    { name: '진수', face: '🧑‍💼', styleKey: 'safe', aggr: 0.36, bluff: 0.14, tight: 0.76, lv: 2, skill: 0.64, bank: 60000 },
+    { name: '박노인', face: '👴', styleKey: 'read', aggr: 0.58, bluff: 0.22, tight: 0.64, lv: 2, skill: 0.72, bank: 60000 },
+    { name: '강두', face: '🧢', styleKey: 'bold', aggr: 0.85, bluff: 0.38, tight: 0.30, lv: 2, skill: 0.64, bank: 60000 },
+    { name: '옥자', face: '🌾', styleKey: 'safe', aggr: 0.32, bluff: 0.10, tight: 0.82, lv: 2, skill: 0.70, bank: 60000 },
+    { name: '형사', face: '🕵️', styleKey: 'read', aggr: 0.52, bluff: 0.28, tight: 0.56, lv: 2, skill: 0.66, bank: 60000 },
+    { name: '대부', face: '👑', styleKey: 'bold', aggr: 0.86, bluff: 0.32, tight: 0.34, lv: 3, skill: 0.84, bank: 150000 },
+    { name: '킬러', face: '😎', styleKey: 'bold', aggr: 0.88, bluff: 0.40, tight: 0.30, lv: 3, skill: 0.86, bank: 150000 },
+    { name: '여사장', face: '💃', styleKey: 'read', aggr: 0.60, bluff: 0.26, tight: 0.62, lv: 3, skill: 0.82, bank: 150000 },
+    { name: '백작', face: '🎩', styleKey: 'bluff', aggr: 0.72, bluff: 0.58, tight: 0.34, lv: 3, skill: 0.84, bank: 150000 },
+    { name: '해커', face: '💻', styleKey: 'calc', aggr: 0.50, bluff: 0.20, tight: 0.66, lv: 3, skill: 0.88, bank: 150000 },
+  ].map((a) => Object.assign(a, { style: AI_STYLES[a.styleKey].name, styleName: AI_STYLES[a.styleKey].name }));
+
+  /* 큰손 도전자 — 플레이어가 연승/다승 중일 때만 가끔 등장하는 1~2위급 강적 */
+  const SHARK_POOL = [
+    { name: '황회장', face: '🐯', styleKey: 'calc', aggr: 0.62, bluff: 0.20, tight: 0.66, lv: 4, skill: 0.95, bank: 300000, shark: true },
+    { name: '표도사', face: '🐺', styleKey: 'bold', aggr: 0.90, bluff: 0.40, tight: 0.32, lv: 4, skill: 0.94, bank: 300000, shark: true },
+    { name: '큰손', face: '🐉', styleKey: 'read', aggr: 0.64, bluff: 0.24, tight: 0.64, lv: 4, skill: 0.96, bank: 300000, shark: true },
+    { name: '여걸', face: '🦊', styleKey: 'bluff', aggr: 0.74, bluff: 0.54, tight: 0.36, lv: 4, skill: 0.93, bank: 300000, shark: true },
+    { name: '신의손', face: '🃏', styleKey: 'calc', aggr: 0.54, bluff: 0.22, tight: 0.68, lv: 4, skill: 0.97, bank: 300000, shark: true },
+  ].map((a) => Object.assign(a, { style: AI_STYLES[a.styleKey].name, styleName: AI_STYLES[a.styleKey].name }));
+
+  /* 풀을 다 쓴 뒤에도 상대가 필요할 때 쓰는 이름 */
   const AI_EXTRA_NAMES = ['회장', '명인', '타짜', '고수', '보스', '선생'];
 
   const aiTier = (prof) => Math.max(1, (prof && prof.lv) || 1);
   const aiTierName = (lv) => (lv >= 3 ? '최상위' : lv === 2 ? '상위' : '기본');
 
-  /** 파산한 AI 자리에 들어올 상위 AI — 더 센 실력 + 더 많은 쩐, 이름은 겹치지 않는다 */
-  function nextAiFor(prof, usedNames) {
-    const lv = aiTier(prof);
+  /* 예전 저장 명단의 한글 성향 이름 → 새 성향 키 */
+  const LEGACY_STYLE = { '타이트': 'safe', '블러프': 'bluff', '노련': 'read', '냉혹': 'calc', '냉철': 'calc', '호기심': 'read' };
+  const styleKeyOf = (prof) => {
+    if (prof && AI_STYLES[prof.styleKey]) return prof.styleKey;
+    if (prof && LEGACY_STYLE[prof.style]) return LEGACY_STYLE[prof.style];
+    return 'calc';
+  };
+  const styleNameOf = (prof) => AI_STYLES[styleKeyOf(prof)].name;
+
+  function genAi(prof, usedNames) {
     const used = new Set((usedNames || []).map((n) => String(n)));
-    const cands = AI_POOL.filter((a) => aiTier(a) > lv && !used.has(a.name));
-    if (cands.length) {
-      cands.sort((a, b) => aiTier(a) - aiTier(b) || (b.skill || 0) - (a.skill || 0) || b.bank - a.bank);
-      return cands[0];
-    }
-    const top = AI_POOL.reduce((m, a) => Math.max(m, aiTier(a)), 1);
-    const from = Math.max(top, lv);
+    const from = Math.max(3, aiTier(prof));
     const tier = from + 1;
-    const base = AI_POOL.filter((a) => aiTier(a) === from)[0] || AI_POOL[AI_POOL.length - 1];
+    const base = AI_POOL.filter((a) => aiTier(a) === 3)[0] || AI_POOL[AI_POOL.length - 1];
     let nm = AI_EXTRA_NAMES.find((n) => !used.has(n));
     if (!nm) nm = '고수' + tier;
     const k = tier - from;
+    const styleKey = ['bold', 'calc', 'read', 'bluff', 'safe'][Math.floor(Math.random() * 5)];
+    const st = AI_STYLES[styleKey];
     return {
-      name: nm, face: '🐯', style: '냉혹',
-      aggr: Math.min(0.95, base.aggr + 0.05 * k),
-      bluff: Math.min(0.62, base.bluff + 0.03 * k),
-      tight: Math.min(0.82, base.tight + 0.03 * k),
-      lv: tier, skill: Math.min(0.97, (base.skill || 0.8) + 0.03 * k),
+      name: nm, face: '🐯', styleKey, style: st.name,
+      aggr: Math.min(0.95, st.aggr + 0.03 * k),
+      bluff: Math.min(0.62, st.bluff + 0.02 * k),
+      tight: Math.max(0.24, st.tight - 0.02 * k),
+      lv: tier, skill: Math.min(0.97, (base.skill || 0.84) + 0.03 * k),
       bank: Math.round((base.bank * Math.pow(2, k)) / 100) * 100,
       gen: true,
     };
+  }
+
+  /** 파산한 AI 자리에 들어올 새 캐릭터 — 테이블 중복 금지, 최근 퇴장 캐릭터 뒤로, 성향은 돌려가며 */
+  function nextAiFor(prof, usedNames, recentNames) {
+    const used = new Set((usedNames || []).map((n) => String(n)));
+    const recent = new Set((recentNames || []).map((n) => String(n)));
+    const pool = AI_POOL.filter((a) => !used.has(a.name));
+    if (!pool.length) return genAi(prof, usedNames);
+    const fresh = pool.filter((a) => !recent.has(a.name));
+    let cands = fresh.length ? fresh : pool;
+    const prev = prof ? styleKeyOf(prof) : '';
+    /* 방금 나간 캐릭터와 같은 성향이 또 나오면 돌려막기처럼 보인다 — 다른 성향 우선 */
+    const diff = cands.filter((a) => a.styleKey !== prev);
+    if (diff.length) cands = diff;
+    if (prof && Math.random() < 0.35) {
+      const lv = aiTier(prof);
+      const up = cands.filter((a) => aiTier(a) >= lv);
+      if (up.length) cands = up;
+    }
+    return cands[Math.floor(Math.random() * cands.length)];
+  }
+
+  /** 큰손 도전자 — 테이블에 없는 이름 중에서 */
+  function nextSharkFor(usedNames) {
+    const used = new Set((usedNames || []).map((n) => String(n)));
+    const cands = SHARK_POOL.filter((a) => !used.has(a.name));
+    const pool = cands.length ? cands : SHARK_POOL;
+    return pool[Math.floor(Math.random() * pool.length)];
   }
 
   function strengthOfCards(p) {
@@ -459,18 +526,25 @@
   }
   const bandNameForRating = (rating) => bandForRating(rating).name;
 
-  /** 대역 안에서 t(0 = 가장 약함 … 1 = 가장 셈) 위치로 실력을 맞춘 프로필 사본 */
+  /** 대역 안에서 t(0 = 가장 약함 … 1 = 가장 셈) 위치로 실력을 맞춘 프로필 사본.
+      실력은 대역이 정하고, 성향(대범형·안전형·블러퍼·계산형·눈치형)은 캐릭터가 유지한다 */
   function aiForRating(base, rating, t) {
     const b = bandForRating(rating);
     const k = Math.max(0, Math.min(1, Number.isFinite(t) ? t : 0));
     const pick = (arr) => Math.round((arr[0] + (arr[1] - arr[0]) * k) * 1000) / 1000;
-    const p = Object.assign({}, base || AI_POOL[0]);
+    const src = base || AI_POOL[0];
+    const key = styleKeyOf(src);
+    const st = AI_STYLES[key];
+    const p = Object.assign({}, src);
     p.skill = pick(b.skill);
-    p.bluff = pick(b.bluff);
-    p.aggr = pick(b.aggr);
-    p.tight = pick(b.tight);
+    p.aggr = clamp01(pick(b.aggr) + ((src.aggr == null ? st.aggr : src.aggr) - st.aggr));
+    p.bluff = clamp01(Math.max(0.02, pick(b.bluff) * ((src.bluff == null ? st.bluff : src.bluff) / st.bluff)));
+    p.tight = clamp01(pick(b.tight) + ((src.tight == null ? st.tight : src.tight) - st.tight));
     p.band = b.key;
     p.bandName = b.name;
+    p.styleKey = key;
+    p.styleName = st.name;
+    p.style = st.name;
     return p;
   }
 
@@ -479,35 +553,82 @@
 
   /**
    * 파산한 AI 자리에 들어올 새 AI의 보유 쩐.
-   * 생존자(나 포함) 중 꼴등보다 많고 1등보다는 적게 — 상위 AI일수록 1등에 가깝게.
-   * 간격이 없으면(생존자 1명·전원 동일) 그 값 자체로 보정해 1등 초과/꼴등 미달을 만들지 않는다.
+   * 판돈 인플레이션 방지 — 기본은 지금 테이블 생존자(나 포함) 기준
+   *   · 생존자 3명 이상 : 3위와 꼴찌 사이(최하위권)
+   *   · 생존자 2명      : 꼴찌(2위) 수준
+   *   · 생존자 1명(나)  : 내 쩐의 60~80% 수준
+   * 어느 경우에도 1·2위보다 많지 않고, 최소 참가비(1,000쩐)는 유지한다.
+   * opts.shark = true 이면 예외 — 1~2위급 자금을 들고 들어오는 큰손 도전자.
    */
-  function aiEntryChips(prof, chipsList) {
-    const list = (chipsList || []).map(Number).filter((v) => Number.isFinite(v) && v > 0).sort((a, b) => a - b);
-    if (!list.length) {
-      const bank = (prof && prof.bank) || 20000;
-      return Math.max(1000, Math.round(bank / 1000) * 1000);
+  function aiEntryChips(prof, chipsList, opts) {
+    const o = opts || {};
+    const rnd = typeof o.rnd === 'number' ? () => o.rnd : Math.random;
+    const round100 = (v) => Math.round(v / 100) * 100;
+    const MIN = 1000;
+    const list = (chipsList || []).map(Number).filter((v) => Number.isFinite(v) && v > 0).sort((a, b) => b - a);
+    if (!list.length) return MIN;
+    const n = list.length;
+    const top = list[0];
+    if (o.shark) {
+      const second = n > 1 ? list[1] : Math.round(top * 0.72);
+      const target = second + (top - second) * (0.55 + rnd() * 0.4);
+      return Math.max(MIN, round100(Math.min(target, top * 1.15)));
     }
-    const lo = list[0];
-    const hi = list[list.length - 1];
-    if (hi - lo < 2000) {
-      const mid = Math.round((lo + hi) / 2 / 100) * 100;
-      return Math.max(lo, Math.min(hi, mid));
+    let hi;   // 넘지 않을 상한
+    let lo;   // 밑돌지 않을 하한
+    if (n >= 3) {
+      hi = list[2];                 // 3위
+      lo = list[n - 1];             // 꼴찌
+    } else if (n === 2) {
+      hi = list[1];                 // 꼴찌 = 2위
+      lo = list[1];
+    } else {
+      hi = Math.max(MIN, Math.round(top * 0.8));
+      lo = Math.max(MIN, Math.round(top * 0.6));
     }
-    const tier = Math.max(1, Math.min(3, aiTier(prof)));
-    const ratio = 0.58 + tier * 0.05;              // 기본 0.63 ~ 상위 0.73
-    const raw = Math.round((lo + (hi - lo) * ratio) / 1000) * 1000;
-    return Math.max(lo + 1000, Math.min(hi - 1000, raw));
+    if (hi < lo) { const t = hi; hi = lo; lo = t; }
+    const target = lo + (hi - lo) * rnd();
+    return Math.max(MIN, round100(Math.min(target, hi, top)));
   }
 
   function pickRaiseKey(acts, s, prof, p, ctx) {
     const keys = ['bing', 'ddadang', 'half', 'max'].filter((k) => acts[k] && acts[k].enabled);
     if (!keys.length) return null;
-    const frac = Math.max(0.05, Math.min(0.7, 0.06 + Math.max(0, s - 0.35) * 0.85 * (0.55 + prof.aggr * 0.85)));
-    const budget = Math.max(ctx.base, p.chips * frac);
+    const style = styleKeyOf(prof);
+    const aggr = prof.aggr == null ? 0.5 : prof.aggr;
+    const pot = Math.max(1, ctx.pot || 0);
+    const highest = Math.max(0, ctx.highestBet || 0);
+    const frac = Math.max(0.05, Math.min(0.7, 0.06 + Math.max(0, s - 0.35) * 0.85 * (0.55 + aggr * 0.85)));
+    let budget;
+    if (style === 'bold') budget = Math.max(ctx.base * 2, p.chips * Math.min(0.85, frac * 1.9));
+    else if (style === 'safe') budget = Math.max(ctx.base, Math.min(p.chips * 0.18, pot * 0.35));
+    else if (style === 'calc') budget = Math.max(ctx.base, Math.min(p.chips * 0.6, pot * (0.35 + s * 0.5)));
+    else if (style === 'read') budget = Math.max(ctx.base, Math.min(p.chips * 0.45, pot * (0.3 + s * 0.35) * (pressureOf(ctx) >= 0.5 ? 1.2 : 0.85)));
+    else budget = Math.max(ctx.base, p.chips * frac);
     let pick = keys[0];
     for (const k of keys) if (acts[k].cost <= budget) pick = k;
-    if (s > 0.9 && acts.max && acts.max.enabled && Math.random() < 0.45) pick = 'max';
+    if (style === 'bold') {
+      if (acts.max && acts.max.enabled && s > 0.7 && Math.random() < 0.5) pick = 'max';
+      else if (acts.half && acts.half.enabled && s > 0.5 && Math.random() < 0.6) pick = 'half';
+    } else if (style === 'safe') {
+      if (acts.bing && acts.bing.enabled && Math.random() < 0.55) pick = 'bing';
+      if (acts.max && acts.max.enabled && Math.random() < 0.06) pick = 'max';
+    } else if (style === 'bluff') {
+      if (acts.max && acts.max.enabled && Math.random() < 0.32) pick = 'max';
+      else if (acts.half && acts.half.enabled && Math.random() < 0.35) pick = 'half';
+    } else if (style === 'calc') {
+      /* 팟 크기에 맞춘 사이즈 — 가장 가까운 금액 단계 */
+      const want = highest + pot * (0.4 + s * 0.45);
+      let bestK = keys[0];
+      let bestD = Infinity;
+      for (const k of keys) {
+        const d = Math.abs(acts[k].level - want);
+        if (d < bestD) { bestD = d; bestK = k; }
+      }
+      pick = bestK;
+    } else if (s > 0.85 && acts.max && acts.max.enabled && Math.random() < 0.25) {
+      pick = 'max';
+    }
     return pick;
   }
 
@@ -515,6 +636,8 @@
     ctx = ctx || {};
     const acts = legalActions(p, ctx);
     const prof = p.prof || AI_POOL[0];
+    const skey = styleKeyOf(prof);
+    const st = AI_STYLES[skey];
     const skill = clamp01(prof.skill == null ? 0.5 : prof.skill);
     const rnd = Math.random;
     const opps = Math.max(1, ctx.liveOthers || 1);
@@ -526,96 +649,129 @@
 
     /* ① 내 패의 실제 승률 — 내 카드 + 아직 안 나온 덱으로만 시뮬레이션 */
     const trueEq = equityOf(p, mode, opps, mode === 3 ? 200 : 300);
-    /* ② 실력만큼만 정확히 안다 — 실력이 낮으면 크게 오판한다 */
-    let eq = trueEq + (rnd() * 2 - 1) * 0.19 * (1 - skill);
-    /* ③ 상대가 공개한 카드(광·높은 월)로 위협을 읽는다 */
-    const threat = publicThreat(ctx, skill);
-    const pressure = pressureOf(ctx);
+    /* ② 실력만큼만 정확히 안다 — 성향마다 오판 폭이 다르다(계산형 정확 · 대범형 낙관) */
+    let eq = trueEq + (rnd() * 2 - 1) * 0.19 * (1 - skill) * st.eqNoise;
+    /* ③ 상대가 공개한 카드(광·높은 월)로 위협을 읽는다 — 눈치형이 가장 민감 */
+    const threat = clamp01(publicThreat(ctx, skill) * st.threat);
+    const pressure = clamp01(pressureOf(ctx) * (skey === 'read' ? 1.25 : 1));
     eq = clamp01(eq - threat * (1 - clamp01(eq)) * 0.4);
     /* ④ 특수패는 분위기가 맞을 때만 힘을 준다 */
-    eq = clamp01(eq + specialBonus(p, ctx, skill));
+    eq = clamp01(eq + specialBonus(p, ctx, skill) * (skey === 'read' ? 1.4 : skey === 'bold' ? 0.9 : 1));
+    /* ⑤ 성향 편향 — 대범형은 자기 패를 크게, 안전형은 작게 본다 */
+    eq = clamp01(eq + st.bias);
 
-    const aggr = prof.aggr == null ? 0.5 : prof.aggr;
-    const tight = prof.tight == null ? 0.5 : prof.tight;
-    const bluff = prof.bluff == null ? 0.2 : prof.bluff;
+    const aggr = prof.aggr == null ? st.aggr : prof.aggr;
+    const tight = prof.tight == null ? st.tight : prof.tight;
+    const bluff = prof.bluff == null ? st.bluff : prof.bluff;
     const allinOK = !!(acts.allin && acts.allin.enabled);
+    /* 성향별 블러프 빈도 */
+    const bluffBet = bluff * (skey === 'bluff' ? 0.6 : skey === 'safe' ? 0.06 : 0.22);
 
-    /* ⑤ 콜 금액이 보유 쩐보다 큰 경우 — 무조건 다이하지 않고 승산을 따져 올인한다 */
+    /* ⑥ 콜 금액이 보유 쩐보다 큰 경우 — 무조건 다이하지 않고 승산을 따져 올인한다 */
     if (toCall > 0 && p.chips <= toCall) {
       if (!allinOK) return 'die';
       const risk = p.chips / Math.max(1, pot + p.chips);
       const needEq = Math.max(0.16, Math.min(0.92, risk * (0.8 + tight * 0.45) - pressure * 0.1 * skill));
-      if (eq >= Math.max(0.58, needEq)) return 'allin';                       /* 확실한 승산 */
-      if (eq >= needEq && rnd() < 0.45 + aggr * 0.35) return 'allin';         /* 팟 오즈가 맞으면 승부 */
-      if (p.chips <= pot * 0.22 && eq >= 0.26) return 'allin';                /* 적은 돈으로 큰 판 */
+      const brave = skey === 'bold' ? 0.52 : skey === 'safe' ? 0.66 : 0.58;
+      if (eq >= Math.max(brave, needEq)) return 'allin';                       /* 확실한 승산 */
+      const yn = (skey === 'bold' ? 0.72 : 0.45 + aggr * 0.35) * (skey === 'safe' ? 0.55 : 1);
+      if (eq >= needEq && rnd() < yn) return 'allin';                          /* 팟 오즈가 맞으면 승부 */
+      if (p.chips <= pot * 0.22 && eq >= (skey === 'safe' ? 0.34 : 0.26)) return 'allin'; /* 적은 돈으로 큰 판 */
       if (skill >= 0.72 && pressure >= 0.6 && eq >= 0.5 && p.chips <= pot * 0.75) return 'allin'; /* 센 베팅은 블러프로도 읽는다 */
-      if (rnd() < bluff * 0.22) return 'allin';
+      if (rnd() < bluffBet * 0.7) return 'allin';
       return 'die';
     }
 
-    const valueBet = eq >= 0.6 + (tight - 0.5) * 0.12;
-    const thinValue = eq >= 0.44 && rnd() < 0.2 + aggr * 0.25;
+    /* 성향별 가치 베팅 기준 — 대범형은 얇게도 걸고, 안전형은 확실할 때만 */
+    const valueBet = eq >= 0.6 + (tight - 0.5) * 0.12 - st.valueAdj;
+    const thinValue = eq >= 0.44 && rnd() < (0.2 + aggr * 0.25) * (skey === 'safe' ? 0.4 : 1);
 
     /* 베팅이 없을 때 */
     if (toCall <= 0) {
+      /* 트랩 — 눈치형·계산형은 아주 센 패에서 가끔 체크로 부른다 */
+      if ((skey === 'read' || skey === 'calc') && eq >= 0.88 && rnd() < 0.16) return 'check';
       if (allinOK && eq >= 0.9 && rnd() < 0.22 + aggr * 0.3) return 'allin';
       if (valueBet || thinValue) {
         const k = pickRaiseKey(acts, eq, prof, p, ctx);
         if (k) return k;
       }
-      if (rnd() < bluff * 0.22 && acts.bing && acts.bing.enabled) return 'bing';
-      if (allinOK && eq < 0.2 && rnd() < bluff * 0.12) return 'allin';        /* 가끔 큰 블러프 */
+      if (rnd() < bluffBet && acts.bing && acts.bing.enabled) return 'bing';
+      if (allinOK && eq < 0.2 && rnd() < bluffBet * 0.55) return 'allin';     /* 가끔 큰 블러프 */
       return 'check';
     }
 
     /* 콜 금액을 낼 수 있을 때 — 팟 오즈(potOdds)와 승률을 견준다 */
     const required = Math.max(0.02, Math.min(0.92,
-      potOdds + 0.03 + (tight - 0.5) * 0.1 + pressure * 0.05 * (1 - skill * 0.5) - skill * 0.02));
+      potOdds + 0.03 + (tight - 0.5) * 0.1 + pressure * 0.05 * (1 - skill * 0.5) - skill * 0.02 + st.reqAdj));
     if (eq >= 0.88) {
       if (allinOK && (pressure >= 0.5 || rnd() < aggr * 0.45)) return 'allin';
       const k = pickRaiseKey(acts, eq, prof, p, ctx);
       if (k && rnd() < 0.62 + aggr * 0.3) return k;
       return 'call';
     }
+    const raiseFreq = Math.max(0.05, Math.min(0.95, aggr * 0.55 + st.raiseAdj));
     if (eq >= required + 0.12) {
       const k = pickRaiseKey(acts, eq, prof, p, ctx);
-      if (k && rnd() < aggr * 0.55) return k;
+      if (k && rnd() < raiseFreq) return k;
       return 'call';
     }
     if (eq >= required) return 'call';
+    /* 대범형은 조금 모자라도 따라가고, 안전형은 애매하면 빨리 빠진다 */
+    if (skey === 'bold' && eq >= required - 0.05 && rnd() < 0.45) return 'call';
     /* 실력이 낮은 AI는 팟 오즈를 놓치고 무리한 콜을 따라가기도 한다 */
-    if (skill < 0.42 && toCall > 0 && rnd() < (0.42 - skill) * 0.9 && toCall <= p.chips * 0.45) return 'call';
+    if (skill < 0.42 && toCall > 0 && rnd() < (0.42 - skill) * 0.9 * (skey === 'safe' ? 0.4 : 1) && toCall <= p.chips * 0.45) return 'call';
     if (toCall <= Math.max(base * 0.45, pot * 0.05) && rnd() < 0.45 + eq * 0.5) return 'call';
-    if (rnd() < bluff * 0.4 && toCall <= p.chips * 0.12) {
-      const k = pickRaiseKey(acts, 0.5, prof, p, ctx);
+    if (rnd() < bluffBet * 1.8 && toCall <= p.chips * 0.12) {
+      const k = pickRaiseKey(acts, skey === 'bluff' ? 0.62 : 0.5, prof, p, ctx);
       if (k) return k;
     }
     return 'die';
   }
 
-  /** 3장 중 낼 두 장 고르기 — 공개된 상대 카드 분위기만 참고한다 */
+  /** 3장 중 낼 두 장 고르기 — 공개된 상대 카드 분위기만 참고하고, 성향에 따라 고르는 법이 다르다 */
   function aiChooseCombo(p, ctx) {
     if (!p.cards || p.cards.length < 3) { p.sel = null; return; }
     ctx = ctx || {};
     const opts = comboOptions(p.cards);
     const prof = p.prof || AI_POOL[0];
+    const skey = styleKeyOf(prof);
     const skill = clamp01(prof.skill == null ? 0.5 : prof.skill);
     let best = opts[0];
     for (const o of opts) if (o.hand.baseValue > best.hand.baseValue) best = o;
     const specials = opts.filter((o) => o.hand.flag === 'amhaeng' || o.hand.flag === 'ttaengjabi');
-    if (specials.length) {
-      const sp = specials[0];
-      const read = publicThreat(ctx, skill) >= 0.18;   /* 상대 공개 카드에 광·높은 월이 있다 */
-      if (sp.hand.flag === 'amhaeng' && read && skill >= 0.5) best = sp;
-      else if (sp.hand.flag === 'ttaengjabi' && read && skill >= 0.6) best = sp;
-      /* 실력이 낮을수록 조건부 특수패를 엉뚱하게 고르기도 한다 */
-      else if (Math.random() < (prof.bluff == null ? 0.2 : prof.bluff) * 0.6 * (1 - skill * 0.45)) best = sp;
+    const read = publicThreat(ctx, skill) >= 0.18;   /* 상대 공개 카드에 광·높은 월이 있다 */
+    /* 안전형은 언제나 가장 확실한(값이 가장 큰) 조합 — 나머지는 성향대로 */
+    if (skey !== 'safe') {
+      if (specials.length) {
+        const sp = specials[0];
+        if (skey === 'read' || skey === 'calc') {
+          if (sp.hand.flag === 'amhaeng' && read && skill >= 0.45) best = sp;
+          else if (sp.hand.flag === 'ttaengjabi' && read && skill >= 0.6) best = sp;
+        } else if (skey === 'bold') {
+          /* 대범형은 판이 뜨거우면 조건부 특수패로 크게 건다 */
+          if (read || pressureOf(ctx) >= 0.5) best = sp;
+        } else if (skey === 'bluff') {
+          if (read && skill >= 0.4 && Math.random() < 0.5) best = sp;
+          /* 블러퍼는 가끔 일부러 다른 조합을 골라 상대를 헷갈리게 한다 */
+          else if (Math.random() < 0.18) best = opts[Math.floor(Math.random() * opts.length)];
+        } else if (Math.random() < (prof.bluff == null ? 0.2 : prof.bluff) * 0.6 * (1 - skill * 0.45)) {
+          best = sp;
+        }
+      } else if (skey === 'bluff' && opts.length > 1 && Math.random() < 0.14) {
+        const alt = opts.filter((o) => o !== best);
+        if (alt.length) best = alt[Math.floor(Math.random() * alt.length)];
+      } else if (skey === 'bold' && opts.length > 1 && Math.random() < 0.08) {
+        /* 대범형은 조합 선택에도 자신감 — 가끔 두 번째로 센 조합을 민다 */
+        const alt = opts.filter((o) => o !== best);
+        if (alt.length) best = alt[Math.floor(Math.random() * alt.length)];
+      }
     }
     p.sel = best.ex;
   }
 
   window.SD = {
-    MAX_RAISES_PER_ROUND, AI_POOL, AI_EXTRA_NAMES, aiTier, aiTierName, nextAiFor, aiEntryChips,
+    MAX_RAISES_PER_ROUND, AI_POOL, SHARK_POOL, AI_STYLES, AI_EXTRA_NAMES, aiTier, aiTierName,
+    nextAiFor, nextSharkFor, aiEntryChips, styleKeyOf, styleNameOf,
     LADDER, TIER_LABEL, ACTION_LABELS,
     makeDeck, shuffle, evalPair, comboOptions, autoExclude, handFor,
     applyConditionals, gusaTrigger, strengthOf, rankPos, expectedTargets,

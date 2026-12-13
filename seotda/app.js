@@ -25,7 +25,7 @@
      저장
      --------------------------------------------------------- */
   const WKEY = 'seotda.v3';
-  const DEF = { nick: '', chips: 20000, bank: 0, wins: 0, losses: 0, draws: 0, muted: false, mode: 2, aiCount: 2, usedCoupons: [], aiRoster: [], aiSent: 0, aiRating: 1000 };
+  const DEF = { nick: '', chips: 20000, bank: 0, wins: 0, losses: 0, draws: 0, muted: false, mode: 2, aiCount: 2, usedCoupons: [], aiRoster: [], aiSent: 0, aiRating: 1000, aiHist: [], recentAi: [] };
   let W = loadWallet();
 
   function loadWallet() {
@@ -44,6 +44,8 @@
       aiRoster: Array.isArray(s.aiRoster) ? s.aiRoster.filter((r) => r && r.prof && typeof r.prof.name === 'string') : [],
       aiSent: Number.isFinite(s.aiSent) ? Math.max(0, Math.floor(s.aiSent)) : 0,
       aiRating: Number.isFinite(s.aiRating) ? Math.round(s.aiRating) : 1000,
+      aiHist: Array.isArray(s.aiHist) ? s.aiHist.filter((x) => x === 'w' || x === 'l' || x === 'd').slice(-10) : [],
+      recentAi: Array.isArray(s.recentAi) ? s.recentAi.filter((x) => typeof x === 'string').slice(-8) : [],
     };
   }
   function saveWallet() {
@@ -591,7 +593,7 @@
             <div class="seat-av">${p.isBot ? (p.prof ? p.prof.face : '🤖') : '🙂'}</div>
             <div class="seat-id">
               <span class="nm">${escapeHTML(p.nick)}</span>
-              <span class="ch">${fmt(p.chips)}쩐</span>
+              <span class="ch">${fmt(p.chips)}쩐${p.isBot && p.prof ? `<i class="sttag">${escapeHTML(SD.styleNameOf(p.prof))}</i>` : ''}</span>
             </div>
             <span class="seat-dealer" hidden>선</span>
             <div class="seat-badge" hidden></div>
@@ -612,8 +614,12 @@
       const pt = pos[i] || { x: 50, y: 20 };
       el.style.left = pt.x + '%';
       el.style.top = Math.max(1, pt.y - (short ? 15 : 0)) + '%';
-      el.querySelector('.ch').textContent = fmt(p.chips) + '쩐';
+      el.querySelector('.ch').innerHTML = fmt(p.chips) + '쩐'
+        + (p.isBot && p.prof ? `<i class="sttag">${escapeHTML(SD.styleNameOf(p.prof))}</i>` : '');
       el.querySelector('.nm').textContent = p.nick;
+      /* 프로필 툴팁 — 성향과 난이도 */
+      if (p.isBot && p.prof) el.title = `${p.nick} · ${aiTag(p.prof)} · ${fmt(p.chips)}쩐`;
+      else el.title = p.nick;
       const dEl = el.querySelector('.seat-dealer');
       if (dEl) dEl.hidden = !(T.dealer >= 0 && T.players.indexOf(p) === firstPlayerIdx());
       const vc = visibleCards(p);
@@ -1438,7 +1444,7 @@
   async function peekDealAnnounce(p) {
     const me = p || myPlayer();
     MY.announced = null;
-    if (!me || !me.cards || me.cards.length < 2) return;
+    if (!T || !me || !me.cards || me.cards.length < 2) return;
     const h = SD.evalPair(me.cards[0], me.cards[1]);
     const grade = handGrade(h);
     if (grade === 'kkut' || grade === 'none') return;
@@ -2224,6 +2230,7 @@
       carry: !!T.carry, carryNo: T.carryNo, concealWin: !!T.concealWin,
       dealer: T.dealer, winnerId: T.lastWinnerId || '',
       mega: T.mega ? Object.assign({}, T.mega) : null,
+      hits: (T.hits && T.hits.handNo === T.handNo) ? { handNo: T.hits.handNo, list: T.hits.list } : null,
       players: T.players.map((p) => ({
         id: p.id, nick: p.nick, chips: p.chips, committed: p.committed, roundCommitted: p.roundCommitted,
         folded: p.folded, allIn: p.allIn, acted: p.acted, sel: p.sel, winner: p.winner,
@@ -2618,6 +2625,7 @@
     scrollBoardTop();
     T.phase = 'showdown';
     T.turnId = null;
+    T.hits = null;      /* 특수패 최종 판정 — 전원 공개 뒤에만 채운다 */
     clearTimer();
     T.players.forEach((p) => {
       p.showHand = '';
@@ -2650,10 +2658,11 @@
     const gusaHand = SD.gusaTrigger(full);
     const gusaPlayer = gusaHand ? ((full.find((x) => x.h === gusaHand) || {}).p || null) : null;
     const order = revealOrder();
-    const shown = [];
-    const announced = new Set();
-    let bestShownVal = -1;   // 지금까지 공개된 앞 사람들의 최고 패 값
+    let bestShownBase = -1;   // 이미 공개된 앞 사람들의 최고 기본 패 값 (끗 비교용)
 
+    /* 순차 공개 — 이 단계에서는 카드와 그 사람의 족보명만 보여준다.
+       땡잡이·암행어사·구사 같은 특수패의 '적중' 여부는 아직 안 깐 뒷사람의 패를
+       추측하게 만들므로, 전원 공개가 끝난 뒤에 한꺼번에 판정한다. */
     for (const p of order) {
       if (dead()) return 'stop';
       // ① 두 장을 거두고 ② 첫 장 뒤집기 ③ 두번째 장 뒤집기 ④ 족보명
@@ -2671,67 +2680,64 @@
       await sleep(520);
       pushHands();
       sync();
-      shown.push(p);
-      const list = shown.map((q) => ({ p: q, h: SD.handFor(q) })).filter((x) => x.h);
-      SD.applyConditionals(list);
-      const mine = ((list.find((x) => x.p === p) || {}).h) || null;
+      const mine = SD.handFor(p);
       if (mine) p.showHand = mine.name;
       sync();
       await sleep(150);
 
       const grade = handGrade(mine);
 
-      // ② 패가 뒤집히는 순간 — 땡 이상은 섯다, 중간 족보는 반짝임
+      // ② 패가 뒤집히는 순간 — 이 사람의 카드는 이미 다 까졌으니 섯다/반짝임은 그대로
       if (grade === 'ttaeng') {
         sdShowFx(p, mine);
         await sleep(640);
       } else if (grade === 'middle') {
         shineShowFx(p, mine);
         await sleep(400);
+      } else if (!(mine && mine.flag)) {
+        // ③ 끗 패 — 이미 공개된 사람들과만 비교한 가벼운 반응 (뒷사람 패는 보지 않는다)
+        if ((mine ? mine.baseValue : -1) >= bestShownBase) { react(p, 'cheer'); sfx.cheer(); }
+        else { react(p, 'sigh'); sfx.sigh(); }
+        await sleep(200);
       }
-
-      // ③ 특수패가 실제로 성공한 순간 (큰 패를 잡았을 때)
-      let specialHit = false;
-      for (const x of list) {
-        if (announced.has(x.p.id)) continue;
-        const h = x.h;
-        if (h.flag === 'amhaeng' && h.value >= 1920) {
-          announced.add(x.p.id);
-          if (x.p === p) specialHit = true;
-          const cap = list.find((y) => y.p !== x.p && y.h.kind === 'gwangttaeng' && y.h.value < 2000);
-          specialFx(x.p, { type: 'amhaeng', sub: '상대 광땡을 잡았습니다', captive: cap && cap.p });
-          await sleep(820);
-        } else if (h.flag === 'ttaengjabi' && h.value >= 1795) {
-          announced.add(x.p.id);
-          if (x.p === p) specialHit = true;
-          const cap = list.find((y) => y.p !== x.p && y.h.kind === 'ttaeng');
-          specialFx(x.p, { type: 'ttaengjabi', sub: '상대 땡을 잡았습니다', captive: cap && cap.p });
-          await sleep(820);
-        } else if (h.flag === 'gusa' && gusaHand && gusaPlayer && x.p === gusaPlayer) {
-          announced.add(x.p.id);
-          if (x.p === p) specialHit = true;
-          specialFx(x.p, { type: 'gusa', meong: h.gusaType === 'meong', sub: '판을 다시 엎습니다' });
-          await sleep(820);
-        }
-      }
-
-      // ④ 반응 — 아직 안 깐 뒷사람은 보지 않고, 지금까지 공개된 앞 사람과만 비교한다
-      if (!specialHit) {
-        const prevBest = bestShownVal;
-        if (mine && mine.value >= prevBest) {
-          react(p, grade === 'ttaeng' ? 'big' : 'cheer');
-          sfx.cheer();
-        } else {
-          react(p, 'sigh');
-          sfx.sigh();
-        }
-      }
-      if (mine && mine.value > bestShownVal) bestShownVal = mine.value;
+      /* 특수패(땡잡이·암행어사·구사)는 여기서 아무 판정도 하지 않는다 — 카드·족보명만 */
+      if (mine && !mine.flag && mine.baseValue > bestShownBase) bestShownBase = mine.baseValue;
       await sleep(320);
     }
 
     sync();
     await sleep(240);
+
+    /* ---- 전원 공개 완료 — 이제 최종 판정 ----
+       땡/광땡을 잡았는지, 구사 재경기가 성립하는지는 모든 패가 까진 뒤에만 계산·연출한다 */
+    const hits = [];
+    for (const p of order) {
+      const x = full.find((y) => y.p === p);
+      if (!x) continue;
+      const h = x.h;
+      if (h.flag === 'amhaeng' && h.value >= 1920) {
+        const cap = full.find((y) => y.p !== x.p && y.h.kind === 'gwangttaeng' && y.h.value < 2000);
+        hits.push({ pid: x.p.id, type: 'amhaeng', sub: '상대 광땡을 잡았습니다', captive: cap ? cap.p.id : null });
+      } else if (h.flag === 'ttaengjabi' && h.value >= 1795) {
+        const cap = full.find((y) => y.p !== x.p && y.h.kind === 'ttaeng');
+        hits.push({ pid: x.p.id, type: 'ttaengjabi', sub: '상대 땡을 잡았습니다', captive: cap ? cap.p.id : null });
+      } else if (h.flag === 'gusa' && gusaHand && gusaPlayer && x.p === gusaPlayer) {
+        hits.push({ pid: x.p.id, type: 'gusa', meong: h.gusaType === 'meong', sub: '판을 다시 엎습니다', captive: null });
+      }
+    }
+    if (hits.length) {
+      /* 같은 판정을 게스트 화면도 같은 순간에 재생하도록 상태에 실어 보낸다 */
+      T.hits = { handNo: T.handNo, list: hits };
+      sync();
+      for (const hit of hits) {
+        if (dead()) return 'stop';
+        const xp = byId(hit.pid);
+        if (!xp) continue;
+        const capP = hit.captive ? byId(hit.captive) : null;
+        specialFx(xp, { type: hit.type, meong: !!hit.meong, sub: hit.sub, captive: capP });
+        await sleep(820);
+      }
+    }
 
     if (gusaHand) {
       if (T.carryNo < MAX_CARRY) {
@@ -2865,11 +2871,15 @@
       if (epic) setTimeout(() => epicWinFx(epic), 80);
     }
     if (!res.voidHand) {
+      const tiedMine = res.winInfo.some((w) => w.pid === VIEW.myId && w.tied);
       if (myWin) {
-        const tied = res.winInfo.some((w) => w.pid === VIEW.myId && w.tied);
-        if (tied) W.draws++; else W.wins++;
+        if (tiedMine) W.draws++; else W.wins++;
       } else if (me && res.list.some((x) => x.p.id === VIEW.myId)) {
         W.losses++;
+      }
+      /* AI 대전 승률 기록 — 최근에 자주 이기면 큰손이 도전해 온다 */
+      if (VIEW.role === 'solo') {
+        pushAiResult(myWin ? (tiedMine ? 'd' : 'w') : 'l');
       }
       saveWallet();
     }
@@ -2879,7 +2889,44 @@
     afterHand(res);
   }
 
-  /** 파산한 AI 자리에 새 상위 AI를 앉힌다 — 보유 쩐은 지금 탁의 꼴등과 1등 사이 */
+  /* ---------------------------------------------------------
+     AI 대전 승률 추적 — 자주 이기면 가끔 1~2위급 큰손이 들어온다
+     --------------------------------------------------------- */
+  const SHARK_CHANCE = 0.3;
+
+  function pushAiResult(kind) {
+    if (!Array.isArray(W.aiHist)) W.aiHist = [];
+    W.aiHist.push(kind);
+    if (W.aiHist.length > 10) W.aiHist = W.aiHist.slice(-10);
+    saveWallet();
+  }
+
+  /** 최근 5판 승수 · 연승 — '자주 이기는 중'인지 판단 */
+  function aiHotStreak() {
+    const hist = Array.isArray(W.aiHist) ? W.aiHist : [];
+    const recent = hist.slice(-5);
+    const wins = recent.filter((x) => x === 'w').length;
+    let streak = 0;
+    for (let i = hist.length - 1; i >= 0; i--) {
+      if (hist[i] === 'w') streak++;
+      else break;
+    }
+    return {
+      wins, played: recent.length, streak,
+      hot: (recent.length >= 3 && wins >= 3) || streak >= 2,
+    };
+  }
+
+  /** 새 상대 안내·툴팁에 쓰는 짧은 표기 — 성향 + 난이도 */
+  function aiTag(prof) {
+    const st = SD.styleNameOf(prof) || '';
+    const lv = SD.aiLevelName(prof) || '';
+    return st + (lv ? ' · ' + lv : '');
+  }
+
+  /** 파산한 AI 자리에 새 캐릭터를 앉힌다.
+      보유 쩐은 기본적으로 테이블 3위~꼴찌 수준(판돈 인플레 방지).
+      플레이어가 최근 자주 이기는 중이면 가끔 1~2위급 큰손 도전자가 들어온다. */
   function replaceBrokeAi(broke) {
     const entered = [];
     /* 새로 들어올 AI도 지금 내 레이팅 대역을 따른다 — 생존자 평균 쩐 + 내보낸 AI 수 */
@@ -2889,17 +2936,32 @@
       : currentRating();
     const bots = T.players.filter((q) => q.isBot);
     const bn = Math.max(1, bots.length);
+    const hot = aiHotStreak();
+    let sharkUsed = false;
     for (const p of broke || []) {
       const used = T.players.filter((q) => q.id !== p.id).map((q) => q.nick);
-      const base = SD.nextAiFor(p.prof || SD.AI_POOL[0], used);
-      const slot = Math.max(0, bots.indexOf(p));
-      const t = Math.min(1, (slot + 1) / bn);   /* 자리보다 한 칸 더 센 쪽으로 */
-      const prof = SD.aiForRating(base, rating, t);
       const aliveChips = T.players
         .filter((q) => q.id !== p.id && q.chips > 0)
         .map((q) => q.chips);
-      const money = SD.aiEntryChips(prof, aliveChips);
       const oldName = p.nick;
+      const oldProf = p.prof || SD.AI_POOL[0];
+      let prof;
+      let money;
+      let shark = false;
+      if (!sharkUsed && hot.hot && Math.random() < SHARK_CHANCE) {
+        /* 큰손 도전자 — 테이블 1~2위급 자금의 강적 */
+        const base = SD.nextSharkFor(used.concat(W.recentAi || []));
+        prof = SD.aiForRating(base, rating + 250, 1);
+        money = SD.aiEntryChips(prof, aliveChips, { shark: true });
+        shark = true;
+        sharkUsed = true;
+      } else {
+        const slot = Math.max(0, bots.indexOf(p));
+        const t = Math.min(1, (slot + 1) / bn);   /* 자리보다 한 칸 더 센 쪽으로 */
+        const base = SD.nextAiFor(oldProf, used, W.recentAi || []);
+        prof = SD.aiForRating(base, rating, t);
+        money = SD.aiEntryChips(prof, aliveChips);
+      }
       p.nick = prof.name;
       p.prof = prof;
       p.chips = Math.max(1, Math.round(money));
@@ -2911,10 +2973,17 @@
       p.allIn = false;
       p.roundCommitted = 0;
       p.roundActs = [];
+      p.shark = shark;
       T._session[p.id] = p.chips;
-      logSys(`${oldName} 파산 — ${prof.name}(${SD.aiLevelName(prof)}) ${fmt(p.chips)}쩐 들고 입장`);
+      if (oldName) {
+        if (!Array.isArray(W.recentAi)) W.recentAi = [];
+        W.recentAi.push(oldName);
+        if (W.recentAi.length > 8) W.recentAi = W.recentAi.slice(-8);
+      }
+      logSys(`${oldName} 파산 — ${prof.name}(${SD.styleNameOf(prof)} · ${SD.aiLevelName(prof)}) ${fmt(p.chips)}쩐 들고 입장${shark ? ' · 큰손' : ''}`);
       entered.push(p);
     }
+    saveWallet();
     T.aiBand = SD.bandForRating(rating);
     T.aiRating = Math.round(rating);
     return entered;
@@ -2946,10 +3015,18 @@
         W.aiSent = (W.aiSent | 0) + broke.length;
         sync();
         if (entered.length) {
+          const shark = entered.find((q) => q.shark);
           const last = entered[entered.length - 1];
-          const tier = SD.aiLevelName(last.prof);
-          bigBanner('새 상대 입장', `${last.nick} · ${tier} AI · ${fmt(last.chips)}쩐`, 'special');
-          toast(`${last.nick} 입장 — ${tier} AI · ${fmt(last.chips)}쩐`);
+          if (shark) {
+            /* 플레이어가 자주 이기는 중 — 큰손 도전자 등장 */
+            bigBanner('큰손 등장!', `${shark.nick} · ${aiTag(shark.prof)} · ${fmt(shark.chips)}쩐`, 'mega');
+            toast(`큰손 ${shark.nick} 등장 — ${fmt(shark.chips)}쩐`);
+            sfx.boom();
+            setTimeout(() => sfx.special(), 90);
+          } else {
+            bigBanner('새 상대 입장', `${last.nick} · ${aiTag(last.prof)} · ${fmt(last.chips)}쩐`, 'special');
+            toast(`${last.nick} 입장 — ${aiTag(last.prof)} · ${fmt(last.chips)}쩐`);
+          }
         }
       }
       persistAiRoster();
@@ -3049,6 +3126,7 @@
     clearTimer();
     MY.announced = null;
     T.mega = null;
+    T.hits = null;
     T.players.forEach((p) => {
       const sit = !!carry && p.folded;   // 재경기에서 다이한 사람은 관전(패·베팅 제외)
       p.cards = [];
@@ -3068,6 +3146,7 @@
       p.finalMode = false;
       p.winner = false;
       p.showHand = '';
+      p.shark = false;
     });
     T.log = [];
     T.phase = 'deal';
@@ -3105,6 +3184,7 @@
     setTimeout(() => sfx.deal(), 120);
     await sleep(720);
     if (!carry) await peekDealAnnounce();
+    if (dead()) return;
 
     if (carry) {
       // 재경기: 생존자만 2장을 새로 받고, 2번째 장은 쪼기로 깐다
@@ -3174,7 +3254,7 @@
   let lastStateAt = 0;
   let lastResultHand = -1;
   let lastPeekHand = -1;
-  const SHOWFX = { handNo: -1, ids: new Set() };
+  const SHOWFX = { handNo: -1, ids: new Set(), hitsNo: -1 };
   let showBest = -1;
   function applyState(s) {
     if (!s || !Array.isArray(s.players)) return;
@@ -3189,6 +3269,7 @@
       deck: [], players: [],
       carry: !!s.carry, carryNo: s.carryNo || 0, mega: s.mega || null,
       concealWin: !!s.concealWin,
+      hits: s.hits || null,
     };
     T.players = s.players.map((p) => newPlayer(Object.assign({}, p, { cards: p.cards || [] })));
     const mine = T.players.find((p) => p.id === VIEW.myId);
@@ -3208,31 +3289,40 @@
         setTimeout(() => peekVerdict(mine, h0, {}), 400);
       }
     }
-    /* 게스트도 공개 순간의 연출(섯다·반짝임·특수·리액션)을 똑같이 본다 */
+    /* 게스트도 공개 순간의 연출(섯다·반짝임·리액션)을 똑같이 본다.
+       단, 특수패 적중 연출은 전원 공개 뒤 방장이 내린 판정(s.hits)으로만 재생한다 — 스포일러 금지 */
     if (VIEW.role === 'guest') {
-      if (s.phase !== 'showdown') { SHOWFX.handNo = -1; SHOWFX.ids = new Set(); showBest = -1; }
+      if (s.phase !== 'showdown') { SHOWFX.handNo = -1; SHOWFX.ids = new Set(); SHOWFX.hitsNo = -1; showBest = -1; }
       else {
-        if (SHOWFX.handNo !== s.handNo) { SHOWFX.handNo = s.handNo; SHOWFX.ids = new Set(); showBest = -1; }
+        if (SHOWFX.handNo !== s.handNo) { SHOWFX.handNo = s.handNo; SHOWFX.ids = new Set(); SHOWFX.hitsNo = -1; showBest = -1; }
         const rev = T.players.filter((q) => q.finalMode && q.final && q.showHand);
-        const list = rev.map((q) => ({ p: q, h: SD.evalPair(q.final[0], q.final[1]) })).filter((x) => x.h);
-        SD.applyConditionals(list);
-        for (const x of list) {
-          if (SHOWFX.ids.has(x.p.id)) continue;
-          SHOWFX.ids.add(x.p.id);
-          const h = x.h;
+        for (const q of rev) {
+          if (SHOWFX.ids.has(q.id)) continue;
+          SHOWFX.ids.add(q.id);
+          const h = SD.evalPair(q.final[0], q.final[1]);
+          if (!h) continue;
           const grade = handGrade(h);
-          const prev = showBest;
-          if (grade === 'ttaeng') sdShowFx(x.p, h);
-          else if (grade === 'middle') shineShowFx(x.p, h);
-          if (h.flag === 'amhaeng' && h.value >= 1920) {
-            specialFx(x.p, { type: 'amhaeng', sub: '상대 광땡을 잡았습니다', captive: null });
-          } else if (h.flag === 'ttaengjabi' && h.value >= 1795) {
-            specialFx(x.p, { type: 'ttaengjabi', sub: '상대 땡을 잡았습니다', captive: null });
-          } else {
-            if (h.value >= prev) react(x.p, grade === 'ttaeng' ? 'big' : 'cheer');
-            else react(x.p, 'sigh');
+          const prevBest = showBest;
+          if (grade === 'ttaeng') sdShowFx(q, h);
+          else if (grade === 'middle') shineShowFx(q, h);
+          else if (!h.flag) {
+            if (h.baseValue >= prevBest) react(q, 'cheer');
+            else react(q, 'sigh');
           }
-          if (h.value > showBest) showBest = h.value;
+          if (!h.flag && h.baseValue > showBest) showBest = h.baseValue;
+        }
+        if (s.hits && s.hits.list && s.hits.list.length && SHOWFX.hitsNo !== s.handNo) {
+          SHOWFX.hitsNo = s.handNo;
+          const hitsAt = s.handNo;
+          s.hits.list.forEach((hit, i) => {
+            setTimeout(() => {
+              if (!T || T.handNo !== hitsAt) return;
+              const xp = T.players.find((q) => q.id === hit.pid);
+              if (!xp) return;
+              const capP = hit.captive ? T.players.find((q) => q.id === hit.captive) : null;
+              specialFx(xp, { type: hit.type, meong: !!hit.meong, sub: hit.sub || '', captive: capP });
+            }, 60 + i * 830);
+          });
         }
       }
     }
@@ -3917,7 +4007,7 @@
         <div class="seg" id="segAi">
           ${[1, 2, 3].map((n) => `<button type="button" data-ai="${n}" class="${W.aiCount === n ? 'on' : ''}">${n}명</button>`).join('')}
         </div>
-        <div class="setnote">나 포함 ${W.aiCount + 1}명이 한 탁에서 겨룹니다.</div>
+        <div class="setnote">나 포함 ${W.aiCount + 1}명이 한 탁에서 겨룹니다 · 캐릭터마다 성향(대범형·안전형·블러퍼·계산형·눈치형)이 달라 베팅이 다릅니다.</div>
       </div>
       <div class="setrow">
         <label>내 쩐</label>
@@ -3969,7 +4059,10 @@
         profit: Number(r.profit) || 0,
       });
     }
-    for (const a of SD.AI_POOL) {
+    const recent = new Set(W.recentAi || []);
+    const rest = SD.shuffle(SD.AI_POOL.filter((a) => !used.has(a.name)))
+      .sort((a, b) => (recent.has(a.name) ? 1 : 0) - (recent.has(b.name) ? 1 : 0));
+    for (const a of rest) {
       if (out.length >= n) break;
       if (used.has(a.name)) continue;
       used.add(a.name);
@@ -3978,10 +4071,27 @@
     return out;
   }
 
+  /** 새 AI 판 명단 — 이름·성향이 겹치지 않게 풀에서 무작위로, 최근 나간 캐릭터는 최대한 빼고 */
   function freshRoster(n) {
-    return SD.AI_POOL.slice(0, Math.max(0, Math.min(n, SD.AI_POOL.length))).map((a) => ({
-      prof: a, chips: a.bank || 20000, profit: 0,
-    }));
+    const want = Math.max(0, Math.min(n, SD.AI_POOL.length));
+    const recent = new Set(W.recentAi || []);
+    const fresh = SD.shuffle(SD.AI_POOL.filter((a) => !recent.has(a.name)));
+    const rest = SD.shuffle(SD.AI_POOL.filter((a) => recent.has(a.name)));
+    const pick = fresh.concat(rest);
+    /* 성향이 한 가지로 몰리지 않게 — 앞자리부터 서로 다른 성향을 우선해서 */
+    const out = [];
+    const styles = new Set();
+    for (const a of pick) {
+      if (out.length >= want) break;
+      if (styles.has(a.styleKey)) continue;
+      styles.add(a.styleKey);
+      out.push(a);
+    }
+    for (const a of pick) {
+      if (out.length >= want) break;
+      if (!out.includes(a)) out.push(a);
+    }
+    return out.map((a) => ({ prof: a, chips: a.bank || 20000, profit: 0 }));
   }
 
   /** 지금 탁의 AI(이름·실력 등급·보유 쩐·누적 손익)를 기기에 저장 */

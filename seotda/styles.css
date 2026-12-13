@@ -508,7 +508,13 @@ b,strong{font-weight:800}
 }
 .seat-id{min-width:0;display:flex;flex-direction:column;line-height:1.15}
 .seat-id .nm{font-size:13px;font-weight:900;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.seat-id .ch{font-size:11px;color:#ffe0a0;font-weight:800}
+.seat-id .ch{font-size:11px;color:#ffe0a0;font-weight:800;white-space:nowrap}
+/* 캐릭터 성향 배지 — 대범형·안전형·블러퍼·계산형·눈치형 */
+.seat-id .ch i.sttag{
+  font-style:normal;margin-left:5px;font-size:9px;font-weight:700;color:#a9cbbb;
+  opacity:.92;letter-spacing:-.02em;
+}
+@media (max-width:600px){ .seat-id .ch i.sttag{display:none} }
 .seat-dealer{
   align-self:flex-start;font-size:9px;font-weight:900;color:#2a1c02;line-height:1;
   background:linear-gradient(160deg,#f7e3ab,#d8b463);padding:3px 6px;border-radius:999px;
