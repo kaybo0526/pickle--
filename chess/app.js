@@ -771,7 +771,8 @@ function updateStatus() {
     sub.textContent = S.hints ? '힌트를 참고해 다시 찾아보세요.' : '';
   } else {
     main.textContent = `${sideTxt} 차례 — 최선의 수를 찾으세요`;
-    sub.textContent = S.step > 0 ? `수순 ${Math.floor(S.step / 2) + 1}단계 진행 중` : '정답은 여러 수일 수 있어요.';
+    const hit = Math.ceil(S.step / 2);
+    sub.textContent = hit > 0 ? `${hit}수 맞힘 · 이어서 최선의 수를 찾으세요` : '정답은 여러 수일 수 있어요.';
   }
   statusEl.innerHTML = '';
   statusEl.appendChild(main);
