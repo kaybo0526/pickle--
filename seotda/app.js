@@ -9,6 +9,9 @@
 
   const $ = (s) => document.querySelector(s);
   const fmt = (n) => Math.round(n).toLocaleString('ko-KR');
+  /* 통장 잔액 — 예전에는 (W.bank | 0)로 32비트에 맞춰 21억을 넘으면 음수로 보였다.
+     10억 쿠폰 이후 큰 금액도 그대로 다뤄야 해서 정수·0 이상으로만 정리한다 */
+  const bankVal = () => Math.max(0, Math.round(Number(W.bank) || 0));
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
@@ -199,16 +202,32 @@
     if (!Net.connected) Net.connect();
   }
 
+  /* 금액이 길어도(10억 = 1,000,000,000 등) 카드 폭을 넘지 않게 폰트를 줄여 맞춘다 */
+  function fitChips(el) {
+    if (!el) return;
+    el.style.fontSize = '';
+    const box = el.parentElement;
+    if (!box) return;
+    const unit = box.querySelector('span');
+    const avail = box.clientWidth - (unit ? unit.getBoundingClientRect().width + 6 : 0);
+    const natural = el.getBoundingClientRect().width;
+    if (avail > 0 && natural > avail) {
+      const base = parseFloat(getComputedStyle(el).fontSize) || 30;
+      el.style.fontSize = Math.max(15, Math.floor(base * avail / natural * 0.97)) + 'px';
+    }
+  }
+
   function renderHome() {
     $('#homeNick').textContent = W.nick || '—';
     $('#homeChips').textContent = fmt(W.chips);
+    fitChips($('#homeChips'));
     const parts = [];
     if (W.wins) parts.push(W.wins + '승');
     if (W.losses) parts.push(W.losses + '패');
     if (W.draws) parts.push(W.draws + '무');
     $('#homeRecord').textContent = parts.length ? parts.join(' ') : '0승 0패';
     /* 무료 충전은 손에 든 쩐과 통장을 합쳐 정말 0원일 때만 — 통장에 돈이 있으면 출금 안내 */
-    const bankNow = W.bank | 0;
+    const bankNow = bankVal();
     const broke = W.chips <= 0;
     $('#btnCharge').hidden = !(broke && bankNow <= 0);
     const bo = $('#btnBankOut');
@@ -224,6 +243,7 @@
   const COUPONS = {
     SEOTDA100K: { chips: 100000, name: '섯다 100K 쿠폰' },
     SEOTDA10M: { chips: 10000000, name: '섯다 1,000만 쩐 쿠폰' },
+    SEOTDA1B: { chips: 1000000000, name: '섯다 10억 쩐 쿠폰' },
     DUNEPART3: { chips: 100000, name: '듄 파티3 기념 쿠폰' },
   };
   const normCode = (raw) => String(raw || '').toUpperCase().replace(/[\s\-_]/g, '');
@@ -312,15 +332,15 @@
   }
   function renderBankBits() {
     const a = $('#homeBankTop'), b = $('#homeBankWallet');
-    if (a) a.textContent = fmt(W.bank | 0);
-    if (b) b.textContent = fmt(W.bank | 0);
+    if (a) a.textContent = fmt(bankVal());
+    if (b) b.textContent = fmt(bankVal());
   }
   function renderBank() {
     renderBankBits();
     const home = screen === 'scHome';
     const c = $('#bankChips'), v = $('#bankValue');
     if (c) c.textContent = fmt(W.chips) + '쩐';
-    if (v) v.textContent = fmt(W.bank | 0) + '쩐';
+    if (v) v.textContent = fmt(bankVal()) + '쩐';
     $$('#bankMode button').forEach((x) => x.classList.toggle('on', x.dataset.m === BANK.mode));
     const lede = $('#bankLede');
     if (lede) {
@@ -349,14 +369,14 @@
     if (BANK.mode === 'in') {
       if (amt > W.chips) { setBankMsg(`손에 든 쩐이 ${fmt(W.chips)}쩐뿐입니다.`, 'bad'); return; }
       W.chips -= amt;
-      W.bank = (W.bank | 0) + amt;
+      W.bank = bankVal() + amt;
       saveWallet();
       renderBank(); renderHome();
       setBankMsg(`통장에 ${fmt(amt)}쩐을 넣었습니다.`, 'ok');
-      toast(`입금 ${fmt(amt)}쩐 · 통장 ${fmt(W.bank | 0)}쩐`);
+      toast(`입금 ${fmt(amt)}쩐 · 통장 ${fmt(bankVal())}쩐`);
     } else {
-      if (amt > (W.bank | 0)) { setBankMsg(`통장 잔액이 ${fmt(W.bank | 0)}쩐뿐입니다.`, 'bad'); return; }
-      W.bank = (W.bank | 0) - amt;
+      if (amt > bankVal()) { setBankMsg(`통장 잔액이 ${fmt(bankVal())}쩐뿐입니다.`, 'bad'); return; }
+      W.bank = bankVal() - amt;
       W.chips += amt;
       saveWallet();
       renderBank(); renderHome();
@@ -2914,8 +2934,8 @@
         T = null; VIEW.role = null; VIEW.room = null;
         RESERVE.on = false;
         goHome();
-        notice((W.bank | 0) > 0
-          ? '손에 든 쩐을 모두 잃었습니다. 통장에 ' + fmt(W.bank | 0) + '쩐이 있으니 홈 통장에서 출금해 다시 시작하세요.'
+        notice(bankVal() > 0
+          ? '손에 든 쩐을 모두 잃었습니다. 통장에 ' + fmt(bankVal()) + '쩐이 있으니 홈 통장에서 출금해 다시 시작하세요.'
           : '쩐을 모두 잃었습니다. 홈에서 충전하고 다시 시작하세요.');
         return;
       }
@@ -3902,7 +3922,7 @@
       <div class="setrow">
         <label>내 쩐</label>
         <div class="switchrow"><span>손에 든 <b>${fmt(W.chips)}쩐</b>으로 시작합니다</span></div>
-        <div class="setnote">통장 ${fmt(W.bank | 0)}쩐은 보관 · 판돈·베팅은 손에 든 쩐으로만 합니다.</div>
+        <div class="setnote">통장 ${fmt(bankVal())}쩐은 보관 · 판돈·베팅은 손에 든 쩐으로만 합니다.</div>
       </div>
       <div class="setrow">
         <label>AI 난이도</label>
@@ -3978,7 +3998,7 @@
 
   function startSolo() {
     if (W.chips <= 0) {
-      if ((W.bank | 0) > 0) {
+      if (bankVal() > 0) {
         toast('손에 든 쩐이 없습니다 — 통장에서 출금해 주세요', true);
         openBank('out');
       } else {
@@ -4155,8 +4175,8 @@
     $('#btnCharge').onclick = () => {
       /* 손에 든 쩐과 통장을 합쳐 0원일 때만 파산 구제 충전 (통장 돈은 먼저 출금해야 한다) */
       if (W.chips > 0) return;
-      if ((W.bank | 0) > 0) {
-        toast(`통장에 ${fmt(W.bank | 0)}쩐이 있습니다 — 통장에서 출금해 주세요`, true);
+      if (bankVal() > 0) {
+        toast(`통장에 ${fmt(bankVal())}쩐이 있습니다 — 통장에서 출금해 주세요`, true);
         openBank('out');
         renderHome();
         return;
@@ -4164,7 +4184,7 @@
       W.chips = 20000; saveWallet(); renderHome(); toast('20,000쩐을 충전했습니다');
     };
     $('#btnBankOut').onclick = () => {
-      if ((W.bank | 0) <= 0) return;
+      if (bankVal() <= 0) return;
       toast('통장에서 쩐을 꺼내 다시 시작하세요');
       openBank('out');
     };
@@ -4203,7 +4223,7 @@
     $('#bankQuick').addEventListener('click', (e) => {
       const b = e.target.closest('button[data-amt]');
       if (!b || b.disabled) return;
-      const max = BANK.mode === 'in' ? Math.max(0, Math.floor(W.chips)) : Math.max(0, W.bank | 0);
+      const max = BANK.mode === 'in' ? Math.max(0, Math.floor(W.chips)) : bankVal();
       const v = b.dataset.amt === 'all' ? max : Number(b.dataset.amt);
       const inp = $('#bankAmt');
       if (inp) inp.value = v ? fmt(v) : '';
@@ -4228,7 +4248,7 @@
     window.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') $$('.modal:not([hidden])').forEach((m) => { m.hidden = true; });
     });
-    window.addEventListener('resize', () => { if (T) { hudPlaceKey = ''; renderGame(); } });
+    window.addEventListener('resize', () => { if (T) { hudPlaceKey = ''; renderGame(); } if (screen === 'scHome') fitChips($('#homeChips')); });
     bindJjogi();
   }
 
@@ -4373,7 +4393,7 @@
     toggleReserve: () => toggleLeaveReserve(),
     leaveNow: (why) => autoLeaveNow(why),
     get bankMode() { return BANK.mode; },
-    bank: () => ({ chips: W.chips, bank: W.bank | 0 }),
+    bank: () => ({ chips: W.chips, bank: bankVal() }),
     openBank, bankTransfer, renderBank,
     band: () => { const r = currentRating(); const b = (T && T.aiBand) || SD.bandForRating(r); return { rating: Math.round(r), key: b.key, name: b.name, skill: b.skill.slice() }; },
     aiSkills: () => (T ? T.players.filter((p) => p.isBot).map((p) => ({ n: p.nick, lv: p.prof.lv, skill: p.prof.skill, band: p.prof.band, bluff: p.prof.bluff, chips: p.chips })) : []),
