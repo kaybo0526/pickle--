@@ -936,7 +936,7 @@
     const kept = rosterEntries(W.aiCount);
     const aiMin = kept.length ? Math.min(...kept.map((r) => r.chips)) : 0;
     const lastPlace = !saved.length || !kept.length || W.chips <= 0 || W.chips <= aiMin;
-    const use = lastPlace ? freshRoster(W.aiCount) : kept;
+    const use = lastPlace ? freshRoster(W.aiCount, W.chips) : kept;
     const sum = use.reduce((s, r) => s + Math.max(1000, r.chips), W.chips);
     const avg = sum / (use.length + 1);
     return { rating: Math.round(SD.ratingOf(avg, lastPlace ? 0 : (W.aiSent | 0))), reset: !!lastPlace };
@@ -4071,8 +4071,9 @@
     return out;
   }
 
-  /** 새 AI 판 명단 — 이름·성향이 겹치지 않게 풀에서 무작위로, 최근 나간 캐릭터는 최대한 빼고 */
-  function freshRoster(n) {
+  /** 새 AI 판 명단 — 이름·성향이 겹치지 않게 풀에서 무작위로, 최근 나간 캐릭터는 최대한 빼고.
+      보유 쩐은 내 쩐을 기준으로 맞춘다(내 72~105%) — 새 탁에서 자금 격차가 벌어지지 않게. */
+  function freshRoster(n, myChips) {
     const want = Math.max(0, Math.min(n, SD.AI_POOL.length));
     const recent = new Set(W.recentAi || []);
     const fresh = SD.shuffle(SD.AI_POOL.filter((a) => !recent.has(a.name)));
@@ -4091,7 +4092,11 @@
       if (out.length >= want) break;
       if (!out.includes(a)) out.push(a);
     }
-    return out.map((a) => ({ prof: a, chips: a.bank || 20000, profit: 0 }));
+    const base = Math.max(1000, Math.round(Number(myChips) || 20000));
+    return out.map((a) => {
+      const f = 0.72 + Math.random() * 0.33;
+      return { prof: a, chips: Math.max(1000, Math.round((base * f) / 100) * 100), profit: 0 };
+    });
   }
 
   /** 지금 탁의 AI(이름·실력 등급·보유 쩐·누적 손익)를 기기에 저장 */
@@ -4124,7 +4129,7 @@
     const aiMin = kept.length ? Math.min(...kept.map((r) => r.chips)) : 0;
     /* 내 쩐이 참여 AI보다 적거나 0원(최하위)이면 AI 명단을 초기화하고 새 판으로 */
     const lastPlace = !saved.length || !kept.length || W.chips <= 0 || W.chips <= aiMin;
-    const use = lastPlace ? freshRoster(W.aiCount) : kept;
+    const use = lastPlace ? freshRoster(W.aiCount, W.chips) : kept;
     SOLOINFO.lastPlace = !!lastPlace;
     SOLOINFO.aiMin = aiMin;
     SOLOINFO.savedCount = saved.length;
