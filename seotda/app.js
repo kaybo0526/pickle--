@@ -2960,7 +2960,7 @@
         const t = Math.min(1, (slot + 1) / bn);   /* 자리보다 한 칸 더 센 쪽으로 */
         const base = SD.nextAiFor(oldProf, used, W.recentAi || []);
         prof = SD.aiForRating(base, rating, t);
-        money = SD.aiEntryChips(prof, aliveChips);
+        money = SD.aiEntryChips(prof, aliveChips, { min: Math.max(1000, (T.base || 1000) * 2) });
       }
       p.nick = prof.name;
       p.prof = prof;

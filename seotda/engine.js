@@ -588,7 +588,11 @@
     }
     if (hi < lo) { const t = hi; hi = lo; lo = t; }
     const target = lo + (hi - lo) * rnd();
-    return Math.max(MIN, round100(Math.min(target, hi, top)));
+    let out = Math.max(MIN, round100(Math.min(target, hi, top)));
+    /* 최소 참가비(기준의 두 배)는 챙기되 3위를 넘기지 않는다 */
+    const minWanted = Math.max(MIN, Number(o.min) || 0);
+    if (out < minWanted) out = Math.max(MIN, Math.min(minWanted, hi));
+    return out;
   }
 
   function pickRaiseKey(acts, s, prof, p, ctx) {
