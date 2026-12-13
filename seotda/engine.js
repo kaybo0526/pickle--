@@ -234,6 +234,23 @@
 
   const round100 = (n) => Math.round(n / 100) * 100;
 
+  /** 금액대별 '깔끔한' 반올림 단위 — 사람이 부른 듯한 숫자를 만든다 */
+  function cleanStep(v) {
+    const a = Math.abs(Number(v) || 0);
+    if (a < 50000) return 100;
+    if (a < 200000) return 1000;
+    if (a < 1000000) return 5000;
+    if (a < 10000000) return 10000;
+    if (a < 100000000) return 100000;
+    if (a < 1000000000) return 1000000;
+    return 10000000;
+  }
+  function cleanRound(v) {
+    const n = Number(v) || 0;
+    const s = cleanStep(n);
+    return Math.round(n / s) * s;
+  }
+
   function baseStakeFor(chipsList) {
     if (!chipsList.length) return 1000;
     const avg = chipsList.reduce((s, v) => s + v, 0) / chipsList.length;
@@ -329,6 +346,68 @@
     { name: '여걸', face: '🦊', styleKey: 'bluff', aggr: 0.74, bluff: 0.54, tight: 0.36, lv: 4, skill: 0.93, bank: 300000, shark: true },
     { name: '신의손', face: '🃏', styleKey: 'calc', aggr: 0.54, bluff: 0.22, tight: 0.68, lv: 4, skill: 0.97, bank: 300000, shark: true },
   ].map((a) => Object.assign(a, { style: AI_STYLES[a.styleKey].name, styleName: AI_STYLES[a.styleKey].name }));
+
+  /* =========================================================
+     희귀 등급 — 아주 가끔(각 6%) 새로 들어오는 보스 · 은둔 고수
+     ----------------------------------------------------------------
+     보스       : 전용 풀 · 테이블 1위를 넘는 자금(1.25~1.6배) · 실력 0.92~0.98
+     은둔 고수 : 전용 풀 · 꼴찌보다 적은 소액 · 실력 0.90~0.97
+     ========================================================= */
+  const BOSS_POOL = [
+    { name: '구룡포 보스', face: '🐲', styleKey: 'bold' },
+    { name: '흑룡 회장', face: '🐉', styleKey: 'calc' },
+    { name: '남대문 큰형', face: '🦍', styleKey: 'read' },
+    { name: '제주 갑부', face: '🐗', styleKey: 'bluff' },
+    { name: '철마 갑수', face: '🦅', styleKey: 'bold' },
+  ];
+  const HERMIT_POOL = [
+    { name: '은둔 고수', face: '🧙', styleKey: 'calc' },
+    { name: '시골 노인', face: '👴', styleKey: 'read' },
+    { name: '백발 승부사', face: '🧓', styleKey: 'safe' },
+    { name: '산사의 노인', face: '⛩️', styleKey: 'calc' },
+    { name: '무명 달인', face: '🥷', styleKey: 'read' },
+  ];
+  const GRADE_INFO = {
+    boss: { key: 'boss', name: '보스', skill: [0.92, 0.98], chance: 0.06 },
+    hermit: { key: 'hermit', name: '은둔 고수', skill: [0.90, 0.97], chance: 0.06 },
+  };
+  const SPECIAL_CHANCE = { boss: GRADE_INFO.boss.chance, hermit: GRADE_INFO.hermit.chance };
+  const gradeNameOf = (prof) => (prof && prof.gradeName) || '';
+
+  /** 보스/은둔 고수 풀에서 이름 고르기 — 테이블 중복 금지, 최근 퇴장 캐릭터 뒤로 */
+  function nextSpecialFor(kind, usedNames, recentNames) {
+    const pool = kind === 'hermit' ? HERMIT_POOL : BOSS_POOL;
+    const used = new Set((usedNames || []).map((n) => String(n)));
+    const recent = new Set((recentNames || []).map((n) => String(n)));
+    let cands = pool.filter((a) => !used.has(a.name));
+    if (!cands.length) cands = pool.slice();
+    const fresh = cands.filter((a) => !recent.has(a.name));
+    const pick = fresh.length ? fresh : cands;
+    return pick[Math.floor(Math.random() * pick.length)];
+  }
+
+  /** 희귀 등급 프로필 — 표시 이름·얼굴·배지·최상위 실력을 정한다 */
+  function specialAiFor(kind, base, rating) {
+    const g = GRADE_INFO[kind === 'hermit' ? 'hermit' : 'boss'];
+    const src = base || (kind === 'hermit' ? HERMIT_POOL[0] : BOSS_POOL[0]);
+    const st = AI_STYLES[styleKeyOf(src)];
+    const b = bandForRating(rating);
+    const p = Object.assign({}, src);
+    p.styleKey = st.key;
+    p.style = st.name;
+    p.styleName = st.name;
+    p.skill = Math.round((g.skill[0] + Math.random() * (g.skill[1] - g.skill[0])) * 100) / 100;
+    p.aggr = clamp01(st.aggr + (kind === 'hermit' ? -0.03 : 0.06));
+    p.bluff = clamp01(st.bluff * (kind === 'hermit' ? 0.9 : 1.15));
+    p.tight = clamp01(st.tight + (kind === 'hermit' ? 0.05 : -0.03));
+    p.lv = kind === 'hermit' ? 3 : 4;
+    p.grade = g.key;
+    p.gradeName = g.name;
+    p.band = b.key;
+    p.bandName = b.name;
+    p.bank = kind === 'hermit' ? 20000 : 300000;
+    return p;
+  }
 
   /* 풀을 다 쓴 뒤에도 상대가 필요할 때 쓰는 이름 */
   const AI_EXTRA_NAMES = ['회장', '명인', '타짜', '고수', '보스', '선생'];
@@ -536,7 +615,8 @@
     const key = styleKeyOf(src);
     const st = AI_STYLES[key];
     const p = Object.assign({}, src);
-    p.skill = pick(b.skill);
+    /* 보스·은둔 고수는 어느 레이팅 대역에서도 '최상위 실력'을 유지한다 */
+    p.skill = src.grade ? src.skill : pick(b.skill);
     p.aggr = clamp01(pick(b.aggr) + ((src.aggr == null ? st.aggr : src.aggr) - st.aggr));
     p.bluff = clamp01(Math.max(0.02, pick(b.bluff) * ((src.bluff == null ? st.bluff : src.bluff) / st.bluff)));
     p.tight = clamp01(pick(b.tight) + ((src.tight == null ? st.tight : src.tight) - st.tight));
@@ -552,27 +632,88 @@
   const aiLevelName = (prof) => (prof && prof.bandName) || aiTierName(aiTier(prof));
 
   /**
+   * 기준 금액 언저리의 '자연스러운' 금액 — ±6~14% 편차 + 깔끔한 단위 반올림.
+   * avoid 안의 금액(다른 참가자의 쩐 등)과 정확히 같은 숫자는 한 칸씩 밀어 피한다.
+   * opts: { rnd, min, max, avoid }
+   */
+  function entryAmountNear(nominal, opts) {
+    const o = opts || {};
+    const rnd = typeof o.rnd === 'function' ? o.rnd : (typeof o.rnd === 'number' ? () => o.rnd : Math.random);
+    const nv = Math.max(0, Number(nominal) || 0);
+    if (!nv) return 0;
+    const minV = Number.isFinite(o.min) ? o.min : 1;
+    const maxV = Number.isFinite(o.max) ? o.max : Infinity;
+    const avoid = (o.avoid || []).map(Number).filter((v) => Number.isFinite(v) && v > 0);
+    const pct = 0.06 + rnd() * 0.08;                 /* 6~14% */
+    const dir = rnd() < 0.5 ? 1 : -1;
+    let v = nv * (1 + dir * pct);
+    if (v > maxV) v = nv * (1 - pct);                /* 위로 갈 자리가 없으면 아래로 */
+    if (v < minV) v = nv * (1 + pct);                /* 아래로 갈 자리가 없으면 위로 */
+    v = Math.min(maxV, Math.max(minV, v));
+    let out = cleanRound(v);
+    if (out > maxV) out = Math.floor(maxV / cleanStep(maxV)) * cleanStep(maxV);
+    if (out < minV) out = Math.ceil(minV / cleanStep(minV)) * cleanStep(minV);
+    return avoidAmount(out, avoid, minV, maxV);
+  }
+
+  /** avoid 안의 금액과 겹치면 같은 단위로 한 칸씩 밀어 겹치지 않게 한다 */
+  function avoidAmount(v, avoid, minV, maxV) {
+    const step = cleanStep(v);
+    const hit = (x) => avoid.some((a) => Math.abs(a - x) < 1);
+    if (!hit(v)) return v;
+    for (let k = 1; k <= 12; k++) {
+      const up = v + step * k;
+      if (up <= maxV && !hit(up)) return up;
+    }
+    for (let k = 1; k <= 12; k++) {
+      const dn = v - step * k;
+      if (dn >= minV && !hit(dn)) return dn;
+    }
+    return v;
+  }
+
+  /**
    * 파산한 AI 자리에 들어올 새 AI의 보유 쩐.
    * 판돈 인플레이션 방지 — 기본은 지금 테이블 생존자(나 포함) 기준
    *   · 생존자 3명 이상 : 3위와 꼴찌 사이(최하위권)
    *   · 생존자 2명      : 꼴찌(2위) 수준
    *   · 생존자 1명(나)  : 내 쩐의 60~80% 수준
    * 어느 경우에도 1·2위보다 많지 않고, 최소 참가비(1,000쩐)는 유지한다.
-   * opts.shark = true 이면 예외 — 1~2위급 자금을 들고 들어오는 큰손 도전자.
+   * 기준 금액과 똑같은 숫자는 넣지 않는다 — ±6~14% 편차 + 깔끔한 단위 반올림.
+   * opts.shark  = true : 1~2위급 자금을 들고 들어오는 큰손 도전자.
+   * opts.boss   = true : 테이블 1위를 넘는 압도적 자금(1.25~1.6배)의 보스.
+   * opts.hermit = true : 꼴찌보다 적은 소액이지만 최상위 실력인 은둔 고수.
    */
   function aiEntryChips(prof, chipsList, opts) {
     const o = opts || {};
     const rnd = typeof o.rnd === 'number' ? () => o.rnd : Math.random;
-    const round100 = (v) => Math.round(v / 100) * 100;
     const MIN = 1000;
     const list = (chipsList || []).map(Number).filter((v) => Number.isFinite(v) && v > 0).sort((a, b) => b - a);
     if (!list.length) return MIN;
     const n = list.length;
     const top = list[0];
+
+    /* 보스 — 테이블 1위를 넘는 압도적 자금 */
+    if (o.boss) {
+      const mult = 1.25 + rnd() * 0.35;                       /* 1.25~1.60배 */
+      let v = cleanRound(top * mult);
+      if (v <= top) v = top + cleanStep(top);
+      return avoidAmount(Math.max(MIN, v), list, MIN, Infinity);
+    }
+    /* 은둔 고수 — 꼴찌보다 적은 소액(꼴찌의 45~75%) */
+    if (o.hermit) {
+      const low = n > 1 ? list[n - 1] : Math.round(top * 0.6);
+      const mult = 0.45 + rnd() * 0.3;
+      let v = cleanRound(Math.max(MIN, low * mult));
+      if (v >= low) v = Math.max(MIN, low - cleanStep(low));
+      return avoidAmount(Math.max(MIN, v), list, MIN, Math.max(MIN, low - 1));
+    }
+
     if (o.shark) {
       const second = n > 1 ? list[1] : Math.round(top * 0.72);
       const target = second + (top - second) * (0.55 + rnd() * 0.4);
-      return Math.max(MIN, round100(Math.min(target, top * 1.05)));
+      const v = Math.min(cleanRound(target), cleanRound(top * 1.05));
+      return Math.max(MIN, v);
     }
     let hi;   // 넘지 않을 상한
     let lo;   // 밑돌지 않을 하한
@@ -587,12 +728,38 @@
       lo = Math.max(MIN, Math.round(top * 0.6));
     }
     if (hi < lo) { const t = hi; hi = lo; lo = t; }
-    const target = lo + (hi - lo) * rnd();
-    let out = Math.max(MIN, round100(Math.min(target, hi, top)));
-    /* 최소 참가비(기준의 두 배)는 챙기되 3위를 넘기지 않는다 */
     const minWanted = Math.max(MIN, Number(o.min) || 0);
-    if (out < minWanted) out = Math.max(MIN, Math.min(minWanted, hi));
-    return out;
+    /* 상한과 하한이 사실상 같은 좁은 밴드(2명 남음·3위=꼴찌)에서는
+       똑같은 숫자를 피해 6~14% 낮은 금액으로 들어온다 */
+    const narrow = (hi - lo) < Math.max(100, cleanStep(hi) * 3);
+    let out;
+    if (narrow) {
+      const pct = 0.06 + rnd() * 0.08;
+      out = cleanRound(lo * (1 - pct));
+      if (out >= lo) out = Math.max(MIN, lo - cleanStep(lo));
+    } else {
+      /* 하한~상한 사이 기준점에서 ±6~14% — 상한(3위)은 넘지 않게 방향을 고른다 */
+      const nominal = lo + (hi - lo) * rnd();
+      const pct = 0.06 + rnd() * 0.08;
+      const up = nominal * (1 + pct);
+      const dn = nominal * (1 - pct);
+      const preferUp = rnd() < 0.55;
+      if (preferUp && up <= hi) out = up;
+      else if (dn >= lo) out = dn;
+      else if (up <= hi) out = up;
+      else out = nominal;                        /* 밴드가 좁아 편차를 넣을 자리가 없을 때 */
+      out = cleanRound(out);
+      out = Math.min(hi, Math.max(lo, out));
+      out = avoidAmount(out, list, Math.max(MIN, lo), hi);
+    }
+    /* 최소 참가비(기준의 두 배)는 챙기되 3위를 넘기지 않는다 */
+    if (out < minWanted && hi >= minWanted) {
+      out = entryAmountNear(Math.min(minWanted * 1.06, hi), {
+        rnd, min: Math.min(minWanted, hi), max: hi, avoid: list.concat([minWanted]),
+      });
+    }
+    out = Math.max(MIN, Math.min(out, hi));
+    return avoidAmount(out, list, MIN, hi);
   }
 
   function pickRaiseKey(acts, s, prof, p, ctx) {
@@ -776,6 +943,8 @@
   window.SD = {
     MAX_RAISES_PER_ROUND, AI_POOL, SHARK_POOL, AI_STYLES, AI_EXTRA_NAMES, aiTier, aiTierName,
     nextAiFor, nextSharkFor, aiEntryChips, styleKeyOf, styleNameOf,
+    entryAmountNear, cleanRound, cleanStep, avoidAmount,
+    BOSS_POOL, HERMIT_POOL, GRADE_INFO, SPECIAL_CHANCE, nextSpecialFor, specialAiFor, gradeNameOf,
     LADDER, TIER_LABEL, ACTION_LABELS,
     makeDeck, shuffle, evalPair, comboOptions, autoExclude, handFor,
     applyConditionals, gusaTrigger, strengthOf, rankPos, expectedTargets,
