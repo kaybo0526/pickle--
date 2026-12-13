@@ -396,7 +396,7 @@
       const sz = p.cards.length >= 3 ? 'xs' : (narrow ? 'xs' : short ? 'sm' : 'md');
       syncCards(el.querySelector('.seat-cards'), vc, sz, ups, p.finalMode ? -1 : p.open);
       const badge = el.querySelector('.seat-badge');
-      const sitOut = p.folded && p.sitOut && T.carry;
+      const sitOut = p.folded && p.sitOut;   // 재경기 관전(동점 무승부 제외자 포함)
       const st = sitOut ? '관전' : p.folded ? '다이' : p.allIn ? '올인' : '';
       badge.textContent = st;
       badge.hidden = !st;
