@@ -7,7 +7,7 @@
 <title>섯다 · 멀티 대전</title>
 <meta name="description" content="링크만 열면 바로 함께 하는 실시간 멀티 섯다 — 2장 패방 · 3장 패방 · AI 연습">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2312240f'/%3E%3Ctext x='32' y='45' font-size='32' font-weight='900' text-anchor='middle' fill='%23e9c877' font-family='serif'%3E%E7%87%BB%3C/text%3E%3C/svg%3E">
-<link rel="stylesheet" href="styles.css?v=20261213b4">
+<link rel="stylesheet" href="styles.css?v=20261213c1">
 </head>
 <body>
 <div id="app">
@@ -223,6 +223,27 @@
             </div>
           </div>
 
+          <div class="jjogioverlay" id="jjogiOverlay" hidden>
+            <div class="jjogibox">
+              <div class="jg-head">
+                <b id="jgTitle">쪼기!</b>
+                <span id="jgSub">두 번째 장 — 밀어서 까보세요</span>
+              </div>
+              <div class="jg-stage">
+                <div class="jg-card" id="jgCard">
+                  <div class="jg-back"><span>섯</span></div>
+                  <div class="jg-face" id="jgFace"></div>
+                  <div class="jg-edge" aria-hidden="true"></div>
+                </div>
+              </div>
+              <div class="jg-meter"><i id="jgFill"></i><b id="jgPct">0%</b></div>
+              <div class="jg-foot">
+                <span>카드를 누르거나 오른쪽으로 밀어서 까세요 · 시간이 지나면 자동으로 까집니다</span>
+                <button class="btn ghost" id="jgSkip" type="button">바로 까기</button>
+              </div>
+            </div>
+          </div>
+
           <div class="resultcard" id="resultCard" hidden></div>
         </div>
       </div>
@@ -237,9 +258,9 @@
             <div class="hp-empty">패가 오면 여기서 바로 비교됩니다</div>
           </div>
         </section>
-        <section class="logpanel">
-          <div class="log-head">배팅 로그</div>
-          <div class="log-list" id="logList"></div>
+        <section class="rankpanel">
+          <div class="rp-head">손익 순위 <span>이번 판부터 누적</span></div>
+          <div class="rp-list" id="rankList"></div>
         </section>
       </aside>
     </div>
@@ -308,10 +329,10 @@
 
 <div class="toast" id="toast"></div>
 
-<script src="mqtt.min.js?v=20261213b4"></script>
-<script src="cards.js?v=20261213b4"></script>
-<script src="engine.js?v=20261213b4"></script>
-<script src="net.js?v=20261213b4"></script>
-<script src="app.js?v=20261213b4"></script>
+<script src="mqtt.min.js?v=20261213c1"></script>
+<script src="cards.js?v=20261213c1"></script>
+<script src="engine.js?v=20261213c1"></script>
+<script src="net.js?v=20261213c1"></script>
+<script src="app.js?v=20261213c1"></script>
 </body>
 </html>

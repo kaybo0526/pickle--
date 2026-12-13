@@ -113,6 +113,9 @@
     boom: () => { tone(58, 0.52, 'sine', 0.24, 34); noiseBurst(0.3, 0.17, 520, 0.6); },
     whoosh: () => { noiseBurst(0.16, 0.07, 1200, 0.5); },
     spark: () => { noiseBurst(0.12, 0.05, 4200, 1.6); tone(2400, 0.05, 'square', 0.014); },
+    flip: () => { noiseBurst(0.05, 0.12, 2800, 1.15); tone(720, 0.08, 'triangle', 0.03); },
+    peel: (k) => { tone(360 + (k || 0) * 720, 0.045, 'triangle', 0.011); },
+    thick: () => { tone(140, 0.22, 'sine', 0.12, 90); noiseBurst(0.12, 0.06, 900, 0.7); },
   };
 
   /* ---------------------------------------------------------
@@ -225,6 +228,7 @@
   let VIEW = { role: null, myId: null, room: null };
   let ACT = null;            // 현재 내 액션 대기
   let G = { stop: false, nextTimer: null, nextLeft: 0 };
+  const JJ = { on: false, idx: -1, p: 0, hand: null, above: false, raf: 0, auto: null, iv: null, done: null, handNo: -1 };
   const TIMER = { kind: null, id: null, ms: 0, at: 0, total: 0 };
 
   const myPlayer = () => (T && T.players ? T.players.find((p) => p.id === VIEW.myId) : null);
@@ -246,6 +250,7 @@
       folded: false, allIn: false, acted: false, sel: null, ready: false,
       connected: true, revealed: false, winner: false, showHand: '', isBot: false, prof: null,
       open: null, pick: null, locked: false,
+      sitOut: false, revN: 0, finalMode: false, final: null, profit: null,
     }, o);
   }
 
@@ -295,11 +300,44 @@
     });
   }
 
+  /*
+     화면에 보이는 카드 배열.
+     - 쇼다운에서는 최종 조합 2장만, 한 장씩(p.revN) 공개
+     - 다이한 사람의 패는 다른 사람에게 절대 보이지 않음
+     - 쪼기 중인 내 카드는 다 깔 때까지 뒷면
+  */
   function visibleCards(p) {
     if (!p) return [];
-    if (p.id === VIEW.myId) return p.cards;
-    if (T.revealAll || p.revealed) return p.cards;
+    if (p.finalMode && p.final) {
+      // 쇼다운: 최종 조합 2장만 — 까졌는지는 upMask로 따로 판단한다
+      return [p.final[0], p.final[1]];
+    }
+    if (p.id === VIEW.myId) {
+      const cards = p.cards.slice();
+      if (JJ.on && JJ.idx >= 0 && JJ.idx < cards.length) cards[JJ.idx] = null;
+      return cards;
+    }
+    if (p.folded) return p.cards.map(() => null);
+    if (T && (T.revealAll || p.revealed)) return p.cards;
     return p.cards.map((c, i) => (p.open === i ? c : null));
+  }
+
+  /* 각 자리의 카드가 앞면인지 (쇼다운 한 장씩 공개) */
+  function upMask(p) {
+    if (p.finalMode && p.final) {
+      if (p.id === VIEW.myId) return [true, true];
+      return [p.revN >= 1, p.revN >= 2];
+    }
+    return visibleCards(p).map((c) => !!c);
+  }
+
+  /* 방에 뿌리는 카드(공개된 것만) */
+  function stateCardsOf(p) {
+    if (p.finalMode && p.final) {
+      return [p.revN >= 1 ? p.final[0] : null, p.revN >= 2 ? p.final[1] : null];
+    }
+    if (T.revealAll || p.revealed) return p.cards;
+    return p.cards.map((c, i) => (p.open === i && !p.folded ? c : null));
   }
 
   /* ---------------------------------------------------------
@@ -348,21 +386,24 @@
       el.style.top = Math.max(1, pt.y - (short ? 15 : 0)) + '%';
       el.querySelector('.ch').textContent = fmt(p.chips) + '쩐';
       el.querySelector('.nm').textContent = p.nick;
-      const ups = visibleCards(p).map((c) => !!c);
+      const vc = visibleCards(p);
+      const ups = upMask(p);
       const sz = p.cards.length >= 3 ? 'xs' : (short ? 'sm' : 'md');
-      syncCards(el.querySelector('.seat-cards'), visibleCards(p), sz, ups, p.open);
+      syncCards(el.querySelector('.seat-cards'), vc, sz, ups, p.finalMode ? -1 : p.open);
       const badge = el.querySelector('.seat-badge');
-      const st = p.folded ? '다이' : p.allIn ? '올인' : '';
+      const sitOut = p.folded && p.sitOut && T.carry;
+      const st = sitOut ? '관전' : p.folded ? '다이' : p.allIn ? '올인' : '';
       badge.textContent = st;
       badge.hidden = !st;
       badge.classList.toggle('allin', !p.folded && p.allIn);
+      badge.classList.toggle('sitout', !!sitOut);
       el.querySelector('.hn').textContent = p.showHand || '';
       const showBet = p.roundCommitted > 0 && !p.folded && T.phase === 'betting';
       el.querySelector('.bet').textContent = showBet ? '+' + fmt(p.roundCommitted) : '';
       el.classList.toggle('turn', T.phase === 'betting' && T.turnId === p.id);
       el.classList.toggle('folded', p.folded);
       el.classList.toggle('winner', !!p.winner);
-      el.classList.toggle('openmark', p.open != null && !p.folded);
+      el.classList.toggle('openmark', p.open != null && !p.folded && !p.finalMode);
       el.querySelector('.seat-timer i').style.width = (TIMER.id === p.id ? timerPct() : 100) + '%';
     });
   }
@@ -386,8 +427,8 @@
     const bet = me.roundCommitted > 0 ? `이번 라운드 +${fmt(me.roundCommitted)}` : (me.committed > 0 ? `누적 ${fmt(me.committed)}` : '');
     $('#meBet').textContent = bet;
     const cards = visibleCards(me);
-    const ups = cards.map((c) => !!c);
-    syncCards($('#meCards'), cards, 'lg', ups, me.open);
+    const ups = upMask(me);
+    syncCards($('#meCards'), cards, 'lg', ups, me.finalMode ? -1 : me.open);
 
     // 내 패 이름
     const sealed = cards.some((c) => !c);
@@ -407,7 +448,7 @@
     // 3장 조합
     const row = $('#comboRow');
     row.innerHTML = '';
-    if (T.mode === 3 && me.cards.length === 3 && me.cards.every(Boolean)) {
+    if (T.mode === 3 && me.cards.length === 3 && me.cards.every(Boolean) && !JJ.on) {
       const opts = SD.comboOptions(me.cards);
       const auto = SD.autoExclude(me.cards);
       const cur = me.sel == null ? auto : me.sel;
@@ -431,8 +472,8 @@
     return s;
   }
 
-  /* ---- 판돈 화력 단계 ---- */
-  const FIRE_LABEL = ['', '열기', '불꽃', '대화재'];
+  /* ---- 판돈 단계 — 큰 판(빨간 불꽃) / 매우 큰 판(파란 불꽃) ---- */
+  const FIRE_LABEL = ['', '큰 판', '매우 큰 판'];
   function potRatio() {
     if (!T) return 0;
     return potTotal() / Math.max(1, (T.base || 1000) * Math.max(2, T.players.length));
@@ -440,9 +481,8 @@
   function fireLevel() {
     if (!T) return 0;
     const r = potRatio();
-    if (r >= 4.5) return 3;
-    if (r >= 2.2) return 2;
-    if (r >= 1.25) return 1;
+    if (r >= 3.0) return 2;
+    if (r >= 1.5) return 1;
     return 0;
   }
   let lastFireLvl = 0;
@@ -456,7 +496,9 @@
     if (pot) {
       pot.classList.toggle('fire1', lvl === 1);
       pot.classList.toggle('fire2', lvl === 2);
-      pot.classList.toggle('fire3', lvl === 3);
+      pot.classList.toggle('fire3', false);
+      pot.classList.toggle('bigpot', lvl >= 1);
+      pot.classList.toggle('bluepot', lvl === 2);
     }
     const st = $('#potStage');
     if (st) {
@@ -467,7 +509,7 @@
       sfx.fire();
       const f = $('#felt');
       if (f) {
-        f.classList.remove('heat' + lvl);
+        f.classList.remove('heat1', 'heat2');
         void f.offsetWidth;
         f.classList.add('heat' + lvl);
         setTimeout(() => f.classList.remove('heat' + lvl), 900);
@@ -477,7 +519,7 @@
     lastFireLvl = lvl;
     const map = {
       idle: '준비', deal: '패 나누는 중', check: '패 확인', open: '공개 카드 선택',
-      betting: `${T.round}라운드 베팅`, combo: '조합 선택', showdown: '패 공개', result: '결과',
+      betting: `${T.round}라운드 베팅`, combo: '조합 선택', jjogi: '쪼기', showdown: '패 공개', result: '결과',
     };
     let txt = map[T.phase] || '준비';
     if (T.carry) txt = '재경기 · ' + txt;
@@ -485,6 +527,7 @@
     $('#roundPill').textContent = txt;
     $('#roundPill').classList.toggle('live', T.phase === 'betting');
     $('#roundPill').classList.toggle('hot', T.phase === 'showdown' || (lvl >= 2 && T.phase !== 'result'));
+    $('#potBox').classList.toggle('hotpot', T.phase === 'showdown');
     $('#gHand').textContent = T.handNo ? T.handNo + '판' : '';
     $('#gMode').textContent = T.mode + '장';
     $('#gStake').textContent = '기준 ' + fmt(T.base) + '쩐';
@@ -513,6 +556,7 @@
         const cur = byId(T.turnId);
         hint.innerHTML = cur ? `<span class="thinking">${escapeHTML(cur.nick)}</span> 베팅 중…` : '진행 중…';
       } else if (T.phase === 'check') hint.textContent = '패를 확인하세요…';
+      else if (T.phase === 'jjogi') hint.textContent = '카드를 쪼는 중…';
       else if (T.phase === 'deal') hint.textContent = '패를 나누는 중…';
       else if (T.phase === 'showdown') hint.textContent = '패를 까는 중…';
       else if (T.phase === 'result') hint.textContent = '';
@@ -541,6 +585,7 @@
 
   function renderLog() {
     const el = $('#logList');
+    if (!el || !T) return;
     const rows = T.log.slice(-40);
     el.innerHTML = rows.map((r) => {
       if (r.sys) return `<div class="logrow sys">${escapeHTML(r.sys)}</div>`;
@@ -553,15 +598,45 @@
     el.scrollTop = el.scrollHeight;
   }
 
+  /* ---- 누적 손익 순위표 ---- */
+  function profitOf(p) {
+    if (!p) return 0;
+    if (VIEW.role === 'guest' && p.profit != null) return p.profit;
+    const base = (T && T._session && T._session[p.id] != null) ? T._session[p.id] : p.chips - (p.profit || 0);
+    return p.chips - base;
+  }
+
+  function renderRank() {
+    const el = $('#rankList');
+    if (!el || !T) return;
+    const rows = T.players.map((p) => ({ p, d: profitOf(p) }))
+      .sort((a, b) => b.d - a.d || a.p.nick.localeCompare(b.p.nick));
+    const max = Math.max(1, ...rows.map((r) => Math.abs(r.d)));
+    const sig = rows.map((r) => r.p.id + ':' + r.d).join(',') + '|' + VIEW.myId;
+    if (el.dataset.sig === sig) return;
+    el.dataset.sig = sig;
+    el.innerHTML = rows.map((r, i) => {
+      const me = r.p.id === VIEW.myId;
+      const cls = r.d > 0 ? 'plus' : r.d < 0 ? 'minus' : 'even';
+      return `<div class="rp-row ${cls}${me ? ' me' : ''}">
+        <span class="rp-rk r${i + 1}">${i + 1}</span>
+        <span class="rp-nm">${escapeHTML(r.p.nick)}${me ? ' <i>나</i>' : ''}</span>
+        <span class="rp-d">${r.d > 0 ? '+' : ''}${fmt(r.d)}</span>
+        <span class="rp-bar"><i style="width:${clamp((Math.abs(r.d) / max) * 100, 2, 100)}%"></i></span>
+      </div>`;
+    }).join('');
+  }
+
   function renderGame() {
     if (!T) return;
     renderCenter();
     renderSeats();
     renderMe();
     renderActions();
-    renderLog();
+    renderRank();
     renderHandPanel();
     renderChoice();
+    renderJjogi();
     $('#gRoom').textContent = VIEW.room ? VIEW.room.name : (VIEW.role === 'solo' ? '연습모드' : '섯다');
     $('#gSound').textContent = W.muted ? '🔇' : '🔊';
     const me = myPlayer();
@@ -575,21 +650,56 @@
     }
   }
 
-  /* ---- 내 패 vs 족보 ---- */
+  /* ---- 내 패 vs 족보 (전체 족보 스크롤 + 특수패 설명) ---- */
+  function specialExplain(h) {
+    if (!h || !h.flag) return '';
+    if (h.flag === 'ttaengjabi') {
+      return `<div class="hp-special">
+        <div class="hps-head"><b>특수패 · 땡잡이</b><span>3광 + 7열</span></div>
+        <p><em>이기는 패</em> 상대 패에 <b>1~9땡</b>이 있으면 9땡급으로 올라서 이깁니다.</p>
+        <p><em>지는 패</em> <b>장땡·광땡</b>, 그리고 세륙~9끗에는 집니다.</p>
+        <p><em>끗 처리</em> 상대에게 땡이 없으면 <b>망통(0끗)</b>으로 처리됩니다.</p>
+      </div>`;
+    }
+    if (h.flag === 'amhaeng') {
+      return `<div class="hp-special">
+        <div class="hps-head"><b>특수패 · 암행어사</b><span>4열 + 7열</span></div>
+        <p><em>이기는 패</em> 상대에게 <b>13·18광땡</b>이 있으면 18광땡급으로 올라서 이깁니다.</p>
+        <p><em>지는 패</em> <b>38광땡</b>과 다른 모든 족보에는 집니다.</p>
+        <p><em>끗 처리</em> 조건이 맞지 않으면 <b>1끗</b>으로 처리됩니다.</p>
+      </div>`;
+    }
+    if (h.flag === 'gusa') {
+      const meong = h.gusaType === 'meong';
+      return `<div class="hp-special">
+        <div class="hps-head"><b>특수패 · ${meong ? '멍텅구리 구사' : '구사'}</b><span>${meong ? '4열 + 9열' : '4 + 9'}</span></div>
+        <p><em>이기는 패</em> 가장 높은 패가 <b>${meong ? '9땡' : '알리'}</b> 이하이면 판을 다시 엎어(재경기) 버립니다.</p>
+        <p><em>지는 패</em> 그보다 높은 패(장땡·광땡 등)에는 집니다.</p>
+        <p><em>끗 처리</em> 끗으로 계산하면 4+9=13 → <b>3끗</b>입니다. 조건이 맞지 않으면 3끗짜리 패입니다.</p>
+      </div>`;
+    }
+    return '';
+  }
+
   function renderHandPanel() {
     const body = $('#hpBody');
     const tier = $('#hpTier');
     const me = myPlayer();
     if (!me || !me.cards.length) {
+      body.dataset.sig = '';
       tier.textContent = '—';
       tier.className = 'hp-tier';
       body.innerHTML = '<div class="hp-empty">패가 오면 여기서 바로 비교됩니다</div>';
       return;
     }
-    const seen = me.cards.map((c) => !!c);
+    const seen = visibleCards(me).map((c) => !!c);
+    if (JJ.on) { renderPeekPreview(me); return; }
     if (seen.filter(Boolean).length < 2) { renderExpected(me); return; }
     const h = SD.handFor(me);
     if (!h) { body.innerHTML = '<div class="hp-empty">계산 중…</div>'; return; }
+    const sig = h.name + '|' + h.value + '|' + (me.sel == null ? 'a' : me.sel) + '|' + me.cards.map((c) => (c ? c.id : 'x')).join(',');
+    if (body.dataset.sig === sig) return;
+    body.dataset.sig = sig;
     const pos = SD.rankPos(h);
     const total = SD.LADDER.length;
     tier.className = 'hp-tier';
@@ -598,17 +708,16 @@
     if (pos === -2) {
       body.innerHTML = `
         <div class="hp-now special"><b>${h.name}</b><span class="hp-sub">${h.sub}</span></div>
-        <p class="hp-note">가장 높은 패가 낮으면 판을 다시 엎습니다. 족보 순위 밖의 패입니다.</p>`;
+        <p class="hp-note">가장 높은 패가 낮으면 판을 다시 엎습니다. 족보 순위 밖의 패입니다.</p>
+        ${specialExplain(h)}`;
       return;
     }
     const pct = Math.round((pos / (total - 1)) * 100);
+    /* 전체 족보 — 위아래로 스크롤해서 다 볼 수 있다 */
     let rows = '';
-    let above = false, below = false;
-    for (let i = Math.max(0, pos - 2); i <= Math.min(total - 1, pos + 2); i++) {
+    for (let i = 0; i < total; i++) {
       const e = SD.LADDER[i];
-      if (i < pos && !above) { rows += '<div class="hp-group">▲ 나를 이기는 패</div>'; above = true; }
-      if (i > pos && !below) { rows += '<div class="hp-group">▼ 내가 이기는 패</div>'; below = true; }
-      rows += `<div class="hp-row ${i === pos ? 'cur' : (i < pos ? 'above' : 'below')}">
+      rows += `<div class="hp-row ${i === pos ? 'cur' : (i < pos ? 'above' : 'below')}" data-pos="${i}">
         <span class="rk">${i + 1}</span><span class="nm">${e.n}</span>
         ${e.cond ? '<span class="cd">조건</span>' : ''}
         ${i === pos ? '<span class="mebadge">내 패</span>' : ''}
@@ -626,21 +735,58 @@
       </div>
       <div class="hp-meter"><i style="width:${clamp(100 - pct, 3, 100)}%"></i></div>
       <div class="hp-meter-lab"><span>최강</span><span>${total}개 중 ${pos + 1}번째</span><span>최약</span></div>
-      <div class="hp-ladder">${rows}</div>
-      <div class="hp-count">위로 <b>${pos}</b>개 · 아래로 <b>${total - pos - 1}</b>개</div>
+      ${specialExplain(h)}
+      <div class="hp-ladder-head"><span class="up">▲ 나를 이기는 패 <b>${pos}</b></span><span class="dn">▼ 내가 이기는 패 <b>${total - pos - 1}</b></span></div>
+      <div class="hp-ladder" id="hpLadder">${rows}</div>
+      <div class="hp-count">족보 전체 ${total}개 · 위아래로 스크롤해 확인하세요</div>
       ${cond}
-      ${T.mode === 3 && me.cards.length === 3 ? '<div class="hp-note">3장 중 최고 조합으로 비교 중 — 아래에서 조합을 바꿀 수 있습니다.</div>' : ''}`;
+      ${T.mode === 3 && me.cards.length === 3 ? '<div class="hp-note">3장 중 고른 두 장으로 비교 중 — 아래에서 조합을 바꿀 수 있습니다.</div>' : ''}`;
+    const lad = $('#hpLadder');
+    const cur = body.querySelector('.hp-row.cur');
+    if (lad && cur) lad.scrollTop = Math.max(0, cur.offsetTop - lad.clientHeight / 2 + cur.offsetHeight / 2);
+  }
+
+  /* 쪼기 중: 아직 안 깐 카드는 계산에서 뺀다(패가 미리 새지 않게) */
+  function renderPeekPreview(p) {
+    const body = $('#hpBody');
+    const tier = $('#hpTier');
+    const known = visibleCards(p).filter(Boolean);
+    const sig = 'jj|' + known.map((c) => c.id).join(',');
+    if (body.dataset.sig === sig) return;
+    body.dataset.sig = sig;
+    tier.className = 'hp-tier';
+    tier.textContent = '쪼는 중';
+    let now = '';
+    if (known.length >= 2) {
+      const h = SD.evalPair(known[0], known[1]);
+      now = `<div class="hp-now expect">
+        <div class="hp-mini">${known.map((c) => C.miniHTML(c)).join('')}
+          <div class="hp-expect-txt"><span class="hp-lab">보이는 두 장</span><b>${h ? h.name : '—'}</b>
+          <span class="hp-sub">${h ? h.sub : ''}</span></div></div></div>`;
+    }
+    body.innerHTML = `${now}
+      <div class="hp-empty">카드를 쪼는 중… 다 까면 전체 족보와 비교가 나옵니다.</div>`;
   }
 
   function renderExpected(p) {
-    const first = p.cards[0];
-    if (!first) return;
+    const body = $('#hpBody');
+    const first = visibleCards(p)[0];
+    if (!first) {
+      body.dataset.sig = '';
+      body.innerHTML = '<div class="hp-empty">패를 기다리는 중…</div>';
+      $('#hpTier').className = 'hp-tier';
+      $('#hpTier').textContent = '—';
+      return;
+    }
     const md = C.monthOf(first);
     const targets = SD.expectedTargets(first).slice(0, 5);
     const tier = $('#hpTier');
+    const sig = 'exp|' + first.id;
+    if (body.dataset.sig === sig) return;
+    body.dataset.sig = sig;
     tier.className = 'hp-tier expect';
     tier.textContent = first.month + '월 ' + md.name;
-    $('#hpBody').innerHTML = `
+    body.innerHTML = `
       <div class="hp-now expect">
         <div class="hp-mini">${C.miniHTML(first)}
           <div class="hp-expect-txt"><span class="hp-lab">현재 1장</span><b>${first.name}</b>
@@ -727,6 +873,233 @@
   function hideChoice() {
     const el = $('#choiceOverlay');
     if (el) el.hidden = true;
+  }
+
+  /* ---------------------------------------------------------
+     쪼기 — 카드를 밀어서 까는 긴장 연출 (내 화면 전용)
+     - 재경기 2번째 장, 3장 패방 3번째 장을 받을 때
+     - 결과가 끗보다 높으면 내 화면에만 테두리 조명 + “섯다!”
+     - 끗 이하면 김빠지는 연출
+     --------------------------------------------------------- */
+  const JJOGI_SEC = 5;
+
+  function bestHandOf(p) {
+    if (!p || !p.cards || p.cards.length < 2) return null;
+    if (p.cards.length === 2) return SD.handFor(p);
+    let best = null;
+    for (const o of SD.comboOptions(p.cards)) {
+      if (!best || o.hand.baseValue > best.baseValue) best = o.hand;
+    }
+    return best;
+  }
+
+  function isAboveKkut(h) {
+    if (!h) return false;
+    return h.kind === 'ttaeng' || h.kind === 'gwangttaeng' || h.kind === 'special'
+      || h.flag === 'amhaeng' || h.flag === 'ttaengjabi';
+  }
+
+  function jjogiSet(p) {
+    const prev = JJ.p;
+    JJ.p = clamp(p, 0, 100);
+    const card = $('#jgCard');
+    if (card) {
+      card.style.setProperty('--p', JJ.p.toFixed(1) + '%');
+      card.classList.toggle('peel', JJ.p > 1);
+    }
+    const fill = $('#jgFill');
+    if (fill) fill.style.width = JJ.p.toFixed(1) + '%';
+    const box = $('.jjogibox');
+    if (box) box.classList.toggle('hot', JJ.p >= 60);
+    const pct = $('#jgPct');
+    if (pct) pct.textContent = Math.round(JJ.p) + '%';
+    if (JJ.p > prev + 8) sfx.peel(JJ.p / 100);
+  }
+
+  function jjogiShow(card, title, sub) {
+    const el = $('#jjogiOverlay');
+    if (!el || !card) return false;
+    el.hidden = false;
+    const t = $('#jgTitle'); if (t) t.textContent = title || '쪼기!';
+    const s = $('#jgSub'); if (s) s.textContent = sub || '';
+    const f = $('#jgFace'); if (f) f.innerHTML = C.faceHTML(card);
+    const b = $('#jgBack'); if (b) b.innerHTML = '<span>섯</span>';
+    jjogiSet(0);
+    return true;
+  }
+
+  function jjogiClose() {
+    clearTimeout(JJ.auto);
+    clearInterval(JJ.iv);
+    if (JJ.raf) cancelAnimationFrame(JJ.raf);
+    JJ.raf = 0; JJ.auto = null; JJ.iv = null; JJ.done = null;
+    JJ.on = false; JJ.idx = -1; JJ.owner = null;
+    const el = $('#jjogiOverlay');
+    if (el) el.hidden = true;
+  }
+
+  function jjogiVerdict(h, above) {
+    const zone = $('#meZone');
+    const felt = $('#felt');
+    if (above) {
+      bigBanner('섯다!', h ? h.name + ' · ' + h.sub : '');
+      flashBoard('gold');
+      sfx.big();
+      setTimeout(() => sfx.special(), 80);
+      setTimeout(() => sfx.boom(), 240);
+      shakeFelt('soft');
+      if (zone) {
+        zone.classList.remove('jjogi-drop');
+        zone.classList.add('jjogi-glow');
+        setTimeout(() => zone.classList.remove('jjogi-glow'), 4800);
+      }
+      if (felt) {
+        felt.classList.remove('glow');
+        void felt.offsetWidth;
+        felt.classList.add('glow');
+        setTimeout(() => felt.classList.remove('glow'), 4800);
+      }
+      for (let i = 0; i < 12; i++) sparkAt(zone, i);
+    } else {
+      bigBanner('끗…', h ? h.name + ' · ' + h.sub : '');
+      sfx.sigh();
+      sfx.thick();
+      if (zone) {
+        zone.classList.remove('jjogi-glow');
+        zone.classList.add('jjogi-drop');
+        setTimeout(() => zone.classList.remove('jjogi-drop'), 3600);
+      }
+    }
+  }
+
+  /* 방장·연습모드: 내 차례의 쪼기를 직접 진행 */
+  function jjogiPhase(opt) {
+    return new Promise((resolve) => {
+      const me = myPlayer();
+      if (!me || me.cards.length < 2) { resolve(); return; }
+      JJ.owner = 'host';
+      JJ.on = true;
+      JJ.idx = me.cards.length - 1;
+      JJ.hand = bestHandOf(me);
+      JJ.above = isAboveKkut(JJ.hand);
+      JJ.handNo = T.handNo;
+      T.phase = 'jjogi';
+      sync();
+      const sec = (opt && opt.sec) || JJOGI_SEC;
+      if (!jjogiShow(me.cards[JJ.idx], (opt && opt.title) || '쪼기!', (opt && opt.sub) || '')) {
+        JJ.on = false; JJ.idx = -1; JJ.owner = null;
+        resolve();
+        return;
+      }
+      const ms = sec * 1000;
+      setTimer('jjogi', null, ms, ms);
+      const end = performance.now() + ms;
+      let done = false;
+      const finish = () => {
+        if (done) return;
+        done = true;
+        const h = JJ.hand;
+        const above = JJ.above;
+        jjogiClose();
+        clearTimer('jjogi');
+        sync();
+        jjogiVerdict(h, above);
+        resolve();
+      };
+      JJ.done = finish;
+      JJ.iv = setInterval(() => {
+        const left = Math.max(0, end - performance.now());
+        setTimer('jjogi', null, left, ms);
+        if (VIEW.role === 'host') Net.sendRoom({ t: 'timer', kind: 'jjogi', ms: left, total: ms });
+      }, 250);
+      JJ.auto = setTimeout(() => {
+        const t0 = performance.now();
+        const from = JJ.p;
+        const step = () => {
+          const k = Math.min(1, (performance.now() - t0) / 650);
+          jjogiSet(from + (100 - from) * k);
+          if (k < 1) JJ.raf = requestAnimationFrame(step);
+          else finish();
+        };
+        step();
+      }, Math.max(500, ms - 850));
+    });
+  }
+
+  /* 게스트: 방장이 연 쪼기 단계를 내 화면에서도 재현 */
+  function startGuestJjogi() {
+    const mine = myPlayer();
+    if (!mine || !T) return;
+    const n = (MY.cards && MY.cards.length) ? MY.cards.length : mine.cards.length;
+    if (!MY.cards || MY.cards.length < n || n < 2) {
+      setTimeout(() => { if (T && T.phase === 'jjogi' && !JJ.on) startGuestJjogi(); }, 220);
+      return;
+    }
+    const full = Object.assign({}, mine, { cards: MY.cards.slice() });
+    const h = bestHandOf(full);
+    JJ.owner = 'guest';
+    JJ.on = true;
+    JJ.idx = n - 1;
+    JJ.handNo = T.handNo;
+    if (!jjogiShow(MY.cards[n - 1], '쪼기!', '')) { JJ.on = false; JJ.idx = -1; return; }
+    let done = false;
+    JJ.done = () => {
+      if (done) return;
+      done = true;
+      JJ.on = false; JJ.idx = -1; JJ.owner = null; JJ.done = null;
+      const el = $('#jjogiOverlay'); if (el) el.hidden = true;
+      clearTimeout(JJ.auto);
+      renderMe(); renderHandPanel();
+      jjogiVerdict(h, isAboveKkut(h));
+    };
+    JJ.auto = setTimeout(() => {
+      if (JJ.on && JJ.owner === 'guest') {
+        jjogiSet(100);
+        if (JJ.done) JJ.done();
+      }
+    }, 3200);
+  }
+
+  function renderJjogi() {
+    const el = $('#jjogiOverlay');
+    if (!el || !T) return;
+    if (T.phase !== 'jjogi') {
+      if (JJ.owner === 'guest' && JJ.on) jjogiClose();
+      return;
+    }
+    if (VIEW.role !== 'guest') return;
+    if (JJ.on && JJ.handNo === T.handNo) return;
+    startGuestJjogi();
+  }
+
+  function bindJjogi() {
+    const card = $('#jgCard');
+    if (!card) return;
+    let drag = null;
+    card.addEventListener('pointerdown', (e) => {
+      if (!JJ.on) return;
+      drag = { x: e.clientX, p: JJ.p };
+      try { card.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+      card.classList.add('grabbing');
+      e.preventDefault();
+    });
+    card.addEventListener('pointermove', (e) => {
+      if (!drag || !JJ.on) return;
+      const w = card.getBoundingClientRect().width || 120;
+      const nx = drag.p + ((e.clientX - drag.x) / (w * 0.7)) * 100;
+      jjogiSet(Math.max(nx, JJ.p));
+      if (JJ.p >= 100 && JJ.done) JJ.done();
+    });
+    const release = () => { if (drag) { drag = null; card.classList.remove('grabbing'); } };
+    card.addEventListener('pointerup', release);
+    card.addEventListener('pointercancel', release);
+    card.addEventListener('click', () => {
+      if (!JJ.on || JJ.p >= 100) return;
+      jjogiSet(JJ.p + 34);
+      if (JJ.p >= 100 && JJ.done) JJ.done();
+    });
+    const skip = $('#jgSkip');
+    if (skip) skip.onclick = () => { if (JJ.on && JJ.done) { jjogiSet(100); JJ.done(); } };
   }
 
   function allHumansLocked() {
@@ -903,12 +1276,13 @@
     const el = p.id === VIEW.myId ? $('#meZone') : seatMap.get(p.id);
     if (!el) return;
     const labels = {
-      check: '체크', call: '콜', bing: '삥!', ddadang: '따당!!', half: '하프!!',
-      max: '맥스!!', allin: '올인!!', die: '다이…',
+      check: '체크', call: '콜', bing: '삥', ddadang: '따당', half: '하프',
+      max: '맥스', allin: '올인', die: '다이',
     };
     const d = document.createElement('div');
-    const big = key === 'die' ? false : (power >= 2 || key === 'max' || key === 'allin' || key === 'ddadang');
-    d.className = 'callout' + (key === 'die' ? ' die' : big ? ' big' : '') + (power >= 2 && key !== 'die' ? ' huge' : '');
+    const huge = key === 'max' || key === 'allin';
+    const big = key !== 'die' && (huge || key === 'ddadang' || key === 'half' || power >= 2);
+    d.className = 'callout' + (key === 'die' ? ' die' : '') + (big ? ' big' : '') + (huge ? ' huge' : '') + (power >= 1 && key !== 'die' ? ' p' + Math.min(power, 3) : '');
     d.innerHTML = `<b>${labels[key] || key}</b>${extra ? `<small>${extra}</small>` : ''}`;
     el.appendChild(d);
     setTimeout(() => d.remove(), 1400);
@@ -1061,8 +1435,11 @@
       players: T.players.map((p) => ({
         id: p.id, nick: p.nick, chips: p.chips, committed: p.committed, roundCommitted: p.roundCommitted,
         folded: p.folded, allIn: p.allIn, acted: p.acted, sel: p.sel, winner: p.winner,
-        showHand: p.showHand, isBot: false, revealed: p.revealed, open: p.open,
-        cards: p.cards.map((c, i) => ((T.revealAll || p.revealed) ? c : (p.open === i ? c : null))),
+        showHand: p.showHand, isBot: false, sitOut: !!p.sitOut, profit: profitOf(p),
+        revealed: p.revealed, open: p.open,
+        finalMode: !!p.finalMode, revN: p.revN || 0,
+        final: (p.finalMode && p.final) ? p.final : null,
+        cards: stateCardsOf(p),
       })),
     };
     Net.sendRoom(snap);
@@ -1129,12 +1506,17 @@
       const label = SD.ACTION_LABELS[key][0];
       logRow(who, label + (allin && key !== 'allin' ? ' 올인' : ''), '+' + fmt(pay), p.id === VIEW.myId ? 'me' : '');
       const ratio = pay / Math.max(1, T.base);
-      const power = (key === 'max' || key === 'allin' || allin || key === 'ddadang') ? 2
-        : key === 'half' ? 1
-          : ratio >= 2.2 ? 2 : ratio >= 1.05 ? 1 : 0;
+      /* 베팅 이름 그대로 — 금액이 클수록 더 화려하게 */
+      const power = (key === 'allin') ? 3
+        : key === 'max' ? 3
+          : key === 'ddadang' ? 2
+            : key === 'half' ? 2
+              : allin ? 3
+                : ratio >= 3 ? 2 : ratio >= 1.4 ? 1 : 0;
       callout(p, allin && key !== 'allin' ? 'allin' : key, '+' + fmt(pay), power);
       flyChips(p, pay, power);
-      if (power === 2) { sfx.big(); if (allin) sfx.boom(); }
+      if (power >= 3) { sfx.big(); sfx.boom(); shakeFelt('soft'); }
+      else if (power === 2) { sfx.big(); }
       else if (power === 1) sfx.chips();
       else sfx.chip();
     }
@@ -1240,7 +1622,11 @@
 
   function dealCardsToAll(n) {
     for (let k = 0; k < (n || 1); k++) {
-      T.players.forEach((p) => { p.cards.push(T.deck.pop()); });
+      T.players.forEach((p) => {
+        if (p.folded) return;          // 다이·관전자에게는 패를 주지 않는다
+        if (!T.deck.length) return;
+        p.cards.push(T.deck.pop());
+      });
     }
     pushHands();
   }
@@ -1366,13 +1752,29 @@
     T.phase = 'showdown';
     T.turnId = null;
     clearTimer();
-    T.players.forEach((p) => { p.showHand = ''; });
+    T.players.forEach((p) => {
+      p.showHand = '';
+      p.revealed = false;
+      p.revN = 0;
+      p.finalMode = false;
+      p.final = null;
+    });
     T.players.forEach((p) => {
       if (!p.folded && p.cards.length === 3 && p.sel == null) p.sel = SD.autoExclude(p.cards);
     });
+    // 공개할 최종 조합 2장만 골라둔다(3장째·버린 장은 영원히 비공개)
+    T.players.forEach((p) => {
+      if (p.folded || p.cards.length < 2) { p.final = null; p.finalMode = false; return; }
+      const pair = p.cards.length === 3
+        ? p.cards.filter((_, i) => i !== (p.sel == null ? SD.autoExclude(p.cards) : p.sel))
+        : p.cards.slice(0, 2);
+      p.final = [pair[0], pair[1]];
+      p.finalMode = true;
+      p.revN = 0;
+    });
     sync();
     if (!W.muted) sfx.drum();
-    bigBanner('패 공개', T.carry ? '재경기 — 이월된 판돈 ' + fmt(potTotal()) + '쩐' : '선부터 차례로 공개합니다');
+    bigBanner('패 공개', T.carry ? '재경기 — 이월된 판돈 ' + fmt(potTotal()) + '쩐' : '선부터 한 장씩 공개합니다');
     await sleep(820);
 
     const live = T.players.filter((p) => !p.folded);
@@ -1387,11 +1789,21 @@
 
     for (const p of order) {
       if (G.stop) return 'stop';
-      p.revealed = true;
+      // ① 두 장을 거두고 ② 첫 장 뒤집기 ③ 두번째 장 뒤집기 ④ 족보명
+      p.finalMode = true;
+      p.revN = 0;
+      sync();
+      await sleep(320);
+      p.revN = 1;
+      sync();
+      sfx.flip();
+      await sleep(620);
+      p.revN = 2;
+      sync();
+      sfx.flip();
+      await sleep(520);
       pushHands();
       sync();
-      sfx.snap();
-      await sleep(430);
       shown.push(p);
       const list = shown.map((q) => ({ p: q, h: SD.handFor(q) })).filter((x) => x.h);
       SD.applyConditionals(list);
@@ -1400,7 +1812,7 @@
       sync();
       await sleep(150);
 
-      // 특수패가 실제로 성공한 순간
+      // 특수패가 실제로 성공한 순간 (세륙 이상 호응 연출)
       for (const x of list) {
         if (announced.has(x.p.id)) continue;
         const h = x.h;
@@ -1428,7 +1840,8 @@
         handTierFx(p, mine, tier);
         await sleep(560);
       } else if (tier === 1) {
-        sfx.ding();
+        handTierFx(p, mine, 1);
+        await sleep(380);
       }
       const isLead = top && top.p === p;
       if (isLead && mine && mine.value > prevLeadVal) {
@@ -1442,7 +1855,6 @@
       await sleep(320);
     }
 
-    T.revealAll = true;
     sync();
     await sleep(240);
 
@@ -1509,7 +1921,7 @@
     return 'done';
   }
 
-  function settleByFold() {
+  async function settleByFold() {
     const alive = T.players.filter((p) => !p.folded);
     const startChips = {};
     T.players.forEach((p) => { startChips[p.id] = (T._startChips && T._startChips[p.id]) || 0; });
@@ -1523,14 +1935,34 @@
     const amount = potTotal();
     w.chips += amount;
     w.winner = true;
-    w.revealed = true;
     const h = SD.handFor(w);
+    // 다이한 사람 패는 공개하지 않고, 이긴 사람 두 장만 한 장씩 뒤집어 보여준다
+    const pair = w.cards.length === 3
+      ? w.cards.filter((_, i) => i !== (w.sel == null ? SD.autoExclude(w.cards) : w.sel))
+      : w.cards.slice(0, 2);
+    T.phase = 'showdown';
+    w.final = [pair[0], pair[1]];
+    w.finalMode = true;
+    w.revN = 0;
+    sync();
+    sfx.drum();
+    bigBanner('모두 다이', w.nick + ' 기권승');
+    await sleep(620);
+    w.revN = 1;
+    sync();
+    sfx.flip();
+    await sleep(560);
+    w.revN = 2;
+    sync();
+    sfx.flip();
+    await sleep(460);
     if (h) w.showHand = h.name;
-    logSys(`${w.nick} — 모두 다이, 판돈 ${fmt(amount)}쩐 획득`);
     pushHands();
     sync();
+    logSys(`${w.nick} — 모두 다이, 판돈 ${fmt(amount)}쩐 획득`);
     if (w.id === VIEW.myId) { sfx.win(); bigBanner('내가 가져갑니다', `판돈 ${fmt(amount)}쩐`); }
     else { sfx.lose(); bigBanner(`${w.nick} 승리`, '모두 다이'); }
+    await sleep(500);
     finishHand({
       list: alive.map((p) => ({ p, h: SD.handFor(p) })),
       payout: new Map([[w, amount]]),
@@ -1661,10 +2093,13 @@
     T.revealAll = false;
     hideResultCard();
     hideChoice();
+    if (JJ.on) jjogiClose();
     clearTimer();
     T.players.forEach((p) => {
+      const sit = !!carry && p.folded;   // 재경기에서 다이한 사람은 관전(패·베팅 제외)
       p.cards = [];
-      p.folded = false;
+      p.folded = sit;
+      p.sitOut = sit;
       p.allIn = false;
       p.acted = false;
       p.roundCommitted = 0;
@@ -1673,11 +2108,15 @@
       p.pick = null;
       p.locked = false;
       p.revealed = false;
+      p.revN = 0;
+      p.final = null;
+      p.finalMode = false;
       p.winner = false;
       p.showHand = '';
     });
     T.log = [];
     T.phase = 'deal';
+    const sitNames = T.players.filter((p) => p.sitOut).map((p) => p.nick);
 
     if (!carry) {
       T.base = SD.baseStakeFor(T.players.map((p) => p.chips));
@@ -1692,6 +2131,7 @@
       });
     } else {
       logSys(`── 재경기 ${T.carryNo} · 이월 판돈 ${fmt(potTotal())}쩐 ──`);
+      if (sitNames.length) logSys(`${sitNames.join(', ')} 관전 — 생존자만 재경기`);
     }
     T.deck = SD.shuffle(SD.makeDeck());
     T.highestBet = 0;
@@ -1699,7 +2139,7 @@
     T.round = 0;
     lastFireLvl = fireLevel();
 
-    // ① 처음 2장을 한 번에
+    // ① 처음 2장을 한 번에 (관전자는 제외)
     dealCardsToAll(2);
     sync();
     sfx.deal();
@@ -1707,17 +2147,21 @@
     await sleep(720);
 
     if (carry) {
-      // 재경기: 공개 카드 선택 없이 2장 모두 비공개 → 1회 베팅 → 그 2장으로 승부
-      T.phase = 'check';
-      sync();
-      showCheck();
-      setTimer('check', null, 2500, 2500);
-      await sleep(2500);
-      hideCheck();
-      clearTimer('check');
+      // 재경기: 생존자만 2장을 새로 받고, 2번째 장은 쪼기로 깐다
+      if (T.players.filter((p) => !p.folded).length > 1) {
+        T.phase = 'check';
+        sync();
+        showCheck();
+        setTimer('check', null, 1500, 1500);
+        await sleep(1500);
+        hideCheck();
+        clearTimer('check');
+        await jjogiPhase({ sec: JJOGI_SEC, title: '쪼기! 재경기', sub: '두 번째 장 — 밀어서 까보세요' });
+        if (G.stop) return;
+      }
       await bettingRound(1);
       if (G.stop) return;
-      if (liveList().length <= 1) { settleByFold(); return; }
+      if (liveList().length <= 1) { await settleByFold(); return; }
       const rc = await showdown();
       await afterShowdown(rc);
       return;
@@ -1726,27 +2170,29 @@
     // ② 5초간 확인 + 공개할 카드 1장 선택
     await choicePhase('open', OPEN_SEC);
     if (G.stop) return;
-    if (liveList().length <= 1) { settleByFold(); return; }
+    if (liveList().length <= 1) { await settleByFold(); return; }
 
     // ③ 1장 공개된 상태에서 베팅
     await bettingRound(1);
     if (G.stop) return;
-    if (liveList().length <= 1) { settleByFold(); return; }
+    if (liveList().length <= 1) { await settleByFold(); return; }
 
-    // ④ 3장 패방: 마지막 한 장 더 받고 마지막 베팅
+    // ④ 3장 패방: 마지막 한 장을 쪼아서 받고 마지막 베팅
     if (T.mode === 3) {
       T.phase = 'deal';
       dealCardsToAll(1);
       sync();
       sfx.deal();
-      await sleep(900);
+      await sleep(760);
+      await jjogiPhase({ sec: JJOGI_SEC, title: '쪼기!', sub: '세 번째 장 — 밀어서 까보세요' });
+      if (G.stop) return;
       await bettingRound(2);
       if (G.stop) return;
-      if (liveList().length <= 1) { settleByFold(); return; }
+      if (liveList().length <= 1) { await settleByFold(); return; }
       // 5장 ⑤ 5초간 낼 조합(2장) 선택
       await choicePhase('combo', COMBO_SEC);
       if (G.stop) return;
-      if (liveList().length <= 1) { settleByFold(); return; }
+      if (liveList().length <= 1) { await settleByFold(); return; }
     }
 
     const r = await showdown();
@@ -1778,7 +2224,7 @@
     };
     T.players = s.players.map((p) => newPlayer(Object.assign({}, p, { cards: p.cards || [] })));
     const mine = T.players.find((p) => p.id === VIEW.myId);
-    if (mine && MY.handNo === s.handNo && MY.cards.length === mine.cards.length) {
+    if (mine && !mine.finalMode && MY.handNo === s.handNo && MY.cards.length === mine.cards.length) {
       mine.cards = MY.cards.slice();
       if (MY.sel != null) mine.sel = MY.sel;
       if (MY.open != null) mine.open = MY.open;
@@ -2032,6 +2478,8 @@
       id: p.id, nick: p.nick, chips: Math.max(100, p.chips), ready: true, sel: null,
     }));
     newTable(players, ROOM.mode, SD.baseStakeFor(players.map((p) => p.chips)));
+    T._session = {};
+    players.forEach((p) => { T._session[p.id] = p.chips; });
     T.dealer = -1;
     ROOM.status = 'playing';
     Net.sendRoom({ t: 'start', mode: ROOM.mode });
@@ -2400,6 +2848,8 @@
       id: 'ai' + i, nick: a.name, chips: 20000, isBot: true, prof: a, ready: true,
     }));
     newTable([me, ...bots], W.mode, SD.baseStakeFor([me].concat(bots).map((p) => p.chips)));
+    T._session = {};
+    [me, ...bots].forEach((p) => { T._session[p.id] = p.chips; });
     T.dealer = -1;
     go('scGame');
     G.stop = false;
@@ -2469,19 +2919,26 @@
       </div>
       <div class="special-box">
         <h4>진행 — 3장 패방</h4>
-        <p>두 장을 받고 <b>5초</b> 안에 공개할 카드 1장을 고른 뒤 <b>1차 베팅</b>. 이어서 마지막 <b>세 번째 카드</b>를 한 장 받아 <b>마지막 베팅</b>을 하고, <b>5초</b> 안에 세 장 중 <b>낼 두 장 조합</b>을 고릅니다(고르지 않으면 최고 조합 자동).</p>
+        <p>두 장을 받고 <b>5초</b> 안에 공개할 카드 1장을 고른 뒤 <b>1차 베팅</b>. 이어서 마지막 <b>세 번째 카드</b>를 <b>쪼아서</b> 받고 <b>마지막 베팅</b>을 한 뒤, <b>5초</b> 안에 세 장 중 <b>낼 두 장 조합</b>을 고릅니다(고르지 않으면 최고 조합 자동).</p>
         <p>조합마다 족보 이름이 함께 보입니다. 상대가 더 높은 땡 같으면 땡잡이 조합을 직접 고를 수 있습니다.</p>
+      </div>
+      <div class="special-box">
+        <h4>쪼기 — 카드를 밀어서 까기</h4>
+        <p><b>재경기의 두 번째 장</b>과 <b>3장 패방의 세 번째 장</b>은 바로 보이지 않고, 카드를 <b>누루거나 오른쪽으로 밀어</b> 쪼아야 까집니다(가만히 있으면 자동으로 까집니다).</p>
+        <p>쪄서 나온 패가 <b>끗보다 높으면(세륙·장사·알리·땡·광땡 등)</b> “섯다!” 연출과 함께 <b>내 화면에만 테두리 조명</b>이 커집니다 — 상대에게는 보이지 않습니다.</p>
+        <p>끗 이하(0~9끗·망통)라면 김 빠지는 연출이 나옵니다.</p>
       </div>
       <div class="special-box">
         <h4>재경기 — 판돈 이월</h4>
         <p><b>구사</b>·<b>멍텅구리 구사</b>가 성공하거나 <b>같은 족보로 무승부</b>가 나면 판돈을 나누지 않고 그대로 <b>재경기 판</b>으로 넘깁니다.</p>
-        <p>재경기에서는 <b>두 장을 비공개로 새로 받아</b> 바로 <b>베팅 1회</b>를 하고, <b>그 두 장 그대로</b> 쇼다운합니다. (2장·3장 패방 공통)</p>
+        <p>재경기에서는 <b>다이한 사람은 빠지고(관전)</b>, 끝까지 살아남은 사람만 <b>두 장을 비공개로 새로 받아</b> 바로 <b>베팅 1회</b>를 하고, <b>그 두 장 그대로</b> 쇼다운합니다. (2장·3장 패방 공통)</p>
       </div>
       <div class="special-box">
         <h4>진행 규칙</h4>
         <p>베팅은 <b>한 사람당 10초</b>이고, 시간이 지나면 자동으로 체크(베팅이 있으면 다이)됩니다.</p>
-        <p>쇼다운은 <b>선부터 한 명씩</b> 차례로 패를 공개하며, 앞사람을 이기는 패가 나오면 환호하고 지는 패면 아쉬워합니다.</p>
-        <p>판돈이 커질수록 중앙 판돈에 <b>불</b>이 붙고(열기 → 불꽃 → 대화재), 큰 베팅일수록 칩이 크게 날아갑니다.</p>
+        <p>쇼다운은 <b>선부터</b> 내가 고른 <b>최종 조합 두 장을 한 장씩</b> 뒤집어 공개하고, 다 까면 <b>족보명</b>이 뜨면서 환호·아쉬움 연출이 나옵니다. <b>다이한 사람의 패는 절대 공개하지 않습니다.</b></p>
+        <p>베팅은 <b>삥·콜·따당·하프·맥스·올인</b> 이름 그대로 나오고, <b>금액이 클수록</b> 칩과 액션이 더 화려해집니다.</p>
+        <p>판돈이 커지면 중앙 판돈에 불꽃이 붙습니다 — <b>큰 판은 빨간 불꽃</b>, <b>매우 큰 판은 파란 불꽃</b>입니다.</p>
         <p>쩐이 0이 되면 방에서 추방됩니다.</p>
       </div>`;
     return html;
@@ -2539,6 +2996,7 @@
       if (e.key === 'Escape') $$('.modal:not([hidden])').forEach((m) => { m.hidden = true; });
     });
     window.addEventListener('resize', () => { if (T) renderGame(); });
+    bindJjogi();
   }
 
   function $$(sel) { return [...document.querySelectorAll(sel)]; }
@@ -2622,10 +3080,10 @@
     const fr = felt.getBoundingClientRect();
     const cx = r.left + r.width / 2 - fr.left;
     const cy = r.top - fr.top + 6;
-    const n = lvl === 3 ? 2 : 1;
+    const n = lvl >= 2 ? 2 : 1;
     for (let i = 0; i < n; i++) {
       const e = document.createElement('i');
-      e.className = 'ember';
+      e.className = 'ember' + (lvl >= 2 ? ' blue' : '');
       e.style.left = (cx + (Math.random() * 70 - 35)) + 'px';
       e.style.top = cy + 'px';
       e.style.setProperty('--edx', (Math.random() * 34 - 17).toFixed(0) + 'px');
@@ -2664,6 +3122,9 @@
     pick: (ex) => localPick(ex),
     lock: () => localLock(),
     get choice() { return CHOICE; },
+    get jjogi() { return JJ; },
+    jjogiSet: (p) => jjogiSet(p),
+    jjogiFinish: () => { if (JJ.on && JJ.done) { jjogiSet(100); JJ.done(); } },
     sel: (ex) => {
       const me = myPlayer();
       if (!me) return;
