@@ -507,7 +507,9 @@
     } else if (me.finalMode && !me.showHand) {
       $('#meHandName').innerHTML = '<span class="dim">쇼다운 · 패를 뒤집는 중…</span>';
     } else if (!me.cards.length) {
-      $('#meHandName').innerHTML = '<span class="dim">패를 기다리는 중…</span>';
+      $('#meHandName').innerHTML = me.folded
+        ? '<span class="dim">다이 — 남은 승부를 지켜봅니다</span>'
+        : '<span class="dim">패를 기다리는 중…</span>';
     } else if (me.cards.length === 1 && me.cards[0]) {
       const c0 = me.cards[0];
       $('#meHandName').innerHTML = `<b>${c0.month}월 ${c0.type === 'gwang' ? '광' : c0.type === 'tti' ? '띠' : '열끗'}</b> <span class="dim">· 한 장 더 받습니다</span>`;
