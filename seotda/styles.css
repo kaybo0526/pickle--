@@ -1299,3 +1299,279 @@ b,strong{font-weight:800}
 .hp-body > *{flex:0 0 auto}
 .hp-ladder{flex:1 1 auto;min-height:72px;max-height:none;overflow:auto}
 .hp-ladder .hp-row{flex:0 0 auto}
+
+/* =========================================================
+   v3.2 — 섯다/반짝임/특수 연출 세분화 · 초특급 판 · 동시 공개 · 쇼다운
+   ========================================================= */
+
+/* ---- 배너 변형: 섯다(금빛) / 반짝(푸른빛) / 특수(보랏빛) / 초특급(무지개) ---- */
+.bigbanner{overflow:hidden}
+.bigbanner.ttaeng{
+  border-color:rgba(255,214,120,.9);
+  background:radial-gradient(120% 120% at 50% 0%,rgba(80,52,8,.94),rgba(8,22,15,.94));
+  box-shadow:0 20px 50px rgba(0,0,0,.55),0 0 64px rgba(255,196,90,.45);
+}
+.bigbanner.ttaeng b{color:#ffe9a8;text-shadow:0 0 26px rgba(255,190,80,.85),0 2px 0 rgba(120,70,0,.5)}
+.bigbanner.shine{
+  border-color:rgba(190,240,255,.8);
+  background:radial-gradient(120% 120% at 50% 0%,rgba(12,44,52,.94),rgba(8,22,18,.94));
+  box-shadow:0 20px 50px rgba(0,0,0,.55),0 0 54px rgba(150,225,255,.4);
+}
+.bigbanner.shine b{
+  background:linear-gradient(100deg,#d8f6ff,#ffffff 40%,#ffe9a8 55%,#d8f6ff);
+  background-size:240% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;
+  animation:shineText 2.4s linear infinite;
+}
+@keyframes shineText{to{background-position:240% 0}}
+.bigbanner.special{
+  border-color:rgba(200,160,255,.9);
+  background:radial-gradient(120% 120% at 50% 0%,rgba(48,22,84,.94),rgba(10,16,28,.94));
+  box-shadow:0 20px 50px rgba(0,0,0,.55),0 0 74px rgba(170,120,255,.55);
+}
+.bigbanner.special b{color:#ecd9ff;text-shadow:0 0 28px rgba(190,130,255,.95)}
+.bigbanner.draw{border-color:rgba(255,190,120,.7)}
+.bigbanner.dull{filter:grayscale(.55) brightness(.9)}
+.bigbanner.mega{
+  border-color:rgba(220,180,255,.95);
+  background:radial-gradient(120% 120% at 50% 0%,rgba(52,16,70,.95),rgba(6,14,26,.95));
+  box-shadow:0 24px 60px rgba(0,0,0,.6),0 0 90px rgba(180,120,255,.6),0 0 140px rgba(90,200,255,.35);
+}
+.bigbanner.mega b{
+  background:linear-gradient(92deg,#ff9de2,#ffe9a8 32%,#8fe8ff 62%,#c9a6ff 88%,#ff9de2);
+  background-size:260% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;
+  animation:megaText 2.8s linear infinite;
+  filter:drop-shadow(0 0 18px rgba(200,150,255,.8));
+}
+@keyframes megaText{to{background-position:260% 0}}
+
+/* ---- 특수 적중 폭발 ---- */
+.specialburst{
+  position:absolute;left:50%;top:50%;width:min(820px,140%);aspect-ratio:1;z-index:7;
+  pointer-events:none;border-radius:50%;filter:blur(5px);
+  background:conic-gradient(from 0deg,rgba(200,150,255,.5),rgba(120,220,255,.24),rgba(255,225,150,.4),rgba(200,150,255,.5));
+  animation:burstspin 1.6s cubic-bezier(.2,.8,.3,1) forwards;
+}
+@keyframes burstspin{
+  0%{opacity:0;transform:translate(-50%,-50%) scale(.32) rotate(0deg)}
+  18%{opacity:.8}
+  100%{opacity:0;transform:translate(-50%,-50%) scale(1.18) rotate(52deg)}
+}
+.mezone.jjogi-special,.mezone.specialflash,.seat.specialflash{
+  border-color:rgba(205,165,255,.95);
+  animation:purplepulse 1.05s ease-in-out 4;
+}
+@keyframes purplepulse{
+  0%,100%{box-shadow:0 0 0 1px rgba(190,150,255,.3),0 0 16px rgba(160,110,255,.28)}
+  50%{box-shadow:0 0 0 3px rgba(224,196,255,.95),0 0 56px rgba(170,110,255,.85)}
+}
+.mezone.sdflash,.seat.sdflash{
+  border-color:rgba(255,226,150,.95);
+  animation:goldpulse .95s ease-in-out 2;
+}
+@keyframes goldpulse{
+  0%,100%{box-shadow:0 0 0 1px rgba(255,214,120,.4),0 0 18px rgba(255,196,90,.25)}
+  50%{box-shadow:0 0 0 3px rgba(255,238,170,.95),0 0 60px rgba(255,196,90,.85)}
+}
+.shinefx{
+  position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:6;
+  background:linear-gradient(112deg,transparent 30%,rgba(214,244,255,.5) 47%,rgba(255,255,255,.9) 52%,transparent 70%);
+  background-size:240% 100%;background-position:120% 0;mix-blend-mode:screen;
+  animation:shinesweep 1.15s ease-out forwards;
+}
+@keyframes shinesweep{
+  0%{background-position:120% 0;opacity:0}
+  22%{opacity:.95}
+  100%{background-position:-45% 0;opacity:0}
+}
+
+/* ---- 플래시 변형 ---- */
+.flashfx.violet{background:radial-gradient(circle at 50% 50%,rgba(180,120,255,.5),transparent 66%)}
+.flashfx.shine{background:radial-gradient(circle at 50% 50%,rgba(200,242,255,.45),transparent 62%)}
+.flashfx.open{background:radial-gradient(circle at 50% 50%,rgba(255,255,255,.34),transparent 64%)}
+.flashfx.rainbow{
+  background:conic-gradient(from 0deg at 50% 50%,rgba(255,120,220,.42),rgba(255,230,140,.4),rgba(120,255,200,.36),rgba(120,190,255,.44),rgba(255,120,220,.42));
+  animation:flashout .8s ease forwards;
+}
+
+/* ---- 초특급 판 (손익1·2위 올인) — 무지개 네온 불꽃 ---- */
+.pot.fire3 .potglow{
+  opacity:1;width:320px;height:248px;
+  background:radial-gradient(circle,rgba(255,255,255,.5),rgba(200,120,255,.34) 38%,rgba(80,200,255,.2) 60%,transparent 76%);
+  animation:megaHue 3.4s linear infinite;
+}
+@keyframes megaHue{to{filter:hue-rotate(360deg)}}
+.pot.megapot .potfire{
+  opacity:1;transform:translateX(-50%) scale(1.22);
+  filter:blur(1px) drop-shadow(0 0 26px rgba(190,140,255,.9));
+  animation:megaHue 2.8s linear infinite;
+}
+.pot.megapot .potfire i{
+  background:linear-gradient(0deg,#ffffff 0%,#ffe6ff 14%,#cf9bff 36%,#6fd0ff 60%,#7dffcf 82%,rgba(60,180,255,.05) 100%);
+}
+.pot.megapot .pot-lab{color:#e8d6ff}
+.pot.megapot b{
+  color:#fff;text-shadow:0 0 26px rgba(200,150,255,.75),0 0 48px rgba(110,210,255,.55),0 4px 24px rgba(0,0,0,.5);
+}
+.pot-stage.l3{color:#e0c8ff;text-shadow:0 0 14px rgba(190,130,255,.95)}
+.pot.megaburst b{animation:megapop .95s ease}
+@keyframes megapop{0%,100%{transform:scale(1)}30%{transform:scale(1.32)}60%{transform:scale(1.08)}}
+.felt.heat3{box-shadow:inset 0 0 210px rgba(150,80,255,.34),inset 0 0 120px rgba(60,180,255,.2),0 18px 60px rgba(0,0,0,.45)}
+.ember.rainbow{background:#f2d8ff;box-shadow:0 0 10px rgba(205,150,255,.95)}
+.flychip.rainbow{
+  background:linear-gradient(140deg,#fff,#ffd6ff 28%,#8fd8ff 62%,#d8ffe9);
+  box-shadow:0 0 14px rgba(200,160,255,.75);
+}
+
+/* =========================================================
+   v3.2 모바일 최적화 — 세로 390×844 · 가로 844×390 (터치)
+   ========================================================= */
+
+/* ---------- 홈: 상단바·모드 카드·여백 정리 ---------- */
+@media (max-width:640px){
+  .sc-home{padding:10px 12px 14px;gap:10px}
+  .home-top{flex-wrap:wrap;row-gap:8px;gap:10px}
+  .brand{flex:0 0 auto}
+  .brand-main{white-space:nowrap;font-size:23px;letter-spacing:.08em}
+  .brand-sub{white-space:nowrap;font-size:9px}
+  .home-me{flex:0 0 auto;padding:5px 9px}
+  .me-nick{white-space:nowrap;font-size:12px}
+  .home-tools{margin-left:auto;gap:6px;flex-wrap:nowrap}
+  .netpill{font-size:10px;padding:5px 8px;white-space:nowrap}
+  .home-body{margin:0;height:auto;grid-template-rows:auto auto auto}
+  .wallet{padding:13px 15px}
+  .wallet-val b{font-size:30px}
+  .modes{gap:10px}
+  .modecard{min-height:104px;padding:12px 12px 10px;justify-content:flex-end;gap:2px}
+  .modecard b{font-size:17px}
+  .modecard small{font-size:11px}
+  .mc-cards{top:10px;right:10px;left:auto;transform:none}
+  .mc-cards .mini-face{--cw:30px;font-size:12px;margin-left:-8px}
+  .mc-tag{top:10px;left:10px;font-size:9px;padding:2px 7px}
+  .online{min-height:136px}
+  .home-foot{padding:10px 12px;gap:8px}
+  .hf-lab{flex:1 1 100%;font-size:11px;line-height:1.4}
+  .home-foot code{font-size:11px;padding:4px 8px;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+
+  /* ---------- 게임: 액션바가 화면을 밀어내지 않게 ---------- */
+  .gbar{gap:6px;padding:6px 8px;min-height:44px}
+  .gmychip{padding:4px 8px}
+  .actionbar{display:flex;flex-direction:column;align-items:stretch;gap:6px;padding:6px 8px 8px}
+  .turnmeter{width:100%;min-width:0;flex:none;gap:6px}
+  .turnmeter i{height:6px}
+  .turnmeter b{font-size:12px;min-width:18px}
+  .acts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;width:100%;flex:none}
+  .btn-act{min-width:0;width:100%;height:44px;font-size:13px;padding:0 2px;border-radius:11px}
+  .btn-act small{font-size:8.5px;line-height:1.15;margin-top:1px}
+  .acthint{min-height:0;font-size:11px;line-height:1.25}
+  .acthint:empty{display:none}
+
+  /* ---------- 좌석 ---------- */
+  .seat{width:min(30%,132px);padding:6px 7px}
+  .seat-av{width:22px;height:22px;font-size:11px}
+  .seat-id .nm{font-size:11px}
+  .seat-id .ch{font-size:10px}
+  .seat-cards{gap:3px;margin-top:5px}
+  .seat-cards .card{--cw:38px}
+  .seat-foot{margin-top:3px;min-height:12px}
+  .seat-foot .hn,.seat-foot .bet{font-size:9px}
+  .me-bet{font-size:10px}
+  .mehand{font-size:13px}
+
+  /* ---------- 오버레이: 표에 갇히지 않고 화면 기준으로 ---------- */
+  .choiceoverlay,.jjogioverlay,.checkoverlay{position:fixed;inset:0;z-index:130}
+  .choicebox{width:min(560px,94vw);padding:12px 14px 10px;max-height:92vh;overflow:auto}
+  .ch-body.combo{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;justify-content:stretch}
+  .pickcombo{min-width:0;padding:9px 4px 8px;gap:3px}
+  .pickcombo b{font-size:14px}
+  .pcc-sub{font-size:8.5px}
+  .pcc-cards .mini-face{--cw:28px;font-size:12px}
+  .pcc-best{font-size:8px;top:4px;right:4px;padding:1px 5px}
+  .pickcard{padding:7px 7px 5px;gap:5px}
+  .pickcard .card.lg{--cw:68px}
+  .picktag{font-size:9.5px;padding:2px 7px}
+  .ch-head > b{font-size:14px}
+  .ch-timer b{font-size:18px}
+  .ch-foot{flex-wrap:wrap;gap:8px}
+  .ch-hint{flex:1 1 100%;font-size:10px}
+  #choiceOk{flex:1 1 auto;padding:10px 16px;font-size:13px}
+  .jjogibox{width:min(430px,92vw);padding:12px 14px 10px;max-height:92vh;overflow:auto}
+  .jg-card{width:112px;height:154px}
+  .jg-card .jg-face{--cw:112px}
+  .jg-head b{font-size:17px}
+  .jg-head span{font-size:10px}
+  .jg-stage{padding:4px 0 8px}
+  .jg-foot{flex-direction:column;align-items:stretch;gap:6px;text-align:center;font-size:10px}
+  .jg-foot .btn{width:100%}
+  .checkring{width:104px;height:104px}
+  .checkring b{font-size:40px}
+  .checkring span{font-size:10px}
+  .resultcard{max-height:86%;width:min(560px,92%)}
+  .rc-title{font-size:19px}
+  .rc-row{grid-template-columns:1fr auto auto;gap:8px;font-size:12px}
+  .bigbanner{padding:12px 20px;max-width:92%}
+  .bigbanner b{font-size:clamp(22px,7vw,34px)}
+}
+
+/* ---------- 가로 휴대폰: 데스크톱과 같은 표+우측 패널 구도 ---------- */
+@media (orientation:landscape) and (max-height:560px){
+  .gmain{grid-template-columns:minmax(0,1fr) 226px;grid-template-rows:minmax(0,1fr)}
+  .gside{flex-direction:column;gap:6px}
+  .handpanel{flex:1 1 58%;min-height:0}
+  .rankpanel{flex:0 0 auto;max-height:46%;min-height:76px}
+  .seat{width:118px}
+  .mezone{width:min(76%,430px)}
+  .choiceoverlay,.jjogioverlay,.checkoverlay{position:fixed;inset:0;z-index:130}
+  .choicebox{max-height:94vh;overflow:auto}
+  .resultcard{max-height:92%}
+}
+
+/* 세로: 배너는 좌석/카드를 가리지 않게 아래쪽으로 · 순위표는 컴팩트 */
+@media (max-width:640px){
+  .bigbanner{top:auto;bottom:170px;padding:11px 18px}
+  .gside{flex-direction:row}
+  .rankpanel{max-height:58%;min-height:92px}
+  .rp-head{padding:5px 9px;font-size:10px}
+  .rp-head span{display:none}
+  .rp-list{padding:5px 8px;gap:3px}
+  .rp-row{padding:3px 6px;font-size:10.5px;gap:6px;grid-template-columns:13px 1fr auto}
+  .rp-row .rp-rk{font-size:10px}
+  .rp-row .rp-d{font-size:10.5px}
+  .rp-row .rp-bar{display:none}
+  .hp-head{padding:7px 9px;font-size:11px}
+  .hp-body{padding:7px 9px 9px}
+  .hp-now b{font-size:14px}
+  .hp-ladder{min-height:0}
+  .rotatehint{animation:rotatehintfade 7s ease forwards}
+}
+@keyframes rotatehintfade{0%,70%{opacity:1}100%{opacity:0;visibility:hidden}}
+
+/* 가로 휴대폰: 홈도 카드가 겹치지 않게 */
+@media (orientation:landscape) and (max-height:560px){
+  .sc-home{padding:8px 12px 10px;gap:8px}
+  .home-top{flex-wrap:wrap;row-gap:6px;gap:8px}
+  .brand-main{font-size:22px}
+  .home-body{margin:0;height:auto;gap:8px}
+  .wallet{padding:10px 14px}
+  .wallet-val b{font-size:26px}
+  .modecard{min-height:96px;padding:10px 12px 8px;justify-content:flex-end;gap:1px}
+  .modecard b{font-size:15px}
+  .modecard small{font-size:10px}
+  .mc-cards{top:8px;right:8px;left:auto;transform:none}
+  .mc-cards .mini-face{--cw:26px;font-size:10px;margin-left:-7px}
+  .mc-tag{top:8px;left:8px;font-size:8.5px;padding:2px 6px}
+  .online{min-height:104px;padding:10px 12px}
+  .online-list{margin-top:6px}
+  .home-foot{padding:8px 12px;gap:8px}
+  .hf-lab{font-size:11px}
+  .home-foot code{font-size:11px}
+}
+
+/* 결과 카드는 배너보다 위에 */
+.resultcard{z-index:12}
+@media (orientation:landscape) and (max-height:560px){
+  .rankpanel{max-height:56%;min-height:84px}
+  .rp-head{padding:5px 9px;font-size:10px}
+  .rp-list{padding:5px 8px;gap:4px}
+  .rp-row{padding:3px 7px;font-size:11px}
+  .rp-row .rp-bar{height:2px;margin-top:0}
+}

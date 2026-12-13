@@ -224,7 +224,7 @@
      게임 상태
      --------------------------------------------------------- */
   let T = null;              // 테이블
-  let MY = { cards: [], handNo: -1, sel: null };
+  let MY = { cards: [], handNo: -1, sel: null, open: null, announced: null };
   let VIEW = { role: null, myId: null, room: null };
   let ACT = null;            // 현재 내 액션 대기
   let G = { stop: false, nextTimer: null, nextLeft: 0 };
@@ -325,7 +325,7 @@
   /* 각 자리의 카드가 앞면인지 (쇼다운 한 장씩 공개) */
   function upMask(p) {
     if (p.finalMode && p.final) {
-      if (p.id === VIEW.myId) return [true, true];
+      // 쇼다운: 내 카드도 뒷면('섯')에서 시작해 한 장씩 뒤집힌다
       return [p.revN >= 1, p.revN >= 2];
     }
     return visibleCards(p).map((c) => !!c);
@@ -345,9 +345,13 @@
      --------------------------------------------------------- */
   function seatPositions(n) {
     if (n <= 0) return [];
+    const f = $('#felt');
+    const narrow = !!f && f.clientWidth > 0 && f.clientWidth < 470;   // 휴대폰 세로
     if (n === 1) return [{ x: 50, y: 12 }];
-    if (n === 2) return [{ x: 20, y: 20 }, { x: 80, y: 20 }];
-    return [{ x: 13, y: 27 }, { x: 50, y: 9 }, { x: 87, y: 27 }];
+    if (n === 2) return narrow ? [{ x: 26, y: 20 }, { x: 74, y: 20 }] : [{ x: 20, y: 20 }, { x: 80, y: 20 }];
+    return narrow
+      ? [{ x: 17, y: 26 }, { x: 50, y: 8 }, { x: 83, y: 26 }]
+      : [{ x: 13, y: 27 }, { x: 50, y: 9 }, { x: 87, y: 27 }];
   }
 
   let seatMap = new Map();
@@ -388,7 +392,8 @@
       el.querySelector('.nm').textContent = p.nick;
       const vc = visibleCards(p);
       const ups = upMask(p);
-      const sz = p.cards.length >= 3 ? 'xs' : (short ? 'sm' : 'md');
+      const narrow = $('#felt') && $('#felt').clientWidth > 0 && $('#felt').clientWidth < 470;
+      const sz = p.cards.length >= 3 ? 'xs' : (narrow ? 'xs' : short ? 'sm' : 'md');
       syncCards(el.querySelector('.seat-cards'), vc, sz, ups, p.finalMode ? -1 : p.open);
       const badge = el.querySelector('.seat-badge');
       const sitOut = p.folded && p.sitOut && T.carry;
@@ -433,7 +438,9 @@
     // 내 패 이름
     const sealed = cards.some((c) => !c);
     const h = sealed ? null : SD.handFor(me);
-    if (!me.cards.length) {
+    if (me.finalMode && !me.showHand) {
+      $('#meHandName').innerHTML = '<span class="dim">쇼다운 · 패를 뒤집는 중…</span>';
+    } else if (!me.cards.length) {
       $('#meHandName').innerHTML = '<span class="dim">패를 기다리는 중…</span>';
     } else if (me.cards.length === 1 && me.cards[0]) {
       const c0 = me.cards[0];
@@ -448,7 +455,7 @@
     // 3장 조합
     const row = $('#comboRow');
     row.innerHTML = '';
-    if (T.mode === 3 && me.cards.length === 3 && me.cards.every(Boolean) && !JJ.on) {
+    if (T.mode === 3 && me.cards.length === 3 && me.cards.every(Boolean) && !JJ.on && !me.finalMode) {
       const opts = SD.comboOptions(me.cards);
       const auto = SD.autoExclude(me.cards);
       const cur = me.sel == null ? auto : me.sel;
@@ -472,8 +479,8 @@
     return s;
   }
 
-  /* ---- 판돈 단계 — 큰 판(빨간 불꽃) / 매우 큰 판(파란 불꽃) ---- */
-  const FIRE_LABEL = ['', '큰 판', '매우 큰 판'];
+  /* ---- 판돈 단계 — 큰 판(빨간) / 매우 큰 판(파란) / 초특급(손익 1·2위 올인) ---- */
+  const FIRE_LABEL = ['', '큰 판', '매우 큰 판', '초특급'];
   function potRatio() {
     if (!T) return 0;
     return potTotal() / Math.max(1, (T.base || 1000) * Math.max(2, T.players.length));
@@ -491,31 +498,33 @@
     const total = potTotal();
     $('#potValue').textContent = fmt(total);
     $('#potChips').innerHTML = potChipsHTML(total);
-    const lvl = fireLevel();
+    const megaOn = !!(T.mega && T.mega.handNo === T.handNo);
+    const lvl = megaOn ? 3 : fireLevel();
     const pot = $('#potBox');
     if (pot) {
       pot.classList.toggle('fire1', lvl === 1);
       pot.classList.toggle('fire2', lvl === 2);
-      pot.classList.toggle('fire3', false);
+      pot.classList.toggle('fire3', lvl === 3);
       pot.classList.toggle('bigpot', lvl >= 1);
       pot.classList.toggle('bluepot', lvl === 2);
+      pot.classList.toggle('megapot', lvl === 3);
     }
     const st = $('#potStage');
     if (st) {
-      st.textContent = FIRE_LABEL[lvl] || '';
+      st.textContent = lvl === 3 ? '초특급 · 최강 혈전' : (FIRE_LABEL[lvl] || '');
       st.className = 'pot-stage' + (lvl ? ' on l' + lvl : '');
     }
     if (lvl > lastFireLvl && screen === 'scGame') {
       sfx.fire();
       const f = $('#felt');
       if (f) {
-        f.classList.remove('heat1', 'heat2');
+        f.classList.remove('heat1', 'heat2', 'heat3');
         void f.offsetWidth;
         f.classList.add('heat' + lvl);
         setTimeout(() => f.classList.remove('heat' + lvl), 900);
       }
     }
-    if (lvl > lastFireLvl) bigBannerSafe(FIRE_LABEL[lvl] + '!', '판돈 ' + fmt(total) + '쩐');
+    if (lvl > lastFireLvl && lvl < 3) bigBannerSafe(FIRE_LABEL[lvl] + '!', '판돈 ' + fmt(total) + '쩐');
     lastFireLvl = lvl;
     const map = {
       idle: '준비', deal: '패 나누는 중', check: '패 확인', open: '공개 카드 선택',
@@ -690,6 +699,13 @@
       tier.textContent = '—';
       tier.className = 'hp-tier';
       body.innerHTML = '<div class="hp-empty">패가 오면 여기서 바로 비교됩니다</div>';
+      return;
+    }
+    if (me.finalMode && !me.showHand) {
+      body.dataset.sig = 'final';
+      tier.className = 'hp-tier';
+      tier.textContent = '쇼다운';
+      body.innerHTML = '<div class="hp-empty">쇼다운 — 한 장씩 패를 뒤집는 중입니다…</div>';
       return;
     }
     const seen = visibleCards(me).map((c) => !!c);
@@ -893,10 +909,120 @@
     return best;
   }
 
-  function isAboveKkut(h) {
-    if (!h) return false;
-    return h.kind === 'ttaeng' || h.kind === 'gwangttaeng' || h.kind === 'special'
-      || h.flag === 'amhaeng' || h.flag === 'ttaengjabi';
+  /* ---- 패 등급 — 섯다(땡 이상) / 특수패 / 반짝임(중간 족보) / 끗 ---- */
+  const MIDDLE_HANDS = ['알리', '독사', '구삐', '장삐', '장사', '세륙'];
+
+  function handGrade(h) {
+    if (!h) return 'none';
+    if (h.kind === 'gwangttaeng' || h.kind === 'ttaeng') return 'ttaeng';
+    if (h.flag) return 'special';                 // 땡잡이 · 암행어사 · 구사
+    if (h.kind === 'special' || MIDDLE_HANDS.includes(h.name)) return 'middle';
+    return 'kkut';
+  }
+
+  function glowZone(el, cls, ms) {
+    if (!el) return;
+    el.classList.remove(cls);
+    void el.offsetWidth;
+    el.classList.add(cls);
+    setTimeout(() => el.classList.remove(cls), ms || 4600);
+  }
+
+  function shineSweep(el) {
+    if (!el) return;
+    const s = document.createElement('i');
+    s.className = 'shinefx';
+    el.appendChild(s);
+    setTimeout(() => s.remove(), 1500);
+  }
+
+  /* 쪼기 판정 · 2장 즉시 판정 공용 — 섯다/특수/반짝임/끗 */
+  function peekVerdict(p, h, opt) {
+    const o = opt || {};
+    const el = zoneOf(p) || $('#meZone');
+    const felt = $('#felt');
+    const grade = handGrade(h);
+    const prior = o.prior || null;
+    const better = !(prior && h && h.value <= prior.value);
+    /* 첫 두 장에서 이미 같은(또는 더 센) 패가 완성됐다면 섯다·반짝임을 다시 띄우지 않는다 */
+    if (!better && (grade === 'ttaeng' || grade === 'middle' || grade === 'special')) {
+      if (o.dull) sfx.tick();
+      return;
+    }
+    if (grade === 'ttaeng') {
+      bigBanner('섯다!', h.name + ' · ' + h.sub, 'ttaeng');
+      flashBoard('gold');
+      sfx.big();
+      setTimeout(() => sfx.special(), 80);
+      setTimeout(() => sfx.boom(), 240);
+      shakeFelt(h.kind === 'gwangttaeng' ? 'strong' : 'soft');
+      glowZone(el, 'jjogi-glow', 4800);
+      if (felt) glowZone(felt, 'glow', 4800);
+      for (let i = 0; i < 14; i++) sparkAt(el, i);
+    } else if (grade === 'special') {
+      bigBanner('특수패!', h.name + ' · ' + h.sub, 'special');
+      flashBoard('violet');
+      sfx.special();
+      setTimeout(() => sfx.boom(), 130);
+      shakeFelt('soft');
+      glowZone(el, 'jjogi-special', 4800);
+      for (let i = 0; i < 12; i++) sparkAt(el, i);
+    } else if (grade === 'middle') {
+      bigBanner(h.name, h.sub + ' · 반짝', 'shine');
+      shineSweep(el);
+      flashBoard('shine');
+      sfx.ding();
+      sfx.spark();
+      for (let i = 0; i < 7; i++) sparkAt(el, i);
+    } else if (o.dull) {
+      bigBanner('끗…', h ? h.name + ' · ' + h.sub : '', 'dull');
+      sfx.sigh();
+      sfx.thick();
+      if (el) {
+        el.classList.remove('jjogi-glow', 'jjogi-special');
+        el.classList.add('jjogi-drop');
+        setTimeout(() => el.classList.remove('jjogi-drop'), 3600);
+      }
+    }
+  }
+
+  /* 두 장을 받은 직후(내 화면) — 3장째 쪼기 때 같은 섯다를 반복하지 않도록 기록 */
+  async function peekDealAnnounce(p) {
+    const me = p || myPlayer();
+    MY.announced = null;
+    if (!me || !me.cards || me.cards.length < 2) return;
+    const h = SD.evalPair(me.cards[0], me.cards[1]);
+    const grade = handGrade(h);
+    if (grade === 'kkut' || grade === 'none') return;
+    MY.announced = { handNo: T.handNo, value: h.value, name: h.name };
+    peekVerdict(me, h, {});
+    await sleep(grade === 'ttaeng' ? 1500 : 1000);
+  }
+
+  /* 쇼다운 공개 — 땡 이상은 섯다, 중간 족보는 반짝임 (상대 좌석에도) */
+  function sdShowFx(p, h) {
+    const el = zoneOf(p);
+    const who = p.id === VIEW.myId ? '내 패' : p.nick;
+    bigBanner('섯다!', `${who} · ${h.name} · ${h.sub}`, 'ttaeng');
+    flashBoard('gold');
+    sfx.big();
+    setTimeout(() => sfx.special(), 70);
+    setTimeout(() => sfx.boom(), 220);
+    shakeFelt(h.kind === 'gwangttaeng' ? 'strong' : 'soft');
+    if (el) {
+      glowZone(el, 'sdflash', 1800);
+      for (let i = 0; i < 14; i++) sparkAt(el, i);
+    }
+  }
+
+  function shineShowFx(p, h) {
+    const el = zoneOf(p);
+    const who = p.id === VIEW.myId ? '내 패' : p.nick;
+    bigBanner(h.name, `${who} · ${h.sub}`, 'shine');
+    flashBoard('shine');
+    shineSweep(el);
+    sfx.ding();
+    if (el) for (let i = 0; i < 6; i++) sparkAt(el, i);
   }
 
   function jjogiSet(p) {
@@ -938,38 +1064,8 @@
     if (el) el.hidden = true;
   }
 
-  function jjogiVerdict(h, above) {
-    const zone = $('#meZone');
-    const felt = $('#felt');
-    if (above) {
-      bigBanner('섯다!', h ? h.name + ' · ' + h.sub : '');
-      flashBoard('gold');
-      sfx.big();
-      setTimeout(() => sfx.special(), 80);
-      setTimeout(() => sfx.boom(), 240);
-      shakeFelt('soft');
-      if (zone) {
-        zone.classList.remove('jjogi-drop');
-        zone.classList.add('jjogi-glow');
-        setTimeout(() => zone.classList.remove('jjogi-glow'), 4800);
-      }
-      if (felt) {
-        felt.classList.remove('glow');
-        void felt.offsetWidth;
-        felt.classList.add('glow');
-        setTimeout(() => felt.classList.remove('glow'), 4800);
-      }
-      for (let i = 0; i < 12; i++) sparkAt(zone, i);
-    } else {
-      bigBanner('끗…', h ? h.name + ' · ' + h.sub : '');
-      sfx.sigh();
-      sfx.thick();
-      if (zone) {
-        zone.classList.remove('jjogi-glow');
-        zone.classList.add('jjogi-drop');
-        setTimeout(() => zone.classList.remove('jjogi-drop'), 3600);
-      }
-    }
+  function jjogiVerdict(h, opt) {
+    peekVerdict(myPlayer(), h, Object.assign({ dull: true }, opt || {}));
   }
 
   /* 방장·연습모드: 내 차례의 쪼기를 직접 진행 */
@@ -981,7 +1077,7 @@
       JJ.on = true;
       JJ.idx = me.cards.length - 1;
       JJ.hand = bestHandOf(me);
-      JJ.above = isAboveKkut(JJ.hand);
+      JJ.prior = (MY.announced && MY.announced.handNo === T.handNo) ? { value: MY.announced.value } : null;
       JJ.handNo = T.handNo;
       T.phase = 'jjogi';
       sync();
@@ -1000,11 +1096,11 @@
         if (done) return;
         done = true;
         const h = JJ.hand;
-        const above = JJ.above;
+        const prior = JJ.prior;
         jjogiClose();
         clearTimer('jjogi');
         sync();
-        jjogiVerdict(h, above);
+        jjogiVerdict(h, { prior });
         resolve();
       };
       JJ.done = finish;
@@ -1052,7 +1148,7 @@
       const el = $('#jjogiOverlay'); if (el) el.hidden = true;
       clearTimeout(JJ.auto);
       renderMe(); renderHandPanel();
-      jjogiVerdict(h, isAboveKkut(h));
+      jjogiVerdict(h, { prior: (MY.announced && MY.announced.handNo === T.handNo) ? { value: MY.announced.value } : null });
     };
     JJ.auto = setTimeout(() => {
       if (JJ.on && JJ.owner === 'guest') {
@@ -1167,6 +1263,13 @@
     T.phase = 'deal';
     pushHands();
     sync();
+    /* 동시 공개 — 모두의 카드가 같은 순간에 뒤집힌다 */
+    if (kind === 'open') {
+      sfx.snap();
+      sfx.flip();
+      flashBoard('open');
+      T.players.forEach((p) => { if (!p.folded && p.open != null) sparkAt(zoneOf(p), 0); });
+    }
   }
 
   /** 공개 카드 / 조합 선택 5초 단계 (solo · host 진행) */
@@ -1176,10 +1279,21 @@
       CHOICE.kind = kind;
       CHOICE.chosen = null;
       CHOICE.locked = {};
+      /* 선택 단계에서는 아무도 공개하지 않는다 — 끝난 뒤 한꺼번에 뒤집는다 */
       if (kind === 'open') {
-        T.players.forEach((p) => { if (p.isBot && p.cards.length >= 2) p.open = botOpenIndex(p); });
+        T.players.forEach((p) => {
+          p.open = null;
+          if (p.isBot && p.cards.length >= 2) { p.pick = botOpenIndex(p); p.locked = true; }
+        });
       } else {
-        T.players.forEach((p) => { if (p.isBot && p.cards.length === 3) SD.aiChooseCombo(p, ctxOf(p).gwangOut); });
+        T.players.forEach((p) => {
+          if (p.isBot && p.cards.length === 3) {
+            SD.aiChooseCombo(p, ctxOf(p).gwangOut);
+            p.pick = p.sel;
+            p.sel = null;
+            p.locked = true;
+          }
+        });
       }
       T.phase = kind;
       pushHands();
@@ -1214,6 +1328,8 @@
 
   function showResultCard(res, canNext) {
     const el = $('#resultCard');
+    const fel = $('#felt');
+    if (fel) fel.querySelectorAll('.bigbanner').forEach((n) => n.remove());
     el.hidden = false;
     const me = myPlayer();
     const myWin = res.winInfo.some((w) => w.pid === VIEW.myId);
@@ -1305,7 +1421,7 @@
     d.style.top = (r.top + r.height / 2 - fr.top) + 'px';
     felt.appendChild(d);
     setTimeout(() => d.remove(), 760);
-    for (let i = 0; i < (tier === 2 ? 12 : 6); i++) sparkAt(potEl, i);
+    for (let i = 0; i < (tier >= 3 ? 20 : tier === 2 ? 12 : 6); i++) sparkAt(potEl, i);
   }
 
   function flyChips(p, amount, power) {
@@ -1322,12 +1438,12 @@
     const tx = b.left + b.width / 2 - fr.left;
     const ty = b.top + b.height / 2 - fr.top;
     const ratio = amount / Math.max(1, (T && T.base) || 1000);
-    const tier = power >= 2 ? 2 : power >= 1 ? Math.max(1, ratio >= 2.2 ? 2 : 1) : (ratio >= 2.2 ? 2 : ratio >= 1.05 ? 1 : 0);
-    const n = tier === 2 ? 12 + Math.round(Math.random() * 4) : tier === 1 ? 7 : 4;
-    const size = tier === 2 ? 21 : tier === 1 ? 17 : 14;
+    const tier = power >= 4 ? 3 : power >= 2 ? 2 : power >= 1 ? Math.max(1, ratio >= 2.2 ? 2 : 1) : (ratio >= 2.2 ? 2 : ratio >= 1.05 ? 1 : 0);
+    const n = tier === 3 ? 20 + Math.round(Math.random() * 4) : tier === 2 ? 12 + Math.round(Math.random() * 4) : tier === 1 ? 7 : 4;
+    const size = tier === 3 ? 25 : tier === 2 ? 21 : tier === 1 ? 17 : 14;
     for (let i = 0; i < n; i++) {
       const d = document.createElement('i');
-      d.className = 'flychip' + (tier === 2 ? ' big' : '') + (i % 3 === 0 ? ' red' : i % 3 === 1 ? '' : ' ivory');
+      d.className = 'flychip' + (tier === 3 ? ' rainbow' : tier === 2 ? ' big' : '') + (tier === 3 ? '' : i % 3 === 0 ? ' red' : i % 3 === 1 ? '' : ' ivory');
       d.style.width = size + 'px';
       d.style.height = size + 'px';
       d.style.left = sx + 'px';
@@ -1347,14 +1463,15 @@
       setTimeout(() => box.classList.remove('pop'), 520);
     }
     if (tier === 2) shakeFelt('soft');
+    if (tier === 3) shakeFelt('strong');
   }
 
-  function bigBanner(title, sub) {
+  function bigBanner(title, sub, cls) {
     const felt = $('#felt');
     const old = felt.querySelector('.bigbanner');
     if (old) old.remove();
     const d = document.createElement('div');
-    d.className = 'bigbanner';
+    d.className = 'bigbanner' + (cls ? ' ' + cls : '');
     d.innerHTML = `<b>${title}</b>${sub ? `<small>${sub}</small>` : ''}`;
     felt.appendChild(d);
     setTimeout(() => d.classList.add('out'), 1500);
@@ -1437,6 +1554,7 @@
       highestBet: T.highestBet, raises: T.raises, turnId: T.turnId,
       revealAll: T.revealAll, result: T.result, log: T.log.slice(-30),
       carry: !!T.carry, carryNo: T.carryNo,
+      mega: T.mega ? Object.assign({}, T.mega) : null,
       players: T.players.map((p) => ({
         id: p.id, nick: p.nick, chips: p.chips, committed: p.committed, roundCommitted: p.roundCommitted,
         folded: p.folded, allIn: p.allIn, acted: p.acted, sel: p.sel, winner: p.winner,
@@ -1487,6 +1605,35 @@
     return actors.every((p) => p.acted && p.roundCommitted >= T.highestBet);
   }
 
+  /* ---- 누적 손익 순위 (순위표와 같은 기준: profitOf) ---- */
+  function profitRankOf(p) {
+    if (!T || !p) return 99;
+    const rows = T.players.map((q) => ({ id: q.id, d: profitOf(q), nick: q.nick }))
+      .sort((a, b) => b.d - a.d || String(a.nick).localeCompare(String(b.nick)));
+    const i = rows.findIndex((r) => r.id === p.id);
+    return i < 0 ? 99 : i + 1;
+  }
+
+  /* ---- 손익 1·2위의 올인 — '매우 큰 판'보다 한 단계 더 큰 초특급 연출 ---- */
+  function megaAllIn(p, rank, amt) {
+    T.mega = { handNo: T.handNo, pid: p.id, nick: p.nick, amt, rank, at: Date.now() };
+    bigBanner('역대급 올인!', `${p.nick} · 손익 ${rank}위 · ${fmt(amt)}쩐 전부`, 'mega');
+    flashBoard('rainbow');
+    sfx.boom();
+    setTimeout(() => sfx.special(), 90);
+    setTimeout(() => sfx.big(), 200);
+    shakeFelt('strong');
+    const potEl = $('#potBox');
+    if (potEl) {
+      potEl.classList.remove('megaburst');
+      void potEl.offsetWidth;
+      potEl.classList.add('megaburst');
+      setTimeout(() => potEl.classList.remove('megaburst'), 1100);
+      for (let i = 0; i < 18; i++) sparkAt(potEl, i);
+    }
+    logSys(`${p.nick} 올인 — 손익 ${rank}위 · 초특급 판`);
+  }
+
   function applyAction(p, key) {
     const legal = SD.legalActions(p, ctxOf(p));
     const a = legal[key];
@@ -1503,6 +1650,10 @@
       sfx.chip();
     } else {
       const pay = Math.min(a.cost, p.chips);
+      const willAllIn = p.chips - pay <= 0 || key === 'allin';
+      const rankNow = profitRankOf(p);
+      const bigEnough = key === 'allin' || key === 'max' || pay >= Math.max(1, T.base) * 2;
+      const mega = willAllIn && bigEnough && rankNow >= 1 && rankNow <= 2;
       p.chips -= pay;
       p.committed += pay;
       p.roundCommitted += pay;
@@ -1519,8 +1670,9 @@
               : allin ? 3
                 : ratio >= 3 ? 2 : ratio >= 1.4 ? 1 : 0;
       callout(p, allin && key !== 'allin' ? 'allin' : key, '+' + fmt(pay), power);
-      flyChips(p, pay, power);
-      if (power >= 3) { sfx.big(); sfx.boom(); shakeFelt('soft'); }
+      flyChips(p, pay, mega ? 4 : power);
+      if (mega) megaAllIn(p, rankNow, pay);
+      else if (power >= 3) { sfx.big(); sfx.boom(); shakeFelt('soft'); }
       else if (power === 2) { sfx.big(); }
       else if (power === 1) sfx.chips();
       else sfx.chip();
@@ -1698,45 +1850,35 @@
     for (let i = 0; i < n; i++) sparkAt(el, i);
   }
 
-  function isTtaengPlus(h) {
-    if (!h) return 0;
-    if (h.kind === 'gwangttaeng') return 3;
-    if (h.kind === 'ttaeng') return 2;
-    if (h.kind === 'special') return 1;
-    return 0;
-  }
-
-  function handTierFx(p, h, tier) {
-    const el = zoneOf(p);
-    if (!el) return;
-    el.classList.remove('tierup');
-    void el.offsetWidth;
-    el.classList.add('tierup');
-    setTimeout(() => el.classList.remove('tierup'), 1400);
-    const col = tier === 3 ? 'gold' : tier === 2 ? 'red' : 'gold';
-    flashBoard(col);
-    if (tier >= 2) { sfx.big(); shakeFelt(tier === 3 ? 'strong' : 'soft'); }
-    else sfx.ding();
-    const rings = document.createElement('div');
-    rings.className = 'tierrings t' + tier;
-    el.appendChild(rings);
-    setTimeout(() => rings.remove(), 1200);
-    for (let i = 0; i < 8; i++) sparkAt(el, i);
-    if (tier >= 2) bigBanner(h.name + '!', h.sub);
-  }
-
   function specialFx(p, info) {
     const label = info.type === 'gusa'
       ? (info.meong ? '멍텅구리 구사 적중!' : '구사 적중!')
       : info.type === 'amhaeng' ? '암행어사 — 광땡을 잡았다!' : '땡잡이 — 땡을 잡았다!';
-    bigBanner(label, info.sub || '');
-    flashBoard('gold');
-    flashBoard('red');
+    bigBanner(label, info.sub || '', 'special');
+    const felt = $('#felt');
+    if (felt) {
+      const b = document.createElement('div');
+      b.className = 'specialburst';
+      felt.appendChild(b);
+      setTimeout(() => b.remove(), 1600);
+    }
+    flashBoard('violet');
+    setTimeout(() => flashBoard('gold'), 130);
     sfx.special();
-    setTimeout(() => sfx.boom(), 130);
+    setTimeout(() => sfx.boom(), 110);
+    setTimeout(() => sfx.big(), 260);
     shakeFelt('strong');
     react(p, 'special');
-    if (info.captive) react(info.captive, 'sigh');
+    const zel = zoneOf(p);
+    if (zel) {
+      glowZone(zel, 'specialflash', 2200);
+      for (let i = 0; i < 18; i++) sparkAt(zel, i);
+    }
+    if (info.captive) {
+      react(info.captive, 'sigh');
+      const ce = zoneOf(info.captive);
+      if (ce) for (let i = 0; i < 8; i++) sparkAt(ce, i);
+    }
     logSys(`${p.nick} · ${label}`);
   }
 
@@ -1790,7 +1932,7 @@
     const order = revealOrder();
     const shown = [];
     const announced = new Set();
-    let leader = null;
+    let bestShownVal = -1;   // 지금까지 공개된 앞 사람들의 최고 패 값
 
     for (const p of order) {
       if (G.stop) return 'stop';
@@ -1817,46 +1959,54 @@
       sync();
       await sleep(150);
 
-      // 특수패가 실제로 성공한 순간 (세륙 이상 호응 연출)
+      const grade = handGrade(mine);
+
+      // ② 패가 뒤집히는 순간 — 땡 이상은 섯다, 중간 족보는 반짝임
+      if (grade === 'ttaeng') {
+        sdShowFx(p, mine);
+        await sleep(640);
+      } else if (grade === 'middle') {
+        shineShowFx(p, mine);
+        await sleep(400);
+      }
+
+      // ③ 특수패가 실제로 성공한 순간 (큰 패를 잡았을 때)
+      let specialHit = false;
       for (const x of list) {
         if (announced.has(x.p.id)) continue;
         const h = x.h;
         if (h.flag === 'amhaeng' && h.value >= 1920) {
           announced.add(x.p.id);
+          if (x.p === p) specialHit = true;
           const cap = list.find((y) => y.p !== x.p && y.h.kind === 'gwangttaeng' && y.h.value < 2000);
           specialFx(x.p, { type: 'amhaeng', sub: '상대 광땡을 잡았습니다', captive: cap && cap.p });
-          await sleep(780);
+          await sleep(820);
         } else if (h.flag === 'ttaengjabi' && h.value >= 1795) {
           announced.add(x.p.id);
+          if (x.p === p) specialHit = true;
           const cap = list.find((y) => y.p !== x.p && y.h.kind === 'ttaeng');
           specialFx(x.p, { type: 'ttaengjabi', sub: '상대 땡을 잡았습니다', captive: cap && cap.p });
-          await sleep(780);
+          await sleep(820);
         } else if (h.flag === 'gusa' && gusaHand && gusaPlayer && x.p === gusaPlayer) {
           announced.add(x.p.id);
+          if (x.p === p) specialHit = true;
           specialFx(x.p, { type: 'gusa', meong: h.gusaType === 'meong', sub: '판을 다시 엎습니다' });
-          await sleep(780);
+          await sleep(820);
         }
       }
 
-      const top = list.reduce((a, b) => (!a || b.h.value > a.h.value ? b : a), null);
-      const prevLeadVal = leader ? leader.h.value : -1;
-      const tier = isTtaengPlus(mine);
-      if (tier >= 2) {
-        handTierFx(p, mine, tier);
-        await sleep(560);
-      } else if (tier === 1) {
-        handTierFx(p, mine, 1);
-        await sleep(380);
+      // ④ 반응 — 아직 안 깐 뒷사람은 보지 않고, 지금까지 공개된 앞 사람과만 비교한다
+      if (!specialHit) {
+        const prevBest = bestShownVal;
+        if (mine && mine.value >= prevBest) {
+          react(p, grade === 'ttaeng' ? 'big' : 'cheer');
+          sfx.cheer();
+        } else {
+          react(p, 'sigh');
+          sfx.sigh();
+        }
       }
-      const isLead = top && top.p === p;
-      if (isLead && mine && mine.value > prevLeadVal) {
-        react(p, tier >= 2 ? 'big' : 'cheer');
-        sfx.cheer();
-      } else {
-        react(p, 'sigh');
-        sfx.sigh();
-      }
-      leader = top;
+      if (mine && mine.value > bestShownVal) bestShownVal = mine.value;
       await sleep(320);
     }
 
@@ -1887,14 +2037,19 @@
     const res = SD.computePayouts(T.players, full);
     const tieWin = res.winInfo.filter((w) => w.tied);
     if (tieWin.length && T.carryNo < MAX_CARRY) {
-      const names = [...new Set(tieWin.map((w) => w.pid))]
-        .map((id) => (byId(id) ? byId(id).nick : '?')).join(', ');
-      bigBanner('무승부!', `${names} 같은 족보 — 판돈 ${fmt(potTotal())}쩐 이월`);
+      const tiedIds = [...new Set(tieWin.map((w) => w.pid))];
+      const names = tiedIds.map((id) => (byId(id) ? byId(id).nick : '?')).join(', ');
+      /* 같은 패(동점)를 낸 사람들끼리만 재경기 — 그보다 낮은 패는 다이처럼 관전 */
+      const out = T.players.filter((p) => !p.folded && !tiedIds.includes(p.id));
+      out.forEach((p) => { p.folded = true; p.sitOut = true; logSys(`${p.nick} 관전 — 같은 패 동점자만 재경기`); });
+      const pot = fmt(potTotal());
+      bigBanner('무승부!', `${names} 같은 족보 — 판돈 ${pot}쩐 이월` + (out.length ? ' · 나머지 관전' : ''), 'draw');
       flashBoard('red');
       sfx.boom();
       sfx.sigh();
       shakeFelt('strong');
-      logSys(`같은 족보 무승부 (${names}) — 판돈 ${fmt(potTotal())}쩐 이월`);
+      logSys(`같은 족보 무승부 (${names}) — 판돈 ${pot}쩐 이월 · 재경기 ${names}`);
+      sync();
       await sleep(2100);
       return 'tie';
     }
@@ -2100,6 +2255,8 @@
     hideChoice();
     if (JJ.on) jjogiClose();
     clearTimer();
+    MY.announced = null;
+    T.mega = null;
     T.players.forEach((p) => {
       const sit = !!carry && p.folded;   // 재경기에서 다이한 사람은 관전(패·베팅 제외)
       p.cards = [];
@@ -2154,6 +2311,7 @@
     sfx.deal();
     setTimeout(() => sfx.deal(), 120);
     await sleep(720);
+    if (!carry) await peekDealAnnounce();
 
     if (carry) {
       // 재경기: 생존자만 2장을 새로 받고, 2번째 장은 쪼기로 깐다
@@ -2222,6 +2380,9 @@
      --------------------------------------------------------- */
   let lastStateAt = 0;
   let lastResultHand = -1;
+  let lastPeekHand = -1;
+  const SHOWFX = { handNo: -1, ids: new Set() };
+  let showBest = -1;
   function applyState(s) {
     if (!s || !Array.isArray(s.players)) return;
     lastStateAt = Date.now();
@@ -2231,7 +2392,7 @@
       highestBet: s.highestBet, raises: s.raises, turnId: s.turnId,
       revealAll: !!s.revealAll, result: s.result || null, log: s.log || [],
       dealer: prev ? prev.dealer : 0, deck: [], players: [],
-      carry: !!s.carry, carryNo: s.carryNo || 0,
+      carry: !!s.carry, carryNo: s.carryNo || 0, mega: s.mega || null,
     };
     T.players = s.players.map((p) => newPlayer(Object.assign({}, p, { cards: p.cards || [] })));
     const mine = T.players.find((p) => p.id === VIEW.myId);
@@ -2241,6 +2402,44 @@
       if (MY.open != null) mine.open = MY.open;
     }
     renderGame();
+    /* 게스트도 내 두 장이 처음 온 순간 섯다/반짝임 연출을 본다 */
+    if (VIEW.role === 'guest' && s.phase === 'open' && mine && mine.cards.length >= 2 && lastPeekHand !== s.handNo) {
+      lastPeekHand = s.handNo;
+      const h0 = SD.evalPair(mine.cards[0], mine.cards[1]);
+      const g0 = handGrade(h0);
+      if (g0 !== 'kkut' && g0 !== 'none') {
+        MY.announced = { handNo: s.handNo, value: h0.value, name: h0.name };
+        setTimeout(() => peekVerdict(mine, h0, {}), 400);
+      }
+    }
+    /* 게스트도 공개 순간의 연출(섯다·반짝임·특수·리액션)을 똑같이 본다 */
+    if (VIEW.role === 'guest') {
+      if (s.phase !== 'showdown') { SHOWFX.handNo = -1; SHOWFX.ids = new Set(); showBest = -1; }
+      else {
+        if (SHOWFX.handNo !== s.handNo) { SHOWFX.handNo = s.handNo; SHOWFX.ids = new Set(); showBest = -1; }
+        const rev = T.players.filter((q) => q.finalMode && q.final && q.showHand);
+        const list = rev.map((q) => ({ p: q, h: SD.evalPair(q.final[0], q.final[1]) })).filter((x) => x.h);
+        SD.applyConditionals(list);
+        for (const x of list) {
+          if (SHOWFX.ids.has(x.p.id)) continue;
+          SHOWFX.ids.add(x.p.id);
+          const h = x.h;
+          const grade = handGrade(h);
+          const prev = showBest;
+          if (grade === 'ttaeng') sdShowFx(x.p, h);
+          else if (grade === 'middle') shineShowFx(x.p, h);
+          if (h.flag === 'amhaeng' && h.value >= 1920) {
+            specialFx(x.p, { type: 'amhaeng', sub: '상대 광땡을 잡았습니다', captive: null });
+          } else if (h.flag === 'ttaengjabi' && h.value >= 1795) {
+            specialFx(x.p, { type: 'ttaengjabi', sub: '상대 땡을 잡았습니다', captive: null });
+          } else {
+            if (h.value >= prev) react(x.p, grade === 'ttaeng' ? 'big' : 'cheer');
+            else react(x.p, 'sigh');
+          }
+          if (h.value > showBest) showBest = h.value;
+        }
+      }
+    }
     if (s.phase === 'result' && s.result) {
       if (lastResultHand !== s.handNo) {
         lastResultHand = s.handNo;
@@ -2933,7 +3132,7 @@
       </div>
       <div class="special-box">
         <h4>진행 — 2장 패방</h4>
-        <p>처음에 <b>두 장을 한 번에</b> 받습니다. <b>5초</b> 안에 둘 중 <b>공개할 카드 1장</b>을 고르고(고르지 않으면 첫 장 자동 공개), 공개된 상태에서 <b>베팅 1회</b> 뒤 쇼다운합니다.</p>
+        <p>처음에 <b>두 장을 한 번에</b> 받고, 첫 두 장이 <b>땡 이상</b>이면 바로 “섯다!” 연출이 뜹니다. <b>5초</b> 안에 둘 중 <b>공개할 카드 1장</b>을 고르고(고르지 않으면 첫 장 자동 공개), <b>모두의 선택이 끝나면 동시에</b> 한 장씩 뒤집힌 뒤 <b>베팅 1회</b> · 쇼다운합니다.</p>
       </div>
       <div class="special-box">
         <h4>진행 — 3장 패방</h4>
@@ -2943,20 +3142,24 @@
       <div class="special-box">
         <h4>쪼기 — 카드를 밀어서 까기</h4>
         <p><b>재경기의 두 번째 장</b>과 <b>3장 패방의 세 번째 장</b>은 바로 보이지 않고, 카드를 <b>누루거나 오른쪽으로 밀어</b> 쪼아야 까집니다(가만히 있으면 자동으로 까집니다).</p>
-        <p>쪄서 나온 패가 <b>끗보다 높으면(세륙·장사·알리·땡·광땡 등)</b> “섯다!” 연출과 함께 <b>내 화면에만 테두리 조명</b>이 커집니다 — 상대에게는 보이지 않습니다.</p>
-        <p>끗 이하(0~9끗·망통)라면 김 빠지는 연출이 나옵니다.</p>
+        <p><b>땡 이상(1땡~장땡·13·18·38광땡)</b>이면 “섯다!” 연출과 함께 <b>내 화면에만 황금 테두리 조명</b>이 커집니다 — 상대에게는 보이지 않습니다.</p>
+        <p><b>중간 족보(알리·독사·구삐·장삐·장사·세륙)</b>는 섯다보다 잔잔한 <b>반짝이는 연출</b>이 나옵니다. <b>땡잡이·암행어사·구사</b>는 보랏빛 <b>특수 연출</b>입니다.</p>
+        <p>3장 패방에서 <b>처음 두 장이 이미 땡 이상</b>이면 그때 “섯다!”가 뜨고, 세 번째 장을 쪄서 <b>더 센 땡·광땡이 완성된 때에만</b> 다시 섯다 연출이 나옵니다. 끗 이하(0~9끗·망통)라면 김 빠지는 연출입니다.</p>
       </div>
       <div class="special-box">
         <h4>재경기 — 판돈 이월</h4>
         <p><b>구사</b>·<b>멍텅구리 구사</b>가 성공하거나 <b>같은 족보로 무승부</b>가 나면 판돈을 나누지 않고 그대로 <b>재경기 판</b>으로 넘깁니다.</p>
         <p>재경기에서는 <b>다이한 사람은 빠지고(관전)</b>, 끝까지 살아남은 사람만 <b>두 장을 비공개로 새로 받아</b> 바로 <b>베팅 1회</b>를 하고, <b>그 두 장 그대로</b> 쇼다운합니다. (2장·3장 패방 공통)</p>
+        <p><b>같은 패(동점) 무승부</b>일 때는 그보다 낮은 패를 낸 사람도 다이처럼 <b>관전</b>으로 빠지고, <b>동점자끼리만</b> 판돈을 이월해 재경기합니다. (구사는 기존처럼 생존자 전체)</p>
       </div>
       <div class="special-box">
         <h4>진행 규칙</h4>
         <p>베팅은 <b>한 사람당 10초</b>이고, 시간이 지나면 자동으로 체크(베팅이 있으면 다이)됩니다.</p>
-        <p>쇼다운은 <b>선부터</b> 내가 고른 <b>최종 조합 두 장을 한 장씩</b> 뒤집어 공개하고, 다 까면 <b>족보명</b>이 뜨면서 환호·아쉬움 연출이 나옵니다. <b>다이한 사람의 패는 절대 공개하지 않습니다.</b></p>
+        <p>쇼다운은 <b>모두의 카드가 뒷면(‘섯’)으로 돌아간 뒤 선부터</b> <b>한 장 → 두 장 → 족보명</b> 순서로 한 사람씩 공개합니다(내 카드도 똑같이). <b>다이한 사람의 패는 절대 공개하지 않습니다.</b></p>
+        <p>공개되는 순간 <b>앞서 공개된 사람보다 높으면 기세 좋은 반응</b>, 낮을 때만 아쉬운 반응이 나옵니다 — 아직 안 깐 사람의 패는 보지 않습니다. 상대 패가 <b>땡 이상</b>이면 공개와 동시에 <b>섯다 연출</b>이 터집니다.</p>
         <p>베팅은 <b>삥·콜·따당·하프·맥스·올인</b> 이름 그대로 나오고, <b>금액이 클수록</b> 칩과 액션이 더 화려해집니다.</p>
         <p>판돈이 커지면 중앙 판돈에 불꽃이 붙습니다 — <b>큰 판은 빨간 불꽃</b>, <b>매우 큰 판은 파란 불꽃</b>입니다.</p>
+        <p><b>누적 손익 1·2위</b>가 올인하면 그보다 한 단계 큰 <b>초특급 판</b>이 열립니다 — 무지개 네온 불꽃과 <b>“역대급 올인!”</b> 연출.</p>
         <p>쩐이 0이 되면 방에서 추방됩니다.</p>
       </div>`;
     return html;
@@ -3089,7 +3292,8 @@
 
   function emberLoop() {
     if (screen !== 'scGame' || !T) return;
-    const lvl = fireLevel();
+    const megaOn = !!(T.mega && T.mega.handNo === T.handNo);
+    const lvl = megaOn ? 3 : fireLevel();
     if (lvl < 2) return;
     const felt = $('#felt');
     const potEl = felt && felt.querySelector('.pot');
@@ -3101,7 +3305,8 @@
     const n = lvl >= 2 ? 2 : 1;
     for (let i = 0; i < n; i++) {
       const e = document.createElement('i');
-      e.className = 'ember' + (lvl >= 2 ? ' blue' : '');
+      e.className = 'ember' + (lvl === 2 ? ' blue' : '') + (lvl >= 3 ? ' rainbow' : '');
+      if (lvl >= 3) e.style.filter = 'hue-rotate(' + Math.floor(Math.random() * 360) + 'deg)';
       e.style.left = (cx + (Math.random() * 70 - 35)) + 'px';
       e.style.top = cy + 'px';
       e.style.setProperty('--edx', (Math.random() * 34 - 17).toFixed(0) + 'px');
