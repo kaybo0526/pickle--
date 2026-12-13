@@ -228,7 +228,7 @@
   let VIEW = { role: null, myId: null, room: null };
   let ACT = null;            // 현재 내 액션 대기
   let G = { stop: false, nextTimer: null, nextLeft: 0 };
-  const JJ = { on: false, idx: -1, p: 0, hand: null, above: false, raf: 0, auto: null, iv: null, done: null, handNo: -1 };
+  const JJ = { on: false, idx: -1, p: 0, hand: null, above: false, raf: 0, auto: null, iv: null, done: null, handNo: -1, owner: null, shown: false };
   const TIMER = { kind: null, id: null, ms: 0, at: 0, total: 0 };
 
   const myPlayer = () => (T && T.players ? T.players.find((p) => p.id === VIEW.myId) : null);
@@ -933,7 +933,7 @@
     clearInterval(JJ.iv);
     if (JJ.raf) cancelAnimationFrame(JJ.raf);
     JJ.raf = 0; JJ.auto = null; JJ.iv = null; JJ.done = null;
-    JJ.on = false; JJ.idx = -1; JJ.owner = null;
+    JJ.on = false; JJ.idx = -1; JJ.owner = null; JJ.shown = false;
     const el = $('#jjogiOverlay');
     if (el) el.hidden = true;
   }
@@ -976,7 +976,7 @@
   function jjogiPhase(opt) {
     return new Promise((resolve) => {
       const me = myPlayer();
-      if (!me || me.cards.length < 2) { resolve(); return; }
+      if (!me || me.cards.length < 2) { if (JJ.on) jjogiClose(); resolve(); return; }
       JJ.owner = 'host';
       JJ.on = true;
       JJ.idx = me.cards.length - 1;
@@ -991,6 +991,7 @@
         resolve();
         return;
       }
+      JJ.shown = true;
       const ms = sec * 1000;
       setTimer('jjogi', null, ms, ms);
       const end = performance.now() + ms;
@@ -1041,6 +1042,7 @@
     JJ.on = true;
     JJ.idx = n - 1;
     JJ.handNo = T.handNo;
+    JJ.shown = true;
     if (!jjogiShow(MY.cards[n - 1], '쪼기!', '')) { JJ.on = false; JJ.idx = -1; return; }
     let done = false;
     JJ.done = () => {
@@ -1064,11 +1066,14 @@
     const el = $('#jjogiOverlay');
     if (!el || !T) return;
     if (T.phase !== 'jjogi') {
-      if (JJ.owner === 'guest' && JJ.on) jjogiClose();
+      if (JJ.owner === 'guest' && JJ.on) {
+        if (JJ.shown) jjogiClose();
+        else { JJ.on = false; JJ.idx = -1; JJ.owner = null; }
+      }
       return;
     }
     if (VIEW.role !== 'guest') return;
-    if (JJ.on && JJ.handNo === T.handNo) return;
+    if (JJ.shown) return;
     startGuestJjogi();
   }
 
@@ -2140,6 +2145,10 @@
     lastFireLvl = fireLevel();
 
     // ① 처음 2장을 한 번에 (관전자는 제외)
+    if (carry) {
+      const me0 = myPlayer();
+      if (me0 && !me0.folded) { JJ.on = true; JJ.idx = 1; JJ.owner = 'host'; }
+    }
     dealCardsToAll(2);
     sync();
     sfx.deal();
@@ -2180,6 +2189,8 @@
     // ④ 3장 패방: 마지막 한 장을 쪼아서 받고 마지막 베팅
     if (T.mode === 3) {
       T.phase = 'deal';
+      const me0 = myPlayer();
+      if (me0 && !me0.folded) { JJ.on = true; JJ.idx = me0.cards.length; JJ.owner = 'host'; }
       dealCardsToAll(1);
       sync();
       sfx.deal();
@@ -2734,6 +2745,13 @@
       MY.handNo = msg.handNo;
       MY.sel = (msg.sel == null ? null : msg.sel);
       MY.open = (msg.open == null ? null : msg.open);
+      if (VIEW.role === 'guest' && T) {
+        const n = MY.cards.length;
+        // 곧 쪼기로 까질 카드는 미리 가려둔다(재경기 2번째 장 / 3장 패방 3번째 장)
+        if (T.phase === 'deal' && ((T.carry && n === 2) || (T.mode === 3 && n === 3))) {
+          JJ.on = true; JJ.idx = n - 1; JJ.owner = 'guest'; JJ.shown = false;
+        }
+      }
       if (VIEW.role === 'guest' && T) {
         const mine = T.players.find((p) => p.id === VIEW.myId);
         if (mine && MY.cards.length === mine.cards.length) {
