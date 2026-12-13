@@ -433,6 +433,42 @@
     return Math.max(100, RATING_BASE + avgPart + sentPart);
   }
 
+  /* ---- 레이팅 기반 AI 난이도 매칭 ----
+     같은 이름·얼굴이라도 내 레이팅 대역에 따라 실력(skill)·성향이 달라진다.
+     낮은 레이팅 = 오판이 크고 무리한 콜이 섞이는 쉬운 상대,
+     높은 레이팅 = 공개 카드 위협·팟 오즈·상대 베팅 압박을 정교하게 읽는 상대. */
+  const AI_BANDS = [
+    { key: 'easy', name: '초보', max: 950, skill: [0.22, 0.42], bluff: [0.20, 0.36], aggr: [0.28, 0.50], tight: [0.38, 0.56] },
+    { key: 'normal', name: '보통', max: 1250, skill: [0.46, 0.64], bluff: [0.24, 0.44], aggr: [0.40, 0.66], tight: [0.44, 0.62] },
+    { key: 'hard', name: '고수', max: 1800, skill: [0.68, 0.84], bluff: [0.28, 0.50], aggr: [0.52, 0.78], tight: [0.52, 0.70] },
+    { key: 'pro', name: '타짜', max: Infinity, skill: [0.86, 0.97], bluff: [0.30, 0.56], aggr: [0.60, 0.88], tight: [0.56, 0.76] },
+  ];
+
+  function bandForRating(rating) {
+    const r = Number.isFinite(rating) ? rating : RATING_BASE;
+    for (const b of AI_BANDS) if (r < b.max) return b;
+    return AI_BANDS[AI_BANDS.length - 1];
+  }
+  const bandNameForRating = (rating) => bandForRating(rating).name;
+
+  /** 대역 안에서 t(0 = 가장 약함 … 1 = 가장 셈) 위치로 실력을 맞춘 프로필 사본 */
+  function aiForRating(base, rating, t) {
+    const b = bandForRating(rating);
+    const k = Math.max(0, Math.min(1, Number.isFinite(t) ? t : 0));
+    const pick = (arr) => Math.round((arr[0] + (arr[1] - arr[0]) * k) * 1000) / 1000;
+    const p = Object.assign({}, base || AI_POOL[0]);
+    p.skill = pick(b.skill);
+    p.bluff = pick(b.bluff);
+    p.aggr = pick(b.aggr);
+    p.tight = pick(b.tight);
+    p.band = b.key;
+    p.bandName = b.name;
+    return p;
+  }
+
+  /** 화면 표기용 난이도 이름 — 레이팅으로 맞춘 AI는 대역 이름을 쓴다 */
+  const aiLevelName = (prof) => (prof && prof.bandName) || aiTierName(aiTier(prof));
+
   /**
    * 파산한 AI 자리에 들어올 새 AI의 보유 쩐.
    * 생존자(나 포함) 중 꼴등보다 많고 1등보다는 적게 — 상위 AI일수록 1등에 가깝게.
@@ -539,6 +575,8 @@
       return 'call';
     }
     if (eq >= required) return 'call';
+    /* 실력이 낮은 AI는 팟 오즈를 놓치고 무리한 콜을 따라가기도 한다 */
+    if (skill < 0.42 && toCall > 0 && rnd() < (0.42 - skill) * 0.9 && toCall <= p.chips * 0.45) return 'call';
     if (toCall <= Math.max(base * 0.45, pot * 0.05) && rnd() < 0.45 + eq * 0.5) return 'call';
     if (rnd() < bluff * 0.4 && toCall <= p.chips * 0.12) {
       const k = pickRaiseKey(acts, 0.5, prof, p, ctx);
@@ -576,5 +614,6 @@
     computePots, computePayouts, baseStakeFor, legalActions,
     aiChoose, aiChooseCombo, strengthOfCards, round100,
     bestBase, equityOf, publicThreat, pressureOf, ratingOf, RATING_BASE, RATING_BASE_CHIPS,
+    AI_BANDS, bandForRating, bandNameForRating, aiForRating, aiLevelName,
   };
 })();

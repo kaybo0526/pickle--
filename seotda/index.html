@@ -7,7 +7,7 @@
 <title>섯다 · 멀티 대전</title>
 <meta name="description" content="링크만 열면 바로 함께 하는 실시간 멀티 섯다 — 2장 패방 · 3장 패방 · AI 연습">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2312240f'/%3E%3Ctext x='32' y='45' font-size='32' font-weight='900' text-anchor='middle' fill='%23e9c877' font-family='serif'%3E%E7%87%BB%3C/text%3E%3C/svg%3E">
-<link rel="stylesheet" href="styles.css?v=20261213c8">
+<link rel="stylesheet" href="styles.css?v=20261213c9">
 </head>
 <body>
 <div id="app">
@@ -42,6 +42,7 @@
       <div class="home-tools">
         <span class="netpill" id="netPill">연결 중…</span>
         <button class="iconbtn" id="btnSound" type="button" aria-label="효과음">🔊</button>
+        <button class="ghostbtn bankbtn" id="btnBank" type="button">통장 <b id="homeBankTop">0</b></button>
         <button class="ghostbtn couponbtn" id="btnCouponBox" type="button">쿠폰함<i class="cp-dot" id="cpDot" aria-hidden="true"></i></button>
         <button class="ghostbtn" id="btnRules" type="button">족보표</button>
       </div>
@@ -49,9 +50,14 @@
 
     <div class="home-body">
       <section class="wallet">
-        <div class="wallet-lab">현재 보유 쩐</div>
+        <div class="wallet-lab">손에 든 쩐</div>
         <div class="wallet-val"><b id="homeChips">20,000</b><span>쩐</span></div>
         <div class="wallet-sub" id="homeRecord">0승 0패</div>
+        <button class="wallet-bank" id="btnBankWallet" type="button">
+          <span class="wb-lab">통장</span>
+          <b id="homeBankWallet">0</b><i>쩐</i>
+          <span class="wb-go">입출금 ›</span>
+        </button>
         <button class="btn charge" id="btnCharge" type="button" hidden>+ 20,000쩐 충전</button>
       </section>
 
@@ -166,7 +172,7 @@
         <span class="gmychip"><i>내 쩐</i><b id="gMyChips">20,000</b></span>
         <button class="iconbtn" id="gSound" type="button" aria-label="효과음">🔊</button>
         <button class="ghostbtn" id="gRules" type="button">족보표</button>
-        <button class="ghostbtn" id="gLeave" type="button">나가기</button>
+        <button class="ghostbtn leavebtn" id="gLeave" type="button">나가기</button>
       </div>
     </header>
 
@@ -191,6 +197,7 @@
           <div class="aihud" id="aiHud" hidden>
             <div class="ah-r"><span>내보낸 AI</span><b id="ahSent">0명</b></div>
             <div class="ah-r"><span>레이팅</span><strong id="ahRating">1,000</strong></div>
+            <div class="ah-r"><span>AI 난이도</span><b id="ahDiff">보통</b></div>
             <div class="ah-avg">평균 <i id="ahAvg">20,000</i></div>
           </div>
 
@@ -273,6 +280,13 @@
       </aside>
     </div>
 
+    <div class="leavebar" id="leaveBar" hidden>
+      <span class="lb-ic" aria-hidden="true">🚪</span>
+      <b>나가기 예약됨</b>
+      <span class="lb-txt">이번 판이 끝나면 자동으로 나갑니다</span>
+      <button class="lb-x" id="btnCancelReserve" type="button">예약 취소</button>
+    </div>
+
     <div class="actionbar" id="actionBar">
       <div class="turnmeter" id="turnMeter" hidden><i id="turnFill"></i><b id="turnNum">10</b></div>
       <div class="acts" id="acts"></div>
@@ -342,6 +356,40 @@
   </div>
 </div>
 
+<!-- 통장 -->
+<div class="modal" id="modalBank" hidden>
+  <div class="sheet small" role="dialog" aria-modal="true" aria-labelledby="bankTitle">
+    <div class="sheet-head">
+      <h2 id="bankTitle">통장</h2>
+      <button class="xbtn" data-close="modalBank" type="button" aria-label="닫기">✕</button>
+    </div>
+    <div class="sheet-body">
+      <div class="bank-bal">
+        <div class="bb-row"><span>손에 든 쩐</span><b id="bankChips">20,000쩐</b></div>
+        <div class="bb-row gold"><span>통장 잔액</span><b id="bankValue">0쩐</b></div>
+      </div>
+      <p class="bank-note">경기 판돈·베팅은 <b>손에 든 쩐</b>으로만 합니다. 통장에 넣어 둔 쩐은 판에서 꺼내 쓰지 않고, 파산해도 그대로 남습니다.</p>
+      <div class="seg bank-seg" id="bankMode">
+        <button type="button" data-m="in" class="on">입금</button>
+        <button type="button" data-m="out">출금</button>
+      </div>
+      <p class="bank-lede" id="bankLede">손에 든 쩐을 통장에 넣어 둡니다.</p>
+      <div class="bank-quick" id="bankQuick">
+        <button type="button" data-amt="10000">1만</button>
+        <button type="button" data-amt="50000">5만</button>
+        <button type="button" data-amt="100000">10만</button>
+        <button type="button" data-amt="all">전액</button>
+      </div>
+      <input id="bankAmt" type="text" inputmode="numeric" maxlength="12" placeholder="금액 직접 입력" autocomplete="off" aria-label="금액">
+      <div class="rowbtns">
+        <button class="btn ghost" data-close="modalBank" type="button">닫기</button>
+        <button class="btn primary" id="bankGo" type="button">입금하기</button>
+      </div>
+      <p class="cp-msg" id="bankMsg" role="status"></p>
+    </div>
+  </div>
+</div>
+
 <!-- 연습모드 설정 -->
 <div class="modal" id="modalSolo" hidden>
   <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="soloTitle">
@@ -355,10 +403,10 @@
 
 <div class="toast" id="toast"></div>
 
-<script src="mqtt.min.js?v=20261213c8"></script>
-<script src="cards.js?v=20261213c8"></script>
-<script src="engine.js?v=20261213c8"></script>
-<script src="net.js?v=20261213c8"></script>
-<script src="app.js?v=20261213c8"></script>
+<script src="mqtt.min.js?v=20261213c9"></script>
+<script src="cards.js?v=20261213c9"></script>
+<script src="engine.js?v=20261213c9"></script>
+<script src="net.js?v=20261213c9"></script>
+<script src="app.js?v=20261213c9"></script>
 </body>
 </html>

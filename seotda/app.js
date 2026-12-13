@@ -22,7 +22,7 @@
      저장
      --------------------------------------------------------- */
   const WKEY = 'seotda.v3';
-  const DEF = { nick: '', chips: 20000, wins: 0, losses: 0, draws: 0, muted: false, mode: 2, aiCount: 2, usedCoupons: [], aiRoster: [], aiSent: 0, aiRating: 1000 };
+  const DEF = { nick: '', chips: 20000, bank: 0, wins: 0, losses: 0, draws: 0, muted: false, mode: 2, aiCount: 2, usedCoupons: [], aiRoster: [], aiSent: 0, aiRating: 1000 };
   let W = loadWallet();
 
   function loadWallet() {
@@ -32,6 +32,7 @@
     return {
       nick: typeof s.nick === 'string' ? s.nick : '',
       chips: Number.isFinite(s.chips) ? s.chips : DEF.chips,
+      bank: Number.isFinite(s.bank) ? Math.max(0, Math.round(s.bank)) : 0,
       wins: s.wins | 0, losses: s.losses | 0, draws: s.draws | 0,
       muted: !!s.muted,
       mode: s.mode === 3 ? 3 : 2,
@@ -144,6 +145,7 @@
       el.hidden = !on;
     }
     document.body.dataset.screen = name;
+    renderReserve();
   }
 
   function toast(msg, bad) {
@@ -190,6 +192,7 @@
 
   function goHome() {
     hideChoice();
+    RESERVE.on = false;
     go('scHome');
     renderHome();
     if (W.nick) Net.setNick(W.nick);
@@ -207,6 +210,7 @@
     $('#btnCharge').hidden = W.chips > 0;
     $('#btnSound').textContent = W.muted ? '🔇' : '🔊';
     $('#btnSound').classList.toggle('off', W.muted);
+    renderBankBits();
     renderCouponState();
     renderOnline();
   }
@@ -285,6 +289,79 @@
     if (!W.muted) { sfx.win(); setTimeout(() => sfx.chips(), 180); }
   }
 
+  /* ---- 통장 — 손에 든 쩐과 분리해 둔 예치금 ----
+     경기에 내는 돈은 오직 손에 든 쩐(W.chips). 통장(W.bank)은 판돈·베팅·파산 정산에서
+     건드리지 않고 localStorage(WKEY)에 그대로 남는다. 입출금은 홈에서만. */
+  const BANK = { mode: 'in' };
+
+  function bankAmount() {
+    const inp = $('#bankAmt');
+    return Math.floor(Number(String(inp ? inp.value : '').replace(/[^0-9]/g, '')) || 0);
+  }
+  function setBankMsg(text, kind) {
+    const el = $('#bankMsg');
+    if (!el) return;
+    el.textContent = text || '';
+    el.className = 'cp-msg' + (kind ? ' ' + kind : '');
+  }
+  function renderBankBits() {
+    const a = $('#homeBankTop'), b = $('#homeBankWallet');
+    if (a) a.textContent = fmt(W.bank | 0);
+    if (b) b.textContent = fmt(W.bank | 0);
+  }
+  function renderBank() {
+    renderBankBits();
+    const home = screen === 'scHome';
+    const c = $('#bankChips'), v = $('#bankValue');
+    if (c) c.textContent = fmt(W.chips) + '쩐';
+    if (v) v.textContent = fmt(W.bank | 0) + '쩐';
+    $$('#bankMode button').forEach((x) => x.classList.toggle('on', x.dataset.m === BANK.mode));
+    const lede = $('#bankLede');
+    if (lede) {
+      lede.innerHTML = BANK.mode === 'in'
+        ? '손에 든 쩐을 통장에 넣어 둡니다. 넣어 둔 쩐은 경기에 쓰이지 않습니다.'
+        : '통장에서 손에 든 쩐으로 꺼냅니다. 꺼낸 쩐으로만 경기에 나갈 수 있습니다.';
+    }
+    const go = $('#bankGo');
+    if (go) { go.textContent = BANK.mode === 'in' ? '입금하기' : '출금하기'; go.disabled = !home; }
+    $$('#bankQuick button').forEach((b) => { b.disabled = !home; });
+    const inp = $('#bankAmt');
+    if (inp) inp.disabled = !home;
+  }
+  function openBank(mode) {
+    BANK.mode = mode === 'out' ? 'out' : 'in';
+    const inp = $('#bankAmt');
+    if (inp) inp.value = '';
+    setBankMsg('');
+    openModal('modalBank');
+    renderBank();
+  }
+  function bankTransfer() {
+    if (screen !== 'scHome') { setBankMsg('입금·출금은 홈 화면 통장에서 할 수 있습니다.', 'bad'); return; }
+    const amt = bankAmount();
+    if (!amt) { setBankMsg('금액을 입력해 주세요.', 'bad'); return; }
+    if (BANK.mode === 'in') {
+      if (amt > W.chips) { setBankMsg(`손에 든 쩐이 ${fmt(W.chips)}쩐뿐입니다.`, 'bad'); return; }
+      W.chips -= amt;
+      W.bank = (W.bank | 0) + amt;
+      saveWallet();
+      renderBank(); renderHome();
+      setBankMsg(`통장에 ${fmt(amt)}쩐을 넣었습니다.`, 'ok');
+      toast(`입금 ${fmt(amt)}쩐 · 통장 ${fmt(W.bank | 0)}쩐`);
+    } else {
+      if (amt > (W.bank | 0)) { setBankMsg(`통장 잔액이 ${fmt(W.bank | 0)}쩐뿐입니다.`, 'bad'); return; }
+      W.bank = (W.bank | 0) - amt;
+      W.chips += amt;
+      saveWallet();
+      renderBank(); renderHome();
+      setBankMsg(`손에 ${fmt(amt)}쩐을 챙겼습니다.`, 'ok');
+      toast(`출금 ${fmt(amt)}쩐 · 손에 든 쩐 ${fmt(W.chips)}쩐`);
+    }
+    const inp = $('#bankAmt');
+    if (inp) inp.value = '';
+    if (!W.muted) sfx.chips();
+  }
+
   let presenceCache = [];
   function renderOnline() {
     const list = presenceCache;
@@ -316,6 +393,8 @@
   let G = { stop: false, nextTimer: null, nextLeft: 0 };
   const JJ = { on: false, idx: -1, p: 0, hand: null, above: false, raf: 0, auto: null, iv: null, done: null, handNo: -1, owner: null, shown: false, waiting: false };
   const TIMER = { kind: null, id: null, ms: 0, at: 0, total: 0 };
+  /* 나가기 예약 — 판 진행 중에 켜면 정산이 끝난 직후(다음 판 전) 스스로 나간다 */
+  const RESERVE = { on: false };
 
   const myPlayer = () => (T && T.players ? T.players.find((p) => p.id === VIEW.myId) : null);
   const byId = (id) => (T && T.players ? T.players.find((p) => p.id === id) : null);
@@ -767,6 +846,7 @@
     renderChoice();
     renderJjogi();
     renderHud();
+    renderReserve();
     $('#gRoom').textContent = VIEW.room ? VIEW.room.name : (VIEW.role === 'solo' ? '연습모드' : '섯다');
     $('#gSound').textContent = W.muted ? '🔇' : '🔊';
     const me = myPlayer();
@@ -785,6 +865,34 @@
     return SD.ratingOf(tableAvgChips(), W.aiSent | 0);
   }
 
+  /** 지금 레이팅 대역에 맞춰 탁의 AI 실력을 다시 맞춘다 — 판 시작·새 AI 입장 때 부른다 */
+  function applyAiDifficulty(rating) {
+    if (!T) return null;
+    const r = Number.isFinite(rating) ? rating : currentRating();
+    const bots = T.players.filter((p) => p.isBot);
+    const n = Math.max(1, bots.length);
+    bots.forEach((b, i) => {
+      const t = i / Math.max(1, n - 1);   /* 같은 탁에서도 첫 AI가 약하고 마지막이 세다 */
+      b.prof = SD.aiForRating(b.prof, r, t);
+    });
+    T.aiBand = SD.bandForRating(r);
+    T.aiRating = Math.round(r);
+    W.aiRating = T.aiRating;
+    return T.aiBand;
+  }
+
+  /** 연습 시작 전 예상 레이팅 — startSolo와 같은 명단·초기화 규칙으로 계산한다 */
+  function projectedRating() {
+    const saved = (Array.isArray(W.aiRoster) ? W.aiRoster : []).filter((r) => r && r.prof && r.prof.name);
+    const kept = rosterEntries(W.aiCount);
+    const aiMin = kept.length ? Math.min(...kept.map((r) => r.chips)) : 0;
+    const lastPlace = !saved.length || !kept.length || W.chips <= 0 || W.chips <= aiMin;
+    const use = lastPlace ? freshRoster(W.aiCount) : kept;
+    const sum = use.reduce((s, r) => s + Math.max(1000, r.chips), W.chips);
+    const avg = sum / (use.length + 1);
+    return { rating: Math.round(SD.ratingOf(avg, lastPlace ? 0 : (W.aiSent | 0))), reset: !!lastPlace };
+  }
+
   function renderHud() {
     const el = $('#aiHud');
     if (!el) return;
@@ -794,10 +902,13 @@
     const avg = tableAvgChips();
     const rating = currentRating();
     W.aiRating = rating;
+    const band = (T && T.aiBand) || SD.bandForRating(rating);
     $('#ahSent').textContent = fmt(W.aiSent | 0) + '명';
     $('#ahRating').textContent = fmt(rating);
     $('#ahAvg').textContent = fmt(avg);
-    el.title = `레이팅 = 기본 1,000 + 평균 쩐(기준 20,000의 2배마다 +300) + 내보낸 AI 1명당 +150 · 지금 평균 ${fmt(avg)}쩐`;
+    const df = $('#ahDiff');
+    if (df) df.textContent = band.name;
+    el.title = `레이팅 ${fmt(rating)} → AI 난이도 ${band.name} (실력 ${band.skill[0].toFixed(2)}~${band.skill[1].toFixed(2)}) · 레이팅 = 기본 1,000 + 평균 쩐(기준 20,000의 2배마다 +300) + 내보낸 AI 1명당 +150 · 지금 평균 ${fmt(avg)}쩐`;
     scheduleHudPlace();
   }
 
@@ -2713,13 +2824,23 @@
   /** 파산한 AI 자리에 새 상위 AI를 앉힌다 — 보유 쩐은 지금 탁의 꼴등과 1등 사이 */
   function replaceBrokeAi(broke) {
     const entered = [];
+    /* 새로 들어올 AI도 지금 내 레이팅 대역을 따른다 — 생존자 평균 쩐 + 내보낸 AI 수 */
+    const alive = T.players.filter((q) => q.chips > 0);
+    const rating = alive.length
+      ? SD.ratingOf(alive.reduce((s, q) => s + q.chips, 0) / alive.length, W.aiSent | 0)
+      : currentRating();
+    const bots = T.players.filter((q) => q.isBot);
+    const bn = Math.max(1, bots.length);
     for (const p of broke || []) {
       const used = T.players.filter((q) => q.id !== p.id).map((q) => q.nick);
-      const prof = SD.nextAiFor(p.prof || SD.AI_POOL[0], used);
-      const alive = T.players
+      const base = SD.nextAiFor(p.prof || SD.AI_POOL[0], used);
+      const slot = Math.max(0, bots.indexOf(p));
+      const t = Math.min(1, (slot + 1) / bn);   /* 자리보다 한 칸 더 센 쪽으로 */
+      const prof = SD.aiForRating(base, rating, t);
+      const aliveChips = T.players
         .filter((q) => q.id !== p.id && q.chips > 0)
         .map((q) => q.chips);
-      const money = SD.aiEntryChips(prof, alive);
+      const money = SD.aiEntryChips(prof, aliveChips);
       const oldName = p.nick;
       p.nick = prof.name;
       p.prof = prof;
@@ -2733,9 +2854,11 @@
       p.roundCommitted = 0;
       p.roundActs = [];
       T._session[p.id] = p.chips;
-      logSys(`${oldName} 파산 — ${prof.name}(${SD.aiTierName(SD.aiTier(prof))}) ${fmt(p.chips)}쩐 들고 입장`);
+      logSys(`${oldName} 파산 — ${prof.name}(${SD.aiLevelName(prof)}) ${fmt(p.chips)}쩐 들고 입장`);
       entered.push(p);
     }
+    T.aiBand = SD.bandForRating(rating);
+    T.aiRating = Math.round(rating);
     return entered;
   }
 
@@ -2751,11 +2874,14 @@
         W.chips = 0; saveWallet();
         G.stop = true;
         T = null; VIEW.role = null; VIEW.room = null;
+        RESERVE.on = false;
         goHome();
-        notice('쩐을 모두 잃었습니다. 홈에서 충전하고 다시 시작하세요.');
+        notice((W.bank | 0) > 0
+          ? '손에 든 쩐을 모두 잃었습니다. 통장에 ' + fmt(W.bank | 0) + '쩐이 있으니 홈 통장에서 출금해 다시 시작하세요.'
+          : '쩐을 모두 잃었습니다. 홈에서 충전하고 다시 시작하세요.');
         return;
       }
-      if (broke.length) {
+      if (broke.length && !RESERVE.on) {
         /* 파산한 AI는 빠지고, 다른 이름의 더 강한 상위 AI가 새로 들어온다.
            새 AI의 보유 쩐은 지금 탁의 생존자(나 포함) 최저~최고 사이에서 정한다. */
         const entered = replaceBrokeAi(broke);
@@ -2763,7 +2889,7 @@
         sync();
         if (entered.length) {
           const last = entered[entered.length - 1];
-          const tier = SD.aiTierName(SD.aiTier(last.prof));
+          const tier = SD.aiLevelName(last.prof);
           bigBanner('새 상대 입장', `${last.nick} · ${tier} AI · ${fmt(last.chips)}쩐`, 'special');
           toast(`${last.nick} 입장 — ${tier} AI · ${fmt(last.chips)}쩐`);
         }
@@ -2790,6 +2916,15 @@
       }
       syncPlayersToRoom();
       syncRoom();
+    }
+    /* 나가기 예약 — 승패·정산이 끝난 직후, 다음 판이 시작되기 전에 퇴장한다 */
+    if (RESERVE.on && !G.stop && T) {
+      if (G.nextTimer) clearTimeout(G.nextTimer);
+      if (G.nextIv) clearInterval(G.nextIv);
+      clearTimer('next');
+      await sleep(1500);
+      if (RESERVE.on && T && !G.stop && T.phase === 'result') autoLeaveNow();
+      return;
     }
     if (VIEW.role === 'guest') {
       setTimer('next', null, 12000, 12000);
@@ -2819,6 +2954,8 @@
     if (G.nextTimer) clearTimeout(G.nextTimer);
     if (G.nextIv) clearInterval(G.nextIv);
     clearTimer('next');
+    /* '다음 판'을 직접 누르면 나가기 예약은 취소된다 */
+    if (RESERVE.on) { RESERVE.on = false; renderReserve(); }
     startNextHand();
   }
 
@@ -3052,6 +3189,7 @@
         const epic = epicWinCheck(guestRes);
         if (epic) setTimeout(() => epicWinFx(epic), 80);
         showResultCard(guestRes, false);
+        if (RESERVE.on) scheduleGuestReserveLeave();
       }
     } else {
       hideResultCard();
@@ -3354,6 +3492,7 @@
   }
 
   function leaveRoom() {
+    RESERVE.on = false;
     G.stop = true;
     if (VIEW.role === 'host') {
       if (ROOM.id) { Net.sendRoom({ t: 'closed', reason: 'host-left' }); Net.clearRegistry(ROOM.id); Net.leaveRoom(); }
@@ -3371,6 +3510,75 @@
       ROOM.id = null; ROOM.players = [];
       goHome();
     }
+  }
+
+  /* ---------------------------------------------------------
+     나가기 예약 — 판이 끝난 뒤 자동 퇴장
+     --------------------------------------------------------- */
+  /** 판이 돌아가는 중인가 (정산 화면·대기 상태가 아님) */
+  function handLive() {
+    return screen === 'scGame' && !!T && T.phase !== 'result' && T.phase !== 'idle';
+  }
+
+  function renderReserve() {
+    const live = handLive();
+    const b = $('#gLeave');
+    if (b) {
+      b.classList.toggle('reserve', live);
+      b.classList.toggle('on', live && RESERVE.on);
+      b.textContent = !live ? '나가기' : (RESERVE.on ? '예약됨 ✕' : '나가기 예약');
+      b.title = !live ? '' : (RESERVE.on ? '누르면 나가기 예약을 취소합니다' : '이번 판이 끝난 뒤 자동으로 나갑니다');
+      b.setAttribute('aria-pressed', live && RESERVE.on ? 'true' : 'false');
+    }
+    const bar = $('#leaveBar');
+    if (bar) bar.hidden = !(live && RESERVE.on);
+  }
+
+  function toggleLeaveReserve() {
+    if (!handLive()) return false;
+    RESERVE.on = !RESERVE.on;
+    renderReserve();
+    if (RESERVE.on) {
+      toast('나가기 예약 — 이번 판이 끝나면 자동으로 나갑니다');
+      if (!W.muted) sfx.ding();
+    } else {
+      toast('나가기 예약을 취소했습니다');
+      if (!W.muted) sfx.fold();
+    }
+    return RESERVE.on;
+  }
+
+  /** 예약한 퇴장 실행 — 솔로는 홈으로, 멀티는 방에서 정상 퇴장(참가자에게도 알림) */
+  function autoLeaveNow(reason) {
+    RESERVE.on = false;
+    if (!T) { renderReserve(); return; }
+    if (VIEW.role === 'solo') {
+      persistAiRoster();
+      G.stop = true;
+      if (G.nextTimer) clearTimeout(G.nextTimer);
+      if (G.nextIv) clearInterval(G.nextIv);
+      clearTimer();
+      hideResultCard();
+      T = null; VIEW.role = null; VIEW.room = null;
+      renderReserve();
+      goHome();
+      toast(reason || '예약대로 이번 판을 마치고 나갔습니다');
+      return;
+    }
+    leaveRoom();
+    toast(reason || '예약대로 이번 판을 마치고 나갔습니다');
+  }
+
+  /* 참가자는 판 결과를 방장에게서 받으므로, 정산이 도착한 뒤 스스로 나간다 */
+  let guestLeavePending = false;
+  function scheduleGuestReserveLeave() {
+    if (guestLeavePending) return;
+    guestLeavePending = true;
+    setTimeout(() => {
+      guestLeavePending = false;
+      if (!RESERVE.on || !T || VIEW.role !== 'guest' || T.phase !== 'result') return;
+      autoLeaveNow();
+    }, 1500);
   }
 
   /* ---------------------------------------------------------
@@ -3632,6 +3840,8 @@
     openModal('modalSolo');
   }
   function renderSoloSheet() {
+    const pr = projectedRating();
+    const band = SD.bandForRating(pr.rating);
     $('#soloBody').innerHTML = `
       <div class="setrow">
         <label>패방</label>
@@ -3650,7 +3860,13 @@
       </div>
       <div class="setrow">
         <label>내 쩐</label>
-        <div class="switchrow"><span>${fmt(W.chips)}쩐으로 시작합니다</span></div>
+        <div class="switchrow"><span>손에 든 <b>${fmt(W.chips)}쩐</b>으로 시작합니다</span></div>
+        <div class="setnote">통장 ${fmt(W.bank | 0)}쩐은 보관 · 판돈·베팅은 손에 든 쩐으로만 합니다.</div>
+      </div>
+      <div class="setrow">
+        <label>AI 난이도</label>
+        <div class="switchrow"><span>레이팅 ${fmt(pr.rating)} → <b>${band.name}</b> AI</span></div>
+        <div class="setnote">레이팅이 오르면 더 센 AI가 입장합니다 · 실력 ${band.skill[0].toFixed(2)}~${band.skill[1].toFixed(2)}</div>
       </div>
       <div class="rowbtns">
         <button class="btn ghost" data-close="modalSolo" type="button">취소</button>
@@ -3720,7 +3936,15 @@
   }
 
   function startSolo() {
-    if (W.chips <= 0) { toast('쩐을 충전한 뒤 시작하세요', true); return; }
+    if (W.chips <= 0) {
+      if ((W.bank | 0) > 0) {
+        toast('손에 든 쩐이 없습니다 — 통장에서 출금해 주세요', true);
+        openBank('out');
+      } else {
+        toast('쩐을 충전한 뒤 시작하세요', true);
+      }
+      return;
+    }
     VIEW.role = 'solo';
     VIEW.myId = 'me';
     VIEW.room = null;
@@ -3744,13 +3968,17 @@
       id: 'ai' + i, nick: r.prof.name, chips: Math.max(1000, r.chips), isBot: true, prof: r.prof, ready: true,
     }));
     newTable([me, ...bots], W.mode, SD.baseStakeFor([me].concat(bots).map((p) => p.chips)));
+    /* 레이팅 대역에 맞춰 AI 실력을 맞춘다 — 레이팅이 낮으면 쉬운 AI, 높으면 타짜급 */
+    const band = applyAiDifficulty();
     T._session = {};
     T._session[me.id] = me.chips;
     bots.forEach((b, i) => { T._session[b.id] = b.chips - (use[i].profit || 0); });
     T.dealer = -1;
     go('scGame');
     G.stop = false;
-    toast(lastPlace ? '새 AI 판으로 시작합니다' : '전판 AI 명단 그대로 이어갑니다');
+    toast(lastPlace
+      ? `새 AI 판 — 난이도 ${band.name}`
+      : `전판 AI 명단 그대로 · 난이도 ${band.name}`);
     persistAiRoster();
     runHand(false);
     logSys(!saved.length
@@ -3758,6 +3986,7 @@
       : lastPlace
         ? `AI 판 초기화 — 내 쩐 ${fmt(W.chips)}쩐이 최하위(${fmt(aiMin)}쩐)라 ${bots.length}명 새로 구성`
         : `AI 판 유지 — 전판 ${bots.map((b) => b.nick).join(', ')}`);
+    logSys(`AI 난이도 — ${band.name}(레이팅 ${fmt(T.aiRating)} · 실력 ${band.skill[0].toFixed(2)}~${band.skill[1].toFixed(2)})`);
   }
 
   /* ---------------------------------------------------------
@@ -3897,6 +4126,7 @@
     $('#lobbyBack').onclick = () => { goHome(); };
     $('#waitLeave').onclick = () => { leaveRoom(); };
     $('#gLeave').onclick = () => {
+      if (handLive()) { toggleLeaveReserve(); return; }
       if (VIEW.role === 'guest' || VIEW.role === 'host') {
         leaveRoom();
       } else {
@@ -3904,6 +4134,29 @@
         G.stop = true; T = null; VIEW.role = null; goHome();
       }
     };
+    $('#btnCancelReserve').onclick = () => { if (RESERVE.on) toggleLeaveReserve(); };
+    $('#btnBank').onclick = () => openBank('in');
+    $('#btnBankWallet').onclick = () => openBank('in');
+    $('#bankMode').addEventListener('click', (e) => {
+      const b = e.target.closest('button[data-m]');
+      if (!b) return;
+      BANK.mode = b.dataset.m === 'out' ? 'out' : 'in';
+      setBankMsg('');
+      renderBank();
+      const inp = $('#bankAmt');
+      if (inp && !inp.disabled) inp.focus();
+    });
+    $('#bankQuick').addEventListener('click', (e) => {
+      const b = e.target.closest('button[data-amt]');
+      if (!b || b.disabled) return;
+      const max = BANK.mode === 'in' ? Math.max(0, Math.floor(W.chips)) : Math.max(0, W.bank | 0);
+      const v = b.dataset.amt === 'all' ? max : Number(b.dataset.amt);
+      const inp = $('#bankAmt');
+      if (inp) inp.value = v ? fmt(v) : '';
+      setBankMsg(v ? `최대 ${fmt(max)}쩐` : '', v ? '' : 'bad');
+    });
+    $('#bankGo').onclick = bankTransfer;
+    $('#bankAmt').addEventListener('keydown', (e) => { if (e.key === 'Enter') bankTransfer(); });
     $('#maxSeg').addEventListener('click', (e) => {
       const b = e.target.closest('button[data-max]');
       if (!b) return;
@@ -4062,6 +4315,14 @@
       else renderGame();
     },
     next: () => nextHandNow(),
+    get reserve() { return RESERVE.on; },
+    toggleReserve: () => toggleLeaveReserve(),
+    leaveNow: (why) => autoLeaveNow(why),
+    get bankMode() { return BANK.mode; },
+    bank: () => ({ chips: W.chips, bank: W.bank | 0 }),
+    openBank, bankTransfer, renderBank,
+    band: () => { const r = currentRating(); const b = (T && T.aiBand) || SD.bandForRating(r); return { rating: Math.round(r), key: b.key, name: b.name, skill: b.skill.slice() }; },
+    aiSkills: () => (T ? T.players.filter((p) => p.isBot).map((p) => ({ n: p.nick, lv: p.prof.lv, skill: p.prof.skill, band: p.prof.band, bluff: p.prof.bluff, chips: p.chips })) : []),
     startSolo, openLobby, createRoom, requestJoin,
     get soloInfo() { return Object.assign({}, SOLOINFO); },
     aiRoster: () => (W.aiRoster || []).map((r) => ({ name: r.prof.name, lv: r.prof.lv || 1, chips: r.chips, profit: r.profit })),
