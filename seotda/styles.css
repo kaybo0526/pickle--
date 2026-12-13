@@ -1575,3 +1575,11 @@ b,strong{font-weight:800}
   .rp-row{padding:3px 7px;font-size:11px}
   .rp-row .rp-bar{height:2px;margin-top:0}
 }
+
+/* 태블릿·좁은 창(641~780px): 액션바가 세로로 밀리지 않게 */
+@media (min-width:641px) and (max-width:780px){
+  .actionbar{display:flex;flex-direction:column;align-items:stretch;gap:6px}
+  .turnmeter{width:100%;min-width:0;flex:none}
+  .acts{display:grid;grid-template-columns:repeat(auto-fit,minmax(86px,1fr));gap:6px;width:100%}
+  .btn-act{min-width:0;width:100%}
+}
