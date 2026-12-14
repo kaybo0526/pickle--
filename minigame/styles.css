@@ -2302,3 +2302,16 @@ b,strong{font-weight:800}
 .taroundres .tr-head span:last-child{color:var(--brass)}
 .taroundres .tr-win span{color:var(--ink-2)}
 .taroundres.void .tr-head span:last-child{color:#e6c9a0}
+
+/* 카드가 깔리거나 공개될 때 3D 뒤집기 (a32) */
+@keyframes cardFlipIn{
+  0%{transform:perspective(780px) rotateY(180deg) scale(.97);opacity:.25}
+  55%{opacity:1}
+  100%{transform:perspective(780px) rotateY(0deg) scale(1);opacity:1}
+}
+.hscard.deal,.hscard.pop{animation:cardFlipIn .52s cubic-bezier(.3,.76,.24,1) both}
+.spc.up,.spopen-c,.spseed.deal{animation:cardFlipIn .5s cubic-bezier(.3,.76,.24,1) both}
+.spseed.deal{animation-delay:.04s}
+.dpc .half.back.flip{animation:cardFlipIn .55s cubic-bezier(.3,.76,.24,1) both}
+.rv-tile{animation:cardFlipIn .5s cubic-bezier(.3,.76,.24,1) both}
+.tile3d{animation:none}
