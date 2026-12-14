@@ -2438,3 +2438,19 @@ body[data-screen="scWait"] .chatdock{display:flex}
   .acct-card{padding:16px 13px 14px}
   .nickwrap{padding-top:4px}
 }
+
+/* 홈 화면 앱(standalone) — 노치·홈 인디케이터에 머리글/바닥이 가리지 않게 */
+.home-top{padding-top:calc(14px + env(safe-area-inset-top,0px))}
+.bar{padding-top:calc(12px + env(safe-area-inset-top,0px))}
+.gbar{padding-top:calc(10px + env(safe-area-inset-top,0px))}
+.home-top,.bar,.gbar{
+  padding-left:calc(18px + env(safe-area-inset-left,0px));
+  padding-right:calc(18px + env(safe-area-inset-right,0px));
+}
+.home-foot{padding-bottom:calc(12px + env(safe-area-inset-bottom,0px))}
+.wait-foot,.actionbar{padding-bottom:calc(12px + env(safe-area-inset-bottom,0px))}
+@media (max-width:640px){
+  .home-top{padding-top:calc(12px + env(safe-area-inset-top,0px));padding-left:calc(14px + env(safe-area-inset-left,0px));padding-right:calc(14px + env(safe-area-inset-right,0px))}
+  .bar{padding-top:calc(10px + env(safe-area-inset-top,0px));padding-left:calc(12px + env(safe-area-inset-left,0px));padding-right:calc(12px + env(safe-area-inset-right,0px))}
+  .gbar{padding-top:calc(8px + env(safe-area-inset-top,0px));padding-left:calc(10px + env(safe-area-inset-left,0px));padding-right:calc(10px + env(safe-area-inset-right,0px))}
+}
