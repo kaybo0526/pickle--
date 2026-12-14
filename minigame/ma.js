@@ -19,7 +19,7 @@
   const CHIPS_BY_P = { 3: 11, 4: 11, 5: 11, 6: 9, 7: 9, 8: 9 };
   const MIN_P = 3, MAX_P = 8;
   const TURN_MS = 25000;        /* 한 사람이 고민할 수 있는 시간 */
-  const RESOLVE_MS = 1350;      /* 낙찰 연출 뒤 다음 경매까지 */
+  const RESOLVE_MS = 1150;      /* 낙찰 연출 뒤 다음 경매까지 */
 
   function chipsFor(n) {
     const k = Math.max(MIN_P, Math.min(MAX_P, n | 0));

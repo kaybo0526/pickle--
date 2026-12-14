@@ -5353,7 +5353,7 @@
     }
     if (g.phase === 'auction' && g.turnSeat !== 's1') {
       const seat = g.turnSeat;
-      const delay = 780 + Math.round(Math.random() * 680);
+      const delay = 380 + Math.round(Math.random() * 320);
       MAA.timer = setTimeout(() => {
         if (!MAA.on || !MAA.game || MAA.game.phase !== 'auction' || MAA.game.turnSeat !== seat) return;
         const a = MAE.aiAct(MAA.game, seat, MAA.level);
@@ -5673,7 +5673,7 @@
         if (a) { const r = SPE.decide(SPA.game, seat, a); if (r.ok) spSfxAction(a); }
         renderSp();
         spKickAI();
-      }, 820 + Math.round(Math.random() * 620));
+      }, 620 + Math.round(Math.random() * 380));
       return;
     }
     if (g.phase === 'bet' && g.bet.actor !== 's1') {
@@ -5688,7 +5688,7 @@
         }
         renderSp();
         spKickAI();
-      }, 900 + Math.round(Math.random() * 700));
+      }, 680 + Math.round(Math.random() * 380));
     }
   }
 
