@@ -3194,14 +3194,16 @@
       badge.className = 'rh-badge ' + (iWon ? 'win' : draw ? 'draw' : 'lose');
     }
     $('#dpResTitle').textContent = `${(v.over.stacks && v.over.stacks[seat]) | 0} : ${(v.over.stacks && v.over.stacks[opp]) | 0}`;
-    $('#dpResSub').textContent = DPE.reasonText(v.over);
+    $('#dpResSub').textContent = v.over.reason === 'broke'
+      ? ((v.over.stacks && v.over.stacks[opp]) <= 0 ? '상대 칩 0 — 파산승' : '내 칩 0 — 파산')
+      : DPE.reasonText(v.over);
     const t = PROF.dp;
     const rev = v.review || [];
     const myDoubleWin = rev.filter((e) => e.dbl && e.dbl.seat === seat && e.dbl.ok).length;
     const myDoubleTry = rev.filter((e) => e.decl[seat] && e.decl[seat].side === 'double').length;
     const lines = [
       { lab: '최종 칩', val: `${(v.over.stacks && v.over.stacks[seat]) | 0}칩`, cls: iWon ? 'good' : '' },
-      { lab: '라운드', val: `${rev.length}라운드 · ${rev.filter((e) => !e.draw && e.winner === seat).length}승`, cls: '' },
+      { lab: '라운드', val: `${v.over.rounds || rev.length}라운드 · ${v.over.wins ? (v.over.wins[seat] | 0) : rev.filter((e) => !e.draw && e.winner === seat).length}승`, cls: '' },
       { lab: '양면베팅', val: `${myDoubleTry}회 시도 · ${myDoubleWin}회 성공`, cls: myDoubleWin ? 'good' : '' },
       { lab: '양면포커 전적', val: `${t.wins}승 ${t.draws}무 ${t.losses}패`, cls: '' },
       { lab: '승률', val: dpRateOf(t) + '%', cls: '' },

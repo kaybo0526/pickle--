@@ -350,9 +350,13 @@
     /* 종료 판정 */
     if (g.stacks.p1 <= 0 || g.stacks.p2 <= 0) {
       g.phase = 'over';
+      /* 라운드 제한이 없으니 몇 라운드·몇 승으로 끝났는지 함께 남긴다 */
+      const wins = { p1: 0, p2: 0 };
+      g.log.forEach((e) => { if (!e.draw && e.winner) wins[e.winner] = (wins[e.winner] || 0) + 1; });
       g.over = {
         winner: g.stacks.p1 <= 0 && g.stacks.p2 <= 0 ? 'draw' : (g.stacks.p1 <= 0 ? 'p2' : 'p1'),
         reason: 'broke', stacks: { p1: g.stacks.p1, p2: g.stacks.p2 },
+        rounds: g.round, wins,
       };
     }
     return entry;
