@@ -179,9 +179,12 @@
     }
     g.order.forEach((s) => { result.points[s] = g.points[s] | 0; });
     g.result = result;
+    const lefts = {};
+    g.order.forEach((s) => { lefts[s] = g.left[s] | 0; });
     g.log.push({
       round: g.round, winner: result.winner, tie: result.tie,
       spent: Object.assign({}, result.spent), points: Object.assign({}, result.points),
+      left: lefts,
     });
     g.phase = 'reveal';
     g.actUntil = 0;
@@ -235,31 +238,31 @@
     const best = Math.max.apply(null, g.order.map((s) => g.points[s] | 0));
     const gap = best - myPts;
     const rnd = Math.random();
+    const ceil = Math.max(1200, Math.min(left, ROUND_CAP_MS - 600));
 
     /* 남은 라운드가 적고 점수가 뒤져 있으면 크게 건다 */
     const urgent = roundsLeft <= 2 && gap > 0;
     if (lvl === 'easy') {
-      if (rnd < 0.28) return 0;
-      return Math.round(Math.min(left, per * (0.5 + rnd * 1.1)));
+      if (rnd < 0.2) return Math.round(Math.min(ceil, 500 + Math.random() * 1200));
+      return Math.round(Math.min(ceil, per * (0.5 + rnd * 1.0)));
     }
-    /* 가끔 아주 짧게 눌렀다 떼는 블러프 */
-    if (!urgent && rnd < (lvl === 'hard' ? 0.14 : 0.2)) {
-      return Math.round(300 + Math.random() * 700);
+    /* 아주 짧게 눌렀다 떼는 블러프 — 그래도 0은 아니다 */
+    if (!urgent && rnd < (lvl === 'hard' ? 0.1 : 0.14)) {
+      return Math.round(Math.min(ceil, 400 + Math.random() * 900));
     }
-    /* 이번 라운드를 노릴지 */
-    const goChance = urgent ? 0.92 : (lvl === 'hard' ? 0.66 : 0.58);
+    /* 이번 라운드를 노릴지 — 지더라도 최소한의 응찰은 한다 */
+    const goChance = urgent ? 0.95 : (lvl === 'hard' ? 0.78 : 0.7);
     if (Math.random() > goChance) {
-      /* 건너뛰기 — 아주 짧게 눌렀다 떼거나 아예 누르지 않는다 */
-      return Math.random() < 0.5 ? 0 : Math.round(200 + Math.random() * 500);
+      return Math.round(Math.min(ceil, Math.max(600, per * (0.15 + Math.random() * 0.2))));
     }
-    const base = per * (lvl === 'hard' ? 1.0 : 0.9);
-    const swing = per * (lvl === 'hard' ? 0.55 : 0.75);
+    const base = per * (lvl === 'hard' ? 1.05 : 0.95);
+    const swing = per * (lvl === 'hard' ? 0.35 : 0.5);
     let target = base + (Math.random() * 2 - 1) * swing;
-    if (lvl === 'easy') target *= 0.8;
+    if (lvl === 'easy') target *= 0.85;
     /* 마지막 한 라운드는 남은 시간을 최대한 활용 */
-    if (roundsLeft === 1) target = Math.max(target, left * 0.55);
-    if (urgent) target *= 1.3;
-    return Math.round(Math.max(0, Math.min(left, target)));
+    if (roundsLeft === 1) target = Math.max(target, left * 0.6);
+    if (urgent) target *= 1.25;
+    return Math.round(Math.max(600, Math.min(ceil, target)));
   }
 
   /** AI 반응 지연 — 누르기까지의 시간 */
@@ -310,6 +313,8 @@
       log: g.log.map((e) => ({
         round: e.round, winner: e.winner, tie: !!e.tie,
         spent: Object.assign({}, e.spent),
+        points: Object.assign({}, e.points || {}),
+        left: Object.assign({}, e.left || {}),
       })),
       over: g.over,
       startMs: START_MS,

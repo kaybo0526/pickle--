@@ -205,7 +205,7 @@
         names: r.names && typeof r.names === 'object' ? Object.keys(r.names).slice(0, 8).reduce((o, k) => { o[k] = String(r.names[k] || '').slice(0, 10); return o; }, {}) : {},
         rows: Array.isArray(r.rows) ? r.rows.slice(0, 8).map((x) => ({
           seat: String((x && x.seat) || 's1').slice(0, 3), nick: String((x && x.nick) || '').slice(0, 10),
-          pts: num(x && x.pts), left: num(x && x.left),
+          pts: num(x && x.pts), left: num(x && x.left), rank: clamp(num(x && x.rank) || 1, 1, 8),
         })) : [],
         rounds: Array.isArray(r.rounds) ? r.rounds.slice(0, 8).map((x) => ({
           r: num(x && x.r), w: x && x.w ? String(x.w).slice(0, 3) : null, tie: !!(x && x.tie),
@@ -6813,11 +6813,12 @@
     t.recent.unshift({
       m: mode, rank: mine.rank, pts: mine.points, left: mine.left, at: Date.now(), p: v.order.length,
       names: Object.assign({}, v.names),
-      rows: rows.map((r) => ({ seat: r.seat, nick: r.nick, pts: r.points, left: r.left })),
+      rows: rows.map((r) => ({ seat: r.seat, nick: r.nick, pts: r.points, left: r.left, rank: r.rank })),
       rounds: (v.log || []).map((e) => ({
         r: e.round, w: e.winner || null, tie: !!e.tie,
         spent: Object.assign({}, e.spent || {}),
         pts: Object.assign({}, e.points || {}),
+        left: Object.assign({}, e.left || {}),
       })),
     });
     t.recent = t.recent.slice(0, 10);
@@ -6932,30 +6933,36 @@
     const head = $('#reviewHead');
     const body = $('#reviewBody');
     const names = rec.names || {};
-    const order = (rec.rows || []).map((r) => r.seat);
+    const rows = (rec.rows || []).slice().sort((x, y) => (x.rank | 0) - (y.rank | 0));
+    const order = rows.map((r) => r.seat);
     if (head) {
       head.innerHTML = `<b class="rv-badge ${rec.rank === 1 ? 'win' : ''}">${rec.rank}위 · ${rec.pts}점</b>
         <span class="rv-sub">${rec.m === 'ai' ? 'AI 다인전' : '다인전'} · ${rec.p}인 · ${fmtAt(rec.at)}</span>`;
     }
-    body.innerHTML = `<div class="ma-ranks">${(rec.rows || []).map((r) => `<div class="ma-rank">
-        <span class="mr1">${r.pts}</span>
+    const grid3 = 'display:grid;grid-template-columns:44px minmax(0,1fr) 86px 54px;gap:0 8px;align-items:center;padding:5px 8px;border-radius:7px';
+    const gridN = `display:grid;grid-template-columns:44px repeat(${Math.max(1, order.length)}, minmax(0,1fr));gap:0 6px;align-items:center;padding:4px 8px;border-radius:6px`;
+    body.innerHTML = `<div class="ma-ranks">${rows.map((r) => `<div class="ma-rank">
+        <span class="mr1">${r.rank}</span>
         <span class="mr2"><b>${esc(names[r.seat] || r.seat)}</b><span>남은 ${taFmt(r.left)}초</span></span>
-        <span class="mr3"></span><span class="mr4">${r.pts}점</span>
+        <span class="mr3"></span>
+        <span class="mr4">${r.pts}점</span>
       </div>`).join('')}</div>
-      <div class="rv-table">
-        <div class="rv-row head"><span>R</span><span>승자</span><span>쓴 시간</span><span>누적</span><span></span><span></span></div>
-        ${(rec.rounds || []).map((e) => `<div class="rv-row">
-          <span class="rv-rd">${e.r}</span>
-          <span class="rv-cell">${e.w ? esc(names[e.w] || e.w) + (e.tie ? ' (동률)' : '') : '없음'}</span>
-          <span class="rv-cell">${e.w ? taFmt((e.spent || {})[e.w] | 0) + '초' : '—'}</span>
-          <span class="rv-cell">${e.w ? ((e.pts || {})[e.w] | 0) + '점' : '—'}</span><span></span><span></span>
+      <div style="display:flex;flex-direction:column;gap:2px;margin-top:10px">
+        <div style="color:var(--dim);font-size:10px;font-weight:800;letter-spacing:.1em;padding:0 8px 4px">라운드별 결과</div>
+        <div style="${grid3};color:var(--faint);font-size:9.5px;font-weight:800;letter-spacing:.06em"><span>R</span><span>승자</span><span>쓴 시간</span><span style="text-align:right">누적</span></div>
+        ${(rec.rounds || []).map((e) => `<div style="${grid3};background:rgba(255,255,255,.02);font-size:11px">
+          <span style="color:var(--dim);font-weight:800">${e.r}</span>
+          <span style="color:#e8ddc7;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${e.w ? esc(names[e.w] || e.w) + (e.tie ? ' (동률)' : '') : '없음'}</span>
+          <span style="color:#cdbfa2;font-variant-numeric:tabular-nums">${e.w ? taFmt((e.spent || {})[e.w] | 0) + '초' : '—'}</span>
+          <span style="text-align:right;color:var(--dim);font-variant-numeric:tabular-nums">${e.w ? ((e.pts || {})[e.w] | 0) + '점' : '—'}</span>
         </div>`).join('')}
       </div>
-      <div class="rv-table" style="margin-top:10px">
-        <div class="rv-row head"><span>R</span>${order.map((s) => `<span>${esc((names[s] || s).slice(0, 4))}</span>`).join('')}<span></span></div>
-        ${(rec.rounds || []).map((e) => `<div class="rv-row">
-          <span class="rv-rd">${e.r}</span>
-          ${order.map((s) => `<span class="rv-cell">${taFmt((e.spent || {})[s] | 0)}</span>`).join('')}<span></span>
+      <div style="display:flex;flex-direction:column;gap:2px;margin-top:12px">
+        <div style="color:var(--dim);font-size:10px;font-weight:800;letter-spacing:.1em;padding:0 8px 4px">라운드별 각자 쓴 시간</div>
+        <div style="${gridN};color:var(--faint);font-size:9.5px;font-weight:800"><span>R</span>${order.map((s) => `<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc((names[s] || s).slice(0, 5))}</span>`).join('')}</div>
+        ${(rec.rounds || []).map((e) => `<div style="${gridN};background:rgba(255,255,255,.02);font-size:10.5px;font-variant-numeric:tabular-nums">
+          <span style="color:var(--dim);font-weight:800">${e.r}</span>
+          ${order.map((s) => `<span style="color:${e.w === s ? '#f6e6c6' : 'var(--ink-2)'};font-weight:${e.w === s ? '800' : '600'}">${taFmt((e.spent || {})[s] | 0)}</span>`).join('')}
         </div>`).join('')}
       </div>`;
     openModal('modalReview');
