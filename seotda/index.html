@@ -7,7 +7,7 @@
 <title>섯다 · 멀티 대전</title>
 <meta name="description" content="링크만 열면 바로 함께 하는 실시간 멀티 섯다 — 2장 패방 · 3장 패방 · AI 연습">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2312240f'/%3E%3Ctext x='32' y='45' font-size='32' font-weight='900' text-anchor='middle' fill='%23e9c877' font-family='serif'%3E%E7%87%BB%3C/text%3E%3C/svg%3E">
-<link rel="stylesheet" href="styles.css?v=20261214a2">
+<link rel="stylesheet" href="styles.css?v=20261214b1">
 </head>
 <body>
 <div id="app">
@@ -157,8 +157,16 @@
     </header>
     <div class="wait-body">
       <div class="wait-seats" id="waitSeats"></div>
+      <section class="wait-specs" id="waitSpecs" hidden>
+        <div class="wsp-head">
+          <span>👀 관전</span><b id="waitSpecCount">0/10</b>
+          <span class="wsp-note">관전자는 패를 볼 수 없습니다 · 공개된 카드만 보입니다</span>
+        </div>
+        <div class="wsp-list" id="waitSpecList"></div>
+      </section>
       <div class="wait-foot">
         <p class="wait-tip" id="waitTip">모두 준비하면 방장이 시작할 수 있습니다.</p>
+        <button class="btn ghost hostpanelbtn" id="btnHostPanel" type="button" hidden>방 관리</button>
         <button class="btn ready" id="btnReady" type="button">준비</button>
         <button class="btn primary big" id="btnStart" type="button" hidden>시작</button>
       </div>
@@ -172,6 +180,7 @@
         <span class="groom" id="gRoom">—</span>
         <span class="gmode" id="gMode">2장</span>
         <span class="ghand" id="gHand">1판</span>
+        <span class="gspec" id="gSpec" hidden>👀 0/10</span>
       </div>
       <div class="gbar-mid">
         <span class="gstake" id="gStake">기준 1,000</span>
@@ -181,6 +190,7 @@
         <button class="iconbtn" id="gSound" type="button" aria-label="효과음">🔊</button>
         <button class="ghostbtn" id="gStats" type="button" title="내 전적">전적</button>
         <button class="ghostbtn" id="gRules" type="button">족보표</button>
+        <button class="ghostbtn hostbtn" id="gHost" type="button" hidden>방 관리</button>
         <button class="ghostbtn leavebtn" id="gLeave" type="button">나가기</button>
       </div>
     </header>
@@ -218,6 +228,7 @@
           </div>
 
           <div class="mezone" id="meZone">
+            <div class="specbadge" id="specBadge" hidden>👀 관전 중 · 플레이어의 패는 볼 수 없습니다</div>
             <div class="me-head">
               <span class="me-nm" id="meNick">나</span>
               <span class="me-ch" id="meChips">20,000쩐</span>
@@ -355,6 +366,33 @@
   </div>
 </div>
 
+<!-- 방 관리 (방장) -->
+<div class="modal" id="modalHost" hidden>
+  <div class="sheet wide hostsheet" role="dialog" aria-modal="true" aria-labelledby="hostTitle">
+    <div class="sheet-head">
+      <h2 id="hostTitle">방 관리</h2>
+      <span class="st-nick" id="hostSub">방장 전용</span>
+      <button class="xbtn" data-close="modalHost" type="button" aria-label="닫기">✕</button>
+    </div>
+    <div class="sheet-body" id="hostBody"></div>
+  </div>
+</div>
+
+<!-- 방 나가기 (방장) -->
+<div class="modal" id="modalLeave" hidden>
+  <div class="sheet small" role="dialog" aria-modal="true" aria-labelledby="lvTitle">
+    <div class="sheet-head"><h2 id="lvTitle">방에서 나가기</h2></div>
+    <div class="sheet-body">
+      <p class="noticelead" id="lvText">방장이 나가면 방이 파괴됩니다.</p>
+      <div class="rowbtns col">
+        <button class="btn primary" id="lvDestroy" type="button">방 파괴하고 나가기</button>
+        <button class="btn ghost" id="lvGive" type="button">방장 넘기고 나가기</button>
+        <button class="btn ghost" data-close="modalLeave" type="button">취소</button>
+      </div>
+    </div>
+  </div>
+</div>
+
 <!-- 알림 -->
 <div class="modal" id="modalNotice" hidden>
   <div class="sheet small" role="dialog" aria-modal="true" aria-labelledby="noticeTitle">
@@ -442,10 +480,10 @@
 
 <div class="toast" id="toast"></div>
 
-<script src="mqtt.min.js?v=20261214a2"></script>
-<script src="cards.js?v=20261214a2"></script>
-<script src="engine.js?v=20261214a2"></script>
-<script src="net.js?v=20261214a2"></script>
-<script src="app.js?v=20261214a2"></script>
+<script src="mqtt.min.js?v=20261214b1"></script>
+<script src="cards.js?v=20261214b1"></script>
+<script src="engine.js?v=20261214b1"></script>
+<script src="net.js?v=20261214b1"></script>
+<script src="app.js?v=20261214b1"></script>
 </body>
 </html>

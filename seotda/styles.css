@@ -397,7 +397,7 @@ b,strong{font-weight:800}
 .rl-live{font-size:11px;font-weight:800;color:#7fe0a6;margin-left:auto}
 .roomlist{flex:1;min-height:0;overflow:auto;margin-top:12px;display:flex;flex-direction:column;gap:8px}
 .roomrow{
-  display:grid;grid-template-columns:1fr auto auto auto;align-items:center;gap:12px;
+  display:grid;grid-template-columns:1fr auto auto auto auto;align-items:center;gap:12px;
   padding:12px 14px;border-radius:12px;border:1px solid rgba(255,255,255,.09);
   background:linear-gradient(120deg,rgba(255,255,255,.06),rgba(255,255,255,.02));
   transition:border-color .15s, transform .12s;
@@ -411,7 +411,10 @@ b,strong{font-weight:800}
 .roomrow .rs.playing{background:rgba(224,83,63,.2);color:#ffb7a8}
 .roomrow .rs.waiting{background:rgba(90,220,150,.16);color:#8ff0b6}
 .roomrow .lock{font-size:12px}
+.roomrow .rsp{font-size:11px;font-weight:800;color:#b9d6c6;background:rgba(255,255,255,.06);padding:3px 8px;border-radius:999px;white-space:nowrap;justify-self:center}
+.roomrow .rbtns{display:flex;gap:6px}
 .roomrow button{font-size:12px;font-weight:800;padding:8px 14px;border-radius:10px;background:rgba(242,214,139,.16);border:1px solid rgba(242,214,139,.4);color:#ffe9b8}
+.roomrow button.spec{background:rgba(160,200,255,.12);border-color:rgba(160,200,255,.35);color:#cfe2ff}
 .roomrow button:disabled{opacity:.35}
 .rl-empty{font-size:12px;color:var(--dim);margin:16px 0 0}
 
@@ -430,8 +433,24 @@ b,strong{font-weight:800}
   display:flex;flex-direction:column;gap:8px;min-height:120px;
 }
 .waitseat.host{border-color:rgba(242,214,139,.4);box-shadow:0 0 0 1px rgba(242,214,139,.15) inset}
+.waitseat.me{background:linear-gradient(150deg,rgba(242,214,139,.1),rgba(255,255,255,.02))}
 .waitseat.empty{border-style:dashed;opacity:.45}
 .waitseat .ws-top{display:flex;align-items:center;gap:8px}
+.waitseat .ws-kick{margin-left:auto;width:26px;height:26px;border-radius:8px;font-size:12px;font-weight:900;line-height:1;color:#ffb7a8;background:rgba(224,83,63,.16);border:1px solid rgba(224,83,63,.38)}
+.waitseat .ws-kick:hover{background:rgba(224,83,63,.3)}
+
+/* 관전자 목록 (대기실) */
+.wait-specs{border:1px solid rgba(255,255,255,.09);border-radius:14px;padding:12px 14px;background:rgba(255,255,255,.03)}
+.wsp-head{display:flex;align-items:center;gap:8px;font-size:12px;font-weight:800;color:#cfe2ff}
+.wsp-head b{font-size:12px;color:#fff;background:rgba(160,200,255,.18);padding:2px 8px;border-radius:999px}
+.wsp-note{font-size:11px;font-weight:600;color:var(--dim)}
+.wsp-list{display:flex;flex-wrap:wrap;gap:6px;margin-top:9px}
+.wsp-chip{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:800;color:#cfe2ff;background:rgba(160,200,255,.1);border:1px solid rgba(160,200,255,.25);border-radius:999px;padding:4px 10px}
+.wsp-chip.me{background:rgba(242,214,139,.14);border-color:rgba(242,214,139,.35);color:#ffe9b8}
+.wsp-chip.off{opacity:.5}
+.wsp-chip button{width:18px;height:18px;border-radius:999px;font-size:10px;font-weight:900;line-height:1;color:#ffb7a8;background:rgba(224,83,63,.2);border:none}
+.wsp-empty{font-size:12px;color:var(--dim)}
+.hostpanelbtn{margin-left:auto}
 .waitseat .ws-nm{font-size:15px;font-weight:900}
 .waitseat .ws-tag{font-size:10px;font-weight:800;padding:2px 7px;border-radius:999px;background:rgba(242,214,139,.18);color:#ffe9b8}
 .waitseat .ws-ch{font-size:12px;color:var(--dim)}
@@ -2189,3 +2208,47 @@ b,strong{font-weight:800}
   .bossbar{padding:5px 10px;font-size:10px;gap:6px}
   .bossbar .bb-nm{max-width:28%}
 }
+
+/* =========================================================
+   방장 관리 · 관전 모드 · 방 목록 (v4.0)
+   ========================================================= */
+.specbadge{
+  display:none;font-size:11.5px;font-weight:900;color:#cfe2ff;
+  background:rgba(160,200,255,.14);border:1px solid rgba(160,200,255,.3);
+  border-radius:999px;padding:4px 10px;margin-bottom:2px;align-self:flex-start;
+}
+.mezone.specmode .specbadge{display:inline-flex}
+.mezone.specmode .me-cards,
+.mezone.specmode .me-side,
+.mezone.specmode .me-bet{display:none}
+.mezone.specmode{border-color:rgba(160,200,255,.28)}
+#specBadge[hidden]{display:none}
+
+.hostsheet .sheet-body{display:flex;flex-direction:column;gap:16px}
+.host-sec{border:1px solid rgba(255,255,255,.09);border-radius:14px;padding:12px 14px;background:rgba(255,255,255,.03)}
+.hs-title{display:flex;align-items:baseline;gap:8px;font-size:13px;font-weight:900;color:#ffe9b8;margin-bottom:9px}
+.hs-title span{font-size:11px;font-weight:600;color:var(--dim)}
+.host-sec .field{margin:0 0 8px}
+.host-list{list-style:none;display:flex;flex-direction:column;gap:6px;margin:0;padding:0}
+.host-list li{display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:10px;background:rgba(255,255,255,.04);font-size:12.5px;flex-wrap:wrap}
+.host-list li b{font-size:13px;font-weight:900}
+.host-list li span{font-size:11.5px;color:var(--dim)}
+.host-list .hs-host{font-style:normal;font-size:10px;font-weight:900;color:#ffe9b8;background:rgba(242,214,139,.18);border-radius:999px;padding:2px 7px}
+.host-list .hs-empty{color:var(--dim);background:transparent;padding:4px 0}
+.hs-btns{margin-left:auto;display:flex;gap:6px}
+.hs-btns button{font-size:11px;font-weight:800;padding:5px 10px;border-radius:8px;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.06);color:#dfe9e2}
+.hs-btns .hs-kick{color:#ffb7a8;border-color:rgba(224,83,63,.38);background:rgba(224,83,63,.14)}
+.hs-btns .hs-give{color:#ffe9b8;border-color:rgba(242,214,139,.34);background:rgba(242,214,139,.12)}
+.host-note{font-size:11.5px;line-height:1.5;color:var(--dim);margin:0 0 8px}
+#hMaxSeg button{font-size:12px;font-weight:800;padding:7px 14px;border-radius:9px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);color:#dfe9e2}
+#hMaxSeg button.on{background:rgba(242,214,139,.2);border-color:rgba(242,214,139,.5);color:#ffe9b8}
+.rowbtns.col{flex-direction:column;align-items:stretch}
+.rowbtns.col .btn{width:100%}
+.btn.ghost.danger{color:#ffb7a8;border-color:rgba(224,83,63,.4)}
+@media (max-width:640px){
+  .roomrow{grid-template-columns:1fr auto;grid-auto-rows:auto;row-gap:8px}
+  .roomrow .rbtns{grid-column:1 / -1}
+  .roomrow .rsp{justify-self:start}
+  .wsp-note{display:none}
+}
+.gspec{font-size:11px;font-weight:900;color:#cfe2ff;background:rgba(160,200,255,.14);border:1px solid rgba(160,200,255,.28);border-radius:999px;padding:2px 8px;white-space:nowrap}

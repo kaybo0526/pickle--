@@ -98,13 +98,25 @@
     return out;
   }
 
+  /* 방 목록 신선도 — 방장이 10초마다 hb(하트비트)를 retained 로 덮어쓴다.
+     hb 가 오래된 방은 이미 죽은 방이다(탭 종료·새로고침·크래시). */
+  const ROOM_TTL = 75000;
+
   function knowRoom(msg) {
     if (!msg || !msg.id) return;
     if (msg.t === 'closed' || msg.closed) {
       rooms.delete(msg.id);
     } else {
-      rooms.set(msg.id, Object.assign({}, msg, { _ts: Date.now() }));
+      const hb = Number(msg.hb) || Number(msg.ts) || Date.now();
+      rooms.set(msg.id, Object.assign({}, msg, { _ts: Date.now(), _hb: hb }));
     }
+    if (cb.onRooms) cb.onRooms(listRooms());
+  }
+
+  /** retained 가 지워진 방(빈 payload) — 즉시 목록에서 제거 */
+  function dropRoom(id) {
+    if (!id) return;
+    if (!rooms.delete(id)) return;
     if (cb.onRooms) cb.onRooms(listRooms());
   }
 
@@ -112,11 +124,11 @@
     const now = Date.now();
     const out = [];
     for (const r of rooms.values()) {
-      if (now - (r._ts || 0) > 180000) continue;
+      if (now - (r._hb || r._ts || 0) > ROOM_TTL) continue;
       if (r.closed) continue;
       out.push(r);
     }
-    out.sort((a, b) => (a._ts || 0) - (b._ts || 0));
+    out.sort((a, b) => (b.at || b._ts || 0) - (a.at || a._ts || 0));
     return out;
   }
 
@@ -124,10 +136,17 @@
     client.on('message', (t, payload) => {
       DBG.topics.push(t);
       if (DBG.topics.length > 40) DBG.topics.shift();
+      /* 방 목록 토픽은 빈 payload(빈 retained)도 의미가 있다 — 방 파괴 신호 */
+      if (t.startsWith(`${NS}/rooms/`)) {
+        const txt = payload.toString();
+        if (!txt) { dropRoom(t.slice(`${NS}/rooms/`.length)); return; }
+        const rmsg = decode(payload);
+        if (rmsg) knowRoom(rmsg);
+        return;
+      }
       const msg = decode(payload);
       if (!msg) return;
       if (t.startsWith(`${NS}/presence/`)) { knowPresence(msg); return; }
-      if (t.startsWith(`${NS}/rooms/`)) { knowRoom(msg); return; }
       if (joinRoomId && t === topic.direct(joinRoomId, SID)) {
         if (cb.onDirect) cb.onDirect(msg);
         return;
@@ -282,13 +301,24 @@
     get roomId() { return joinRoomId; },
     sendRoom(obj) { return joinRoomId ? publish(topic.room(joinRoomId), obj) : false; },
     sendDirect(pid, obj) { return joinRoomId ? publish(topic.direct(joinRoomId, pid), obj) : false; },
-    publishRegistry(room) { return room && room.id ? publish(topic.registry(room.id), Object.assign({}, room, { ts: Date.now() }), { retain: true }) : false; },
+    publishRegistry(room) { return room && room.id ? publish(topic.registry(room.id), Object.assign({}, room, { hb: Date.now(), ts: Date.now() }), { retain: true }) : false; },
+    /** 방 파괴 — retained 를 비워 브로커에서도 완전히 지운다(새 접속자에게 유령 방이 안 뜨게) */
     clearRegistry(roomId) {
-      if (!roomId || !client || !client.connected) return;
-      client.publish(topic.registry(roomId), '', { qos: 0, retain: true });
-      rooms.delete(roomId);
-      if (cb.onRooms) cb.onRooms(listRooms());
+      if (!roomId) return false;
+      let ok = false;
+      if (client && client.connected) {
+        try { client.publish(topic.registry(roomId), '', { qos: 0, retain: true }); ok = true; } catch (e) { /* ignore */ }
+      }
+      dropRoom(roomId);
+      return ok;
     },
+    /** 로컬 목록에서만 지운다(브로커 retained 는 그대로) */
+    forgetRoom(roomId) { dropRoom(roomId); },
+    registryOf(roomId) { return roomId ? (rooms.get(roomId) || null) : null; },
+    presenceOf(sid) { return sid ? (presence.get(sid) || null) : null; },
+    get roomTTL() { return ROOM_TTL; },
+    get presenceTTL() { return PRESENCE_TTL; },
+    setHostRoom(id) { hostRoomId = id || null; },
     setRegStatus(roomId, patch) {
       const r = rooms.get(roomId);
       if (!r) return;
@@ -309,7 +339,14 @@
     closeRoom(roomId) { this.clearRegistry(roomId); },
   };
 
+  const PRESENCE_TTL = 75000;
+  /* 내가 방장인 방 — 탭을 닫을 때 retained 를 지워 유령 방을 남기지 않는다 */
+  let hostRoomId = null;
+
   window.addEventListener('beforeunload', () => {
     try { publishPresence(false); } catch (e) { /* ignore */ }
+    try {
+      if (hostRoomId && client) client.publish(topic.registry(hostRoomId), '', { qos: 0, retain: true });
+    } catch (e) { /* ignore */ }
   });
 })();
