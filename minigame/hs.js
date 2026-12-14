@@ -49,7 +49,8 @@
     const o = opts || {};
     const list = (Array.isArray(seats) ? seats : []).slice(0, MAX_P);
     const names = {}, stacks = {}, alive = {};
-    list.forEach((s) => { names[s.seat] = s.nick || s.seat; stacks[s.seat] = START_CHIPS; alive[s.seat] = true; });
+    const bonus = o.bonus || {};
+    list.forEach((s) => { names[s.seat] = s.nick || s.seat; stacks[s.seat] = START_CHIPS + Math.max(0, bonus[s.seat] | 0); alive[s.seat] = true; });
     const g = {
       phase: 'roll',               /* roll | reveal | bet1 | hitstay | bet2 | showdown | over */
       round: 0,

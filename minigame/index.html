@@ -4,10 +4,10 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0a0f0d">
-<title>미니게임 · 흑과 백 · 십이장기 · 양면포커 · 다인전</title>
-<meta name="description" content="계정으로 전적을 쌓는 미니게임 — 1대1 흑과 백·십이장기·양면포커, 다인전 마이너스 경매 2·시드 포커, AI 연습. 링크만 열면 바로 시작.">
+<title>미니게임 · 흑과 백 · 십이장기 · 양면포커 · 다인전 · 히든 워드</title>
+<meta name="description" content="계정으로 전적을 쌓는 미니게임 — 1대1 흑과 백·십이장기·양면포커, 다인전 마이너스 경매 2·시드 포커·시간 경매·HIT, STAY·히든 워드, AI 연습. 링크만 열면 바로 시작.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%23f4efe2'/%3E%3Cpath d='M32 2a30 30 0 0 1 0 60z' fill='%23141719'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="styles.css?v=20261214a31">
+<link rel="stylesheet" href="styles.css?v=20261215a32">
 </head>
 <body>
 <div id="app">
@@ -69,7 +69,9 @@
         <span class="netpill" id="netPill">연결 중…</span>
         <button class="ghostbtn" id="btnGuide" type="button">게임 방법</button>
         <button class="ghostbtn" id="btnSaveCode" type="button">저장 코드</button>
+        <button class="ghostbtn" id="btnSettings" type="button">설정</button>
         <button class="ghostbtn statsbtn" id="btnStats" type="button">통계 <b id="homeRate">0%</b></button>
+        <button class="piecepill" id="homePieces" type="button" data-pieces title="피스 — 게임에서 유리하게 쓸 수 있습니다">🪙 <b>0</b></button>
         <button class="iconbtn" id="btnSound" type="button" aria-label="효과음">🔊</button>
         <a class="ghostbtn navlink" href="../seotda/">섯다</a>
       </div>
@@ -82,7 +84,7 @@
       <section class="hero">
         <div class="hero-copy">
           <h1>미니게임</h1>
-          <p>짧게 한 판, 머리로 겨루는 승부. <b>흑과 백</b> · <b>십이장기</b> · <b>양면포커</b> · <b>다인전 4게임</b>.</p>
+          <p>짧게 한 판, 머리로 겨루는 승부. <b>흑과 백</b> · <b>십이장기</b> · <b>양면포커</b> · <b>다인전 5게임</b>.</p>
         </div>
         <div class="hero-stats" id="heroStats"></div>
         <div class="hero-art" aria-hidden="true">
@@ -105,7 +107,7 @@
           <span class="mc-art slots" aria-hidden="true"><i></i><i></i><i></i></span>
           <b>다인전</b>
           <small>3~8명이 한 탁에</small>
-          <em>경매 · 포커 · 심리전 4게임</em>
+          <em>경매 · 포커 · 심리전 · 히든 워드</em>
         </button>
         <button class="modecard m-ai" data-go="ai" type="button">
           <span class="mc-tag gold">혼자</span>
@@ -172,7 +174,7 @@
             <div class="hfn-actions"><button class="ghostbtn" id="btnTgGuide2" type="button">십이장기 방법 보기</button></div>
           </div>
         </div>
-        <p class="hfn-note">돈·쿠폰 없이 전적만 쌓는 게임장입니다. 계정마다 전적이 따로 저장됩니다 · 다인전은 <b>마이너스 경매 2</b> · <b>시드 포커</b> · <b>시간 경매</b> · <b>HIT, STAY</b>를 AI로도 연습할 수 있습니다.</p>
+        <p class="hfn-note">돈·쿠폰 없이 전적만 쌓는 게임장입니다. 계정마다 전적이 따로 저장됩니다 · 다인전은 <b>마이너스 경매 2</b> · <b>시드 포커</b> · <b>시간 경매</b> · <b>HIT, STAY</b> · <b>히든 워드</b>를 AI로도 연습할 수 있습니다.</p>
       </section>
     </div>
   </section>
@@ -393,6 +395,7 @@
       </div>
       <div class="gbar-mid"><span class="ground" id="dpRound">라운드 1</span><span class="deckpill" id="dpDeck">덱 20장</span></div>
       <div class="gbar-right">
+        <span class="piecepill" id="dpPieces" data-pieces>🪙 <b>0</b></span>
         <button class="ghostbtn" id="dpGuide" type="button">게임 방법</button>
         <button class="iconbtn" id="dpSound" type="button" aria-label="효과음">🔊</button>
         <button class="ghostbtn leavebtn" id="dpLeave" type="button">나가기</button>
@@ -592,6 +595,17 @@
           <em>방 만들기 · 참가하기 ›</em>
         </span>
       </button>
+      <button class="gamecard" id="cardHW" type="button">
+        <span class="gc-art hw-art" aria-hidden="true">
+          <i class="hw-mini-card">?</i><i class="hw-mini-hint">사과</i><i class="hw-mini-pct">92%</i>
+        </span>
+        <span class="gc-info">
+          <b>히든 워드</b>
+          <span class="gc-en">HIDDEN WORD</span>
+          <p>3~6인. 각자 <b>히든 워드</b>를 정하고, <b>힌트의 유사도</b>만 보고 정답을 맞힙니다. 95%가 넘으면 즉시 종료.</p>
+          <em>방 만들기 · 참가하기 ›</em>
+        </span>
+      </button>
     </div>
   </section>
 
@@ -666,6 +680,7 @@
         <span class="deckpill secret" id="maSecret" title="비공개로 빠진 타일">🎴 시크릿 ?</span>
       </div>
       <div class="gbar-right">
+        <span class="piecepill" id="maPieces" data-pieces>🪙 <b>0</b></span>
         <button class="ghostbtn" id="maGuide" type="button">게임 방법</button>
         <button class="iconbtn" id="maSound" type="button" aria-label="효과음">🔊</button>
         <button class="ghostbtn leavebtn" id="maLeave" type="button">나가기</button>
@@ -687,9 +702,9 @@
         <div class="maactions" id="maActions"></div>
         <div class="board-foot ma-foot">
           <span><b>패스</b>내 칩 1개를 경매장에</span>
-          <span><b>낙찰</b>경매장 칩 전부 + 타일</span>
-          <span><b>상쇄</b>연속 숫자는 0에 가까운 한 장만</span>
-          <span><b>점수</b>반영 타일 합 + 남은 칩</span>
+          <span><b>낙찰</b>경매장 칩 전부 + 큐브</span>
+          <span><b>히든</b>2장 비공개 · 15번째 뒤 피스 경매</span>
+          <span><b>점수</b>반영 큐브 합 + 남은 칩</span>
         </div>
       </div>
       <aside class="gside">
@@ -706,6 +721,7 @@
           </form>
         </section>
       </aside>
+      <div class="mahc" id="maHc" hidden></div>
       <div class="mafx" id="maFxLayer" aria-hidden="true"></div>
     </div>
     <div class="resultcard" id="maResultCard" hidden></div>
@@ -724,6 +740,7 @@
         <span class="deckpill" id="spDeck">덱 15장</span>
       </div>
       <div class="gbar-right">
+        <span class="piecepill" id="spPieces" data-pieces>🪙 <b>0</b></span>
         <button class="ghostbtn" id="spGuide" type="button">게임 방법</button>
         <button class="iconbtn" id="spSound" type="button" aria-label="효과음">🔊</button>
         <button class="ghostbtn leavebtn" id="spLeave" type="button">나가기</button>
@@ -734,6 +751,7 @@
         <div class="spseats" id="spSeats"></div>
         <div class="spcenter">
           <div class="spseeds" id="spSeeds"></div>
+          <div class="spopen" id="spOpen"></div>
           <div class="sppot" id="spPotBox">
             <span class="sppot-lab">POT</span>
             <span class="chipstack" id="spPotStack"></span>
@@ -744,10 +762,10 @@
         </div>
         <div class="spactions" id="spActions"></div>
         <div class="board-foot sp-foot">
-          <span><b>손패</b>1~15 한 장</span>
-          <span><b>시드</b>최대 3장 · 높은 순</span>
-          <span><b>매칭</b>낮은 손패부터 큰 시드</span>
-          <span><b>승리</b>손패 + 시드 총합</span>
+          <span><b>손패</b>1~15 한 장 · 15칩</span>
+          <span><b>시드</b>첫 카드 오픈 · 최대 3장</span>
+          <span><b>베팅</b>첫 참가자가 칩 수 결정</span>
+          <span><b>승리</b>손패 + 시드 최고 · 동률은 선에 가까운 쪽</span>
         </div>
       </div>
       <aside class="gside">
@@ -782,6 +800,7 @@
         <span class="deckpill gold" id="taMyPill">내 시간 120.0초</span>
       </div>
       <div class="gbar-right">
+        <span class="piecepill" id="taPieces" data-pieces>🪙 <b>0</b></span>
         <button class="ghostbtn" id="taGuide" type="button">게임 방법</button>
         <button class="iconbtn" id="taSound" type="button" aria-label="효과음">🔊</button>
         <button class="ghostbtn leavebtn" id="taLeave" type="button">나가기</button>
@@ -800,7 +819,7 @@
           <div class="tatimebox" id="taTimeBox">
             <div class="taclock" id="taClock">
               <i class="tc-ring" id="taRing" aria-hidden="true"></i>
-              <div class="tc-in"><b id="taTimeNum">120.0</b><span>초 남음</span></div>
+              <div class="tc-in"><b id="taTimeNum">120.0</b><span id="taTimeLab">초 · 경과</span></div>
             </div>
           </div>
           <div class="tacapbar"><i id="taCapFill"></i><span id="taCapTx">라운드 시간</span></div>
@@ -818,9 +837,9 @@
         </div>
         <div class="board-foot ta-foot">
           <span><b>보유</b>각자 120초 · 8라운드</span>
-          <span><b>입찰</b>누르고 버틴 만큼 차감</span>
-          <span><b>승점</b>라운드에서 가장 많이 쓴 사람 +1</span>
-          <span><b>우승</b>승점 최다 · 동률이면 남은 시간</span>
+          <span><b>비공개</b>내 남은 시간은 라운드 뒤 공개</span>
+          <span><b>유찰</b>0.1초까지 같으면 아무도 못 받음</span>
+          <span><b>승점</b>낙찰자 +1 · 동률이면 남은 시간</span>
         </div>
       </div>
       <aside class="gside">
@@ -856,6 +875,7 @@
         <span class="deckpill gold" id="hsLimitPill">한계 ?</span>
       </div>
       <div class="gbar-right">
+        <span class="piecepill" id="hsPieces" data-pieces>🪙 <b>0</b></span>
         <button class="ghostbtn" id="hsGuide" type="button">게임 방법</button>
         <button class="iconbtn" id="hsSound" type="button" aria-label="효과음">🔊</button>
         <button class="ghostbtn leavebtn" id="hsLeave" type="button">나가기</button>
@@ -901,6 +921,60 @@
       <div class="mafx" id="hsFxLayer" aria-hidden="true"></div>
     </div>
     <div class="resultcard" id="hsResultCard" hidden></div>
+  </section>
+
+  <!-- ================= 히든 워드 ================= -->
+  <section class="screen sc-hw" id="scHw" hidden>
+    <header class="gbar">
+      <div class="gbar-left">
+        <span class="groom" id="hwRoom">히든 워드</span>
+        <span class="gmode" id="hwMode">AI 다인전</span>
+        <span class="gspec" id="hwSpec" hidden>👀 0</span>
+      </div>
+      <div class="gbar-mid">
+        <span class="ground" id="hwRound">라운드 1 / 2</span>
+        <span class="deckpill" id="hwPhase">단어 정하기</span>
+        <span class="deckpill gold" id="hwTimer">30.0초</span>
+      </div>
+      <div class="gbar-right">
+        <span class="piecepill" id="hwPieces" data-pieces>🪙 <b>0</b></span>
+        <button class="ghostbtn" id="hwGuide" type="button">게임 방법</button>
+        <button class="iconbtn" id="hwSound" type="button" aria-label="효과음">🔊</button>
+        <button class="ghostbtn leavebtn" id="hwLeave" type="button">나가기</button>
+      </div>
+    </header>
+    <div class="hwmain">
+      <div class="hwwrap">
+        <div class="hwseats" id="hwSeats"></div>
+        <div class="hwcenter">
+          <div class="hwstage" id="hwStage"></div>
+          <div class="hwturn" id="hwTurnTx">단어를 정하는 중…</div>
+        </div>
+        <div class="hwactions" id="hwActions"></div>
+        <div class="board-foot hw-foot">
+          <span><b>단어</b>2글자 이상 한글 명사</span>
+          <span><b>힌트</b>유사도 95% 이상이면 즉시 종료</span>
+          <span><b>정답</b>맞히면 +1점 · 못 맞히면 출제자 승점</span>
+          <span><b>2라운드</b>모든 승점 2배</span>
+        </div>
+      </div>
+      <aside class="gside">
+        <section class="logpanel">
+          <div class="lp-head"><span>힌트 기록</span><em id="hwNote">힌트 · 유사도</em></div>
+          <div class="lp-list" id="hwLog"></div>
+        </section>
+        <section class="chatbox side" id="chatHw">
+          <div class="chb-head"><b>채팅</b><span id="chatHwWhere">방</span></div>
+          <div class="chb-list" id="chatListHw"></div>
+          <form class="chb-form" data-chat="hw" autocomplete="off">
+            <input type="text" maxlength="120" placeholder="메시지" aria-label="채팅 메시지">
+            <button type="submit">보내기</button>
+          </form>
+        </section>
+      </aside>
+      <div class="mafx" id="hwFxLayer" aria-hidden="true"></div>
+    </div>
+    <div class="resultcard" id="hwResultCard" hidden></div>
   </section>
 </div>
 
@@ -1204,6 +1278,66 @@
   </div>
 </div>
 
+
+<!-- ================= 히든 워드 결과 ================= -->
+<div class="modal" id="modalHwResult" hidden>
+  <div class="sheet result-sheet" role="dialog" aria-modal="true" aria-labelledby="hwResTitle">
+    <div class="result-hero hw-res-hero" id="hwResHero">
+      <span class="rh-badge" id="hwResBadge">1위</span>
+      <b id="hwResTitle">6점</b>
+      <span class="rh-sub" id="hwResSub">3인 · 2라운드</span>
+    </div>
+    <div class="result-body" id="hwResBody"></div>
+    <div class="rowbtns">
+      <button class="btn ghost" id="hwResReview" type="button">복기 보기</button>
+      <button class="btn ghost" id="hwResHome" type="button">홈으로</button>
+      <button class="btn primary" id="hwResAgain" type="button">다시 하기</button>
+    </div>
+  </div>
+</div>
+
+<!-- ================= 히든 워드 튜토리얼 ================= -->
+<div class="modal" id="modalHwTuto" hidden>
+  <div class="sheet wide tutosheet" role="dialog" aria-modal="true" aria-labelledby="hwTutoTitle">
+    <div class="sheet-head">
+      <h2 id="hwTutoTitle">히든 워드, 이렇게 합니다</h2>
+      <span class="st-nick" id="hwTutoStep">1 / 5</span>
+      <button class="xbtn" id="hwTutoX" type="button" aria-label="닫기">✕</button>
+    </div>
+    <div class="sheet-body tuto-body" id="hwTutoBody"></div>
+    <div class="tuto-foot">
+      <div class="tuto-dots" id="hwTutoDots"></div>
+      <div class="rowbtns">
+        <button class="btn ghost" id="hwTutoSkip" type="button">건너뛰기</button>
+        <button class="btn ghost" id="hwTutoPrev" type="button">이전</button>
+        <button class="btn primary" id="hwTutoNext" type="button">다음</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ================= 히든 워드 게임 방법 ================= -->
+<div class="modal" id="modalHwGuide" hidden>
+  <div class="sheet wide" role="dialog" aria-modal="true" aria-labelledby="hwGuideTitle">
+    <div class="sheet-head">
+      <h2 id="hwGuideTitle">히든 워드 게임 방법</h2>
+      <button class="xbtn" data-close="modalHwGuide" type="button" aria-label="닫기">✕</button>
+    </div>
+    <div class="sheet-body" id="hwGuideBody"></div>
+  </div>
+</div>
+
+<!-- ================= 피스 교환 ================= -->
+<div class="modal" id="modalPiece" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="pieceTitle">
+    <div class="sheet-head">
+      <h2 id="pieceTitle">피스</h2>
+      <button class="xbtn" data-close="modalPiece" type="button" aria-label="닫기">✕</button>
+    </div>
+    <div class="sheet-body" id="pieceBody"></div>
+  </div>
+</div>
+
 <!-- ================= 비밀번호 ================= -->
 <div class="modal" id="modalPw" hidden>
   <div class="sheet small" role="dialog" aria-modal="true" aria-labelledby="pwTitle">
@@ -1355,17 +1489,18 @@
 
 <div class="toast" id="toast"></div>
 
-<script src="mqtt.min.js?v=20261214a31"></script>
-<script src="mqtt-stub.js?v=20261214a31"></script>
-<script src="bw.js?v=20261214a31"></script>
-<script src="s12.js?v=20261214a31"></script>
-<script src="dp.js?v=20261214a31"></script>
-<script src="ma.js?v=20261214a31"></script>
-<script src="ta.js?v=20261214a31"></script>
-<script src="hs.js?v=20261214a31"></script>
-<script src="sp.js?v=20261214a31"></script>
-<script src="accounts.js?v=20261214a31"></script>
-<script src="net.js?v=20261214a31"></script>
-<script src="app.js?v=20261214a31"></script>
+<script src="mqtt.min.js?v=20261215a32"></script>
+<script src="mqtt-stub.js?v=20261215a32"></script>
+<script src="bw.js?v=20261215a32"></script>
+<script src="s12.js?v=20261215a32"></script>
+<script src="dp.js?v=20261215a32"></script>
+<script src="ma.js?v=20261215a32"></script>
+<script src="ta.js?v=20261215a32"></script>
+<script src="hs.js?v=20261215a32"></script>
+<script src="sp.js?v=20261215a32"></script>
+<script src="hw.js?v=20261215a32"></script>
+<script src="accounts.js?v=20261215a32"></script>
+<script src="net.js?v=20261215a32"></script>
+<script src="app.js?v=20261215a32"></script>
 </body>
 </html>

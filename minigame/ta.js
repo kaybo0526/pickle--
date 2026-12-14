@@ -1,24 +1,27 @@
 'use strict';
 /* =========================================================
    시간 경매 (Time Auction) — 규칙 엔진 + AI
-   · 각자 120초(2분)를 들고 시작, 총 8라운드
-   · 매 라운드 "ROUND N" 3초 카운트다운 뒤 경매 시작
-   · "입찰" 버튼을 누르고 버티는 동안 내 시간이 실시간으로 깎인다
-   · 손을 떼면 그 순간 내 입찰이 확정 — 이번 라운드 재입찰 불가
-   · 남은 시간이 0이 되면 자동 종료
-   · 다른 사람은 '입찰 중 / 포기' 상태만 보이고, 남은 시간·입찰 시간은 비공개
-   · 모두가 손을 떼면(또는 라운드 제한 시간 종료) 이번 라운드에서
-     가장 많은 시간을 쓴 사람이 승점 1점 (같으면 먼저 그 시간에 도달한 사람)
+   · 각자 120초(2분)를 들고 시작, 총 8라운드 (축소 진행)
+   · 라운드 시작 시 모두 버튼을 누른 채 대기 → 3초 카운트다운
+     · 카운트다운 안에 손을 떼면 그 라운드는 포기
+   · 카운트다운이 끝나면 보유 시간이 0.1초 단위로 차감되기 시작
+   · 버티다가 손을 떼면 그 순간 내 입찰이 확정 — 이번 라운드 재입찰 불가
+   · 내 남은 시간은 진행 중에 보이지 않는다 (전광판에 경과 시간만)
+     → 라운드가 끝나면 결과에서 내 잔여 시간을 확인
+   · 누가 참여했는지도 공개되지 않는다 — 낙찰자만 공개
+   · 가장 많이 쓴 시간이 0.1초 단위로 겹치면 그 라운드는 유찰 (아무도 못 받음)
    · 8라운드 뒤 승점이 가장 높은 사람 우승 (동률이면 남은 시간이 많은 쪽)
    ========================================================= */
 (function (global) {
   const MIN_P = 3, MAX_P = 8;
   const START_MS = 120000;      /* 보유 시간 120초 */
   const ROUNDS = 8;             /* 총 라운드 */
-  const INTRO_MS = 3000;        /* ROUND 인트로 · 3초 카운트다운 */
-  const ROUND_CAP_MS = 18000;   /* 한 라운드 최대 길이 — 넘으면 자동 마감 */
-  const REVEAL_MS = 2600;       /* 라운드 결과 확인 여유 */
-  const AI_REACT_MS = 520;      /* AI가 버튼을 누르기까지 */
+  const INTRO_MS = 4000;        /* 준비 · 4초 카운트다운 */
+  const ROUND_CAP_MS = 16000;   /* 한 라운드 최대 길이 — 넘으면 자동 마감 */
+  const LATE_GRACE_MS = 3000;   /* 경매 시작 뒤 늦게 누를 수 있는 여유 */
+  const REVEAL_MS = 3200;       /* 라운드 결과 확인 여유 */
+  const TIE_MS = 100;           /* 동일 시간 판정 단위 — 0.1초 */
+  const AI_REACT_MS = 520;
 
   function shuffle(a) {
     for (let i = a.length - 1; i > 0; i--) {
@@ -27,6 +30,8 @@
     }
     return a;
   }
+
+  function q100(ms) { return Math.round(Math.max(0, ms | 0) / TIE_MS) * TIE_MS; }
 
   function createGame(seats, opts) {
     const o = opts || {};
@@ -40,14 +45,16 @@
       total: o.rounds || ROUNDS,
       order: list.map((s) => s.seat),
       names, left, points,
-      spent: {},                   /* 이번 라운드에 쓴 시간 */
+      spent: {},                   /* 이번 라운드에 쓴 시간 (확정값) */
       holding: {},
+      armed: {},                   /* 카운트다운 동안 버튼을 잡고 있는 상태 */
       holdStart: {},
       frozen: {},
-      markAt: {},                  /* 손을 뗀 시각 — 동률 판정용 */
-      acted: 0,                    /* 이번 라운드에 한 번이라도 누른 사람 수 */
+      markAt: {},
+      acted: 0,
       introUntil: now + INTRO_MS,
       actUntil: 0,
+      graceUntil: 0,
       nextAt: 0,
       roundAt: 0,
       result: null,
@@ -68,8 +75,8 @@
     }
     g.round += 1;
     g.order.forEach((s) => {
-      g.spent[s] = 0; g.holding[s] = false; g.holdStart[s] = 0;
-      g.frozen[s] = (g.left[s] | 0) <= 0;   /* 시간이 없는 사람은 처음부터 포기 */
+      g.spent[s] = 0; g.holding[s] = false; g.armed[s] = false; g.holdStart[s] = 0;
+      g.frozen[s] = (g.left[s] | 0) <= 0;   /* 시간이 없는 사람은 이번 라운드 포기 */
       g.markAt[s] = 0;
     });
     g.acted = 0;
@@ -77,11 +84,13 @@
     g.phase = 'intro';
     g.introUntil = Date.now() + INTRO_MS;
     g.actUntil = 0;
+    g.graceUntil = 0;
     g.nextAt = 0;
     g.roundAt = 0;
     return true;
   }
 
+  /** 카운트다운 종료 → 차감 시작. 잡고 있던 사람은 0초부터 차감된다 */
   function beginAuction(g, now) {
     if (!g || g.phase !== 'intro') return false;
     const t = now || Date.now();
@@ -89,10 +98,20 @@
     g.introUntil = 0;
     g.roundAt = t;
     g.actUntil = t + ROUND_CAP_MS;
+    g.graceUntil = t + LATE_GRACE_MS;
+    g.order.forEach((s) => {
+      if (g.armed[s]) {
+        g.armed[s] = false;
+        g.holding[s] = true;
+        g.holdStart[s] = t;      /* 차감은 경매 시작 시각부터 */
+        g.acted += 1;
+      }
+    });
     return true;
   }
 
   function holders(g) { return g.order.filter((s) => g.holding[s]); }
+  function liveAll(g) { return g.order.filter((s) => (g.left[s] | 0) > 0); }
 
   function liveSpent(g, seat, now) {
     if (g.holding[seat]) {
@@ -103,58 +122,85 @@
     return Math.max(0, (g.spent[seat] | 0));
   }
 
+  /** 버튼을 누른다 — 카운트다운(intro)과 경매(auction) 모두 가능 */
   function press(g, seat, now) {
-    if (!g || g.phase !== 'auction') return { err: '지금은 입찰 시간이 아닙니다.' };
+    if (!g || (g.phase !== 'auction' && g.phase !== 'intro')) return { err: '지금은 입찰 시간이 아닙니다.' };
     if (g.order.indexOf(seat) < 0) return { err: '참가자가 아닙니다.' };
     const t = now || Date.now();
-    if (t >= g.actUntil) return { err: '이번 라운드 입찰이 끝났습니다.' };
     if ((g.left[seat] | 0) <= 0) return { err: '남은 시간이 없습니다.' };
-    if (g.frozen[seat]) return { err: '이번 라운드는 이미 손을 뗐습니다.' };
+    if (g.frozen[seat]) return { err: '이번 라운드는 이미 포기했습니다.' };
     if (g.holding[seat]) return { ok: true, already: true };
+    if (g.phase === 'intro') {
+      g.holding[seat] = true;
+      g.armed[seat] = true;
+      g.holdStart[seat] = g.introUntil || t;   /* 카운트다운이 끝난 시각부터 차감 */
+      return { ok: true, seat, at: t, armed: true };
+    }
+    if (t >= g.actUntil) return { err: '이번 라운드 입찰이 끝났습니다.' };
     g.holding[seat] = true;
+    g.armed[seat] = false;
     g.holdStart[seat] = t;
     g.acted += 1;
     return { ok: true, seat, at: t };
   }
 
+  /** 손을 뗀다 — 카운트다운 안이면 포기, 경매 중이면 그 시간으로 확정 */
   function release(g, seat, now, hard) {
-    if (!g || !g.holding[seat]) return { err: '입찰 중이 아닙니다.' };
+    if (!g) return { err: '지금은 입찰 시간이 아닙니다.' };
+    if (!g.holding[seat]) return { err: '입찰 중이 아닙니다.' };
     const t = now || Date.now();
+    if (g.phase === 'intro' && !hard) {
+      /* 카운트다운 안에 손을 떼면 포기 */
+      g.holding[seat] = false;
+      g.armed[seat] = false;
+      g.frozen[seat] = true;
+      g.spent[seat] = 0;
+      g.markAt[seat] = 0;
+      return { ok: true, seat, spent: 0, left: g.left[seat] | 0, fold: true };
+    }
     const left = g.left[seat] | 0;
     let spent = Math.max(0, t - (g.holdStart[seat] || 0));
     if (spent > left) spent = left;
+    spent = q100(spent);
     g.spent[seat] = spent;
     g.left[seat] = Math.max(0, left - spent);
     g.holding[seat] = false;
+    g.armed[seat] = false;
     g.frozen[seat] = true;
-    g.markAt[seat] = g.holdStart[seat] + spent;   /* 그 시간에 도달한 시각 */
+    g.markAt[seat] = g.holdStart[seat] + spent;
     return { ok: true, seat, spent, left: g.left[seat], hard: !!hard };
   }
 
-  /** 라운드 종료 판정 — 모두 손을 뗐거나, 제한 시간이 지났거나, 전원 시간 소진 */
+  /** 라운드 종료 판정 */
   function shouldEnd(g, now) {
     if (!g || g.phase !== 'auction') return false;
     const t = now || Date.now();
-    if (holders(g).length > 0) return t >= g.actUntil;
-    if (g.acted > 0) return true;
-    return t >= g.actUntil;
+    if (t >= g.actUntil) return true;
+    const live = liveAll(g);
+    if (!live.length) return true;
+    if (live.every((s) => g.frozen[s])) return true;      /* 살아 있는 모두가 결정 끝 */
+    if (!holders(g).length && t >= (g.graceUntil || 0)) return true;
+    return false;
   }
 
-  /** 실시간 진행 — 손을 뗀 사람 · 시간이 다한 사람을 정리하고 라운드를 닫는다 */
+  /** 실시간 진행 — 버티다 시간이 다한 사람을 정리하고 라운드를 닫는다 */
   function tick(g, now) {
     if (!g || g.phase !== 'auction') return null;
     const t = now || Date.now();
     let changed = false;
     g.order.forEach((s) => {
-      if (!g.holding[s]) return;
+      if (!g.holding[s] || g.armed[s]) return;
       if (t - (g.holdStart[s] || 0) >= (g.left[s] | 0)) {
         release(g, s, (g.holdStart[s] || 0) + (g.left[s] | 0), true);
         changed = true;
       }
     });
     if (shouldEnd(g, t)) {
-      /* 제한 시간이 지났는데 아직 버티는 사람이 있으면 그 시점에서 전원 마감 */
-      holders(g).forEach((s) => { release(g, s, g.actUntil, true); changed = true; });
+      holders(g).forEach((s) => {
+        if (g.armed[s]) return;
+        release(g, s, t >= g.actUntil ? g.actUntil : t, true);
+        changed = true;
+      });
       resolve(g, t);
       return { ended: true, changed };
     }
@@ -164,25 +210,33 @@
   function resolve(g, now) {
     const t = now || Date.now();
     const cand = g.order.filter((s) => (g.spent[s] | 0) > 0);
-    let result = { round: g.round, winner: null, spent: {}, points: {}, tie: false, at: t };
+    const result = {
+      round: g.round, winner: null, spent: {}, points: {}, tie: false, tied: [],
+      void: false, at: t,
+    };
     g.order.forEach((s) => { result.spent[s] = g.spent[s] | 0; });
     if (cand.length) {
-      cand.sort((a, b) => (g.spent[b] - g.spent[a])
-        || ((g.markAt[a] || 0) - (g.markAt[b] || 0))
-        || (g.order.indexOf(a) - g.order.indexOf(b)));
-      const best = g.spent[cand[0]] | 0;
-      const winners = cand.filter((s) => (g.spent[s] | 0) === best);
-      result.winner = cand[0];
-      result.tie = winners.length > 1;
-      result.tied = winners;
-      g.points[cand[0]] = (g.points[cand[0]] | 0) + 1;
+      const bestQ = Math.max.apply(null, cand.map((s) => q100(g.spent[s])));
+      const tops = cand.filter((s) => q100(g.spent[s]) === bestQ);
+      if (tops.length > 1) {
+        /* 0.1초 단위까지 동일 → 유찰. 아무도 승리 표식을 받지 않는다 */
+        result.tie = true;
+        result.tied = tops.slice();
+        result.void = true;
+        result.best = bestQ;
+      } else {
+        result.winner = tops[0];
+        result.best = bestQ;
+        g.points[tops[0]] = (g.points[tops[0]] | 0) + 1;
+      }
     }
     g.order.forEach((s) => { result.points[s] = g.points[s] | 0; });
     g.result = result;
     const lefts = {};
     g.order.forEach((s) => { lefts[s] = g.left[s] | 0; });
     g.log.push({
-      round: g.round, winner: result.winner, tie: result.tie,
+      round: g.round, winner: result.winner, tie: result.tie, void: result.void,
+      tied: result.tied.slice(),
       spent: Object.assign({}, result.spent), points: Object.assign({}, result.points),
       left: lefts,
     });
@@ -212,6 +266,7 @@
       left: g.left[seat] | 0,
       used: START_MS - (g.left[seat] | 0),
       wins: g.log.filter((e) => e.winner === seat).length,
+      voids: g.log.filter((e) => e.void).length,
     }));
     rows.sort((a, b) => (b.points - a.points) || (b.left - a.left)
       || (g.order.indexOf(a.seat) - g.order.indexOf(b.seat)));
@@ -226,7 +281,7 @@
   }
 
   /* ---------------------------------------------------------
-     AI — 이번 라운드에 얼마를 쓸지, 언제 손을 뗄지
+     AI — 카운트다운에 참여할지, 얼마나 버틸지
      --------------------------------------------------------- */
   function aiTarget(g, seat, level) {
     const lvl = level || 'normal';
@@ -238,34 +293,41 @@
     const best = Math.max.apply(null, g.order.map((s) => g.points[s] | 0));
     const gap = best - myPts;
     const rnd = Math.random();
-    const ceil = Math.max(1200, Math.min(left, ROUND_CAP_MS - 600));
+    const ceil = Math.max(1200, Math.min(left, ROUND_CAP_MS - 900));
 
-    /* 남은 라운드가 적고 점수가 뒤져 있으면 크게 건다 */
     const urgent = roundsLeft <= 2 && gap > 0;
     if (lvl === 'easy') {
       if (rnd < 0.2) return Math.round(Math.min(ceil, 500 + Math.random() * 1200));
       return Math.round(Math.min(ceil, per * (0.5 + rnd * 1.0)));
     }
-    /* 아주 짧게 눌렀다 떼는 블러프 — 그래도 0은 아니다 */
     if (!urgent && rnd < (lvl === 'hard' ? 0.1 : 0.14)) {
       return Math.round(Math.min(ceil, 400 + Math.random() * 900));
     }
-    /* 이번 라운드를 노릴지 — 지더라도 최소한의 응찰은 한다 */
     const goChance = urgent ? 0.95 : (lvl === 'hard' ? 0.78 : 0.7);
-    if (Math.random() > goChance) {
-      return Math.round(Math.min(ceil, Math.max(600, per * (0.15 + Math.random() * 0.2))));
-    }
+    if (Math.random() > goChance) return Math.round(Math.min(ceil, Math.max(600, per * (0.15 + Math.random() * 0.2))));
     const base = per * (lvl === 'hard' ? 1.05 : 0.95);
     const swing = per * (lvl === 'hard' ? 0.35 : 0.5);
     let target = base + (Math.random() * 2 - 1) * swing;
     if (lvl === 'easy') target *= 0.85;
-    /* 마지막 한 라운드는 남은 시간을 최대한 활용 */
     if (roundsLeft === 1) target = Math.max(target, left * 0.6);
     if (urgent) target *= 1.25;
+    /* 0.1초 겹침을 피하려고 살짝 어긋난 값으로 — 원작의 '동일 시간 유찰' 대응 */
+    target += 30 + Math.round(Math.random() * 70);
     return Math.round(Math.max(600, Math.min(ceil, target)));
   }
 
-  /** AI 반응 지연 — 누르기까지의 시간 */
+  /** 카운트다운에 참여할지 — 가끔 손을 떼고 포기한다 */
+  function aiJoin(g, seat, level) {
+    const lvl = level || 'normal';
+    if ((g.left[seat] | 0) <= 0) return false;
+    const roundsLeft = Math.max(1, g.total - g.round + 1);
+    const per = (g.left[seat] | 0) / roundsLeft;
+    const rnd = Math.random();
+    if (lvl === 'easy') return rnd < 0.88;
+    if (lvl === 'hard') return per > 900 ? rnd < 0.97 : rnd < 0.8;
+    return rnd < 0.93;
+  }
+
   function aiReact(level) {
     const lvl = level || 'normal';
     const base = lvl === 'hard' ? 260 : lvl === 'easy' ? 700 : 460;
@@ -273,20 +335,30 @@
   }
 
   /* ---------------------------------------------------------
-     뷰 — 남의 시간은 숨긴다
+     뷰 — 남의 시간도, 참여 여부도 숨긴다
      --------------------------------------------------------- */
   function publicView(g, opts) {
     if (!g) return null;
     const o = opts || {};
     const now = o.now || Date.now();
     const seat = o.seat || null;
+    const mine = seat && g.order.indexOf(seat) >= 0 ? seat : null;
     const reveal = g.phase === 'reveal' || g.phase === 'over';
-    const holding = {}, frozen = {}, spent = {}, lefts = {};
+    const holding = {}, frozen = {};
     g.order.forEach((s) => {
-      holding[s] = !!g.holding[s];
-      frozen[s] = !!g.frozen[s];
-      if (reveal) { spent[s] = g.spent[s] | 0; lefts[s] = g.left[s] | 0; }
+      if (s === mine) { holding[s] = !!g.holding[s]; frozen[s] = !!g.frozen[s]; }
+      else { holding[s] = false; frozen[s] = false; }
     });
+    /* 라운드가 끝나면 낙찰자와 내 기록만 공개한다 */
+    const spent = {}, lefts = {};
+    if (reveal && g.result) {
+      g.order.forEach((s) => {
+        if (s === mine || s === g.result.winner) {
+          spent[s] = g.result.spent[s] | 0;
+          lefts[s] = g.left[s] | 0;
+        }
+      });
+    }
     return {
       phase: g.phase, round: g.round, total: g.total,
       order: g.order.slice(), names: Object.assign({}, g.names),
@@ -294,24 +366,28 @@
       holding, frozen,
       spent: reveal ? spent : null,
       lefts: reveal ? lefts : null,
-      mySeat: seat,
-      myLeft: seat ? Math.max(0, (g.left[seat] | 0) - (g.holding[seat] ? liveSpent(g, seat, now) : 0)) : null,
-      mySpent: seat ? liveSpent(g, seat, now) : null,
-      myHolding: seat ? !!g.holding[seat] : false,
-      myFrozen: seat ? !!g.frozen[seat] : false,
-      canPress: !!(seat && g.phase === 'auction' && !g.holding[seat] && !g.frozen[seat] && (g.left[seat] | 0) > 0),
+      mySeat: mine,
+      myLeft: mine ? Math.max(0, (g.left[mine] | 0) - (g.holding[mine] && !g.armed[mine] ? liveSpent(g, mine, now) : 0)) : null,
+      mySpent: mine ? liveSpent(g, mine, now) : null,
+      myHolding: mine ? !!g.holding[mine] : false,
+      myArmed: mine ? !!g.armed[mine] : false,
+      myFrozen: mine ? !!g.frozen[mine] : false,
+      canPress: !!(mine && (g.phase === 'auction' || g.phase === 'intro')
+        && !g.holding[mine] && !g.frozen[mine] && (g.left[mine] | 0) > 0),
       introMs: g.introUntil ? Math.max(0, g.introUntil - now) : 0,
       capMs: g.actUntil ? Math.max(0, g.actUntil - now) : 0,
       nextMs: g.nextAt ? Math.max(0, g.nextAt - now) : 0,
-      roundMs: g.roundAt ? Math.max(0, now - g.roundAt) : 0,
+      roundMs: g.phase === 'auction' ? Math.max(0, now - (g.roundAt || now)) : (reveal && g.result ? (g.result.best | 0) : 0),
       result: g.result ? {
-        round: g.result.round, winner: g.result.winner, tie: !!g.result.tie,
+        round: g.result.round, winner: g.result.winner, tie: !!g.result.tie, void: !!g.result.void,
         tied: (g.result.tied || []).slice(),
+        best: g.result.best | 0,
         spent: Object.assign({}, g.result.spent),
         points: Object.assign({}, g.result.points),
       } : null,
       log: g.log.map((e) => ({
-        round: e.round, winner: e.winner, tie: !!e.tie,
+        round: e.round, winner: e.winner, tie: !!e.tie, void: !!e.void,
+        tied: (e.tied || []).slice(),
         spent: Object.assign({}, e.spent),
         points: Object.assign({}, e.points || {}),
         left: Object.assign({}, e.left || {}),
@@ -325,7 +401,8 @@
 
   global.TA = {
     MIN_P, MAX_P, START_MS, ROUNDS, INTRO_MS, ROUND_CAP_MS, REVEAL_MS, AI_REACT_MS,
-    createGame, startRound, beginAuction, press, release, liveSpent, holders,
-    shouldEnd, tick, resolve, nextRound, finish, aiTarget, aiReact, publicView, shuffle,
+    TIE_MS, LATE_GRACE_MS,
+    createGame, startRound, beginAuction, press, release, liveSpent, holders, liveAll,
+    shouldEnd, tick, resolve, nextRound, finish, aiTarget, aiJoin, aiReact, publicView, shuffle, q100,
   };
 })(typeof window !== 'undefined' ? window : globalThis);

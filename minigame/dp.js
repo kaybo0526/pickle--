@@ -48,12 +48,13 @@
     return shuffle(cards);
   }
 
-  function createGame(firstLead) {
+  function createGame(firstLead, opts) {
+    const o = opts || {};
     return {
       phase: 'wait',           // wait | act | pick | showdown | over
       round: 1,
       lead: firstLead === 'p2' ? 'p2' : 'p1',
-      stacks: { p1: START_CHIPS, p2: START_CHIPS },
+      stacks: { p1: START_CHIPS + Math.max(0, (o.bonus || {}).p1 | 0), p2: START_CHIPS + Math.max(0, (o.bonus || {}).p2 | 0) },
       pot: 0,
       carry: 0,
       deck: buildDeck(),

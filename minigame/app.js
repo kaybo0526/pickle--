@@ -100,11 +100,60 @@
     },
   };
   function updateSoundBtn() {
-    for (const id of ['#btnSound', '#gSound', '#tgSound', '#dpSound', '#maSound', '#spSound']) {
+    for (const id of ['#btnSound', '#gSound', '#tgSound', '#dpSound', '#maSound', '#spSound', '#taSound', '#hsSound', '#hwSound']) {
       const el = $(id);
       if (el) { el.textContent = PREF.muted ? '🔇' : '🔊'; el.classList.toggle('off', PREF.muted); }
     }
   }
+
+  /* ---------------------------------------------------------
+     피스 — 계정 재화. 게임을 유리하게 만드는 데 쓴다.
+     · 1대1 승리 +1 · 다인전 1위 +2 · 히든 워드 우승 +2
+     --------------------------------------------------------- */
+  const PIECE_LABEL = { hs: 'HIT, STAY', dp: '양면포커', sp: '시드 포커', ma: '마이너스 경매 2', hw: '히든 워드' };
+  function pieceCount() { return PROF ? (PROF.pieces | 0) : 0; }
+  function updatePiecePills() {
+    const n = pieceCount();
+    document.querySelectorAll('[data-pieces]').forEach((el) => {
+      const b = el.querySelector('b');
+      if (b) b.textContent = String(n);
+      else el.textContent = '🪙 ' + n;
+      el.classList.toggle('zero', n <= 0);
+    });
+  }
+  function grantPiece(n, why) {
+    if (!PROF || !n) return;
+    PROF.pieces = Math.min(999, (PROF.pieces | 0) + n);
+    PROF.pieceEarned = (PROF.pieceEarned | 0) + n;
+    saveProfile();
+    updatePiecePills();
+    if (why) toast(`피스 +${n} · ${why}`);
+  }
+  function spendPieces(n) {
+    if (!PROF) return false;
+    const c = Math.max(0, n | 0);
+    if ((PROF.pieces | 0) < c) return false;
+    PROF.pieces = (PROF.pieces | 0) - c;
+    PROF.pieceSpent = (PROF.pieceSpent | 0) + c;
+    saveProfile();
+    updatePiecePills();
+    return true;
+  }
+  /* 게임 상태의 피스 사용 횟수를 계정과 맞춘다 — 방장 권위 값이 진실 */
+  const PIECE_SEEN = {};
+  function pieceSync(key, used) {
+    const u = Math.max(0, used | 0);
+    const seen = PIECE_SEEN[key] | 0;
+    if (u > seen) {
+      const add = u - seen;
+      PIECE_SEEN[key] = u;
+      if (!spendPieces(add)) {
+        /* 계정에 피스가 모자랐다면 다음 판부터 반영되지 않게 되돌린다 */
+        toast('피스가 부족합니다 — 사용이 적용되지 않았습니다.', true);
+      }
+    }
+  }
+  function pieceSyncReset(key) { delete PIECE_SEEN[key]; }
 
   /* ---------------------------------------------------------
      계정 · 프로필
@@ -115,7 +164,7 @@
 
   function emptyProfile() {
     return {
-      nick: '', played: 0, wins: 0, losses: 0, draws: 0,
+      nick: '', played: 0, wins: 0, losses: 0, draws: 0, pieces: 2, pieceEarned: 0, pieceSpent: 0,
       duel: { played: 0, wins: 0, losses: 0, draws: 0 },
       ai: { played: 0, wins: 0, losses: 0, draws: 0 },
       rounds: 0, roundWins: 0,
@@ -136,6 +185,10 @@
       },
       ta: {
         played: 0, wins: 0, top3: 0, pointSum: 0, bestPoints: 0, bestLeft: 0,
+        streak: 0, bestStreak: 0, recent: [],
+      },
+      hw: {
+        played: 0, wins: 0, top3: 0, pointSum: 0, bestPoints: 0, correct: 0, hinted: 0, bestSim: 0,
         streak: 0, bestStreak: 0, recent: [],
       },
       hs: {
@@ -162,7 +215,8 @@
   function normProfile(raw) {
     const p = emptyProfile();
     if (!raw || typeof raw !== 'object') return p;
-    ['played', 'wins', 'losses', 'draws', 'rounds', 'roundWins', 'streak', 'bestStreak', 'early5', 'zeroCatch', 'zeroCaught', 'bestScore'].forEach((k) => { p[k] = num(raw[k]); });
+    ['played', 'wins', 'losses', 'draws', 'rounds', 'roundWins', 'streak', 'bestStreak', 'early5', 'zeroCatch', 'zeroCaught', 'bestScore', 'pieceEarned', 'pieceSpent'].forEach((k) => { p[k] = num(raw[k]); });
+    p.pieces = raw.pieces == null ? 2 : Math.min(999, num(raw.pieces));
     for (const m of ['duel', 'ai']) {
       const src = raw[m] || {};
       p[m] = { played: num(src.played), wins: num(src.wins), losses: num(src.losses), draws: num(src.draws) };
@@ -213,6 +267,23 @@
           pts: x && x.pts && typeof x.pts === 'object' ? Object.keys(x.pts).slice(0, 8).reduce((o, k) => { o[k] = num(x.pts[k]); return o; }, {}) : {},
         })) : [],
       })) : [];
+    /* 히든 워드 전적 */
+    const hw = raw.hw && typeof raw.hw === 'object' ? raw.hw : {};
+    for (const k of ['played', 'wins', 'top3', 'pointSum', 'bestPoints', 'correct', 'hinted', 'streak', 'bestStreak']) p.hw[k] = num(hw[k]);
+    p.hw.bestSim = Number.isFinite(Number(hw.bestSim)) ? Math.round(Number(hw.bestSim) * 10) / 10 : 0;
+    p.hw.recent = Array.isArray(hw.recent) ? hw.recent.filter((r) => r && r.rank).slice(0, 10).map((r) => ({
+      m: r.m === 'ai' ? 'ai' : 'multi',
+      rank: clamp(num(r.rank) || 1, 1, 6),
+      pts: num(r.pts), at: num(r.at), p: clamp(num(r.p) || 3, 3, 6), rounds: num(r.rounds),
+      names: r.names && typeof r.names === 'object' ? Object.keys(r.names).slice(0, 8).reduce((o, k) => { o[k] = String(r.names[k] || '').slice(0, 10); return o; }, {}) : {},
+      rows: Array.isArray(r.rows) ? r.rows.slice(0, 6).map((x) => ({
+        seat: String((x && x.seat) || 's1').slice(0, 3), nick: String((x && x.nick) || '').slice(0, 10),
+        pts: num(x && x.pts), rank: clamp(num(x && x.rank) || 1, 1, 6),
+        words: Array.isArray(x && x.words) ? x.words.slice(0, 8).map((w) => String(w).slice(0, 12)) : [],
+      })) : [],
+      hints: Array.isArray(r.hints) ? r.hints.slice(0, 60).map((x) => ({ seat: String((x && x.seat) || '').slice(0, 3), w: String((x && x.w) || '').slice(0, 12), s: Number(x && x.s) || 0 })) : [],
+      reveals: Array.isArray(r.reveals) ? r.reveals.slice(0, 20).map((x) => ({ seat: String((x && x.seat) || '').slice(0, 3), word: String((x && x.word) || '').slice(0, 12), ok: Array.isArray(x && x.ok) ? x.ok.slice(0, 6).map((y) => String(y).slice(0, 3)) : [] })) : [],
+    })) : [];
     /* HIT, STAY 전적 */
     const hs = raw.hs && typeof raw.hs === 'object' ? raw.hs : {};
     for (const k of ['played', 'wins', 'top2', 'chipsSum', 'bestChips', 'roundSum', 'bust', 'streak', 'bestStreak']) p.hs[k] = num(hs[k]);
@@ -378,7 +449,7 @@
   /* ---------------------------------------------------------
      화면 전환
      --------------------------------------------------------- */
-  const SCREENS = ['scAccount', 'scHome', 'scDuel', 'scLobby', 'scWait', 'scGame', 'scTg', 'scDp', 'scMulti', 'scMLobby', 'scMWait', 'scMa', 'scSp', 'scTa', 'scHs'];
+  const SCREENS = ['scAccount', 'scHome', 'scDuel', 'scLobby', 'scWait', 'scGame', 'scTg', 'scDp', 'scMulti', 'scMLobby', 'scMWait', 'scMa', 'scSp', 'scTa', 'scHs', 'scHw'];
   let screen = '';
   function go(name) {
     screen = name;
@@ -403,6 +474,7 @@
     if (name === 'scSp') renderSp();
     if (name === 'scTa') renderTa();
     if (name === 'scHs') renderHs();
+    if (name === 'scHw') renderHw();
     window.scrollTo && window.scrollTo(0, 0);
   }
   function toast(msg, bad) {
@@ -560,6 +632,7 @@
     (PROF.sp.recent || []).forEach((r) => rec.push({ at: r.at, r: r.rank === 1 ? 'w' : 'l', mode: '시드', s: `${r.rank}위 ${r.st}칩` }));
     (PROF.ta.recent || []).forEach((r) => rec.push({ at: r.at, r: r.rank === 1 ? 'w' : r.rank <= 3 ? 'd' : 'l', mode: '시간', s: `${r.rank}위 ${r.pts}점` }));
     (PROF.hs.recent || []).forEach((r) => rec.push({ at: r.at, r: r.rank === 1 ? 'w' : 'l', mode: '힛스', s: `${r.rank}위 ${r.chips}칩` }));
+    (PROF.hw.recent || []).forEach((r) => rec.push({ at: r.at, r: r.rank === 1 ? 'w' : r.rank <= 3 ? 'd' : 'l', mode: '히든워드', s: `${r.rank}위 ${r.pts}점` }));
     rec.sort((x, y) => (y.at | 0) - (x.at | 0));
     const box = $('#homeRecent');
     if (box) {
@@ -573,6 +646,7 @@
       if (note) note.textContent = PROF.played ? `전체 ${PROF.played}판` : '';
     }
     updateSoundBtn();
+    updatePiecePills();
   }
 
   /* ---------------------------------------------------------
@@ -697,7 +771,8 @@
           : statTab === 'sp' ? statBlocksSP()
             : statTab === 'ta' ? statBlocksTA()
               : statTab === 'hs' ? statBlocksHS()
-                : statBlocksBW();
+                : statTab === 'hw' ? statBlocksHw()
+                  : statBlocksBW();
     bindStatReviews();
     openModal('modalStats');
   }
@@ -1007,6 +1082,7 @@
             <button type="button" class="aig" data-mgame="sp"><b>시드 포커</b><span>3~5인 · 손패와 시드</span></button>
             <button type="button" class="aig" data-mgame="ta"><b>시간 경매</b><span>3~5인 · 누르고 버티기</span></button>
             <button type="button" class="aig" data-mgame="hs"><b>HIT, STAY</b><span>3~5인 · 한계 숫자</span></button>
+            <button type="button" class="aig" data-mgame="hw"><b>히든 워드</b><span>3~5인 · 힌트 유사도</span></button>
           </div>
         </div>`;
       $$('#aiBody [data-aig]').forEach((b) => {
@@ -1028,7 +1104,7 @@
       $('#aiStart').onclick = () => {
         closeModal('modalAI');
         if (game === 's12') startTgAI(PROF.tg.aiLevel);
-        else if (game === 'dp') startDpAI(PROF.dp.aiLevel);
+        else if (game === 'dp') openPieceShop('dp', (n) => startDpAI(PROF.dp.aiLevel, n));
         else startAIGame(PROF.aiLevel);
       };
     };
@@ -1279,6 +1355,7 @@
     if (data.result === 'w') { p.streak += 1; p.bestStreak = Math.max(p.bestStreak, p.streak); }
     else if (data.result === 'l') p.streak = 0;
     p.lastAt = Date.now();
+    if (data.result === 'w') grantPiece(1, '1대1 승리');
     p.recent.unshift({
       m: mode, r: data.result, s: `${data.mine}-${data.theirs}`, at: Date.now(), me: data.seat || 'p1',
       g: (data.rounds || []).map((r) => ({ rd: r.rd, lead: r.lead, mine: r.mine, opp: r.opp, res: r.res, zc: !!r.zc })),
@@ -2044,14 +2121,14 @@
       : '<div class="chb-sys">아직 대화가 없습니다.</div>';
     if (renderChat._sig !== html) {
       renderChat._sig = html;
-      for (const id of ['#chatListWait', '#chatListGame', '#chatListTg', '#chatListDp', '#chatListMWait', '#chatListMa', '#chatListSp', '#chatListTa', '#chatListHs']) {
+      for (const id of ['#chatListWait', '#chatListGame', '#chatListTg', '#chatListDp', '#chatListMWait', '#chatListMa', '#chatListSp', '#chatListTa', '#chatListHs', '#chatListHw']) {
         const el = $(id);
         if (el) { el.innerHTML = html; el.scrollTop = el.scrollHeight; }
       }
     }
     const roomNow = MP.room || MAR.room;
     const where = roomNow ? (roomNow.name + ((MP.role === 'spec' || MAR.spec) ? ' · 관전' : '')) : '';
-    for (const id of ['#chatWaitWhere', '#chatGameWhere', '#chatTgWhere', '#chatDpWhere', '#chatMWaitWhere', '#chatMaWhere', '#chatSpWhere', '#chatTaWhere', '#chatHsWhere']) {
+    for (const id of ['#chatWaitWhere', '#chatGameWhere', '#chatTgWhere', '#chatDpWhere', '#chatMWaitWhere', '#chatMaWhere', '#chatSpWhere', '#chatTaWhere', '#chatHsWhere', '#chatHwWhere']) {
       const el = $(id);
       if (el) el.textContent = where;
     }
@@ -2861,6 +2938,65 @@
       setTimeout(drop, 1400);
     }
   }
+  /* 범용 칩 비행 — 어느 게임에서든 자기 fx 레이어로 좌석↔중앙 토큰을 날린다 */
+  function mgChips(layerSel, fromEl, toEl, count, kind) {
+    const layer = typeof layerSel === 'string' ? $(layerSel) : layerSel;
+    if (!layer || !fromEl || !toEl) return;
+    const a = fromEl.getBoundingClientRect();
+    const b = toEl.getBoundingClientRect();
+    if (!a.width || !b.width) return;
+    const n = Math.max(1, Math.min(6, Math.round(count || 1)));
+    const kinds = kind ? [kind] : ['c-gold', 'c-red', 'c-ivory'];
+    for (let i = 0; i < n; i++) {
+      const el = document.createElement('i');
+      el.className = 'flychip ' + kinds[i % kinds.length];
+      const sx = a.left + a.width / 2 - 10;
+      const sy = a.top + a.height / 2 - 10;
+      el.style.left = sx + 'px';
+      el.style.top = sy + 'px';
+      layer.appendChild(el);
+      const dx = (b.left + b.width / 2 - 10) - sx;
+      const dy = (b.top + b.height / 2 - 10) - sy;
+      const lift = 24 + Math.min(40, Math.abs(dx) * 0.2);
+      const anim = el.animate([
+        { transform: 'translate(0,0) scale(.85)', opacity: 0.2, offset: 0 },
+        { transform: 'translate(0,0) scale(1)', opacity: 1, offset: 0.14 },
+        { transform: `translate(${dx * 0.5}px, ${dy * 0.5 - lift}px) scale(1.06)`, opacity: 1, offset: 0.56 },
+        { transform: `translate(${dx}px, ${dy}px) scale(.94)`, opacity: 0.95, offset: 1 },
+      ], { duration: 460 + i * 30, delay: i * 40, easing: 'cubic-bezier(.3,.75,.3,1)', fill: 'forwards' });
+      anim.onfinish = () => el.remove();
+      setTimeout(() => el.remove(), 1500);
+    }
+    tone(1040, 0.05, 'square', 0.016);
+    tone(1560, 0.04, 'triangle', 0.01, null, 0.05);
+  }
+
+  /* 3D 카드 — key 별로 처음 뒤집힐 때만 애니메이션을 건다 */
+  const FLIP_SEEN = new Set();
+  function flip3d(key, front, back, opts) {
+    const o = opts || {};
+    if (FLIP_SEEN.has(key)) {
+      return `<span class="c3d up ${o.cls || ''}"><span class="c3d-in"><span class="c3d-b">${back}</span><span class="c3d-f">${front}</span></span></span>`;
+    }
+    if (o.fresh) {
+      return `<span class="c3d ${o.cls || ''}" data-flip="1"><span class="c3d-in"><span class="c3d-b">${back}</span><span class="c3d-f">${front}</span></span></span>`;
+    }
+    return `<span class="c3d ${o.cls || ''}"><span class="c3d-in"><span class="c3d-b">${back}</span><span class="c3d-f">${front}</span></span></span>`;
+  }
+  function flipRun(scope) {
+    const root = scope || document;
+    const nodes = root.querySelectorAll('[data-flip]');
+    let i = 0;
+    nodes.forEach((el) => {
+      el.removeAttribute('data-flip');
+      const k = el.getAttribute('data-c3d');
+      if (k) FLIP_SEEN.add(k);
+      const delay = 40 + i * 110;
+      setTimeout(() => { el.classList.add('up'); if (i === 0) sfx.flip(); }, delay);
+      i += 1;
+    });
+  }
+
   function dpChipFloat(targetEl, text, cls) {
     const layer = $('#dpFxLayer');
     if (!layer || !targetEl || !text) return;
@@ -3285,14 +3421,14 @@
   }
 
   /* ---- AI 연습 ---- */
-  function startDpAI(level) {
+  function startDpAI(level, pieceBonus) {
     if (!ACC) return showAccountScreen();
     leaveRoom(true);
     dpClearTimers();
     AIG.on = false;
     DPA.on = true;
     DPA.level = level || PROF.dp.aiLevel || 'normal';
-    DPA.game = DPE.createGame(Math.random() < 0.5 ? 'p1' : 'p2');
+    DPA.game = DPE.createGame(Math.random() < 0.5 ? 'p1' : 'p2', { bonus: { p1: Math.max(0, pieceBonus | 0), p2: 0 } });
     DPA.ai = DPE.createAI(DPA.level);
     DPA.recorded = false; DPA.ended = false;
     dpSeenShuffles = -1;
@@ -4438,6 +4574,7 @@
     $('#btnWaitGuide').onclick = () => (MP.game === 'dp' ? openDpGuide() : openGuide());
     $('#gGuide').onclick = openGuide;
     $('#btnSaveCode').onclick = openSaveCode;
+    if ($('#btnSettings')) $('#btnSettings').onclick = () => openSettings();
     $('#btnAccount').onclick = openAccountModal;
     $('#btnSound').onclick = () => { PREF.muted = !PREF.muted; savePref(); updateSoundBtn(); };
     $('#gSound').onclick = () => { PREF.muted = !PREF.muted; savePref(); updateSoundBtn(); };
@@ -4617,11 +4754,12 @@
     fxTiming: FX_T, get fxBusy() { return FX.busy; },
     get multi() { return mDebug(); },
     get mgo() { return MGO; },
-    setMgo(g) { MGO = ['sp', 'ta', 'hs'].includes(g) ? g : 'ma'; },
-    startMaAI, startSpAI, startTaAI, startHsAI, openMultiAI, openMGuide, openMTuto,
+    setMgo(g) { MGO = ['sp', 'ta', 'hs', 'hw'].includes(g) ? g : 'ma'; },
+    startMaAI, startSpAI, startTaAI, startHsAI, startHwAI, openMultiAI, openMGuide, openMTuto,
     maView, spView, mSubmitAct, renderMa, renderSp,
     taView, hsView, renderTa, renderHs, taSubmit, hsSubmit,
-    get taa() { return TAA; }, get hsa() { return HSA; },
+    get taa() { return TAA; }, get hsa() { return HSA; }, get hwa() { return HWA; },
+    get maa() { return MAA; }, get spa() { return SPA; }, get mar2() { return MAR; }, hw: window.HW, hwView, renderHw, openPieceShop, openSettings,
     get TAE() { return window.TA; }, get HSE() { return window.HS; },
     recordTa, recordHs, showTaResult, showHsResult, openTaReview, openHsReview,
   };
@@ -4634,6 +4772,7 @@
   const MAE = window.MA;
   const SPE = window.SP;
   const MULTI = {
+    hw: { key: 'hw', name: '히든 워드', min: 3, max: 6, screen: 'scHw', tutoSeen: 'hwTutoSeen', aiKey: 'hwAI' },
     ma: { key: 'ma', name: '마이너스 경매 2', min: 3, max: 8, screen: 'scMa', tutoSeen: 'maTutoSeen', aiKey: 'maAI' },
     sp: { key: 'sp', name: '시드 포커', min: 3, max: 6, screen: 'scSp', tutoSeen: 'spTutoSeen', aiKey: 'spAI' },
     ta: { key: 'ta', name: '시간 경매', min: 3, max: 8, screen: 'scTa', tutoSeen: 'taTutoSeen', aiKey: 'taAI' },
@@ -4650,7 +4789,7 @@
   const SPA = { on: false, game: null, level: 'normal', ai: 3, recorded: false, ended: false, timer: null, busy: false };
   const TAA = { on: false, game: null, level: 'normal', ai: 3, recorded: false, ended: false, plan: {}, thinkKey: '' };
   const HSA = { on: false, game: null, level: 'normal', ai: 3, recorded: false, ended: false, thinkKey: '', thinkAt: 0 };
-  const MPREV = { ma: null, sp: null, ta: null, hs: null };
+  const MPREV = { ma: null, sp: null, ta: null, hs: null, hw: null };
 
   const mName = (g) => (MULTI[g || MAR.game] || MULTI.ma).name;
   const mMin = (g) => (MULTI[g || MAR.game] || MULTI.ma).min;
@@ -4659,6 +4798,7 @@
   function clearMTimers() {
     if (MAA.timer) { clearTimeout(MAA.timer); MAA.timer = null; }
     if (SPA.timer) { clearTimeout(SPA.timer); SPA.timer = null; }
+    if (HWA.timer) { clearTimeout(HWA.timer); HWA.timer = null; }
     if (TAA.plan) TAA.plan = {};
     if (HSA.thinkKey !== undefined) { HSA.thinkKey = ''; HSA.thinkAt = 0; }
   }
@@ -4669,9 +4809,10 @@
     MAR.status = 'idle'; MAR.joining = false; MAR.recorded = false; MAR.myHand = null;
     MAR.deadline = 0; MAR.lastSeatCount = 0;
     MAR.myTime = null; MAR.taSkew = 0; MAR.lastTaPub = 0; MAR.lastTaPriv = 0;
-    MPREV.ma = null; MPREV.sp = null; MPREV.ta = null; MPREV.hs = null;
+    MAR.hcTile = null; MAR.hcSent = false; MAR.myPending = null;
+    MPREV.ma = null; MPREV.sp = null; MPREV.ta = null; MPREV.hs = null; MPREV.hw = null;
   }
-  function mIsOn() { return !!(MAR.room || MAA.on || SPA.on || TAA.on || HSA.on); }
+  function mIsOn() { return !!(MAR.room || MAA.on || SPA.on || TAA.on || HSA.on || HWA.on); }
 
   /* ---------------------------------------------------------
      로비 · 방
@@ -4804,7 +4945,7 @@
       Net.setHostRoom(null);
       Net.leaveRoom();
     }
-    MAA.on = false; SPA.on = false; TAA.on = false; HSA.on = false;
+    MAA.on = false; SPA.on = false; TAA.on = false; HSA.on = false; HWA.on = false;
     clearMTimers();
     closeModal('modalMaResult');
     closeModal('modalSpResult');
@@ -4837,6 +4978,7 @@
     if (a.g && a.game === 'sp') st.sp = SPE.publicView(a.g);
     if (a.g && a.game === 'ta') st.ta = TAE.publicView(a.g, { seat: null });
     if (a.g && a.game === 'hs') st.hs = HSE.publicView(a.g, { seat: null });
+    if (a.g && a.game === 'hw') st.hw = HWE.publicView(a.g, { seat: null });
     return st;
   }
 
@@ -4853,8 +4995,9 @@
     if (!a || !a.g) return;
     a.seats.forEach((s) => {
       if (!s) return;
-      const payload = { t: 'sppriv', hand: a.g.hands[s.seat], round: a.g.round, phase: a.g.phase };
-      if (s.sid === Net.SID) MAR.myHand = a.g.hands[s.seat];
+      const pend = a.g.pending && a.g.pending.seat === s.seat ? { card: a.g.pending.card, from: a.g.pending.from } : null;
+      const payload = { t: 'sppriv', hand: a.g.hands[s.seat], round: a.g.round, phase: a.g.phase, pending: pend };
+      if (s.sid === Net.SID) { MAR.myHand = a.g.hands[s.seat]; MAR.myPending = pend; }
       else Net.sendDirect(s.sid, payload);
     });
   }
@@ -4958,6 +5101,7 @@
     }
     if (msg.t === 'sppriv') {
       MAR.myHand = msg.hand;
+      MAR.myPending = msg.pending || null;
       if (screen === 'scSp') renderSp();
       return;
     }
@@ -4967,6 +5111,11 @@
       if (screen === 'scTa') renderTa();
       return;
     }
+    if (msg.t === 'hcpriv') {
+      MAR.hcTile = msg.tile;
+      if (screen === 'scMa') renderMa();
+      return;
+    }
     if (msg.t === 'hsHand') {
       MAR.myHand = msg.hand || [];
       if (screen === 'scHs') renderHs();
@@ -4974,7 +5123,7 @@
     }
     if (msg.t === 'mbegin') {
       MAR.recorded = false; MAR.myHand = null; MPREV.ma = null; MPREV.sp = null;
-      MAR.game = ['sp', 'ta', 'hs'].includes(msg.game) ? msg.game : 'ma';
+      MAR.game = ['sp', 'ta', 'hs', 'hw'].includes(msg.game) ? msg.game : 'ma';
       closeModal('modalMaResult'); closeModal('modalSpResult');
       closeModal('modalTaResult'); closeModal('modalHsResult');
       go(mScreenOf(MAR.game));
@@ -4999,7 +5148,7 @@
       const want = mScreenOf(MAR.game);
       if (screen !== want) go(want);
     }
-    const over = MAR.game === 'sp' ? (st.sp && st.sp.over)
+    const over = MAR.game === 'hw' ? (st.hw && st.hw.over) : MAR.game === 'sp' ? (st.sp && st.sp.over)
       : MAR.game === 'ta' ? (st.ta && st.ta.over)
         : MAR.game === 'hs' ? (st.hs && st.hs.over) : (st.ma && st.ma.over);
     if (over && !MAR.spec && !MAR.recorded) {
@@ -5019,6 +5168,7 @@
     if (screen === 'scSp') renderSp();
     if (screen === 'scTa') renderTa();
     if (screen === 'scHs') renderHs();
+    if (screen === 'scHw') renderHw();
     if (screen === 'scMLobby') renderMLobby();
   }
   function renderMGame() {
@@ -5026,6 +5176,7 @@
     else if (screen === 'scSp') renderSp();
     else if (screen === 'scTa') renderTa();
     else if (screen === 'scHs') renderHs();
+    else if (screen === 'scHw') renderHw();
   }
 
   /* ---------------------------------------------------------
@@ -5041,10 +5192,11 @@
     if (a.game === 'ma') a.g = MAE.createGame(list);
     else if (a.game === 'sp') a.g = SPE.createGame(list);
     else if (a.game === 'ta') a.g = TAE.createGame(list);
+    else if (a.game === 'hw') a.g = HWE.createGame(list);
     else a.g = HSE.createGame(list);
     a.status = 'playing';
     a.deadline = a.g.actUntil || 0;
-    MAR.recorded = false; MAR.myHand = null; MAR.myTime = null;
+    MAR.recorded = false; MAR.myHand = null; MAR.myTime = null; MAR.hcTile = null; MAR.hcSent = false;
     MPREV.ma = null; MPREV.sp = null; MPREV.ta = null; MPREV.hs = null;
     Net.sendRoom({ t: 'mbegin', game: a.game });
     mBroadcast();
@@ -5087,18 +5239,47 @@
       if (g.phase === 'over') mHostFinish();
       return;
     }
+    if (a.game === 'hw') {
+      let hr = null;
+      if (act && act.type === 'word') hr = HWE.setWord(g, seat, act.word);
+      else if (act && act.type === 'hint') hr = HWE.hint(g, seat, act.word, act.sim);
+      else if (act && act.type === 'endhint') {
+        if (!g.turn || g.turn.seat !== seat) hr = { err: '지금은 힌트를 마칠 차례가 아닙니다.' };
+        else if (g.phase !== 'hint') hr = { err: '지금은 힌트 단계가 아닙니다.' };
+        else { HWE.endHintStage(g); hr = { ok: true }; }
+      } else if (act && act.type === 'guess') hr = HWE.guess(g, seat, act.word, !!act.extra);
+      else return;
+      if (!hr.ok) { if (seat === MAR.seat && hr.err) toast(hr.err, true); return; }
+      mBroadcast();
+      if (seat === MAR.seat) renderHw();
+      return;
+    }
     if (a.game === 'ma') {
-      if (g.phase !== 'auction' || g.turnSeat !== seat) return;
+      const hcPhase = g.phase === 'hcbid' || g.phase === 'hcdecide';
+      if (!hcPhase && (g.phase !== 'auction' || g.turnSeat !== seat)) return;
       r = MAE.act(g, seat, act);
       if (!r.ok) { if (seat === MAR.seat) toast(r.err, true); return; }
       a.deadline = g.actUntil || 0;
       maSfxAction(act);
       const who = (a.seats.find((s) => s && s.seat === seat) || {}).nick || seat;
       if (act.type === 'take') chatSys(`${who} — 낙찰 ${g.result.tile} (칩 ${g.result.chip})`);
+      else if (act.type === 'passPiece') chatSys(`${who} — 피스로 낙찰 거부`);
+      else if (act.type === 'hcbid') chatSys(`${who} — 히든 큐브 입찰 ${r.amount}피스`);
+      else if (act.type === 'hcdecide') chatSys(`${who} — 히든 큐브 ${r.include ? '경매 포함' : '제외'}`);
       else chatSys(`${who} — 패스 (경매장 ${g.pot})`);
+      if (g.hc && g.hc.winner && !MAR.hcSent) {
+        MAR.hcSent = true;
+        const ws = a.seats.find((x) => x && x.seat === g.hc.winner);
+        if (ws) {
+          if (ws.sid === Net.SID) MAR.hcTile = g.hc.tile;
+          else Net.sendDirect(ws.sid, { t: 'hcpriv', tile: g.hc.tile, seat: g.hc.winner });
+        }
+        chatSys(`${(a.seats.find((x) => x && x.seat === g.hc.winner) || {}).nick || ''}님이 히든 큐브 낙찰 — ${g.hc.amount}피스`);
+      }
     } else {
-      if (g.phase === 'decide') {
-        if (g.actor !== seat) return;
+      if (act && act.type === 'piece') r = SPE.pieceUp(g, seat);
+      else if (g.phase === 'decide') {
+        if (g.pending ? g.pending.seat !== seat : g.actor !== seat) return;
         r = SPE.decide(g, seat, act);
       } else if (g.phase === 'bet') {
         r = SPE.betAct(g, seat, act);
@@ -5142,6 +5323,7 @@
     if (a.game === 'ma') MAE.finish(a.g);
     else if (a.game === 'sp') SPE.finish(a.g);
     else if (a.game === 'ta') TAE.finish(a.g);
+    else if (a.game === 'hw') HWE.finish(a.g);
     else HSE.finish(a.g);
     mBroadcast();
     chatSys(text);
@@ -5153,8 +5335,28 @@
     if (!MAR.host || !MAR.auth || MAR.auth.status !== 'playing') return;
     const a = MAR.auth, g = a.g;
     if (!g || g.phase === 'over') return;
-    if (a.game === 'ta' || a.game === 'hs') return;   /* 실시간 틱이 진행한다 */
+    if (a.game === 'ta' || a.game === 'hs' || a.game === 'hw') return;   /* 실시간 틱이 진행한다 */
     if (a.game === 'ma') {
+      if (g.phase === 'hcbid' && g.hc && g.hc.until && Date.now() > g.hc.until) {
+        g.order.forEach((s2) => { if (!g.hc.submitted[s2]) { g.hc.bids[s2] = 0; g.hc.submitted[s2] = true; } });
+        MAE.closeHcBids(g);
+        MAR.hcSent = false;
+        if (g.hc.winner) {
+          const ws = a.seats.find((x) => x && x.seat === g.hc.winner);
+          if (ws) {
+            if (ws.sid === Net.SID) MAR.hcTile = g.hc.tile;
+            else Net.sendDirect(ws.sid, { t: 'hcpriv', tile: g.hc.tile, seat: g.hc.winner });
+          }
+          MAR.hcSent = true;
+        }
+        mBroadcast();
+        return;
+      }
+      if (g.phase === 'hcdecide' && g.hc && g.hc.until && Date.now() > g.hc.until) {
+        MAE.hcDecide(g, g.hc.winner, false);
+        mBroadcast();
+        return;
+      }
       if (g.phase === 'auction' && g.actUntil && Date.now() > g.actUntil) {
         const seat = MAE.actingSeat(g);
         const act = MAE.autoAction(g, seat);
@@ -5180,15 +5382,20 @@
     }
     if (g.actUntil && Date.now() > g.actUntil) {
       if (g.phase === 'decide') {
-        const seat = g.actor;
+        const seat = g.pending ? g.pending.seat : g.actor;
         const who = (a.seats.find((s) => s && s.seat === seat) || {}).nick || seat;
-        mHostAct(seat, { type: 'draw' });
-        chatSys(`${who}님 시간 초과 — 자동으로 패를 받았습니다.`);
+        if (g.pending) {
+          mHostAct(seat, { type: 'keepNew' });
+          chatSys(`${who}님 시간 초과 — 받은 카드를 남겼습니다.`);
+        } else {
+          mHostAct(seat, { type: 'draw' });
+          chatSys(`${who}님 시간 초과 — 자동으로 카드를 받았습니다.`);
+        }
       } else if (g.phase === 'bet') {
         const seat = g.bet.actor;
         const act = SPE.autoBet(g, seat);
         const who = (a.seats.find((s) => s && s.seat === seat) || {}).nick || seat;
-        if (act) { mHostAct(seat, act); chatSys(`${who}님 시간 초과 — 자동 ${act.type === 'check' ? '체크' : act.type === 'call' ? '콜' : '폴드'}`); }
+        if (act) { mHostAct(seat, act); chatSys(`${who}님 시간 초과 — 자동 ${act.type === 'fold' ? '포기' : '참가'}`); }
       }
     }
   }
@@ -5199,6 +5406,7 @@
     if (SPA.on) { spLocalAct('s1', act); return; }
     if (TAA.on) { taLocalAct('s1', act); return; }
     if (HSA.on) { hsLocalAct('s1', act); return; }
+    if (HWA.on) { hwLocalAct('s1', act); return; }
     if (MAR.spec || !MAR.seat) return;
     if (MAR.host) { mHostAct(MAR.seat, act); return; }
     Net.sendRoom({ t: 'mact', from: Net.SID, act });
@@ -5251,7 +5459,8 @@
     const rules = $('#mwaitRules');
     if (rules) rules.innerHTML = MAR.game === 'sp' ? SP_RULES_SHORT
       : MAR.game === 'ta' ? TA_RULES_SHORT
-        : MAR.game === 'hs' ? HS_RULES_SHORT : MA_RULES_SHORT;
+        : MAR.game === 'hs' ? HS_RULES_SHORT
+          : MAR.game === 'hw' ? HW_RULES_SHORT : MA_RULES_SHORT;
     const isHost = MAR.host;
     if ($('#mBtnReady')) {
       $('#mBtnReady').hidden = isHost || MAR.spec || !MAR.seat;
@@ -5267,13 +5476,15 @@
   }
 
   const MA_RULES_SHORT = `<b>마이너스 경매 2</b>
-    <span>-3 ~ -35 타일 33장 중 <b>1장은 시크릿</b> · 32장 경매 · 시작 칩 11개(6~8인 9개)</span>
-    <span>선부터 <b>패스</b>(칩 1개) 또는 <b>낙찰</b>(경매장 칩 전부 + 타일) — 칩이 0이면 반드시 낙찰</span>
-    <span>연속 숫자는 0에 가까운 한 장만 반영 · 점수 = 반영 타일 합 + 남은 칩</span>`;
+    <span>-3 ~ -35 큐브 33장 중 <b>2장은 히든</b> · 31장 경매 · 시작 칩 <b>9개</b></span>
+    <span>선부터 <b>패스</b>(칩 1개) 또는 <b>낙찰</b>(경매장 칩 전부 + 큐브) — 칩이 0이면 <b>피스 1개로 거부</b></span>
+    <span><b>15번째 낙찰 뒤 두 번째 히든 큐브 경매</b>(피스 입찰) → 낙찰자가 포함/제외 결정 · 연속 숫자는 0에 가까운 한 장만</span>`;
+
   const SP_RULES_SHORT = `<b>시드 포커</b>
-    <span>1~15 손패 1장 · 공유 시드 최대 3장(높은 순) · 시작 칩 30개 · 5라운드</span>
-    <span>선부터 한 번씩 <b>시드 깔기</b> 또는 <b>패 받기</b> 뒤 베팅</span>
-    <span>쇼다운: 손패 낮은 사람부터 큰 시드를 차례로 매칭 · 손패 + 시드 총합 승리</span>`;
+    <span>1~15 카드 · 시작 칩 <b>15개</b> · <b>7라운드</b> · 3~7인</span>
+    <span>각자 1장 배분 + <b>첫 시드 카드 오픈</b> → 선부터 <b>카드 받기</b>(1장 남기고 공개) 또는 <b>시드 추가</b>(최대 3장)</span>
+    <span>기본 1칩 → 선부터 <b>참가/포기</b> · 먼저 참가한 사람이 칩 수를 정하면 뒤따르는 사람도 같은 수</span>
+    <span>쇼다운: 마지막 베팅자부터 공개 · 낮은 손패부터 큰 시드 · <b>손패+시드</b> 최고가 승리</span>`;
 
   /* ---------------------------------------------------------
      마이너스 경매 2 — 화면
@@ -5288,7 +5499,9 @@
     const st = MAR.pub || (MAR.host ? mHostPub() : null) || {};
     const v = st.ma;
     if (!v) return null;
-    return Object.assign({}, v, { seat: MAR.seat, mode: 'mp', spec: MAR.spec, specs: st.specs | 0 });
+    const out = Object.assign({}, v, { seat: MAR.seat, mode: 'mp', spec: MAR.spec, specs: st.specs | 0 });
+    if (out.hc && out.hc.winner && out.hc.winner === MAR.seat && MAR.hcTile != null) out.hc.tile = MAR.hcTile;
+    return out;
   }
 
   function maHandHtml(h, fresh) {
@@ -5312,11 +5525,13 @@
     $('#maMode').textContent = MAA.on ? `마이너스 경매 2 · AI ${LEVEL_NAME[MAA.level]}` : (v.spec ? '관전' : `다인전 · ${v.order.length}명`);
     const sp = $('#maSpec');
     if (sp) { sp.hidden = !((v.specs | 0) > 0); if (v.specs > 0) sp.textContent = '👀 ' + v.specs; }
+    if (!v.spec && seat) pieceSync('ma-' + (MAA.on ? 'ai' : 'mp'), (v.piece && v.piece[seat]) | 0);
     $('#maRound').textContent = v.phase === 'over' ? '경매 종료' : `경매 ${v.round} / ${v.total}`;
     const sec = $('#maSecret');
     if (sec) {
-      if (v.phase === 'over' && v.over) sec.textContent = '🎴 시크릿 ' + (v.over.excluded || []).join(' · ');
-      else sec.textContent = '🎴 시크릿 ?';
+      if (v.phase === 'over' && v.over) sec.textContent = '🎴 히든 ' + (v.over.excluded || []).join(' · ');
+      else if (v.hc && v.hc.state !== 'idle' && v.hc.state !== 'done') sec.textContent = '🎴 히든 ? · 1/2';
+      else sec.textContent = '🎴 히든 2장 비공개';
       sec.classList.toggle('open', v.phase === 'over');
     }
 
@@ -5350,8 +5565,10 @@
     const freshRound = prev && prev.round !== v.round;
     if (tileBox) {
       if (v.tile != null) {
-        tileBox.innerHTML = `<div class="matile-big${freshRound ? ' deal' : ''}"><span>MINUS</span><b>${v.tile}</b></div>
+        const key = 'ma-tile-' + v.round + '-' + v.tile;
+        tileBox.innerHTML = `<div class="matile-big${freshRound ? ' deal' : ''}">${flip3d(key, `<b>${v.tile}</b>`, '<b>?</b>', { fresh: freshRound, cls: 'tile3d' })}<span>MINUS</span></div>
           <span class="matile-cap">${v.round}번째 경매</span>`;
+        if (freshRound) flipRun(tileBox);
       } else if (v.phase === 'resolve' && v.result) {
         tileBox.innerHTML = `<div class="matile-big taken"><span>낙찰</span><b>${v.result.tile}</b></div>
           <span class="matile-cap">${esc(names[v.result.seat] || '')}이(가) 가져갑니다</span>`;
@@ -5391,19 +5608,23 @@
       } else {
         const chips = (v.chips && v.chips[seat]) | 0;
         const takeGain = v.pot;
+        const canPiece = chips <= 0 && pieceCount() > 0;
         act.innerHTML = `
           <button class="maact pass" type="button" id="maPass" ${chips > 0 ? '' : 'disabled'}>
             패스 <small>내 칩 1개</small>
           </button>
+          ${canPiece ? `<button class="maact pass piece" type="button" id="maPassPiece">피스로 거부 <small>피스 1개 · 칩 0개</small></button>` : ''}
           <button class="maact take" type="button" id="maTake">
             낙찰 <b>${v.tile}</b> <small>+${takeGain}칩</small>
           </button>`;
         const pb = $('#maPass');
         if (pb) pb.onclick = () => { sfx.tap(); mSubmitAct({ type: 'pass' }); };
+        const ppb = $('#maPassPiece');
+        if (ppb) ppb.onclick = () => { sfx.tap(); mSubmitAct({ type: 'passPiece' }); };
         const tb = $('#maTake');
         if (tb) tb.onclick = () => { sfx.tap(); mSubmitAct({ type: 'take' }); };
         if (chips <= 0) {
-          act.insertAdjacentHTML('beforeend', '<div class="mawaitline" style="width:100%;justify-content:center;color:#e6b3a6">칩이 없습니다 — 반드시 낙찰해야 합니다</div>');
+          act.insertAdjacentHTML('beforeend', `<div class="mawaitline" style="width:100%;justify-content:center;color:#e6b3a6">칩이 없습니다 — 낙찰하거나 <b>피스 1개</b>로 거부하세요</div>`);
         }
       }
     }
@@ -5432,12 +5653,62 @@
       } else rc.hidden = true;
     }
 
+    /* 히든 큐브 경매 */
+    maRenderHc(v, seat, names);
+
     /* 칩 · 카드 연출 */
     maFxFrom(v, prev);
     MPREV.ma = { round: v.round, pot: v.pot | 0, phase: v.phase, chips: Object.assign({}, v.chips), result: v.result ? { seat: v.result.seat, tile: v.result.tile } : null };
     renderChat();
   }
   function maSeatEl(seat) { return document.querySelector(`#maSeats [data-seat="${seat}"]`); }
+
+  function maRenderHc(v, seat, names) {
+    const box = $('#maHc');
+    if (!box) return;
+    const hc = v.hc || {};
+    const on = v.phase === 'hcbid' || v.phase === 'hcdecide';
+    box.hidden = !on;
+    if (!on) return;
+    const me = v.spec ? null : seat;
+    const isWinner = hc.winner && hc.winner === me;
+    const sig = [v.phase, hc.winner || '', hc.myBid, hc.votes, hc.include, isWinner ? 1 : 0, pieceCount()].join('|');
+    if (box.dataset.sig === sig) return;
+    box.dataset.sig = sig;
+    if (v.phase === 'hcbid') {
+      const left = Math.max(0, Math.ceil((hc.remain || 0) / 1000));
+      const myPieces = pieceCount();
+      box.innerHTML = `<div class="mahc-card">
+        <span class="mahc-kicker">히든 큐브 경매 · ${v.taken}번째 낙찰 뒤</span>
+        <b class="mahc-title">두 번째 히든 큐브</b>
+        <p class="mahc-sub">피스로 입찰합니다 · 최고가 1명만 숫자를 확인하고 <b>경매 포함/제외</b>를 정합니다</p>
+        <div class="mahc-row"><span>보유 피스</span><b>${myPieces}</b><span class="dim">입찰 ${hc.votes} / ${v.order.length}명</span></div>
+        ${hc.myBid != null
+          ? `<div class="mahc-done">입찰 완료 · <b>${hc.myBid}피스</b> <span class="thinkdots"><i></i><i></i><i></i></span></div>`
+          : (me ? `<div class="mahc-bids">${[0, 1, 2, 3].filter((n) => n <= myPieces).map((n) => `<button class="maact ${n ? 'take' : 'pass'}" type="button" data-hcbid="${n}">${n ? n + '피스' : '입찰 안 함'}</button>`).join('')}</div>`
+            : '<div class="mawaitline">관전 중입니다</div>')}
+        <span class="mahc-timer">${left}초</span>
+      </div>`;
+      $$('#maHc [data-hcbid]').forEach((b) => {
+        b.onclick = () => { sfx.tap(); mSubmitAct({ type: 'hcbid', amount: Number(b.dataset.hcbid) }); };
+      });
+    } else {
+      const tile = hc.tile;
+      box.innerHTML = `<div class="mahc-card">
+        <span class="mahc-kicker">히든 큐브 경매 결과</span>
+        <b class="mahc-title">${hc.winner ? esc(names[hc.winner] || hc.winner) + '님이 낙찰' : '낙찰자 없음'}</b>
+        ${isWinner ? `<div class="mahc-tile">${flip3d('ma-hc-' + (tile == null ? 'x' : tile), `<b>${tile}</b>`, '<b>?</b>', { fresh: true, cls: 'tile3d' })}</div>
+          <p class="mahc-sub">이 큐브를 남은 경매에 <b>포함</b>할까요, <b>제외</b>할까요?</p>
+          <div class="mahc-bids">
+            <button class="maact take" type="button" id="maHcIn">경매에 포함</button>
+            <button class="maact pass" type="button" id="maHcOut">완전히 제외</button>
+          </div>` : `<p class="mahc-sub">${hc.winner ? '낙찰자만 숫자를 확인하고 결정합니다' : '입찰이 없어 큐브는 제외됩니다'}</p>`}
+      </div>`;
+      if (isWinner) flipRun(box);
+      if ($('#maHcIn')) $('#maHcIn').onclick = () => { sfx.tap(); mSubmitAct({ type: 'hcdecide', include: true }); };
+      if ($('#maHcOut')) $('#maHcOut').onclick = () => { sfx.tap(); mSubmitAct({ type: 'hcdecide', include: false }); };
+    }
+  }
 
   function maFxFrom(v, prev) {
     if (!prev || !v) return;
@@ -5485,7 +5756,9 @@
 
   function maLocalAct(seat, act) {
     const g = MAA.game;
-    if (!g || g.phase !== 'auction' || g.turnSeat !== seat) return;
+    if (!g || g.phase === 'over') return;
+    const hcPhase = g.phase === 'hcbid' || g.phase === 'hcdecide';
+    if (!hcPhase && (g.phase !== 'auction' || g.turnSeat !== seat)) return;
     const r = MAE.act(g, seat, act);
     if (!r.ok) { toast(r.err, true); return; }
     maSfxAction(act);
@@ -5507,6 +5780,43 @@
         if (MAA.game.phase === 'over') finishMaAI();
         else maKickAI();
       }, wait);
+      return;
+    }
+    if (g.phase === 'hcdecide') {
+      if (g.hc.winner && g.hc.winner !== 's1') {
+        MAA.timer = setTimeout(() => {
+          if (!MAA.on || !MAA.game || MAA.game.phase !== 'hcdecide') return;
+          const a = MAE.aiAct(MAA.game, g.hc.winner, MAA.level);
+          if (a) { MAE.act(MAA.game, g.hc.winner, a); maSfxAction(a); }
+          renderMa();
+          maKickAI();
+        }, 1500);
+      }
+      return;
+    }
+    if (g.phase === 'hcbid') {
+      const seats = g.order.filter((s2) => s2 !== 's1' && !g.hc.submitted[s2]);
+      if (seats.length) {
+        const seat = seats[0];
+        MAA.timer = setTimeout(() => {
+          if (!MAA.on || !MAA.game || MAA.game.phase !== 'hcbid') return;
+          const a = MAE.aiAct(MAA.game, seat, MAA.level);
+          if (a) { MAE.act(MAA.game, seat, a); maSfxAction(a); }
+          renderMa();
+          maKickAI();
+        }, 700 + Math.round(Math.random() * 600));
+        return;
+      }
+      if (g.hc.winner && g.hc.winner !== 's1') {
+        MAA.timer = setTimeout(() => {
+          if (!MAA.on || !MAA.game || MAA.game.phase !== 'hcdecide') return;
+          const a = MAE.aiAct(MAA.game, g.hc.winner, MAA.level);
+          if (a) { MAE.act(MAA.game, g.hc.winner, a); maSfxAction(a); }
+          renderMa();
+          maKickAI();
+        }, 1600);
+        return;
+      }
       return;
     }
     if (g.phase === 'auction' && g.turnSeat !== 's1') {
@@ -5544,25 +5854,35 @@
       if (!v) return null;
       v.seat = 's1'; v.mode = 'ai'; v.spec = false; v.specs = 0;
       v.myHand = g.hands.s1;
+      v.myPending = g.pending && g.pending.seat === 's1' ? { card: g.pending.card, from: g.pending.from } : null;
       return v;
     }
     const st = MAR.pub || (MAR.host ? mHostPub() : null) || {};
     const v = st.sp;
     if (!v) return null;
     const mine = MAR.seat;
+    const g = MAR.host && MAR.auth ? MAR.auth.g : null;
+    const pend = g && g.pending && g.pending.seat === mine ? { card: g.pending.card, from: g.pending.from } : (MAR.myPending || null);
     return Object.assign({}, v, {
       seat: mine, mode: 'mp', spec: MAR.spec, specs: st.specs | 0,
-      myHand: MAR.host ? (MAR.auth && MAR.auth.g ? MAR.auth.g.hands[mine] : null) : MAR.myHand,
+      myHand: MAR.host && g ? g.hands[mine] : MAR.myHand,
+      myPending: pend,
     });
   }
 
-  function spSeedHtml(seeds) {
+  function spCardHtml(value, opts) {
+    const o = opts || {};
+    if (value == null) return `<span class="spc back${o.cls ? ' ' + o.cls : ''}"><i>?</i></span>`;
+    return `<span class="spc up${o.cls ? ' ' + o.cls : ''}"><i>${value}</i></span>`;
+  }
+
+  function spSeedHtml(seeds, firstSeed) {
     const out = [];
     for (let i = 0; i < 3; i++) {
-      const s = seeds[i];
+      const s = (seeds || [])[i];
       out.push(s == null
         ? '<div class="spseed empty"><b>—</b><span>EMPTY</span></div>'
-        : `<div class="spseed deal"><b>${s}</b><span>SEED ${i + 1}</span></div>`);
+        : `<div class="spseed deal${i === 0 && s === firstSeed ? ' first' : ''}"><b>${s}</b><span>SEED ${i + 1}</span></div>`);
     }
     return out.join('');
   }
@@ -5574,53 +5894,76 @@
     if (!v) return;
     const names = v.names || {};
     const seat = v.seat || 's1';
+    const me = seat && !v.spec ? seat : null;
     const prev = MPREV.sp;
+    const bet = v.bet || {};
+    const reveal = v.phase === 'showdown' || v.phase === 'over';
+    const res = v.results || null;
+    const myHand = v.myHand;
+
     $('#spRoom').textContent = SPA.on ? 'AI 다인전' : (MAR.room ? MAR.room.name : '시드 포커');
     $('#spMode').textContent = SPA.on ? `시드 포커 · AI ${LEVEL_NAME[SPA.level]}` : (v.spec ? '관전' : `다인전 · ${v.order.length}명`);
     const sp = $('#spSpec');
     if (sp) { sp.hidden = !((v.specs | 0) > 0); if (v.specs > 0) sp.textContent = '👀 ' + v.specs; }
+    if (me) pieceSync('sp-' + (SPA.on ? 'ai' : 'mp'), (v.piece && v.piece[me]) | 0);
     $('#spRound').textContent = v.phase === 'over' ? '경기 종료' : `라운드 ${v.round} / ${v.totalRounds}`;
-    if ($('#spDeck')) $('#spDeck').textContent = `덱 ${v.deckLeft == null ? 15 : v.deckLeft}장`;
+    if ($('#spDeck')) $('#spDeck').textContent = `덱 ${v.deckLeft == null ? 0 : v.deckLeft}장`;
+    updatePiecePills();
 
     /* 좌석 */
     const box = $('#spSeats');
     if (box) {
-      box.innerHTML = v.order.map((sid) => {
-        const bet = v.bet || {};
-        const folded = !!(bet.folded && bet.folded[sid]);
-        const allin = !!(bet.allin && bet.allin[sid]);
-        const isMe = sid === seat && !v.spec;
-        const hand = v.hands ? v.hands[sid] : null;
-        const hasHand = hand != null;
-        const win = v.results && v.results.winners && v.results.winners.indexOf(sid) >= 0;
-        const decided = v.decided && v.decided[sid];
-        const stake = (bet.stakes && bet.stakes[sid]) | 0;
-        let tag = '';
-        const shown = v.phase === 'showdown' || v.phase === 'over';
-        if (folded) tag = '<span class="ss-tag fold">폴드</span>';
-        else if (win) tag = '<span class="ss-tag win">승리</span>';
-        else if (shown) tag = '';
-        else if (allin) tag = '<span class="ss-tag">올인</span>';
-        else if (stake > 0) tag = `<span class="ss-tag call">베팅 ${stake}</span>`;
-        else if (decided) tag = `<span class="ss-tag">${v.decided[sid] ? '결정 완료' : '결정 중'}</span>`;
-        const cardHtml = hasHand
-          ? `<span class="ss-handcard">${hand}</span>`
-          : (v.phase === 'wait' ? '' : '<span class="ss-handcard back">?</span>');
-        return `<div class="spseat ${sid === seat ? 'me' : ''} ${v.actor === sid ? 'turn' : ''} ${folded ? 'fold' : ''} ${win ? 'win' : ''}" data-seat="${sid}">
-          <div class="ss-top"><span class="ss-nm">${esc(names[sid] || sid)}</span>${isMe ? '<span class="ms-me-tag">나</span>' : ''}<span class="ss-stack">${(v.stacks && v.stacks[sid]) | 0}칩</span></div>
-          <div class="ss-sub">${cardHtml}${tag}${hasHand && isMe ? '<span class="dim" style="font-size:10px">내 패</span>' : ''}</div>
-        </div>`;
-      }).join('');
+      const sig = [v.round, v.phase, v.actor, (v.seatsSig || '')].join('|')
+        + '|' + v.order.map((sid) => `${sid}:${(v.stacks && v.stacks[sid]) | 0}:${bet.joined && bet.joined[sid] ? 1 : 0}:${bet.folded && bet.folded[sid] ? 1 : 0}:${v.sitOut.indexOf(sid) >= 0 ? 1 : 0}:${reveal && v.reveal[sid] ? v.hands[sid] : '-'}:${res && res.winner === sid ? 1 : 0}`).join(',');
+      if (box.dataset.sig !== sig) {
+        box.dataset.sig = sig;
+        box.innerHTML = v.order.map((sid) => {
+          const isMe = sid === seat && !v.spec;
+          const chips = (v.stacks && v.stacks[sid]) | 0;
+          const out = v.sitOut.indexOf(sid) >= 0;
+          const joined = !!(bet.joined && bet.joined[sid]);
+          const folded = !!(bet.folded && bet.folded[sid]);
+          const win = res && res.winner === sid;
+          const hand = v.hands[sid];
+          const shown = reveal && v.reveal[sid];
+          let tag = '';
+          if (out) tag = '<span class="ss-tag fold">이번 라운드 제외</span>';
+          else if (win) tag = '<span class="ss-tag win">승리</span>';
+          else if (folded && v.phase === 'bet') tag = '<span class="ss-tag fold">포기</span>';
+          else if (joined) tag = `<span class="ss-tag call">참가 ${bet.paid && bet.paid[sid] ? bet.paid[sid] : ''}칩</span>`;
+          else if (v.phase === 'decide' && v.decided && v.decided[sid]) tag = '<span class="ss-tag">결정 완료</span>';
+          else if (v.phase === 'decide' && v.pendingSeat === sid) tag = '<span class="ss-tag call">카드 고르는 중</span>';
+          const cardHtml = shown ? spCardHtml(hand)
+            : (out ? '<span class="spc none">—</span>' : '<span class="spc back"><i>?</i></span>');
+          return `<div class="spseat ${isMe ? 'me' : ''} ${((v.decideActor === sid || v.betActor === sid) && !v.spec) ? 'turn' : ''} ${folded ? 'fold' : ''} ${win ? 'win' : ''} ${out ? 'out' : ''}" data-seat="${sid}">
+            <div class="ss-top"><span class="ss-nm">${esc(names[sid] || sid)}</span>${isMe ? '<span class="ms-me-tag">나</span>' : ''}
+              ${v.leadSeat === sid ? '<span class="ms-lead">선</span>' : ''}
+              <span class="ss-stack"><i class="chip-dot"></i>${chips}</span></div>
+            <div class="ss-sub">${cardHtml}${tag}</div>
+          </div>`;
+        }).join('');
+      }
     }
 
-    /* 시드 · 팟 */
+    /* 시드 · 오픈 카드 · 팟 */
     if ($('#spSeeds')) {
-      const seedsHtml = spSeedHtml(v.seeds || []);
-      const changed = prev && (prev.seedsLen !== (v.seeds || []).length || (prev.topSeed !== ((v.seeds || [])[0])));
-      if ($('#spSeeds').dataset.sig !== String((v.seeds || []).join(','))) {
-        $('#spSeeds').dataset.sig = String((v.seeds || []).join(','));
-        $('#spSeeds').innerHTML = seedsHtml;
+      const sigSeeds = (v.seeds || []).join(',') + '|' + (v.firstSeed == null ? '' : v.firstSeed);
+      if ($('#spSeeds').dataset.sig !== sigSeeds) {
+        $('#spSeeds').dataset.sig = sigSeeds;
+        $('#spSeeds').innerHTML = spSeedHtml(v.seeds, v.firstSeed);
         $('#spSeeds').classList.add('drop');
+      }
+    }
+    const openBox = $('#spOpen');
+    if (openBox) {
+      const sigOpen = (v.opened || []).map((x) => x.seat + ':' + x.card).join(',') + '|' + (v.seedToss || []).join(',');
+      if (openBox.dataset.sig !== sigOpen) {
+        openBox.dataset.sig = sigOpen;
+        const opened = (v.opened || []).map((x) => `<span class="spopen-c">${x.card}</span>`).join('');
+        const tossed = (v.seedToss || []).map((c) => `<span class="spopen-c toss">${c}</span>`).join('');
+        openBox.innerHTML = (opened || tossed)
+          ? `<span class="spopen-lab">공개된 카드</span>${opened}${tossed}`
+          : '<span class="spopen-lab dim">카드 받기로 버린 카드가 여기에 공개됩니다</span>';
       }
     }
     if ($('#spPotNum')) {
@@ -5630,18 +5973,18 @@
     }
     if ($('#spPotStack')) $('#spPotStack').innerHTML = dpChipStackHtml(v.pot | 0);
 
-    /* 내 손패 */
+    /* 내 패 · 남은 칩 */
     const meBox = $('#spMeBox');
     if (meBox) {
-      if (v.phase === 'showdown' || v.phase === 'over') {
-        meBox.innerHTML = '';
-        meBox.hidden = true;
-      } else {
+      if (!me) { meBox.hidden = true; }
+      else {
         meBox.hidden = false;
-        const h = v.myHand;
+        const chips = (v.stacks && v.stacks[me]) | 0;
         meBox.innerHTML = `<span class="spme-lab">내 패</span>
-          ${h == null ? '<span class="ss-handcard back">?</span>' : `<span class="sp-handcard big">${h}</span>`}
-          <span class="sp-drawn">${v.phase === 'decide' ? '결정 후 베팅' : v.phase === 'bet' ? '베팅 중' : ''}</span>`;
+          ${spCardHtml(myHand, { cls: 'big' })}
+          <span class="spme-chips"><i class="chip-dot"></i>${chips}칩</span>
+          ${chips <= 0 ? `<button class="btn ghost small" id="spPiece" type="button" ${pieceCount() > 0 ? '' : 'disabled'}>피스 1개 → ${SPE.PIECE_CHIPS}칩</button>` : ''}`;
+        if ($('#spPiece')) $('#spPiece').onclick = () => { sfx.tap(); mSubmitAct({ type: 'piece' }); };
       }
     }
 
@@ -5649,60 +5992,78 @@
     const tl = $('#spTurnTx');
     if (tl) {
       if (v.phase === 'over') tl.textContent = '경기가 끝났습니다';
-      else if (v.phase === 'showdown') tl.textContent = '쇼다운 — 손패와 시드를 매칭합니다';
-      else if (v.phase === 'decide') tl.textContent = v.decideActor === seat && !v.spec ? '내 차례 — 시드를 깔거나 패를 받으세요' : `${names[v.decideActor] || ''}님이 고르는 중`;
-      else if (v.phase === 'bet') tl.textContent = v.betActor === seat && !v.spec ? (v.bet && v.bet.level ? '내 차례 — 콜 · 레이즈 · 폴드' : '내 차례 — 체크 또는 베팅') : `${names[v.betActor] || ''}님이 베팅 중`;
-      else tl.textContent = '카드를 나누는 중…';
+      else if (v.phase === 'showdown') tl.textContent = res && res.void ? '아무도 참가하지 않았습니다 — 팟은 다음 라운드로' : '쇼다운 — 마지막 베팅자부터 카드를 공개합니다';
+      else if (v.phase === 'decide') {
+        if (v.pendingSeat === seat && !v.spec) tl.textContent = '받은 카드와 기존 카드 중 하나를 고르세요 · 나머지는 테이블에 공개됩니다';
+        else if (v.decideActor === seat && !v.spec) tl.textContent = '내 차례 — 카드를 받거나 시드를 추가하세요';
+        else tl.textContent = `${esc(names[v.decideActor] || '')}님이 고르는 중`;
+      } else if (v.phase === 'bet') {
+        if (v.betActor === seat && !v.spec) tl.textContent = bet.stake ? `참가하려면 ${bet.stake}칩 · 아니면 포기` : '참가하면 이번 라운드 베팅 칩 수를 정합니다';
+        else tl.textContent = `${esc(names[v.betActor] || '')}님이 고르는 중`;
+      } else tl.textContent = '';
     }
 
     /* 액션 */
     const act = $('#spActions');
     if (act) {
-      const folded = !!(v.bet && v.bet.folded && v.bet.folded[seat]);
-      if (v.phase === 'over') act.innerHTML = '<div class="mawaitline">경기가 끝났습니다</div>';
-      else if (v.phase === 'showdown') act.innerHTML = '<div class="mawaitline">시드 매칭 결과를 확인하세요</div>';
-      else if (v.spec) act.innerHTML = '<div class="mawaitline">관전 중입니다</div>';
-      else if (v.phase === 'decide') {
-        if (v.decideActor !== seat) act.innerHTML = `<div class="mawaitline">${esc(names[v.decideActor] || '')}님 차례 <span class="thinkdots"><i></i><i></i><i></i></span></div>`;
-        else act.innerHTML = `<button class="maact pass" type="button" id="spSeedGo">🌱 시드 깔기</button>
-          <button class="maact take" type="button" id="spDrawGo">🃏 패 받기 <small>내 패 교체</small></button>`;
-        if ($('#spSeedGo')) $('#spSeedGo').onclick = () => { sfx.tap(); mSubmitAct({ type: 'seed' }); };
-        if ($('#spDrawGo')) $('#spDrawGo').onclick = () => { sfx.tap(); mSubmitAct({ type: 'draw' }); };
-      } else if (v.phase === 'bet') {
-        if (folded) act.innerHTML = '<div class="mawaitline">폴드했습니다 — 이번 라운드 결과를 기다립니다</div>';
-        else if (v.betActor !== seat) act.innerHTML = `<div class="mawaitline">${esc(names[v.betActor] || '')}님이 고르는 중 <span class="thinkdots"><i></i><i></i><i></i></span></div>`;
-        else {
-          const need = Math.max(0, (v.bet.level | 0) - ((v.bet.stakes && v.bet.stakes[seat]) | 0));
-          const myStack = (v.stacks && v.stacks[seat]) | 0;
-          const raises = v.bet.raises | 0;
-          act.innerHTML = `
-            ${need > 0
-              ? `<button class="maact pass" type="button" id="spFold">폴드</button>
-                 <button class="maact" type="button" id="spCall">콜 <b>${Math.min(need, myStack)}</b></button>`
-              : '<button class="maact pass" type="button" id="spCheck">체크</button>'}
-            ${raises < SPE.MAX_RAISES
-              ? `<button class="maact" type="button" id="spBet">${need > 0 ? '레이즈' : '베팅'} <b>1</b></button>
-                 <button class="maact" type="button" id="spBet2">${need > 0 ? '레이즈' : '베팅'} <b>2</b></button>`
-              : ''}
-            <button class="maact take" type="button" id="spAllin">올인 <b>${myStack}</b></button>`;
-          if ($('#spCheck')) $('#spCheck').onclick = () => { sfx.tap(); mSubmitAct({ type: 'check' }); };
-          if ($('#spFold')) $('#spFold').onclick = () => { sfx.tap(); mSubmitAct({ type: 'fold' }); };
-          if ($('#spCall')) $('#spCall').onclick = () => { sfx.tap(); mSubmitAct({ type: 'call' }); };
-          if ($('#spBet')) $('#spBet').onclick = () => { sfx.tap(); mSubmitAct({ type: need > 0 ? 'raise' : 'bet', amount: 1 }); };
-          if ($('#spBet2')) $('#spBet2').onclick = () => { sfx.tap(); mSubmitAct({ type: need > 0 ? 'raise' : 'bet', amount: 2 }); };
-          if ($('#spAllin')) $('#spAllin').onclick = () => { sfx.tap(); mSubmitAct({ type: 'allin' }); };
+      const inGame = !v.spec && me;
+      const folded = !!(bet.folded && bet.folded[me]);
+      const key = [v.phase, v.actor, v.decideActor, v.pendingSeat, bet.stake, bet.joinedCount, v.round, v.spec ? 1 : 0, pieceCount()].join('|');
+      if (act.dataset.sig !== key) {
+        act.dataset.sig = key;
+        let html = '';
+        if (v.phase === 'over') html = '<div class="mawaitline">경기가 끝났습니다</div>';
+        else if (v.phase === 'showdown') html = '<div class="mawaitline">시드 매칭 결과를 확인하세요</div>';
+        else if (!inGame) html = '<div class="mawaitline">관전 중입니다</div>';
+        else if (v.phase === 'decide') {
+          if (v.pendingSeat === me) {
+            html = `<div class="spchoose">
+              <button class="maact take" type="button" id="spKeepNew">받은 카드 <b>${v.myPending ? v.myPending.card : '?'}</b> 유지</button>
+              <button class="maact pass" type="button" id="spKeepOld">기존 카드 <b>${v.myPending ? v.myPending.from : '?'}</b> 유지</button>
+            </div>
+            <div class="mawaitline dim" style="width:100%">고르지 않은 카드는 테이블에 공개됩니다</div>`;
+          } else if (v.decideActor === me) {
+            html = `<button class="maact take" type="button" id="spDrawGo">🃏 카드 받기 <small>비교 후 1장 선택</small></button>
+              <button class="maact pass" type="button" id="spSeedGo">🌱 시드 추가 <small>최대 3장</small></button>`;
+          } else html = `<div class="mawaitline">${esc(names[v.decideActor] || '')}님이 고르는 중 <span class="thinkdots"><i></i><i></i><i></i></span></div>`;
+        } else if (v.phase === 'bet') {
+          const myChips = (v.stacks && v.stacks[me]) | 0;
+          if (folded) html = '<div class="mawaitline">포기했습니다 — 이번 라운드 결과를 기다립니다</div>';
+          else if (v.betActor !== me) html = `<div class="mawaitline">${esc(names[v.betActor] || '')}님이 고르는 중 <span class="thinkdots"><i></i><i></i><i></i></span></div>`;
+          else if (!bet.stake) {
+            html = `<div class="spbetamount"><span>베팅할 칩 수 <i>(보유 ${myChips})</i></span>
+                <div class="spbetbtns">${[1, 2, 3, 5].filter((n) => n <= myChips).map((n) => `<button type="button" class="maact" data-amt="${n}">${n}칩</button>`).join('')}</div>
+              </div>
+              <button class="maact pass" type="button" id="spFold">포기</button>`;
+          } else {
+            const can = myChips >= bet.stake;
+            html = `<button class="maact pass" type="button" id="spFold">포기</button>
+              <button class="maact take" type="button" id="spJoin" ${can ? '' : 'disabled'}>참가 <b>${bet.stake}칩</b></button>
+              ${can ? '' : '<div class="mawaitline" style="width:100%;justify-content:center;color:#e6b3a6">칩이 모자라 참가할 수 없습니다</div>'}`;
+          }
         }
-      } else act.innerHTML = '<div class="mawaitline">카드를 나누는 중…</div>';
+        act.innerHTML = html;
+        if ($('#spDrawGo')) $('#spDrawGo').onclick = () => { sfx.tap(); mSubmitAct({ type: 'draw' }); };
+        if ($('#spSeedGo')) $('#spSeedGo').onclick = () => { sfx.tap(); mSubmitAct({ type: 'seed' }); };
+        if ($('#spKeepNew')) $('#spKeepNew').onclick = () => { sfx.tap(); mSubmitAct({ type: 'keepNew' }); };
+        if ($('#spKeepOld')) $('#spKeepOld').onclick = () => { sfx.tap(); mSubmitAct({ type: 'keepOld' }); };
+        if ($('#spFold')) $('#spFold').onclick = () => { sfx.tap(); mSubmitAct({ type: 'fold' }); };
+        if ($('#spJoin')) $('#spJoin').onclick = () => { sfx.tap(); mSubmitAct({ type: 'join' }); };
+        $$('#spActions [data-amt]').forEach((b) => {
+          b.onclick = () => { sfx.tap(); mSubmitAct({ type: 'join', amount: Number(b.dataset.amt) }); };
+        });
+      }
     }
 
-    /* 쇼다운 매칭 표 — 손패 오름차순 × 시드 내림차순 */
+    /* 쇼다운 매칭 표 */
     const center = $('#spSeeds');
     const oldMatch = document.getElementById('spMatch');
-    if (v.results && (v.phase === 'showdown' || v.phase === 'over')) {
+    if (res && reveal) {
       const html = spMatchHtml(v);
       if (oldMatch) oldMatch.outerHTML = html;
       else if (center && center.parentNode) center.parentNode.insertAdjacentHTML('beforeend', html);
     } else if (oldMatch) oldMatch.remove();
+
     /* 결과 카드 */
     const rc = $('#spResultCard');
     if (rc) {
@@ -5717,28 +6078,43 @@
     /* 기록 */
     const lp = $('#spLog');
     if (lp) {
-      const log = (v.log || []).filter((e) => e.type !== 'draw' || true).slice().reverse().slice(0, 26);
-      lp.innerHTML = log.length ? log.map((e) => {
-        if (e.type === 'seed') {
-          return `<div class="lp-row"><span class="lr-r">${e.round}R</span>
-            <span class="lr-mid">${esc(names[e.seat] || e.seat)} 시드 <b>${e.card}</b> ${e.placed ? '' : '<span class="dim">· 버려짐</span>'}${e.threwMin != null ? ` <span class="dim">· 최소 ${e.threwMin} 교체</span>` : ''}</span></div>`;
-        }
-        if (e.type === 'draw') {
-          return `<div class="lp-row"><span class="lr-r">${e.round}R</span><span class="lr-mid">${esc(names[e.seat] || e.seat)} 패 교체</span></div>`;
-        }
-        if (e.type === 'showdown') {
-          const w = (e.winners || []).map((s) => esc(names[s] || s)).join(', ');
-          return `<div class="lp-row"><span class="lr-r">${e.round}R</span><span class="lr-mid"><b>쇼다운</b> · ${w} 팟 ${e.pot}</span><span class="lr-res win">획득</span></div>`;
-        }
-        const label = e.type === 'fold' ? '폴드' : e.type === 'check' ? '체크' : e.type === 'call' ? '콜' : e.type === 'raise' ? '레이즈' : e.type === 'allin' ? '올인' : '베팅';
-        return `<div class="lp-row"><span class="lr-r">${e.round}R</span><span class="lr-mid">${esc(names[e.seat] || e.seat)} ${label}${e.amount ? ' <b>' + e.amount + '</b>' : ''}</span></div>`;
-      }).join('') : '<div class="lp-empty">아직 진행된 라운드가 없습니다.</div>';
-      if ($('#spNote')) $('#spNote').textContent = log.length ? `${log.length}개 기록` : '결정 · 베팅 · 결과';
+      const log = (v.log || []).filter((e) => e.type !== 'round').slice().reverse().slice(0, 26);
+      const sig = `l${log.length}:${v.phase}`;
+      if (lp.dataset.sig !== sig) {
+        lp.dataset.sig = sig;
+        lp.innerHTML = log.length ? log.map((e) => {
+          if (e.type === 'round') return '';
+          if (e.type === 'seed') {
+            return `<div class="lp-row"><span class="lr-r">${e.round}R</span>
+              <span class="lr-mid">${esc(names[e.seat] || e.seat)} 시드 <b>${e.card}</b>${e.placed ? '' : ' <span class="dim">· 버려짐</span>'}${e.tossed != null && e.placed ? ` <span class="dim">· ${e.tossed} 교체</span>` : ''}</span></div>`;
+          }
+          if (e.type === 'draw') {
+            return `<div class="lp-row"><span class="lr-r">${e.round}R</span><span class="lr-mid">${esc(names[e.seat] || e.seat)} 카드 <b>${e.kept}</b> 선택 <span class="dim">· ${e.tossed} 공개</span></span></div>`;
+          }
+          if (e.type === 'piece') {
+            return `<div class="lp-row"><span class="lr-r">${e.round}R</span><span class="lr-mid">${esc(names[e.seat] || e.seat)} 피스로 <b>${e.chips}칩</b> 충전</span></div>`;
+          }
+          if (e.type === 'showdown') {
+            if (e.void) return `<div class="lp-row"><span class="lr-r">${e.round}R</span><span class="lr-mid">아무도 참가하지 않음 · 팟 이월</span></div>`;
+            const w = esc(names[e.winner] || '');
+            return `<div class="lp-row"><span class="lr-r">${e.round}R</span><span class="lr-mid"><b>쇼다운</b> · ${w} 팟 ${e.pot}</span><span class="lr-res win">획득</span></div>`;
+          }
+          if (e.type === 'join') {
+            return `<div class="lp-row"><span class="lr-r">${e.round}R</span><span class="lr-mid">${esc(names[e.seat] || e.seat)} 참가 <b>${e.amount}</b>칩</span></div>`;
+          }
+          if (e.type === 'fold') {
+            return `<div class="lp-row"><span class="lr-r">${e.round}R</span><span class="lr-mid">${esc(names[e.seat] || e.seat)} 포기</span></div>`;
+          }
+          return '';
+        }).join('') : '<div class="lp-empty">아직 진행된 라운드가 없습니다.</div>';
+        if ($('#spNote')) $('#spNote').textContent = log.length ? `${log.length}개 기록` : '결정 · 베팅 · 결과';
+      }
     }
     spFxFrom(v, prev);
     MPREV.sp = {
-      seedsLen: (v.seeds || []).length, topSeed: (v.seeds || [])[0],
-      discarded: (v.discarded || []).length, phase: v.phase, round: v.round,
+      round: v.round, phase: v.phase, pot: v.pot | 0,
+      seeds: (v.seeds || []).join(','), opened: (v.opened || []).length,
+      chips: Object.assign({}, v.stacks),
     };
     renderChat();
   }
@@ -5747,27 +6123,36 @@
     const r = v.results;
     if (!r) return '';
     const names = v.names || {};
-    const rows = r.rows.map((row) => `<div class="spmatch-row ${row.total === r.best ? 'top' : ''}">
+    if (r.void) {
+      return `<div class="spmatch" id="spMatch">
+        <div class="spmatch-head"><span>이번 라운드</span><b>참가자 없음</b></div>
+        <div class="spmatch-row"><span class="mr-nm">팟 ${r.pot | 0}칩은 다음 라운드로 이월됩니다</span></div>
+      </div>`;
+    }
+    const rows = (r.rows || []).map((row) => `<div class="spmatch-row ${row.total === r.best ? 'top' : ''}">
       <span class="mr-nm">${esc(names[row.seat] || row.seat)}</span>
       <span class="mr-card">${row.hand}</span>
       <span class="mr-arrow">＋</span>
       <span class="mr-seed ${row.seed == null ? 'none' : ''}">${row.seed == null ? '0' : row.seed}</span>
       <span class="mr-total">${row.total}</span>
     </div>`).join('');
+    const order = (r.revealOrder || []).map((s, i) => `${i + 1}. ${esc(names[s] || s)}`).join(' · ');
     return `<div class="spmatch" id="spMatch">
-      <div class="spmatch-head"><span>손패 낮은 순 × 시드 높은 순</span><b>최고 ${r.best}</b></div>
+      <div class="spmatch-head"><span>낮은 손패부터 큰 시드</span><b>최고 ${r.best}</b></div>
       ${rows}
       <div class="spmatch-head" style="border-top:1px solid var(--hair);padding-top:6px">
-        <span>${r.split ? '팟 분할' : '팟 획득'}</span><b>${(r.winners || []).map((s) => esc(names[s] || s)).join(', ')} · ${r.pot}칩</b>
+        <span>${r.winner ? '팟 획득' : '무승부'}</span><b>${r.winner ? esc(names[r.winner] || r.winner) + ' · ' + (r.pot | 0) + '칩' : '—'}</b>
       </div>
+      <div class="spmatch-open"><span>오픈 순서</span><em>${order}</em></div>
     </div>`;
   }
 
   function spSfxAction(a) {
     if (!a) return;
     if (a.type === 'fold') tone(320, 0.14, 'sine', 0.03, 190);
-    else if (a.type === 'call' || a.type === 'bet' || a.type === 'raise') { tone(1040, 0.05, 'square', 0.02); tone(1560, 0.04, 'triangle', 0.012, null, 0.04); }
-    else if (a.type === 'seed' || a.type === 'draw') { tone(560, 0.08, 'triangle', 0.03, 700); }
+    else if (a.type === 'join' || a.type === 'call' || a.type === 'bet') { tone(1040, 0.05, 'square', 0.02); tone(1560, 0.04, 'triangle', 0.012, null, 0.04); }
+    else if (a.type === 'seed' || a.type === 'draw' || a.type === 'keepNew' || a.type === 'keepOld') { tone(560, 0.08, 'triangle', 0.03, 700); }
+    else if (a.type === 'piece') { tone(880, 0.1, 'triangle', 0.03, 1180); }
     else sfx.tap();
   }
 
@@ -5775,7 +6160,26 @@
 
   function spFxFrom(v, prev) {
     if (!prev || !v) return;
-    if (prev.phase !== v.phase && v.phase === 'showdown') sfx.dpFlip && sfx.dpFlip();
+    const layer = (sel, from, to, n, kind) => mgChips(sel, from, to, n, kind);
+    /* 결정 — 시드가 늘면 카드가 중앙으로 */
+    if (prev.seeds !== (v.seeds || []).join(',')) {
+      const box = $('#spSeeds');
+      if (box) { box.classList.remove('drop'); void box.offsetWidth; box.classList.add('drop'); }
+      sfx.flip();
+    }
+    /* 베팅 칩 — 좌석에서 팟으로 */
+    const chipsNow = v.bet && v.bet.paid ? v.bet.paid : {};
+    if (prev.chips && v.pot > prev.pot) {
+      const mover = (v.order || []).find((s) => (prev.chips[s] | 0) > ((v.stacks[s] | 0)));
+      const from = mover ? spSeatEl(mover) : null;
+      if (from) mgChips('#spFxLayer', from, $('#spPotBox'), 2, 'c-gold');
+    }
+    /* 쇼다운 — 팟이 승자에게 */
+    if (v.phase === 'showdown' && prev.phase !== 'showdown' && v.results && v.results.winner) {
+      const to = spSeatEl(v.results.winner);
+      if (to) setTimeout(() => mgChips('#spFxLayer', $('#spPotBox'), to, 4, 'c-gold'), 320);
+      sfx.flip();
+    }
   }
 
   function startSpAI(opts) {
@@ -5784,9 +6188,10 @@
     mLeave(true);
     clearMTimers();
     MAR.room = null;
-    const ai = clamp(o.ai || 3, 2, 4);
+    const ai = clamp(o.ai || 3, 2, 5);
     SPA.on = true; SPA.ai = ai; SPA.level = o.level || 'normal';
     SPA.recorded = false; SPA.ended = false; MPREV.sp = null;
+    pieceSyncReset('sp');
     const seats = [{ seat: 's1', nick: ACC.nick }];
     for (let i = 0; i < ai; i++) seats.push({ seat: 's' + (i + 2), nick: 'AI ' + (i + 1) });
     SPA.game = SPE.createGame(seats);
@@ -5800,8 +6205,11 @@
     const g = SPA.game;
     if (!g) return;
     let r = null;
-    if (g.phase === 'decide' && g.actor === seat) r = SPE.decide(g, seat, act);
-    else if (g.phase === 'bet') r = SPE.betAct(g, seat, act);
+    if (act.type === 'piece') r = SPE.pieceUp(g, seat);
+    else if (g.phase === 'decide') {
+      if (g.pending ? g.pending.seat !== seat : g.actor !== seat) return;
+      r = SPE.decide(g, seat, act);
+    } else if (g.phase === 'bet') r = SPE.betAct(g, seat, act);
     if (!r) return;
     if (!r.ok) { toast(r.err, true); return; }
     spSfxAction(act);
@@ -5825,18 +6233,22 @@
       }, wait);
       return;
     }
-    if (g.phase === 'decide' && g.actor !== 's1') {
-      const seat = g.actor;
+    if (g.phase === 'decide') {
+      const seat = g.pending ? g.pending.seat : (g.decideActorOk === false ? null : g.actor);
+      const who = g.pending ? g.pending.seat : g.actor;
+      if (!who || who === 's1') return;
       SPA.timer = setTimeout(() => {
-        if (!SPA.on || !SPA.game || SPA.game.phase !== 'decide' || SPA.game.actor !== seat) return;
-        const a = SPE.aiDecide(SPA.game, seat, SPA.level);
-        if (a) { const r = SPE.decide(SPA.game, seat, a); if (r.ok) spSfxAction(a); }
+        if (!SPA.on || !SPA.game) return;
+        const gg = SPA.game;
+        if (gg.phase !== 'decide') return;
+        const a = (gg.pending && gg.pending.seat === who) ? SPE.aiKeep(gg, who, SPA.level) : (gg.actor === who ? SPE.aiDecide(gg, who, SPA.level) : null);
+        if (a) { const r = SPE.decide(gg, who, a); if (r.ok) spSfxAction(a); else { const fb = SPE.aiKeep(gg, who, SPA.level); if (fb) SPE.decide(gg, who, fb); } }
         renderSp();
         spKickAI();
-      }, 620 + Math.round(Math.random() * 380));
+      }, 560 + Math.round(Math.random() * 420));
       return;
     }
-    if (g.phase === 'bet' && g.bet.actor !== 's1') {
+    if (g.phase === 'bet' && g.bet && g.bet.actor && g.bet.actor !== 's1') {
       const seat = g.bet.actor;
       SPA.timer = setTimeout(() => {
         if (!SPA.on || !SPA.game || SPA.game.phase !== 'bet' || SPA.game.bet.actor !== seat) return;
@@ -5848,7 +6260,7 @@
         }
         renderSp();
         spKickAI();
-      }, 680 + Math.round(Math.random() * 380));
+      }, 640 + Math.round(Math.random() * 380));
     }
   }
 
@@ -5863,6 +6275,751 @@
   }
 
   /* =========================================================
+     다인전 (a32) — 〈히든 워드〉
+     · 각자 30초 안에 2글자 이상 한글 명사로 히든 워드를 정한다
+     · 힌트마다 유사도 %가 공개되고 95% 이상이면 즉시 종료
+     ========================================================= */
+  const HWE = window.HW;
+  const HWA = {
+    on: false, game: null, level: 'normal', ai: 3, recorded: false, ended: false,
+    timer: null, myWord: '', stageKey: '', hintAt: 0, guessAt: {}, extraOpen: false, sig: '', actSig: '',
+  };
+
+  const HW_RULES_SHORT = `<b>히든 워드</b>
+    <span>3~6인 · <b>2라운드</b> · 라운드마다 선부터 한 번씩 출제자</span>
+    <span>각자 <b>30초</b> 안에 2글자 이상 한글 명사로 히든 워드를 정합니다</span>
+    <span>힌트마다 <b>유사도 %</b> 공개 · <b>95% 이상이면 즉시 종료</b> · 못 맞히면 출제자 승점</span>`;
+
+  const HW_TUTO = [
+    {
+      h: '히든 워드를 직접 정한다',
+      body: `<div class="tuto-hero"><span class="sp-handcard big">사과</span><span style="font-size:18px;color:var(--dim)">?</span>
+        <span class="rv-tile" style="width:44px;background:rgba(216,182,120,.14);border:1px solid rgba(216,182,120,.3);color:#f4e3c0">30초</span></div>
+        <h3>내 단어는 내가 정한다</h3>
+        <p>라운드가 시작되면 <b>30초</b> 안에 <b>2글자 이상 한글 명사</b>를 직접 적어 히든 워드로 정합니다.<br>
+        '줄', '자' 같은 <b>1글자</b>나 자모·숫자·특수문자는 쓸 수 없습니다. 시간이 지나면 후보 풀에서 자동으로 정해집니다.</p>`,
+    },
+    {
+      h: '힌트와 유사도',
+      body: `<div class="tuto-hero"><span class="matile">과일 92.5%</span><span class="matile">빨강 74.0%</span><span class="matile canc">자동차 4.0%</span></div>
+        <h3>힌트마다 %가 나온다</h3>
+        <p>출제자는 힌트를 <b>최대 10개</b>까지 낼 수 있고, 힌트마다 히든 워드와의 <b>유사도(%)</b>가 공개됩니다.<br>
+        <b>95% 이상</b> 힌트가 나오면 그 즉시 힌트 제시가 끝납니다 — 너무 가까운 힌트는 오히려 정답을 열어 줍니다.</p>`,
+    },
+    {
+      h: '정답 유추',
+      body: `<div class="tuto-hero"><span class="matile">정답 ?</span><span style="color:var(--dim)">→</span><span class="matile cnt">사과</span></div>
+        <h3>한 번에 적어 동시 공개</h3>
+        <p>출제자를 뺀 플레이어는 제한시간 안에 정답을 적습니다. 모두 적으면 <b>동시에 공개</b>됩니다.<br>
+        <b>피스 1개</b>를 쓰면 정답을 <b>하나 더</b> 적을 수 있습니다(문제당 1회).</p>`,
+    },
+    {
+      h: '승점 — 맞히면 나, 못 맞히면 출제자',
+      body: `<div class="tuto-hero"><span class="matile cnt">+1</span><span class="matile">+1</span><span class="matile">출제자 +2</span></div>
+        <h3>누가 점수를 가져가나</h3>
+        <p>맞힌 사람은 <b>각 +1점</b>. 아무도 못 맞히면 <b>출제자</b>가 승점을 가져갑니다 — 1차 힌트 <b>1점</b>, 2차 <b>2점</b>, 3차 <b>3점</b>.<br>
+        그래서 출제자는 일부러 <b>95% 아래</b>에서 헷갈리게 힌트를 내야 합니다.</p>`,
+    },
+    {
+      h: '2라운드는 두 배',
+      body: `<div class="tuto-hero"><span class="matile">1점</span><span class="matile">×2</span><span class="matile cnt">2점</span></div>
+        <h3>마지막 한 판이 뒤집는다</h3>
+        <p>2라운드에는 <b>모든 승점이 2배</b>입니다. 라운드마다 선부터 한 번씩 출제자를 맡고, 2라운드가 끝나면 승점으로 순위를 정합니다.</p>`,
+    },
+  ];
+
+  const HW_GUIDE_HTML = `
+    <div class="tuto-hero"><span class="sp-handcard big">?</span><span class="hw-mini-hint" style="position:static">사과</span>
+      <span class="matile cnt" style="width:auto;padding:0 10px">92%</span></div>
+    <h3>히든 워드 한눈에</h3>
+    <ul class="tuto-list">
+      <li><i>1</i><span><b>인원 · 라운드</b> — 3~6인, <b>2라운드</b>. 매 라운드 선부터 한 번씩 <b>출제자</b>가 됩니다(추첨 순서).</span></li>
+      <li><i>2</i><span><b>단어 정하기</b> — 라운드 시작 뒤 <b>30초</b> 안에 <b>2글자 이상 완성형 한글 명사</b>를 직접 적습니다. 1글자·자모·숫자·특수문자는 거부되고, 시간이 지나면 후보 풀에서 자동 지정됩니다.</span></li>
+      <li><i>3</i><span><b>힌트 제시</b> — 출제자가 한글 명사 힌트를 <b>최대 10개</b>까지. 힌트마다 <b>유사도 %</b>가 즉시 공개됩니다.</span></li>
+      <li><i>4</i><span><b>즉시 종료</b> — 힌트의 유사도가 <b>95% 이상</b>이면 힌트 제시가 그 즉시 끝납니다. 10개를 다 내도 95% 미만이면 가장 높은 힌트만 남고 종료됩니다.</span></li>
+      <li><i>5</i><span><b>정답 유추</b> — 출제자를 뺀 모두가 제한시간 안에 정답을 적고 <b>동시 공개</b>. <b>피스 1개</b>로 정답을 하나 더 적을 수 있습니다(문제당 1회).</span></li>
+      <li><i>6</i><span><b>승점</b> — 맞힌 사람 <b>각 +1점</b>. 아무도 못 맞히면 <b>출제자</b>가 1차 1점 · 2차 2점 · 3차 3점을 받고 다음 힌트 단계로.</span></li>
+      <li><i>7</i><span><b>2라운드</b> — 모든 승점 <b>2배</b>. 2라운드가 끝나면 승점으로 순위 결정.</span></li>
+      <li><i>8</i><span><b>유사도 엔진</b> — AI가 의미적 거리 · 문맥적 공생 · 관계 구조를 합쳐 계산합니다. 설정에서 <b>Gemini API 키</b>를 넣으면 더 폭넓은 판단을 씁니다(없어도 내장 엔진으로 동작).</span></li>
+    </ul>`;
+
+  function hwView() {
+    if (HWA.on) {
+      const v = HWE.publicView(HWA.game, { seat: 's1' });
+      if (!v) return null;
+      v.mode = 'ai'; v.spec = false; v.specs = 0; v.seat = 's1';
+      v.myTyped = HWA.myWord;
+      return v;
+    }
+    const st = MAR.pub || (MAR.host ? mHostPub() : null) || {};
+    const v = st.hw;
+    if (!v) return null;
+    const seat = MAR.seat;
+    const out = Object.assign({}, v, { mode: 'mp', spec: MAR.spec, specs: st.specs | 0, seat, myTyped: HWA.myWord });
+    const g = MAR.host && MAR.auth ? MAR.auth.g : null;
+    const t = out.turn;
+    const key = t ? `${out.round}:${t.seat}:${t.stage}` : '';
+    out.myWord = HWA.myWord || (g && g.words ? (g.words[seat] || null) : null);
+    out.canWord = out.phase === 'word' && !!seat && !out.spec && !(g ? g.submitted[seat] : HWA.myWord);
+    out.canHint = out.phase === 'hint' && !!t && t.seat === seat && !out.spec;
+    out.canGuess = out.phase === 'guess' && !!t && t.seat !== seat && !out.spec && HWA.myGuessKey !== key;
+    if (t) out.turn = Object.assign({}, t, { isWriter: t.seat === seat, word: t.word || (t.seat === seat ? out.myWord : null) });
+    return out;
+  }
+
+  function hwSeatEl(seat) { return document.querySelector(`#hwSeats [data-seat="${seat}"]`); }
+  function hwPct(sim) {
+    const n = Number(sim) || 0;
+    return `<b class="hwpct${n >= 95 ? ' hot' : n >= 85 ? ' warm' : ''}">${n.toFixed(1)}%</b>`;
+  }
+  function hwHintList(hints, opts) {
+    const o = opts || {};
+    if (!hints || !hints.length) return '<div class="hw-empty">아직 힌트가 없습니다</div>';
+    const best = hints.reduce((m, h) => Math.max(m, h.sim), 0);
+    return `<div class="hwhints">${hints.map((h) => `<span class="hwhint${h.sim >= 95 ? ' hot' : ''}${o.markBest && h.sim === best ? ' best' : ''}">
+      <span class="hh-w">${esc(h.word)}</span>${hwPct(h.sim)}<i class="hh-stage">${h.stage}차</i>
+    </span>`).join('')}</div>`;
+  }
+
+  function renderHw() {
+    if (screen !== 'scHw') return;
+    if (!HWA.on && MAR.host) MAR.pub = mHostPub();
+    const v = hwView();
+    if (!v) return;
+    const names = v.names || {};
+    const seat = v.seat || 's1';
+    const me = seat && !v.spec ? seat : null;
+    const t = v.turn || null;
+    const writer = t ? t.seat : null;
+    const reveal = v.phase === 'reveal' || v.phase === 'over';
+    const iAmWriter = !!(me && writer === me);
+
+    $('#hwRoom').textContent = HWA.on ? 'AI 다인전' : (MAR.room ? MAR.room.name : '히든 워드');
+    $('#hwMode').textContent = HWA.on ? `히든 워드 · AI ${LEVEL_NAME[HWA.level]}` : (v.spec ? '관전' : `다인전 · ${v.order.length}명`);
+    const sp = $('#hwSpec');
+    if (sp) { sp.hidden = !((v.specs | 0) > 0); if (v.specs > 0) sp.textContent = '👀 ' + v.specs; }
+    if (me) pieceSync('hw-' + (HWA.on ? 'ai' : 'mp'), (v.piece && v.piece[me]) | 0);
+    $('#hwRound').textContent = v.phase === 'over' ? '경기 종료' : `라운드 ${Math.min(v.round, v.totalRounds)} / ${v.totalRounds}`;
+    const phaseLab = { word: '단어 정하기', hint: '힌트 제시', guess: '정답 유추', reveal: '결과 공개', over: '경기 종료' }[v.phase] || '';
+    $('#hwPhase').textContent = (t && (v.phase === 'hint' || v.phase === 'guess') ? `${t.stage}차 · ` : '') + phaseLab;
+    const ms = v.phase === 'word' ? v.wordMs : v.phase === 'hint' ? v.hintMs : v.phase === 'guess' ? v.guessMs : v.phase === 'reveal' ? v.nextMs : 0;
+    $('#hwTimer').textContent = v.phase === 'over' ? '—' : (ms / 1000).toFixed(1) + '초';
+    updatePiecePills();
+
+    /* 좌석 */
+    const box = $('#hwSeats');
+    if (box) {
+      const sig = v.order.map((sid) => `${sid}:${v.points[sid]}:${writer === sid ? 1 : 0}:${v.spec ? 1 : 0}:${(v.submitted | 0)}:${v.phase}`).join('|');
+      if (box.dataset.sig !== sig) {
+        box.dataset.sig = sig;
+        box.innerHTML = v.order.map((sid) => {
+          const isMe = sid === seat && !v.spec;
+          const isWriter = writer === sid;
+          let sub = '';
+          if (v.phase === 'word') {
+            if (isMe) sub = HWA.myWord ? `내 단어 · ${esc(HWA.myWord)}` : '단어를 적는 중';
+            else sub = '단어 정하는 중';
+          } else if (reveal) {
+            sub = isWriter ? '출제자' : '정답 유추';
+          } else {
+            sub = isWriter ? '힌트를 내는 중' : '정답을 고민하는 중';
+          }
+          return `<div class="hwseat ${isMe ? 'me' : ''} ${isWriter ? 'writer' : ''}" data-seat="${sid}">
+            <div class="hs-top"><span class="hs-nm">${esc(names[sid] || sid)}${isMe ? ' (나)' : ''}</span>
+              <span class="hs-pts">${v.points[sid] | 0}점</span></div>
+            <div class="hs-sub">${isWriter ? '<span class="hw-wtag">출제자</span> ' : ''}${sub}</div>
+          </div>`;
+        }).join('');
+      }
+    }
+
+    /* 무대 */
+    const stg = $('#hwStage');
+    if (stg) {
+      const key = [v.phase, v.round, writer || '', t ? t.stage : 0, t ? t.hints.length : 0, reveal ? 1 : 0, v.spec ? 1 : 0].join('|');
+      if (stg.dataset.sig !== key) {
+        stg.dataset.sig = key;
+        let html = '';
+        if (v.phase === 'word') {
+          html = `<div class="hw-card">
+            <span class="hw-kicker">라운드 ${v.round} · 히든 워드 정하기</span>
+            <b class="hw-big">내 단어를 정하세요</b>
+            <p class="hw-sub">2글자 이상 한글 명사 · ${(v.submitted | 0)} / ${v.order.length}명 완료</p>
+            ${me && v.canWord ? '' : HWA.myWord ? `<div class="hw-mine"><span>내 히든 워드</span><b>${esc(HWA.myWord)}</b></div>` : '<p class="hw-sub dim">다른 사람이 단어를 정하는 중입니다…</p>'}
+          </div>`;
+        } else if (t) {
+          if (v.phase === 'hint') {
+            html = `<div class="hw-card">
+              <span class="hw-kicker">${esc(names[writer] || '')}님의 히든 워드 · ${t.stage}차 힌트</span>
+              ${iAmWriter && !reveal ? `<div class="hw-mine"><span>내 히든 워드</span><b>${esc(t.word || HWA.myWord || '')}</b></div>` : ''}
+              ${hwHintList(t.hints, { markBest: true })}
+              <p class="hw-sub">유사도 95% 이상이면 즉시 종료 · 힌트 ${t.hints.length}개</p>
+            </div>`;
+          } else if (v.phase === 'guess') {
+            html = `<div class="hw-card">
+              <span class="hw-kicker">정답 유추 · ${esc(names[writer] || '')}님의 히든 워드</span>
+              ${hwHintList(t.hints, { markBest: true })}
+              <p class="hw-sub">${(t.guessCount | 0)} / ${(t.guessTotal | 0)}명 제출 · 동시 공개</p>
+            </div>`;
+          } else {
+            const word = t.word || '';
+            const gs = t.guesses || {};
+            html = `<div class="hw-card reveal">
+              <span class="hw-kicker">${esc(names[writer] || '')}님의 히든 워드</span>
+              <b class="hw-word">${esc(word)}</b>
+              ${hwHintList(t.hints, { markBest: true })}
+              <div class="hw-guesses">${v.order.filter((s2) => s2 !== writer).map((s2) => {
+                const gg = gs[s2];
+                if (!gg) return `<div class="hw-g"><span>${esc(names[s2] || s2)}</span><em class="dim">정답 없음</em></div>`;
+                const w = (gg.words || []).map((x) => x.word).join(', ');
+                return `<div class="hw-g ${gg.correct ? 'ok' : ''}"><span>${esc(names[s2] || s2)}</span><b>${esc(w || '—')}${gg.extraWord ? ' / ' + esc(gg.extraWord) : ''}</b><em>${gg.correct ? '정답' : '아쉽'}</em></div>`;
+              }).join('')}</div>
+              <div class="hw-gain">${(t.gained && Object.keys(t.gained).length)
+                ? Object.keys(t.gained).map((s2) => `${esc(names[s2] || s2)} <b>+${t.gained[s2]}</b>`).join(' · ')
+                : ''}</div>
+            </div>`;
+          }
+        }
+        stg.innerHTML = html;
+      }
+    }
+
+    /* 액션 · 입력 */
+    const act = $('#hwActions');
+    if (act) {
+      const key = [v.phase, writer || '', t ? t.stage : 0, v.spec ? 1 : 0, me || '', HWA.extraOpen ? 1 : 0, v.canWord ? 1 : 0, v.canHint ? 1 : 0, v.canGuess ? 1 : 0].join('|');
+      if (act.dataset.sig !== key) {
+        act.dataset.sig = key;
+        /* 입력 중인 값은 다시 그려도 잃지 않는다 */
+        const draft = {};
+        ['hwWordIn', 'hwHintIn', 'hwGuessIn', 'hwExtraIn'].forEach((id) => {
+          const el = document.getElementById(id);
+          if (el) draft[id] = { v: el.value, focus: document.activeElement === el };
+        });
+        let html = '';
+        if (v.phase === 'word') {
+          if (!me) html = '<div class="mawaitline">관전 중입니다</div>';
+          else if (v.canWord) {
+            html = `<div class="hwform">
+              <input id="hwWordIn" type="text" maxlength="12" placeholder="2글자 이상 한글 명사" autocomplete="off" aria-label="히든 워드">
+              <button class="btn primary" id="hwWordGo" type="button">정하기</button>
+            </div>
+            <div class="hw-err" id="hwErr"></div>`;
+          } else html = `<div class="mawaitline">단어를 정했습니다${HWA.myWord ? ` · <b>${esc(HWA.myWord)}</b>` : ''} <span class="thinkdots"><i></i><i></i><i></i></span></div>`;
+        } else if (v.phase === 'hint') {
+          if (!me) html = '<div class="mawaitline">관전 중입니다</div>';
+          else if (v.canHint) {
+            html = `<div class="hwform">
+              <input id="hwHintIn" type="text" maxlength="12" placeholder="힌트 단어 (한글 명사)" autocomplete="off" aria-label="힌트">
+              <button class="btn primary" id="hwHintGo" type="button">힌트 내기</button>
+              <button class="btn ghost" id="hwHintEnd" type="button">힌트 마치기</button>
+            </div>
+            <div class="hw-err" id="hwErr"></div>`;
+          } else html = `<div class="mawaitline">${esc(names[writer] || '')}님이 힌트를 내는 중 <span class="thinkdots"><i></i><i></i><i></i></span></div>`;
+        } else if (v.phase === 'guess') {
+          if (!me) html = '<div class="mawaitline">관전 중입니다</div>';
+          else if (v.canGuess) {
+            html = `<div class="hwform">
+              <input id="hwGuessIn" type="text" maxlength="12" placeholder="정답이라고 생각하는 단어" autocomplete="off" aria-label="정답">
+              <button class="btn primary" id="hwGuessGo" type="button">정답 제출</button>
+            </div>
+            ${HWA.extraOpen ? `<div class="hwform extra">
+              <input id="hwExtraIn" type="text" maxlength="12" placeholder="추가 정답 (피스 1개)" autocomplete="off" aria-label="추가 정답">
+              <button class="btn" id="hwExtraGo" type="button">추가 제출</button>
+            </div>` : `<div class="hwpiece"><span>피스 1개로 정답 하나 더 · 보유 <b>${pieceCount()}</b></span>
+              <button class="btn ghost small" id="hwExtraOpen" type="button" ${pieceCount() > 0 ? '' : 'disabled'}>피스 사용</button></div>`}
+            <div class="hw-err" id="hwErr"></div>`;
+          } else if (iAmWriter) html = `<div class="mawaitline">정답을 기다리는 중 <span class="thinkdots"><i></i><i></i><i></i></span></div>`;
+          else html = `<div class="mawaitline">제출 완료 · 다른 사람을 기다리는 중</div>`;
+        } else if (v.phase === 'reveal') {
+          html = `<div class="mawaitline">${t && t.solved ? '정답이 나왔습니다' : '아무도 못 맞혔습니다'} · 잠시 뒤 다음 차례</div>`;
+        } else if (v.phase === 'over') {
+          html = '<div class="mawaitline">경기가 끝났습니다 · 결과를 확인하세요</div>';
+        }
+        act.innerHTML = html;
+        Object.keys(draft).forEach((id) => {
+          const el = document.getElementById(id);
+          if (el) { el.value = draft[id].v; if (draft[id].focus) el.focus(); }
+        });
+        if ($('#hwWordGo')) {
+          $('#hwWordGo').onclick = () => hwSendWord();
+          if ($('#hwWordIn')) $('#hwWordIn').onkeydown = (e) => { if (e.key === 'Enter') hwSendWord(); };
+        }
+        if ($('#hwHintGo')) {
+          $('#hwHintGo').onclick = () => hwSendHint();
+          if ($('#hwHintIn')) $('#hwHintIn').onkeydown = (e) => { if (e.key === 'Enter') hwSendHint(); };
+        }
+        if ($('#hwHintEnd')) $('#hwHintEnd').onclick = () => { sfx.tap(); mSubmitAct({ type: 'endhint' }); };
+        if ($('#hwGuessGo')) {
+          $('#hwGuessGo').onclick = () => hwSendGuess(false);
+          if ($('#hwGuessIn')) $('#hwGuessIn').onkeydown = (e) => { if (e.key === 'Enter') hwSendGuess(false); };
+        }
+        if ($('#hwExtraOpen')) $('#hwExtraOpen').onclick = () => { HWA.extraOpen = true; act.dataset.sig = ''; sfx.tap(); renderHw(); };
+        if ($('#hwExtraGo')) {
+          $('#hwExtraGo').onclick = () => hwSendGuess(true);
+          if ($('#hwExtraIn')) $('#hwExtraIn').onkeydown = (e) => { if (e.key === 'Enter') hwSendGuess(true); };
+        }
+      }
+    }
+
+    /* 안내 · 기록 · 결과 카드 */
+    const tl = $('#hwTurnTx');
+    if (tl) {
+      if (v.phase === 'over') tl.textContent = '경기가 끝났습니다 — 승점을 확인하세요';
+      else if (v.phase === 'word') tl.textContent = '2글자 이상 한글 명사로 히든 워드를 정하세요';
+      else if (v.phase === 'hint') tl.textContent = iAmWriter ? '내 히든 워드에 가까운 힌트를 내되 95%는 넘기지 마세요' : `${esc(names[writer] || '')}님이 힌트를 내는 중`;
+      else if (v.phase === 'guess') tl.textContent = iAmWriter ? '정답을 기다리는 중입니다' : '정답을 적어 주세요 · 동시 공개';
+      else tl.textContent = '결과 공개';
+    }
+    const lp = $('#hwLog');
+    if (lp) {
+      const rows = (v.log || []).filter((e) => e.type === 'hint' || e.type === 'reveal' || e.type === 'turn');
+      const sig = `l${rows.length}`;
+      if (lp.dataset.sig !== sig) {
+        lp.dataset.sig = sig;
+        lp.innerHTML = rows.length ? rows.slice().reverse().slice(0, 40).map((e) => {
+          if (e.type === 'hint') {
+            return `<div class="lp-row"><span class="lr-r">${e.round}R</span>
+              <span class="lr-mid"><b>${esc(e.word)}</b> ${esc(names[e.seat] || '')}</span>
+              <span class="lr-res">${(Number(e.sim) || 0).toFixed(1)}%</span></div>`;
+          }
+          if (e.type === 'reveal') {
+            const ok = (e.correct || []).length;
+            return `<div class="lp-row"><span class="lr-r">${e.round}R</span>
+              <span class="lr-mid"><b>${esc(e.word)}</b> · ${ok ? ok + '명 정답' : '출제자 승점'}</span></div>`;
+          }
+          return `<div class="lp-row"><span class="lr-r">${e.round}R</span><span class="lr-mid">${esc(names[e.seat] || '')}님 차례</span></div>`;
+        }).join('') : '<div class="lp-empty">아직 힌트가 없습니다.</div>';
+        if ($('#hwNote')) $('#hwNote').textContent = rows.length ? `${rows.length}개 기록` : '힌트 · 유사도';
+      }
+    }
+    const rc = $('#hwResultCard');
+    if (rc) {
+      if (v.phase === 'over' && v.over) {
+        const mine = (v.over.ranking || []).find((r) => r.seat === seat);
+        rc.hidden = false;
+        rc.innerHTML = `<div class="rc-box"><span class="rc-badge">${mine ? mine.rank + '위' : '종료'}</span>
+          <b class="rc-score">${mine ? mine.points + '점' : '—'}</b>
+          <span class="rc-sub">${v.totalRounds}라운드</span></div>`;
+      } else rc.hidden = true;
+    }
+    renderChat();
+  }
+
+  /* ---- 입력 · 행동 ---- */
+  function hwErr(text) {
+    const el = $('#hwErr');
+    if (el) { el.textContent = text; }
+    else toast(text, true);
+  }
+  function hwSendWord() {
+    const el = $('#hwWordIn');
+    if (!el) return;
+    const w = el.value.trim();
+    const c = HWE.validWord(w);
+    if (!c.ok) { hwErr(c.reason); return; }
+    HWA.myWord = c.word;
+    sfx.tap();
+    mSubmitAct({ type: 'word', word: c.word });
+    el.value = '';
+  }
+  async function hwSimAsync(word, target) {
+    const local = HWE.similarity(word, target);
+    const key = geminiKey();
+    if (!key || !target) return local;
+    try {
+      const url = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=' + encodeURIComponent(key);
+      const prompt = '한국어 단어 두 개의 의미적 유사도를 0~100 사이 숫자 하나로만 답하세요. '
+        + '의미적 거리, 문맥적 공생(같은 문장에서 함께 쓰이는 정도), 관계 구조를 종합하세요. '
+        + '동의어·유의어는 95~99.8, 같은 갈래의 연상 단어는 82~97, 간접 연상은 45~80, 무관하면 2~15입니다. '
+        + '숫자만 출력하세요.\n기준 단어: ' + target + '\n비교 단어: ' + word;
+      const ctl = new AbortController();
+      const timer = setTimeout(() => ctl.abort(), 3500);
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { temperature: 0, maxOutputTokens: 16 } }),
+        signal: ctl.signal,
+      });
+      clearTimeout(timer);
+      if (!res.ok) return local;
+      const j = await res.json();
+      const part = (((j.candidates || [])[0] || {}).content || {}).parts || [{}];
+      const m = String(part[0].text || '').match(/(\d{1,3}(?:\.\d+)?)/);
+      if (!m) return local;
+      const v = Math.max(1, Math.min(99.8, parseFloat(m[1])));
+      return Math.round(v * 10) / 10;
+    } catch (e) { return local; }
+  }
+
+  async function hwSendHint() {
+    const el = $('#hwHintIn');
+    if (!el) return;
+    const w = el.value.trim();
+    const c = HWE.validWord(w);
+    if (!c.ok) { hwErr(c.reason); return; }
+    const g = HWA.on ? HWA.game : (MAR.host && MAR.auth ? MAR.auth.g : null);
+    const target = g && g.turn ? g.turn.word : '';
+    const sim = target ? await hwSimAsync(c.word, target) : undefined;
+    mSubmitAct({ type: 'hint', word: c.word, sim });
+    el.value = '';
+  }
+  function hwSendGuess(extra) {
+    const el = $(extra ? '#hwExtraIn' : '#hwGuessIn');
+    if (!el) return;
+    const w = el.value.trim();
+    const c = HWE.validWord(w);
+    if (!c.ok) { hwErr(c.reason); return; }
+    const gv = hwView();
+    if (gv && gv.turn) HWA.myGuessKey = `${gv.round}:${gv.turn.seat}:${gv.turn.stage}`;
+    mSubmitAct({ type: 'guess', word: c.word, extra: !!extra });
+    el.value = '';
+    if (extra) HWA.extraOpen = false;
+  }
+
+  function hwLocalAct(seat, act) {
+    const g = HWA.game;
+    if (!g) return;
+    let r = null;
+    if (act.type === 'word') r = HWE.setWord(g, seat, act.word);
+    else if (act.type === 'hint') r = HWE.hint(g, seat, act.word, act.sim);
+    else if (act.type === 'endhint') { if (g.turn && g.turn.seat === seat) { HWE.endHintStage(g); r = { ok: true }; } }
+    else if (act.type === 'guess') r = HWE.guess(g, seat, act.word, !!act.extra);
+    if (r && !r.ok) { toast(r.err, true); return; }
+    renderHw();
+    hwKickAI();
+  }
+
+  /* ---- 진행 ---- */
+  function hwTickCore(now) {
+    const g = HWA.on ? HWA.game : (MAR.auth && MAR.auth.g);
+    if (!g || g.phase === 'over') return false;
+    let changed = false;
+    if (g.phase === 'word' && g.wordUntil && now >= g.wordUntil) { HWE.autoAssignWords(g); HWE.beginTurns(g); changed = true; }
+    else if (g.phase === 'hint' && g.hintUntil && now >= g.hintUntil) { HWE.endHintStage(g); changed = true; }
+    else if (g.phase === 'guess' && g.guessUntil && now >= g.guessUntil) { HWE.resolveGuesses(g); changed = true; }
+    else if (g.phase === 'reveal' && g.nextAt && now >= g.nextAt) { HWE.next(g); changed = true; }
+    return changed;
+  }
+
+  function hwKickAI() {
+    const g = HWA.game;
+    if (!g || HWA.ended || !HWA.on) return;
+    if (g.phase === 'word') {
+      g.order.forEach((s2) => { if (s2 !== 's1' && !g.submitted[s2]) HWE.setWord(g, s2, HWE.aiWord()); });
+    }
+    renderHw();
+    if (g.phase === 'over') { finishHwAI(); return; }
+    /* 사람(나)의 정답 제출이 모두 끝났으면 바로 공개 */
+    if (g.phase === 'guess' && g.turn) {
+      const all = g.turn.guessSeats.every((s2) => (g.turn.guesses || {})[s2]);
+      if (all) { HWE.resolveGuesses(g); renderHw(); }
+    }
+    if (g.phase === 'reveal') { /* tick이 넘긴다 */ }
+  }
+
+  function hwAITick(now) {
+    const g = HWA.game;
+    if (!g || HWA.ended || !HWA.on) return;
+    let acted = false;
+    /* AI는 자기 히든 워드를 바로 정한다 — 내가 적으면 곧바로 시작 */
+    if (g.phase === 'word') {
+      g.order.forEach((s2) => {
+        if (s2 !== 's1' && !g.submitted[s2]) { HWE.setWord(g, s2, HWE.aiWord()); acted = true; }
+      });
+      if (g.phase !== 'word') { renderHw(); return; }
+    }
+    if (hwTickCore(now)) acted = true;
+    if (g.phase === 'hint' && g.turn && g.turn.seat !== 's1') {
+      const key = `${g.round}:${g.turn.seat}:${g.turn.stage}`;
+      if (HWA.stageKey !== key) { HWA.stageKey = key; HWA.hintAt = now + 700 + Math.random() * 700; }
+      if (now >= HWA.hintAt) {
+        const a = HWE.aiHint(g, g.turn.seat, HWA.level);
+        if (a) { HWE.hint(g, g.turn.seat, a.word); acted = true; }
+        HWA.hintAt = now + 1200 + Math.random() * 1500;
+      }
+    } else if (g.phase === 'guess' && g.turn) {
+      const key = `${g.round}:${g.turn.seat}:${g.turn.stage}`;
+      g.turn.guessSeats.forEach((s2, i) => {
+        if (s2 === 's1' || (g.turn.guesses || {})[s2]) return;
+        const at = (HWA.guessAt[key] || (HWA.guessAt[key] = now + 900 + Math.random() * 600)) + i * 780;
+        if (now >= at) {
+          const a = HWE.aiGuess(g, s2, HWA.level);
+          if (a) { HWE.guess(g, s2, a.word, false); acted = true; }
+        }
+      });
+      const all = g.turn.guessSeats.every((s2) => (g.turn.guesses || {})[s2]);
+      if (all) { HWE.resolveGuesses(g); acted = true; }
+    }
+    if (acted) renderHw();
+    if (g.phase === 'over') finishHwAI();
+  }
+
+  function hwHostTick(now) {
+    const a = MAR.auth, g = a && a.g;
+    if (!g || g.phase === 'over') return;
+    if (hwTickCore(now)) mBroadcast();
+  }
+
+  function startHwAI(opts) {
+    if (!ACC) return showAccountScreen();
+    const o = opts || {};
+    mLeave(true);
+    MAR.room = null;
+    const ai = clamp(o.ai || 3, 2, 4);
+    HWA.on = true; HWA.ai = ai; HWA.level = o.level || 'normal';
+    HWA.recorded = false; HWA.ended = false; HWA.myWord = ''; HWA.myGuessKey = '';
+    HWA.stageKey = ''; HWA.hintAt = 0; HWA.guessAt = {}; HWA.extraOpen = false;
+    HWA.sig = ''; HWA.actSig = '';
+    MPREV.hw = null;
+    pieceSyncReset('hw');
+    const seats = [{ seat: 's1', nick: ACC.nick }];
+    for (let i = 0; i < ai; i++) seats.push({ seat: 's' + (i + 2), nick: 'AI ' + (i + 1) });
+    HWA.game = HWE.createGame(seats);
+    go('scHw');
+    renderHw();
+    if (PROF && !PROF.hwTutoSeen) openMTuto('hw', 0, () => hwAITick(Date.now()));
+  }
+
+  function finishHwAI() {
+    const g = HWA.game;
+    if (!g || !g.over || HWA.ended) return;
+    HWA.ended = true;
+    renderHw();
+    if (!HWA.recorded) { HWA.recorded = true; mRecordMine(); }
+    sfx.over();
+    setTimeout(() => { if (HWA.on && HWA.game && HWA.game.over) mShowResult(); }, 900);
+  }
+
+  /* ---- 전적 · 결과 · 복기 · 통계 ---- */
+  function recordHw(mode, v, seat) {
+    if (!PROF || !v || !v.over) return;
+    const t = PROF.hw;
+    const rows = v.over.ranking || [];
+    const mine = rows.find((r) => r.seat === seat);
+    if (!mine) return;
+    t.played += 1;
+    if (mine.rank === 1) t.wins += 1;
+    if (mine.rank <= 3) t.top3 += 1;
+    t.pointSum = (t.pointSum | 0) + mine.points;
+    if (mine.points > (t.bestPoints | 0)) t.bestPoints = mine.points;
+    const log = v.log || [];
+    t.hinted = (t.hinted | 0) + log.filter((e) => e.type === 'hint' && e.seat === seat).length;
+    t.correct = (t.correct | 0) + log.filter((e) => e.type === 'reveal' && (e.correct || []).indexOf(seat) >= 0).length;
+    const bestSim = log.filter((e) => e.type === 'hint').reduce((m, e) => Math.max(m, Number(e.sim) || 0), 0);
+    if (bestSim > (t.bestSim | 0)) t.bestSim = Math.round(bestSim * 10) / 10;
+    if (mine.rank === 1) { t.streak = (t.streak | 0) + 1; t.bestStreak = Math.max(t.bestStreak | 0, t.streak); }
+    else t.streak = 0;
+    t.recent.unshift({
+      m: mode, rank: mine.rank, pts: mine.points, at: Date.now(), p: v.order.length,
+      rounds: v.over.rounds | 0,
+      names: Object.assign({}, v.names),
+      rows: rows.map((r) => ({ seat: r.seat, nick: r.nick, pts: r.points, rank: r.rank, words: r.words || [] })),
+      turns: log.filter((e) => e.type === 'turn').map((e) => ({
+        seat: e.seat,
+        word: (log.find((x) => x.type === 'reveal' && x.seat === e.seat && x.round === e.round) || {}).word || '',
+      })),
+      hints: log.filter((e) => e.type === 'hint').map((e) => ({ seat: e.seat, w: e.word, s: e.sim })),
+      reveals: log.filter((e) => e.type === 'reveal').map((e) => ({ seat: e.seat, word: e.word, ok: (e.correct || []).slice(), gain: Object.assign({}, e.gained) })),
+    });
+    t.recent = t.recent.slice(0, 10);
+    saveProfile();
+    if (mine.rank === 1) grantPiece(2, '히든 워드 우승');
+    if (screen === 'scHome') renderHome();
+  }
+
+  function showHwResult(v, seat) {
+    if (!v || !v.over) return;
+    const rows = v.over.ranking || [];
+    const mine = rows.find((r) => r.seat === seat);
+    const hero = $('#hwResHero');
+    if (hero) hero.className = 'result-hero hw-res-hero' + (mine && mine.rank === 1 ? ' win' : '');
+    $('#hwResBadge').textContent = mine ? (mine.rank === 1 ? '1위 · 우승' : mine.rank + '위') : '종료';
+    $('#hwResTitle').textContent = mine ? `${mine.points}점` : '—';
+    $('#hwResSub').textContent = `${v.order.length}인 · ${v.over.rounds}라운드`;
+    const t = PROF.hw;
+    const lines = [
+      { lab: '내 히든 워드', val: mine && (mine.words || []).length ? mine.words.join(' · ') : '—' },
+      { lab: '정답 적중', val: `${t.correct | 0}회`, cls: '' },
+      { lab: '통산 우승', val: `${t.wins} / ${t.played}판`, cls: '' },
+      { lab: '보유 피스', val: `${pieceCount()}개`, cls: '' },
+    ];
+    $('#hwResBody').innerHTML = `<div class="ma-ranks">${rows.map((r) => `<div class="ma-rank ${r.seat === seat ? 'me' : ''}">
+        <span class="mr1">${r.rank}</span>
+        <span class="mr2"><b>${esc(r.nick)}${r.seat === seat ? ' (나)' : ''}</b><span>${(r.words || []).length ? '단어 ' + esc((r.words || []).join(', ')) : ''}</span></span>
+        <span class="mr3"></span>
+        <span class="mr4">${r.points}점</span>
+      </div>`).join('')}</div>
+      ${lines.map((l) => `<div class="rb-line ${l.cls || ''}"><span>${l.lab}</span><b>${esc(l.val)}</b></div>`).join('')}`;
+    const rv = $('#hwResReview');
+    if (rv) rv.hidden = false;
+    openModal('modalHwResult');
+    sfx.over();
+  }
+
+  function openHwReview(rec) {
+    if (!rec) return;
+    const head = $('#reviewHead');
+    const body = $('#reviewBody');
+    const names = rec.names || {};
+    if (head) head.textContent = `히든 워드 복기 · ${rec.rounds}라운드`;
+    const rows = (rec.rows || []).slice().sort((x, y) => (x.rank | 0) - (y.rank | 0));
+    const hints = rec.hints || [];
+    const reveals = rec.reveals || [];
+    if (body) {
+      body.innerHTML = `<div class="ma-ranks">${rows.map((r) => `<div class="ma-rank ${r.rank === 1 ? 'top' : ''}">
+          <span class="mr1">${r.rank}</span>
+          <span class="mr2"><b>${esc(r.nick || '')}</b><span>${esc((r.words || []).join(' · '))}</span></span>
+          <span class="mr3"></span><span class="mr4">${r.pts}점</span></div>`).join('')}</div>
+        <div class="rv-list">${reveals.map((x, i) => `<div class="rv-row">
+          <span class="rv-r">${i + 1}</span>
+          <span class="rv-mid"><b>${esc(x.word)}</b> <em class="dim">· ${esc(names[x.seat] || '')}님의 히든 워드</em>
+            <span class="rv-hints">${hints.filter((h) => h.seat === x.seat).map((h) => `${esc(h.w)} ${(Number(h.s) || 0).toFixed(1)}%`).join(' · ')}</span></span>
+          <span class="rv-res">${(x.ok || []).length ? '정답 ' + (x.ok || []).map((s2) => esc(names[s2] || s2)).join(', ') : '아무도 못 맞힘'}</span>
+        </div>`).join('')}</div>`;
+    }
+    openModal('modalReview');
+  }
+
+  function statBlocksHw() {
+    const t = PROF.hw;
+    const rate = t.played ? Math.round((t.wins / t.played) * 100) : 0;
+    const rows = [];
+    rows.push(`<div class="st-hero">
+      <div class="st-cell"><span>총 판수</span><b>${t.played}</b></div>
+      <div class="st-cell"><span>우승</span><b>${t.wins}</b></div>
+      <div class="st-cell"><span>승률</span><b>${rate}%</b></div>
+      <div class="st-cell"><span>최고 승점</span><b>${t.bestPoints | 0}</b></div>
+    </div>`);
+    rows.push(`<div class="st-block"><h3>플레이 <em>힌트 · 정답</em></h3>
+      <div class="st-hero">
+        <div class="st-cell"><span>낸 힌트</span><b>${t.hinted | 0}</b></div>
+        <div class="st-cell"><span>정답 적중</span><b>${t.correct | 0}</b></div>
+        <div class="st-cell"><span>최고 유사도 힌트</span><b>${t.bestSim ? (t.bestSim | 0) + '%' : '—'}</b></div>
+        <div class="st-cell"><span>현재 연승</span><b>${t.streak | 0}</b></div>
+      </div></div>`);
+    rows.push(`<div class="st-block"><h3>최근 경기</h3>
+      <div class="st-recent">${(t.recent || []).length ? t.recent.map((r) => `<div class="st-rec">
+        <span class="sr-r ${r.rank === 1 ? 'w' : 'l'}">${r.rank}위</span>
+        <span class="sr-m">${r.m === 'ai' ? 'AI' : '다인전'} · ${r.p}인</span>
+        <span class="sr-s">${r.pts}점</span>
+        <span class="sr-at">${fmtAt(r.at)}</span>
+        <button class="sr-rev" type="button" data-hwreview="${t.recent.indexOf(r)}">복기</button>
+      </div>`).join('') : '<div class="st-empty">아직 기록이 없습니다.</div>'}</div></div>`);
+    setTimeout(() => {
+      document.querySelectorAll('[data-hwreview]').forEach((b) => {
+        b.onclick = () => { const r = (PROF.hw.recent || [])[Number(b.dataset.hwreview)]; if (r) openHwReview(r); };
+      });
+    }, 0);
+    return rows.join('');
+  }
+
+  let hwTutoStep = 0, hwTutoAfter = null;
+  function renderHwTuto() {
+    const st = HW_TUTO[hwTutoStep];
+    $('#hwTutoBody').innerHTML = st.body;
+    $('#hwTutoStep').textContent = (hwTutoStep + 1) + ' / ' + HW_TUTO.length;
+    $('#hwTutoDots').innerHTML = HW_TUTO.map((_, i) => `<i class="${i === hwTutoStep ? 'on' : ''}"></i>`).join('');
+    $('#hwTutoPrev').disabled = hwTutoStep === 0;
+    $('#hwTutoNext').textContent = hwTutoStep === HW_TUTO.length - 1 ? '시작하기' : '다음';
+  }
+  function endHwTuto() {
+    closeModal('modalHwTuto');
+    if (PROF) { PROF.hwTutoSeen = true; saveProfile(); }
+    sfx.tap();
+    const cb = hwTutoAfter; hwTutoAfter = null;
+    if (cb) cb();
+  }
+
+  /* ---------------------------------------------------------
+     피스 교환 · 설정(선택: Gemini API 키)
+     --------------------------------------------------------- */
+  function openPieceShop(game, onDone) {
+    const body = $('#pieceBody');
+    if (!body) return;
+    const P = pieceCount();
+    const SPEC = game === 'hs'
+      ? { title: '피스로 칩 바꾸기', unit: 1, max: 5, base: '기본 30칩', desc: '피스 1개 = 보너스 1칩 · 최대 5개' }
+      : { title: '피스로 칩 사기', unit: 5, max: 2, base: '기본 50칩', desc: '피스 1개 = 보너스 5칩 · 최대 2개' };
+    let n = 0;
+    const paint = () => {
+      const chips = n * SPEC.unit;
+      body.innerHTML = `<p class="hintline" style="margin:0 0 10px">${SPEC.title} — ${esc(SPEC.desc)}<br>
+        ${PIECE_LABEL[game] || ''}은(는) <b>${SPEC.base}</b>으로 시작합니다. 교환한 피스는 계정에서 차감됩니다.</p>
+        <div class="mahc-row" style="justify-content:space-between"><span>보유 피스</span><b>${P}</b><span class="dim">보너스 +${chips}칩</span></div>
+        <div class="mahc-bids" style="justify-content:flex-start;margin-top:12px">
+          ${Array.from({ length: SPEC.max + 1 }, (_, i) => `<button type="button" class="maact ${i === n ? 'take' : 'pass'}" data-n="${i}" ${i > P ? 'disabled' : ''}>${i === 0 ? '사용 안 함' : i + '피스 → +' + (i * SPEC.unit) + '칩'}</button>`).join('')}
+        </div>
+        <div class="rowbtns" style="border:0;padding:14px 0 0">
+          <button class="btn ghost" id="pieceSkip" type="button">그냥 시작</button>
+          <button class="btn primary" id="pieceGo" type="button" ${n > P ? 'disabled' : ''}>${n ? n + '피스 사용하고 시작' : '시작'}</button>
+        </div>`;
+      $$('#pieceBody [data-n]').forEach((b) => {
+        b.onclick = () => { n = Number(b.dataset.n); sfx.tap(); paint(); };
+      });
+      if ($('#pieceSkip')) $('#pieceSkip').onclick = () => { closeModal('modalPiece'); sfx.tap(); onDone(0); };
+      if ($('#pieceGo')) $('#pieceGo').onclick = () => {
+        if (n > 0 && !spendPieces(n)) { toast('피스가 부족합니다.', true); return; }
+        closeModal('modalPiece');
+        sfx.tap();
+        onDone(n);
+      };
+    };
+    paint();
+    openModal('modalPiece');
+  }
+
+  const HW_KEY_LS = 'minigame.geminiKey';
+  function geminiKey() {
+    try { return localStorage.getItem(HW_KEY_LS) || ''; } catch (e) { return ''; }
+  }
+  function openSettings() {
+    const body = $('#accountBody');
+    const body2 = $('#pieceBody');
+    const key = geminiKey();
+    const html = `<div class="st-block"><h3>히든 워드 · 유사도 엔진</h3>
+      <p class="hintline" style="margin:0 0 10px">기본은 <b>내장 엔진</b>으로 동작합니다. <b>Gemini API 키</b>를 넣으면 더 넓은 문맥 판단을 함께 씁니다(선택). 키는 <b>이 브라우저</b>에만 저장되고 코드에는 들어가지 않습니다.</p>
+      <label class="field"><span>Gemini API 키 (선택)</span>
+        <input id="gemKeyIn" type="password" maxlength="120" placeholder="AIza…" value="${esc(key)}" autocomplete="off">
+      </label>
+      <p class="cp-msg" id="gemMsg" role="status"></p>
+      <div class="rowbtns" style="border:0;padding:8px 0 0">
+        <button class="btn ghost" id="gemClear" type="button">키 지우기</button>
+        <button class="btn primary" id="gemSave" type="button">저장</button>
+      </div>
+      <div class="st-block" style="margin-top:14px"><h3>피스</h3>
+        <p class="hintline">보유 <b>${pieceCount()}개</b> · 1대1 승리 <b>+1</b>, 다인전 1위 <b>+2</b>, 히든 워드 우승 <b>+2</b></p>
+        <ul class="tuto-list">
+          <li><i>1</i><span><b>HIT, STAY</b> — 시작 전 피스 1개로 1칩(최대 5개)을 더 받습니다.</span></li>
+          <li><i>2</i><span><b>시드 포커</b> — 칩이 0이 되면 피스 1개로 3칩을 충전합니다.</span></li>
+          <li><i>3</i><span><b>마이너스 경매 2</b> — 칩이 없을 때 피스 1개로 낙찰을 거부하고, 히든 큐브 경매에서 피스로 입찰합니다.</span></li>
+          <li><i>4</i><span><b>히든 워드</b> — 정답을 하나 더 적을 수 있습니다(문제당 1회).</span></li>
+          <li><i>5</i><span><b>양면포커</b> — 시작 전 피스 1개로 5칩을 더 받습니다(최대 2개).</span></li>
+        </ul></div></div>`;
+    if (body2) {
+      body2.innerHTML = html;
+      bindGem();
+    } else if (body) {
+      body.innerHTML = html;
+      bindGem();
+    }
+    function bindGem() {
+      if ($('#gemSave')) $('#gemSave').onclick = () => {
+        const v = ($('#gemKeyIn').value || '').trim();
+        try { if (v) localStorage.setItem(HW_KEY_LS, v); else localStorage.removeItem(HW_KEY_LS); } catch (e) { /* ignore */ }
+        if ($('#gemMsg')) $('#gemMsg').textContent = v ? '저장했습니다 — 히든 워드 유사도가 Gemini를 함께 씁니다.' : '키를 비웠습니다 — 내장 엔진만 씁니다.';
+        sfx.tap();
+      };
+      if ($('#gemClear')) $('#gemClear').onclick = () => {
+        try { localStorage.removeItem(HW_KEY_LS); } catch (e) { /* ignore */ }
+        if ($('#gemKeyIn')) $('#gemKeyIn').value = '';
+        if ($('#gemMsg')) $('#gemMsg').textContent = '키를 지웠습니다.';
+      };
+    }
+    openModal('modalPiece');
+  }
+
+  /* =========================================================
      다인전 (a27) — 〈시간 경매〉 · 〈HIT, STAY〉
      · 시간 경매는 실시간 홀드 — 방장이 시각을 권위로 판정한다
      ========================================================= */
@@ -5870,15 +7027,16 @@
   const HSE = window.HS;
   const TA_RULES_SHORT = `<b>시간 경매</b>
     <span>각자 <b>120초</b> 보유 · 총 <b>8라운드</b> · 3~8인</span>
-    <span><b>입찰</b> 버튼을 누르고 버티는 동안 내 시간이 실시간으로 깎입니다 — 떼면 확정</span>
-    <span>다른 사람은 <b>입찰 중 / 포기</b>만 보입니다 · 라운드 최다 사용자가 <b>+1점</b></span>`;
+    <span>카운트다운 동안 <b>버튼을 잡고 대기</b> → 차감 시작 (떼면 포기) · 떼면 그 시간으로 확정</span>
+    <span>진행 중에는 <b>경과 시간만</b> 공개 · 내 잔여 시간은 라운드 뒤 확인 · 0.1초까지 같으면 <b>유찰</b></span>`;
+
   const HS_RULES_SHORT = `<b>HIT, STAY</b>
     <span>카드 35장(7~-1) · 시작 <b>30칩</b> · 3~6인 · 기본 베팅 1칩(10라운드마다 +1)</span>
     <span>주사위 <b>한계 숫자 5~12</b> → 3장 받고 1장 공개 → <b>콜·레이즈·포기</b></span>
     <span><b>HIT</b>(한 장 더) / <b>STAY</b> → 2차 베팅 → 한계에 가장 가까운 사람 승리</span>`;
 
   function mScreenOf(g) {
-    return g === 'sp' ? 'scSp' : g === 'ta' ? 'scTa' : g === 'hs' ? 'scHs' : 'scMa';
+    return g === 'sp' ? 'scSp' : g === 'ta' ? 'scTa' : g === 'hs' ? 'scHs' : g === 'hw' ? 'scHw' : 'scMa';
   }
 
   /** 100ms 실시간 틱 — AI 대전과 방장 권위 판정을 함께 돌린다 */
@@ -5886,8 +7044,10 @@
     const now = Date.now();
     if (TAA.on) taAITick(now);
     if (HSA.on) hsAITick(now);
+    if (HWA.on) hwAITick(now);
     if (MAR.host && MAR.auth && MAR.auth.status === 'playing') {
       if (MAR.auth.game === 'ta') taHostTick(now);
+      if (MAR.auth.game === 'hw') hwHostTick(now);
       else if (MAR.auth.game === 'hs') hsHostTick(now);
     }
   }
@@ -5914,7 +7074,7 @@
         out.mySpent = TAE.liveSpent(g, MAR.seat, Date.now());
         out.myHolding = !!g.holding[MAR.seat];
         out.myFrozen = !!g.frozen[MAR.seat];
-        out.canPress = g.phase === 'auction' && !g.holding[MAR.seat] && !g.frozen[MAR.seat] && (g.left[MAR.seat] | 0) > 0;
+        out.canPress = (g.phase === 'auction' || g.phase === 'intro') && !g.holding[MAR.seat] && !g.frozen[MAR.seat] && (g.left[MAR.seat] | 0) > 0;
       }
     } else if (MAR.myTime) {
       const t = MAR.myTime;
@@ -5940,43 +7100,53 @@
     if (!v) return;
     const names = v.names || {};
     const seat = v.seat || 's1';
-    const now = v.now || Date.now();
     const me = seat && !v.spec ? seat : null;
     const prev = MPREV.ta;
+    const reveal = v.phase === 'reveal' || v.phase === 'over';
+    const res = v.result || null;
 
     $('#taRoom').textContent = TAA.on ? 'AI 다인전' : (MAR.room ? MAR.room.name : '시간 경매');
     $('#taMode').textContent = TAA.on ? `시간 경매 · AI ${LEVEL_NAME[TAA.level]}` : (v.spec ? '관전' : `다인전 · ${v.order.length}명`);
     const sp = $('#taSpec');
     if (sp) { sp.hidden = !((v.specs | 0) > 0); if (v.specs > 0) sp.textContent = '👀 ' + v.specs; }
     $('#taRound').textContent = v.phase === 'over' ? '경기 종료' : `ROUND ${v.round} / ${v.total}`;
-    if ($('#taMyPill')) $('#taMyPill').textContent = me ? `내 시간 ${taFmt(v.myLeft)}초` : '관전 중';
+    if ($('#taMyPill')) {
+      $('#taMyPill').textContent = !me ? '관전 중'
+        : reveal && v.myLeft != null ? `내 시간 ${taFmt(v.myLeft)}초`
+          : v.phase === 'over' ? '내 시간 —' : '내 시간 비공개';
+      $('#taMyPill').classList.toggle('secret', !!me && !reveal && v.phase !== 'over');
+    }
 
-    /* 좌석 */
+    /* 좌석 — 남의 참여 여부는 보이지 않는다 */
     const box = $('#taSeats');
     if (box) {
-      const sig = v.order.map((sid) => `${sid}:${v.holding[sid] ? 1 : 0}${v.frozen[sid] ? 1 : 0}${v.points[sid]}:${(v.result && v.result.winner === sid) ? 1 : 0}:${v.phase}`).join('|')
-        + `|${v.phase === 'reveal' && me ? 1 : 0}`;
+      const sig = v.order.map((sid) => `${sid}:${v.phase}:${v.points[sid]}:${reveal && res && res.winner === sid ? 1 : 0}`).join('|')
+        + `|${me || ''}|${reveal && res ? res.best : 0}`;
       if (box.dataset.sig !== sig) {
         box.dataset.sig = sig;
         box.innerHTML = v.order.map((sid) => {
           const isMe = sid === seat && !v.spec;
-          const holding = !!v.holding[sid];
-          const frozen = !!v.frozen[sid];
-          const left = sid === seat ? (v.myLeft | 0) : null;
-          const out = left != null && left <= 0 && !holding;
-          const winNow = v.phase === 'reveal' && v.result && v.result.winner === sid;
-          const stateTx = holding ? '입찰 중' : (v.phase === 'auction' ? (frozen ? '포기' : '대기') : '—');
-          const sub = sid === seat
-            ? (left == null ? '관전' : `남은 ${taFmt(left)}초`)
-            : (v.phase === 'reveal' && v.spent ? `이번 라운드 ${taFmt(v.spent[sid])}초` : '시간 비공개');
-          return `<div class="taseat ${isMe ? 'me' : ''} ${holding ? 'live' : ''} ${frozen && !holding ? 'out' : ''} ${winNow ? 'win' : ''}" data-seat="${sid}">
+          let tag = '', sub = '', cls = '';
+          if (reveal) {
+            if (res && res.winner === sid) { tag = '낙찰'; sub = `${taFmt((res.spent || {})[sid] | 0)}초`; cls = 'win'; }
+            else if (res && res.void && (res.tied || []).indexOf(sid) >= 0) { tag = '동률'; sub = '유찰'; cls = 'void'; }
+            else if (isMe && v.spent && v.spent[sid] != null) { tag = '내 기록'; sub = `${taFmt(v.spent[sid] | 0)}초 · 남은 ${taFmt((v.lefts || {})[sid] | 0)}초`; }
+            else { tag = '—'; sub = '비공개'; }
+          } else if (isMe) {
+            if (v.myHolding) { tag = v.myArmed ? '잡고 대기' : '버티는 중'; sub = v.myArmed ? '카운트다운이 끝나면 차감 시작' : '손 떼면 확정'; cls = 'live'; }
+            else if (v.myFrozen) { tag = '포기'; sub = '이번 라운드 제외'; cls = 'out'; }
+            else { tag = '대기'; sub = v.phase === 'intro' ? '버튼을 누르고 대기' : '버튼을 누르면 참여'; }
+          } else {
+            tag = v.phase === 'intro' ? '준비' : '경매 중';
+            sub = '참여 비공개';
+          }
+          return `<div class="taseat ${isMe ? 'me' : ''} ${cls}" data-seat="${sid}">
             <div class="ts-top">
               <span class="ts-nm">${esc(names[sid] || sid)}${isMe ? ' (나)' : ''}</span>
               <span class="ts-pts">${v.points[sid] | 0}점</span>
             </div>
-            <div class="ts-state"><i class="ts-dot"></i>${stateTx}${winNow ? ' · 이번 라운드 승리' : ''}</div>
+            <div class="ts-state"><i class="ts-dot"></i>${tag}${isMe && v.myHolding && !v.myArmed ? ' · 손 떼면 확정' : ''}</div>
             <div class="ts-sub">${sub}</div>
-            ${isMe && !v.spec ? `<div class="ts-bar"><i style="width:${Math.max(0, Math.min(100, ((left | 0) / (v.startMs || 120000)) * 100))}%"></i></div>` : ''}
           </div>`;
         }).join('');
       }
@@ -5995,83 +7165,91 @@
           const el = $('#taIntroCount');
           el.style.animation = 'none'; void el.offsetWidth; el.style.animation = '';
         }
+        if ($('#taIntroSub')) {
+          $('#taIntroSub').textContent = v.myHolding ? '잡고 있습니다 · 떼면 이번 라운드 포기'
+            : v.myFrozen ? '이번 라운드는 포기했습니다' : '버튼을 누른 채 대기 · 떼면 포기';
+        }
         if (prev && prev.round !== v.round) taSfxRound();
       }
     }
 
-    /* 내 시간 게이지 */
-    if ($('#taTimeNum')) $('#taTimeNum').textContent = me ? taFmt(v.myLeft) : '—';
+    /* 전광판 — 진행 중에는 경과 시간만 크게 보인다 */
+    const elapsed = v.phase === 'auction' ? (v.roundMs | 0) : (reveal && res ? (res.best | 0) : 0);
+    if ($('#taTimeNum')) {
+      $('#taTimeNum').textContent = v.phase === 'intro'
+        ? String(Math.max(1, Math.ceil((v.introMs || 0) / 1000)))
+        : taFmt(elapsed);
+    }
+    const clockLab = $('#taTimeLab');
+    if (clockLab) clockLab.textContent = v.phase === 'intro' ? '준비' : (reveal ? '낙찰 시간' : '초 · 경과');
     if ($('#taRoundLab')) {
       const lab = v.phase === 'over' ? '경기 종료'
         : v.phase === 'reveal' ? `ROUND ${v.round} 결과`
           : v.phase === 'intro' ? `ROUND ${v.round} 준비`
-            : `ROUND ${v.round} · ${v.myHolding ? '입찰 중' : v.myFrozen ? '마감' : '입찰'}`;
+            : `ROUND ${v.round} · ${v.myHolding ? '버티는 중' : v.myFrozen ? '포기' : '입찰'}`;
       $('#taRoundLab').textContent = lab;
-      $('#taRoundLab').classList.toggle('win', v.phase === 'reveal' && v.result && v.result.winner === seat);
+      $('#taRoundLab').classList.toggle('win', reveal && !!res && res.winner === seat);
+      $('#taRoundLab').classList.toggle('void', reveal && !!res && !!res.void);
     }
     if ($('#taRing')) {
-      const pct = me ? Math.max(0, Math.min(100, ((v.myLeft | 0) / (v.startMs || 120000)) * 100)) : 0;
+      const pct = v.phase === 'auction'
+        ? Math.max(0, Math.min(100, 100 - ((v.capMs | 0) / TAE.ROUND_CAP_MS) * 100))
+        : (reveal ? 100 : 0);
       $('#taRing').style.setProperty('--p', String(pct));
       const cl = $('#taClock');
-      if (cl) { cl.classList.toggle('low', pct <= 18); cl.classList.toggle('holding', !!v.myHolding); }
-    }
-    /* 내 자리 표시는 매 틱 갱신 */
-    {
-      const mineCell = box && seat ? box.querySelector(`[data-seat="${seat}"]`) : null;
-      if (mineCell) {
-        const sub = mineCell.querySelector('.ts-sub');
-        if (sub && !v.spec) sub.textContent = `남은 ${taFmt(v.myLeft)}초`;
-        const bar = mineCell.querySelector('.ts-bar i');
-        if (bar) bar.style.width = Math.max(0, Math.min(100, ((v.myLeft | 0) / (v.startMs || 120000)) * 100)) + '%';
-        const stEl = mineCell.querySelector('.ts-state');
-        if (stEl && v.phase === 'auction') {
-          stEl.innerHTML = `<i class="ts-dot"></i>${v.myHolding ? '입찰 중' : (v.myFrozen ? '포기' : '대기')}`;
-        }
-      }
+      if (cl) { cl.classList.toggle('low', false); cl.classList.toggle('holding', !!(v.myHolding && v.phase === 'auction')); }
     }
     if ($('#taCapFill')) {
-      const pct = v.phase === 'auction' ? Math.max(0, Math.min(100, ((v.capMs | 0) / (TAE.ROUND_CAP_MS)) * 100)) : 0;
+      const pct = v.phase === 'auction' ? Math.max(0, Math.min(100, ((v.capMs | 0) / TAE.ROUND_CAP_MS) * 100)) : 0;
       $('#taCapFill').style.width = pct + '%';
       const tx = $('#taCapTx');
-      if (tx) tx.textContent = v.phase === 'auction' ? `라운드 ${taFmt(v.capMs)}초 남음` : (v.phase === 'intro' ? '라운드 준비' : '라운드 종료');
+      if (tx) tx.textContent = v.phase === 'auction' ? `라운드 ${taFmt(v.capMs)}초 남음`
+        : v.phase === 'intro' ? '라운드 준비' : '라운드 종료';
     }
     if ($('#taSpentNow')) {
-      $('#taSpentNow').textContent = v.myHolding ? `이번 라운드 ${taFmt(v.mySpent)}초 · 버티는 중` : `이번 라운드 ${taFmt(v.mySpent || 0)}초`;
+      $('#taSpentNow').textContent = v.phase === 'intro'
+        ? (v.myHolding ? '잡고 대기 — 아직 차감 전' : '아직 차감 전')
+        : v.myHolding ? '버티는 중 · 뗀 만큼 확정' : (reveal ? '' : '이번 라운드 기록은 종료 후 공개');
     }
-    /* 버티는 동안 미세한 째깍 */
-    if (v.myHolding) {
-      const beat = Math.floor((v.mySpent | 0) / 200);
+    if (v.myHolding && v.phase === 'auction') {
+      const beat = Math.floor((v.roundMs | 0) / 200);
       if (TAA.beat !== beat) { TAA.beat = beat; tone(1460, 0.018, 'square', 0.005); }
     } else TAA.beat = -1;
 
-    /* 라운드 결과 */
-    const res = $('#taRoundRes');
-    if (res) {
-      if (v.phase === 'reveal' && v.result) {
-        const r = v.result;
-        const rows = v.order.slice().sort((a, b) => (r.spent[b] | 0) - (r.spent[a] | 0));
-        res.hidden = false;
-        res.innerHTML = `<div class="tr-head"><span>ROUND ${r.round} 결과</span><span>가장 많이 쓴 사람 +1점</span></div>
-          ${rows.map((sid) => `<div class="tr-row ${r.winner === sid ? 'win' : ''}">
-            <span>${esc(names[sid] || sid)}${sid === seat ? ' (나)' : ''}${r.winner === sid ? ' · 승리' : ''}</span>
-            <span class="tr-v">${taFmt(r.spent[sid] | 0)}초</span>
-            <span class="tr-p">${r.points[sid] | 0}점</span>
-          </div>`).join('')}`;
+    /* 라운드 결과 — 낙찰자만 공개 + 내 기록 */
+    const rbox = $('#taRoundRes');
+    if (rbox) {
+      if (reveal && res) {
+        const who = res.winner ? (names[res.winner] || res.winner) : '';
+        const mineSpent = v.spent && v.spent[seat] != null ? v.spent[seat] : null;
+        const mineLeft = v.lefts && v.lefts[seat] != null ? v.lefts[seat] : null;
+        rbox.hidden = false;
+        rbox.classList.toggle('void', !!res.void);
+        rbox.innerHTML = `<div class="tr-head"><span>ROUND ${res.round} ${res.void ? '유찰' : '낙찰'}</span>
+            <span>${res.void ? '동일 시간 — 아무도 못 받음' : who + ' +1점'}</span></div>
+          <div class="tr-body">
+            ${res.void
+              ? `<div class="tr-void">0.1초 단위까지 겹쳤습니다 · 이번 라운드 승리 표식은 <b>유찰</b>${(res.tied || []).length ? ` · ${(res.tied || []).map((s) => esc(names[s] || s)).join(', ')}` : ''}</div>`
+              : `<div class="tr-win"><b>${esc(who)}</b><span>${taFmt((res.spent || {})[res.winner] | 0)}초 사용</span></div>`}
+            ${mineSpent != null ? `<div class="tr-me">내 기록 · 이번 라운드 <b>${taFmt(mineSpent)}초</b>${mineLeft != null ? ` · 남은 시간 <b>${taFmt(mineLeft)}초</b>` : ''}</div>`
+              : '<div class="tr-me dim">내 이번 라운드 기록은 다음 결과에서 확인할 수 있습니다</div>'}
+          </div>`;
       } else {
-        res.hidden = true;
+        rbox.hidden = true;
+        rbox.classList.remove('void');
       }
     }
 
     /* 안내 문구 */
     const tl = $('#taTurnTx');
     if (tl) {
-      if (v.phase === 'over') tl.textContent = '8라운드가 끝났습니다 — 승점을 확인하세요';
-      else if (v.phase === 'intro') tl.textContent = '곧 입찰이 시작됩니다';
-      else if (v.phase === 'reveal') tl.textContent = v.result && v.result.tie ? '동률 — 먼저 그 시간에 도달한 사람이 승리' : '이번 라운드 결과';
-      else if (v.spec) tl.textContent = '관전 중입니다 · 남의 남은 시간은 보이지 않습니다';
+      if (v.phase === 'over') tl.textContent = '경기가 끝났습니다 — 승점과 남은 시간을 확인하세요';
+      else if (v.phase === 'intro') tl.textContent = '카운트다운 동안 버튼을 잡고 계세요 · 떼면 이번 라운드 포기';
+      else if (v.phase === 'reveal') tl.textContent = res && res.void ? '동일 시간 입찰 — 유찰입니다' : '이번 라운드 결과 · 낙찰자만 공개됩니다';
+      else if (v.spec) tl.textContent = '관전 중입니다 · 참여 여부와 남은 시간은 공개되지 않습니다';
       else if (v.myHolding) tl.textContent = '버티는 중 — 뗀 순간 입찰이 확정됩니다';
-      else if (v.myFrozen) tl.textContent = '이번 라운드 입찰을 마쳤습니다';
-      else tl.textContent = '마음이 정해지면 입찰 버튼을 누르고 버티세요';
+      else if (v.myFrozen) tl.textContent = '이번 라운드는 포기했습니다';
+      else tl.textContent = '버튼을 누르고 버티세요 · 0.1초까지 같으면 유찰';
     }
 
     /* 버튼 · 상태 */
@@ -6081,25 +7259,26 @@
       const holding = !!v.myHolding;
       hold.disabled = !(can || holding);
       hold.classList.toggle('holding', holding);
+      hold.classList.toggle('armed', holding && !!v.myArmed);
       hold.classList.toggle('done', !can && !holding);
-      hold.classList.toggle('armed', can && !holding);
       const t = hold.querySelector('.th-t');
       const s = hold.querySelector('.th-s');
-      if (t) t.textContent = holding ? '버티는 중…' : (v.phase === 'intro' ? '준비' : (v.myFrozen ? '입찰 마감' : '입찰'));
-      if (s) s.textContent = holding ? '손을 떼면 이 시간으로 확정' : (v.myFrozen && v.phase === 'auction' ? '이번 라운드는 끝났습니다' : '누르고 버티세요 · 뗀 만큼 확정');
+      if (t) t.textContent = v.phase === 'intro'
+        ? (holding ? '잡고 대기…' : '누르고 대기')
+        : holding ? '버티는 중…' : (v.myFrozen ? '마감' : '입찰');
+      if (s) s.textContent = v.phase === 'intro'
+        ? (holding ? '떼면 이번 라운드 포기' : '카운트다운이 끝나면 차감 시작')
+        : holding ? '손을 떼면 이 시간으로 확정' : (v.myFrozen ? '이번 라운드는 끝났습니다' : '누르고 버티세요 · 뗀 만큼 확정');
     }
     const stx = $('#taStatus');
     if (stx) {
       if (v.phase === 'over') stx.textContent = '경기가 끝났습니다';
       else if (v.spec) stx.textContent = '관전 중';
-      else if (v.phase === 'intro') stx.textContent = `ROUND ${v.round} 준비`;
-      else if (v.phase === 'reveal') stx.textContent = '잠시 뒤 다음 라운드';
-      else if (v.myHolding) stx.textContent = `${taFmt(v.mySpent)}초째 버티는 중`;
-      else {
-        const holdN = v.order.filter((x) => v.holding[x]).length;
-        const foldN = v.order.filter((x) => v.frozen[x] && !v.holding[x]).length;
-        stx.textContent = `입찰 중 ${holdN}명 · 포기 ${foldN}명 · 대기 ${Math.max(0, v.order.length - holdN - foldN)}명`;
-      }
+      else if (v.phase === 'intro') stx.textContent = `ROUND ${v.round} 준비 · 버튼을 잡고 대기`;
+      else if (v.phase === 'reveal') stx.textContent = res && res.void ? '유찰 — 아무도 표식을 받지 못했습니다' : '낙찰자만 공개됩니다';
+      else if (v.myHolding) stx.textContent = v.myArmed ? '차감을 기다리는 중' : '버티는 중';
+      else if (v.myFrozen) stx.textContent = '이번 라운드는 포기';
+      else stx.textContent = '버튼을 누르면 이번 라운드에 참여합니다';
     }
 
     /* 기록 */
@@ -6111,9 +7290,11 @@
         lp.dataset.sig = sig;
         lp.innerHTML = log.length ? log.slice().reverse().map((e) => `<div class="lp-row">
           <span class="lr-r">${e.round}R</span>
-          <span class="lr-mid">${e.winner ? `${esc(names[e.winner] || e.winner)} <b>+1점</b> <span class="dim">· ${taFmt((e.spent && e.spent[e.winner]) | 0)}초${e.tie ? ' · 동률' : ''}</span>` : '<span class="dim">아무도 시간을 쓰지 않음</span>'}</span>
+          <span class="lr-mid">${e.void ? '<b>유찰</b> <span class="dim">· 동일 시간 입찰</span>'
+            : e.winner ? `${esc(names[e.winner] || e.winner)} <b>+1점</b> <span class="dim">· ${taFmt((e.spent && e.spent[e.winner]) | 0)}초</span>`
+              : '<span class="dim">아무도 시간을 쓰지 않음</span>'}</span>
         </div>`).join('') : '<div class="lp-empty">아직 끝난 라운드가 없습니다.</div>';
-        if ($('#taNote')) $('#taNote').textContent = log.length ? `${log.length} / ${v.total} 라운드` : '승자 · 쓴 시간';
+        if ($('#taNote')) $('#taNote').textContent = log.length ? `${log.length} / ${v.total} 라운드` : '낙찰자 · 쓴 시간';
       }
     }
 
@@ -6130,7 +7311,7 @@
     }
 
     taFxFrom(v, prev);
-    MPREV.ta = { round: v.round, phase: v.phase, points: Object.assign({}, v.points), winner: v.result ? v.result.winner : null };
+    MPREV.ta = { round: v.round, phase: v.phase, points: Object.assign({}, v.points), winner: res ? res.winner : null, void: !!(res && res.void) };
     renderChat();
   }
 
@@ -6186,9 +7367,9 @@
     if (!g) return;
     const now = Date.now();
     if (act.type === 'hold') {
-      if (!g.holding[seat] && !g.frozen[seat] && g.phase === 'auction') { TAE.press(g, seat, now); taSfxHold(); }
+      if (!g.holding[seat] && !g.frozen[seat] && (g.phase === 'auction' || g.phase === 'intro')) { TAE.press(g, seat, now); taSfxHold(); }
     } else if (act.type === 'release') {
-      if (g.holding[seat]) { const r = TAE.release(g, seat, now); taSfxRelease(r.spent || 0); }
+      if (g.holding[seat]) { const r = TAE.release(g, seat, now); taSfxRelease(r.spent || 0); if (r.fold) toast('카운트다운에 손을 뗐습니다 · 이번 라운드 포기'); }
     }
     renderTa();
   }
@@ -6196,25 +7377,35 @@
   function taAITick(now) {
     const g = TAA.game;
     if (!g || TAA.ended || !TAA.on) return;
-    if (g.phase === 'intro' && now >= g.introUntil) {
-      TAE.beginAuction(g, now);
-      TAA.plan = {};
-      g.order.forEach((s) => {
-        if (s === 's1') return;
-        const target = TAE.aiTarget(g, s, TAA.level);
-        TAA.plan[s] = target > 0 ? { at: now + TAE.aiReact(TAA.level), target } : null;
-      });
-      taSfxRound();
-      renderTa();
+    /* 카운트다운 — AI도 버튼을 잡거나 손을 뗀다 */
+    if (g.phase === 'intro') {
+      if (TAA.armedRound !== g.round) {
+        TAA.armedRound = g.round;
+        TAA.plan = {};
+        g.order.forEach((s) => {
+          if (s === 's1') return;
+          if (!TAE.aiJoin(g, s, TAA.level)) { TAA.plan[s] = null; return; }
+          TAA.plan[s] = { target: TAE.aiTarget(g, s, TAA.level), releaseAt: 0 };
+          TAE.press(g, s, now);
+        });
+        renderTa();
+      }
+      if (now >= g.introUntil) {
+        TAE.beginAuction(g, now);
+        g.order.forEach((s) => {
+          const p = TAA.plan[s];
+          if (!p) return;
+          p.releaseAt = (g.roundAt || now) + p.target;
+        });
+        taSfxRound();
+        renderTa();
+      }
     }
     if (g.phase === 'auction') {
       g.order.forEach((s) => {
         const p = TAA.plan[s];
-        if (!p) return;
-        if (!g.holding[s] && !g.frozen[s] && now >= p.at) TAE.press(g, s, p.at);
-        if (g.holding[s] && now - (g.holdStart[s] || 0) >= p.target) {
-          TAE.release(g, s, (g.holdStart[s] || 0) + p.target);
-        }
+        if (!p || !p.releaseAt) return;
+        if (g.holding[s] && now >= p.releaseAt) TAE.release(g, s, p.releaseAt);
       });
       const before = g.phase;
       TAE.tick(g, now);
@@ -6224,6 +7415,7 @@
     }
     if (g.phase === 'reveal' && now >= (g.nextAt || 0)) {
       TAE.nextRound(g, now);
+      TAA.armedRound = -1;
       if (g.phase === 'over') { finishTaAI(); return; }
     }
     renderTa();
@@ -6564,7 +7756,8 @@
     MPREV.hs = null;
     const seats = [{ seat: 's1', nick: ACC.nick }];
     for (let i = 0; i < ai; i++) seats.push({ seat: 's' + (i + 2), nick: 'AI ' + (i + 1) });
-    HSA.game = HSE.createGame(seats);
+    HSA.game = HSE.createGame(seats, { bonus: { s1: Math.max(0, o.bonus | 0) } });
+    if (o.bonus) pieceSyncReset('hs');
     go('scHs');
     renderHs();
     if (PROF && !PROF.hsTutoSeen) openMTuto('hs', 0);
@@ -6722,7 +7915,8 @@
       TAE.tick(g, now);
       if (before === 'auction' && g.phase === 'reveal' && g.result) {
         const who = (a.seats.find((s) => s && s.seat === g.result.winner) || {}).nick || '';
-        if (who) chatSys(`ROUND ${g.result.round} — ${who} +1점 (${taFmt((g.result.spent || {})[g.result.winner] | 0)}초)`);
+        if (g.result.void) chatSys(`ROUND ${g.result.round} — 유찰 (동일 시간 입찰)`);
+        else if (who) chatSys(`ROUND ${g.result.round} — ${who} +1점 (${taFmt((g.result.spent || {})[g.result.winner] | 0)}초)`);
       }
     }
     if (g.phase === 'reveal' && now >= (g.nextAt || 0)) {
@@ -6783,7 +7977,7 @@
         spent: TAE.liveSpent(g, s.seat, Date.now()),
         holding: !!g.holding[s.seat],
         frozen: !!g.frozen[s.seat],
-        canPress: g.phase === 'auction' && !g.holding[s.seat] && !g.frozen[s.seat] && (g.left[s.seat] | 0) > 0,
+        canPress: (g.phase === 'auction' || g.phase === 'intro') && !g.holding[s.seat] && !g.frozen[s.seat] && (g.left[s.seat] | 0) > 0,
         phase: g.phase,
       };
       if (s.sid === Net.SID) { if (s.seat === MAR.seat) MAR.myTime = payload; }
@@ -7081,29 +8275,37 @@
       body: `<div class="tuto-hero"><span class="sp-handcard big">120</span><span style="font-size:18px;color:var(--dim)">초</span>
         <span class="rv-tile" style="width:44px;background:rgba(216,182,120,.14);border:1px solid rgba(216,182,120,.3);color:#f4e3c0">+1</span></div>
         <h3>가진 시간이 곧 자본</h3>
-        <p>모두 <b>120초</b>로 시작해 <b>8라운드</b>를 겨룹니다. 라운드마다 많이 쓴 사람이 <b>승점 1점</b>을 가져갑니다.<br>
-        시간을 다 쓴 사람은 그 뒤로는 입찰할 수 없습니다.</p>`,
+        <p>모두 <b>120초</b>로 시작해 <b>8라운드</b>를 겨룹니다. 라운드마다 가장 많이 쓴 사람이 <b>승점 1점</b>.<br>
+        시간은 <b>0.1초 단위</b>로 기록되고, 다 쓴 사람은 그 뒤로 입찰할 수 없습니다.</p>`,
+    },
+    {
+      h: '카운트다운 동안 잡고 대기',
+      body: `<div class="tuto-hero"><span class="matile">3</span><span class="matile">2</span><span class="matile">1</span>
+        <span style="color:var(--dim)">→</span><span class="matile cnt">차감 시작</span></div>
+        <h3>라운드 시작은 모두 손을 잡고</h3>
+        <p>라운드가 시작되면 모두 <b>버튼을 누른 채</b> 카운트다운을 기다립니다.<br>
+        <b>카운트다운 안에 손을 떼면</b> 그 라운드는 <b>포기</b>입니다. 잡고 있으면 카운트다운이 끝나는 순간부터 내 시간이 깎입니다.</p>`,
     },
     {
       h: '누르고 버티기',
       body: `<div class="tuto-hero"><span class="matile">버티는 중</span><span style="color:var(--dim)">→</span><span class="matile canc">0.1초씩</span></div>
         <h3>버틴 만큼 내 시간이 깎인다</h3>
-        <p><b>입찰</b> 버튼을 누르고 있는 동안 내 남은 시간이 <b>실시간으로</b> 줄어듭니다.<br>
+        <p>버튼을 잡고 있는 동안 내 시간이 <b>0.1초 단위로</b> 줄어듭니다.<br>
         손을 떼면 <b>그 순간의 시간이 내 입찰로 확정</b>되고, 그 라운드에서는 다시 누를 수 없습니다.</p>`,
     },
     {
-      h: '남의 시간은 보이지 않는다',
-      body: `<div class="tuto-hero"><span class="matile">입찰 중</span><span class="matile canc">포기</span><span class="matile">??</span></div>
-        <h3>보이는 건 불빛뿐</h3>
-        <p>다른 사람의 <b>입찰 중 / 포기</b> 상태만 보입니다. 남은 시간도, 이번 라운드에 쓴 시간도 <b>비공개</b>입니다.<br>
-        라운드가 끝나면 <b>모두의 시간이 한꺼번에 공개</b>됩니다 — 눈치 싸움의 핵심입니다.</p>`,
+      h: '내 시간도 비공개',
+      body: `<div class="tuto-hero"><span class="matile">전광판 6.4초</span><span class="matile canc">내 시간 ?</span><span class="matile">?</span></div>
+        <h3>보이는 건 경과 시간뿐</h3>
+        <p>진행 중에는 <b>전광판에 경과 시간만</b> 크게 보입니다. 내가 쓴 시간도 화면에 나오지 않으니 <b>스스로 기억</b>해야 합니다.<br>
+        라운드가 끝나면 <b>내 잔여 시간</b>과 이번 라운드 기록을 결과에서 확인할 수 있습니다.</p>`,
     },
     {
-      h: '라운드 승자는 최다 사용',
-      body: `<div class="tuto-hero"><span class="matile cnt">6.4초</span><span style="color:var(--dim)">vs</span><span class="matile">4.1초</span><span class="matile canc">2.0초</span></div>
-        <h3>가장 많이 쓴 사람 +1점</h3>
-        <p>모두가 손을 떼면 이번 라운드에서 <b>가장 많은 시간을 쓴 사람</b>이 승점 1점.<br>
-        딱 같으면 <b>먼저 그 시간에 도달한 사람</b>이 가져갑니다. 라운드 제한 시간은 18초입니다.</p>`,
+      h: '0.1초까지 같으면 유찰',
+      body: `<div class="tuto-hero"><span class="matile">5.0초</span><span class="matile">5.0초</span><span class="matile canc">유찰</span></div>
+        <h3>같은 시간은 아무도 못 받는다</h3>
+        <p>가장 많이 쓴 시간이 <b>0.1초 단위까지 겹치면</b> 그 라운드의 승리 표식은 <b>유찰</b> — 아무도 받지 못합니다.<br>
+        누가 참여했는지도 공개되지 않고, <b>낙찰자만</b> 공개됩니다.</p>`,
     },
     {
       h: '8라운드 뒤 우승',
@@ -7158,13 +8360,14 @@
       <span class="rv-tile" style="width:46px;height:60px;background:rgba(216,182,120,.12);border:1px solid rgba(216,182,120,.28);color:#f2e2bf">+1</span></div>
     <h3>시간 경매 한눈에</h3>
     <ul class="tuto-list">
-      <li><i>1</i><span><b>보유 시간</b> — 각자 <b>120초</b>. 이 시간이 곧 자본이고, 다 쓰면 그 뒤로는 입찰할 수 없습니다.</span></li>
-      <li><i>2</i><span><b>8라운드</b> — 매 라운드 <b>ROUND 인트로 3초</b> 뒤 입찰이 시작됩니다. 라운드 제한 시간은 18초.</span></li>
-      <li><i>3</i><span><b>입찰</b> — 버튼을 <b>누르고 버티는 동안</b> 내 시간이 0.1초 단위로 줄어듭니다. 손을 떼면 그 시간으로 <b>확정</b>, 재입찰은 없습니다.</span></li>
-      <li><i>4</i><span><b>비공개</b> — 남의 <b>입찰 중 / 포기</b>만 보입니다. 남은 시간과 이번 라운드 사용 시간은 라운드가 끝날 때 공개됩니다.</span></li>
-      <li><i>5</i><span><b>라운드 승리</b> — 가장 많은 시간을 쓴 사람이 <b>+1점</b>. 같으면 <b>먼저 그 시간에 도달한 사람</b>이 가져갑니다(0.1초 단위).</span></li>
-      <li><i>6</i><span><b>우승</b> — 8라운드 뒤 승점이 가장 높은 사람. 승점이 같으면 <b>남은 시간이 많은 쪽</b>이 위입니다.</span></li>
-      <li><i>7</i><span><b>멀티</b> — 방장이 <b>시각을 권위로</b> 판정하고, 내 남은 시간은 나에게만 전달됩니다.</span></li>
+      <li><i>1</i><span><b>보유 시간</b> — 각자 <b>120초</b>. 이 시간이 곧 자본이고, 0.1초 단위로 기록됩니다. 다 쓰면 그 뒤로는 입찰할 수 없습니다.</span></li>
+      <li><i>2</i><span><b>8라운드</b> — 매 라운드 <b>4초 카운트다운</b> 뒤 차감이 시작됩니다. 라운드 제한 시간은 16초.</span></li>
+      <li><i>3</i><span><b>카운트다운</b> — 모두 버튼을 <b>누른 채</b> 대기합니다. 카운트다운 안에 손을 떼면 <b>포기</b>, 잡고 있으면 0초부터 차감.</span></li>
+      <li><i>4</i><span><b>확정</b> — 버티다가 손을 떼면 그 순간의 시간으로 입찰 확정. 같은 라운드에서 재입찰은 없습니다.</span></li>
+      <li><i>5</i><span><b>비공개</b> — 내 남은 시간도 화면에 나오지 않습니다(전광판엔 경과 시간만). 라운드가 끝나면 결과에서 내 잔여 시간을 확인합니다. 누가 참여했는지도 비공개, <b>낙찰자만</b> 공개됩니다.</span></li>
+      <li><i>6</i><span><b>유찰</b> — 가장 많이 쓴 시간이 <b>0.1초 단위까지 겹치면</b> 그 라운드는 유찰. 아무도 승리 표식을 받지 못합니다.</span></li>
+      <li><i>7</i><span><b>승점</b> — 라운드 낙찰자 <b>+1점</b>. 8라운드 뒤 승점이 가장 높은 사람이 우승, 같으면 <b>남은 시간이 많은 쪽</b>.</span></li>
+      <li><i>8</i><span><b>멀티</b> — 방장이 <b>시각을 권위로</b> 판정하고, 내 남은 시간은 나에게만 전달됩니다.</span></li>
     </ul>`;
 
   const HS_GUIDE_HTML = `
@@ -7187,6 +8390,13 @@
   let taTutoAfter = null, hsTutoAfter = null;
 
   function openMTuto2(game, step, after) {
+    if (game === 'hw') {
+      hwTutoStep = clamp(step | 0, 0, HW_TUTO.length - 1);
+      hwTutoAfter = typeof after === 'function' ? after : null;
+      renderHwTuto();
+      openModal('modalHwTuto');
+      return;
+    }
     if (game === 'ta') {
       taTutoStep = clamp(step | 0, 0, TA_TUTO.length - 1);
       taTutoAfter = typeof after === 'function' ? after : null;
@@ -7224,6 +8434,7 @@
     if (cb) cb();
   }
   function openMGuide2(game) {
+    if (game === 'hw') { $('#hwGuideBody').innerHTML = HW_GUIDE_HTML; openModal('modalHwGuide'); return; }
     if (game === 'ta') { $('#taGuideBody').innerHTML = TA_GUIDE_HTML; openModal('modalTaGuide'); }
     else if (game === 'hs') { $('#hsGuideBody').innerHTML = HS_GUIDE_HTML; openModal('modalHsGuide'); }
   }
@@ -7231,7 +8442,7 @@
   /* ---------------------------------------------------------
      전적 · 결과 · 복기
      --------------------------------------------------------- */
-  function mMySeat() { return (MAA.on || SPA.on || TAA.on || HSA.on) ? 's1' : MAR.seat; }
+  function mMySeat() { return (MAA.on || SPA.on || TAA.on || HSA.on || HWA.on) ? 's1' : MAR.seat; }
 
   function mRecordMine() {
     if (!PROF) return;
@@ -7249,11 +8460,14 @@
       recordTa(mode, TAE.publicView(TAA.game, { seat }), seat);
     } else if (HSA.on) {
       recordHs(mode, HSE.publicView(HSA.game, { seat }), seat);
+    } else if (HWA.on) {
+      recordHw(mode, HWE.publicView(HWA.game, { seat }), seat);
     } else if (MAR.auth && MAR.auth.g && MAR.auth.g.phase === 'over') {
       const g = MAR.auth.g;
       if (MAR.game === 'ma') recordMa(mode, MAE.publicView(g), seat);
       else if (MAR.game === 'sp') { const v = SPE.publicView(g); recordSp(mode, v, seat); }
       else if (MAR.game === 'ta') recordTa(mode, TAE.publicView(g, { seat }), seat);
+      else if (MAR.game === 'hw') recordHw(mode, HWE.publicView(g, { seat }), seat);
       else recordHs(mode, HSE.publicView(g, { seat }), seat);
     } else if (MAR.pub) {
       /* 참가자(손님) — 방장이 보내 준 공개 상태로 내 전적을 남긴다 */
@@ -7261,6 +8475,7 @@
       else if (MAR.game === 'sp' && MAR.pub.sp && MAR.pub.sp.over) recordSp(mode, MAR.pub.sp, seat);
       else if (MAR.game === 'ta' && MAR.pub.ta && MAR.pub.ta.over) recordTa(mode, taView(), seat);
       else if (MAR.game === 'hs' && MAR.pub.hs && MAR.pub.hs.over) recordHs(mode, hsView(), seat);
+      else if (MAR.game === 'hw' && MAR.pub.hw && MAR.pub.hw.over) recordHw(mode, hwView(), seat);
     }
   }
 
@@ -7333,10 +8548,11 @@
   }
 
   function mShowResult() {
-    if (MAA.on || SPA.on || TAA.on || HSA.on) {
+    if (MAA.on || SPA.on || TAA.on || HSA.on || HWA.on) {
       if (MAA.on) showMaResult(MAE.publicView(MAA.game), 's1');
       else if (SPA.on) showSpResult(SPE.publicView(SPA.game), 's1');
       else if (TAA.on) showTaResult(TAE.publicView(TAA.game, { seat: 's1' }), 's1');
+      else if (HWA.on) showHwResult(HWE.publicView(HWA.game, { seat: 's1' }), 's1');
       else showHsResult(HSE.publicView(HSA.game, { seat: 's1' }), 's1');
       return;
     }
@@ -7345,6 +8561,7 @@
       if (a.game === 'ma') showMaResult(MAE.publicView(a.g), MAR.seat);
       else if (a.game === 'sp') showSpResult(SPE.publicView(a.g), MAR.seat);
       else if (a.game === 'ta') showTaResult(TAE.publicView(a.g, { seat: MAR.seat }), MAR.seat);
+      else if (a.game === 'hw') showHwResult(HWE.publicView(a.g, { seat: MAR.seat }), MAR.seat);
       else showHsResult(HSE.publicView(a.g, { seat: MAR.seat }), MAR.seat);
       return;
     }
@@ -7354,6 +8571,7 @@
     else if (MAR.game === 'sp' && v.sp) showSpResult(spView(), MAR.seat);
     else if (MAR.game === 'ta' && v.ta) showTaResult(taView(), MAR.seat);
     else if (MAR.game === 'hs' && v.hs) showHsResult(hsView(), MAR.seat);
+    else if (MAR.game === 'hw' && v.hw) showHwResult(hwView(), MAR.seat);
   }
 
   function showMaResult(v, seat) {
@@ -7592,42 +8810,55 @@
 
   const SP_TUTO = [
     {
-      h: '1~15 손패 한 장',
+      h: '1~15 카드 한 장',
       body: `<div class="tuto-hero"><span class="sp-handcard big">8</span><span class="sp-mini-seed">15</span><span class="sp-mini-seed">9</span></div>
-        <h3>각자 비공개 손패 1장</h3>
-        <p>1~15 숫자 카드에서 한 장씩 받습니다. 이 손패는 나만 볼 수 있습니다.<br>
-        가운데에는 모두가 함께 쓰는 <b>시드 카드</b>가 최대 3장까지 <b>높은 순</b>으로 깔립니다.</p>`,
+        <h3>각자 비공개 손패 1장 + 첫 시드</h3>
+        <p>1~15 카드에서 한 장씩 받습니다. 이 손패는 나만 봅니다.<br>
+        남은 더미 <b>맨 위 1장</b>은 바로 오픈되어 <b>첫 번째 시드 카드</b>가 됩니다 — 모두 함께 쓰는 카드입니다.</p>`,
     },
     {
-      h: '시드 깔기 또는 패 받기',
+      h: '카드 받기 또는 시드 추가',
       body: `<div class="tuto-hero"><span class="sp-mini-seed">15</span><span style="font-size:18px;color:var(--dim)">or</span><span class="sp-handcard big">11</span></div>
-        <h3>한 번씩, 하나를 고릅니다</h3>
-        <p>선부터 돌아가며 <b>① 시드 깔기</b>(덱에서 1장을 공개해 공유 시드로) 또는 <b>② 패 받기</b>(덱에서 1장을 받아 내 손패 교체)를 선택합니다.<br>
-        시드가 3장 찬 뒤 새 카드가 <b>최소 시드보다 크면</b> 최소 시드가 버려지고 새 카드가 들어가고, <b>낮거나 같으면 그대로 버려집니다.</b></p>`,
+        <h3>선부터 한 번씩 고릅니다</h3>
+        <p><b>① 카드 받기</b> — 덱에서 1장을 받아 기존 카드와 비교해 <b>1장을 고릅니다</b>. 고르고 남은 카드는 <b>테이블 위에 공개</b>됩니다.<br>
+        <b>② 시드 추가</b> — 덱에서 1장을 시드에 더합니다. 시드가 3장을 넘으면 <b>높은 3장만</b> 남고 나머지는 버려집니다.</p>`,
     },
     {
-      h: '베팅',
-      body: `<div class="tuto-hero"><span class="matile" style="background:rgba(216,182,120,.16);border-color:rgba(216,182,120,.4);color:#f3e3c4">POT</span></div>
-        <h3>전원 결정 뒤 베팅</h3>
-        <p>체크 · 베팅 · 콜 · 레이즈 · 올인 · 폴드로 팟을 키웁니다. 레이즈는 두 번까지.<br>
-        폴드한 사람은 이번 라운드 정산에서 빠집니다.</p>`,
+      h: '베팅 — 참가비는 첫 참가자가 정한다',
+      body: `<div class="tuto-hero"><span class="matile">1칩</span><span class="matile cnt">3칩</span><span class="matile">3칩</span></div>
+        <h3>같은 수를 내야 참가</h3>
+        <p>모두 <b>기본 베팅 1칩</b>을 내고, 선부터 <b>승부 참가 / 포기</b>를 정합니다.<br>
+        <b>가장 먼저 참가한 사람</b>이 칩 수를 정하면, 뒤따라 참가하는 사람은 <b>같은 수</b>의 칩을 베팅해야 합니다.</p>`,
     },
     {
-      h: '쇼다운 매칭',
+      h: '쇼다운 — 낮은 손패부터 큰 시드',
       body: `<div class="tuto-hero"><span class="sp-handcard big">3</span><span style="color:var(--dim)">＋</span><span class="sp-mini-seed">15</span>
         <span style="color:var(--dim)">=</span><span class="rv-tile" style="width:44px;background:rgba(216,182,120,.14);border:1px solid rgba(216,182,120,.3);color:#f4e3c0">18</span></div>
-        <h3>낮은 손패부터, 큰 시드부터</h3>
-        <p>남은 사람들을 <b>손패 오름차순</b>으로 세우고, 시드를 <b>내림차순</b>으로 한 장씩 매칭합니다.<br>
-        <b>손패 + 매칭된 시드 총합</b>이 가장 높은 사람이 팟을 가져갑니다. 시드가 모자라면 남은 사람은 시드 +0입니다.</p>`,
+        <h3>총합이 가장 높은 사람</h3>
+        <p><b>마지막으로 베팅한 사람부터</b> 카드를 한 장씩 공개합니다. 공개된 카드 중 <b>가장 낮은 숫자</b>부터 가장 높은 시드의 지원을 받아요.<br>
+        <b>손패 + 시드</b>가 가장 높은 사람이 팟 획득, 동률이면 <b>선 플레이어에 가까운 쪽</b>이 이깁니다. 포기한 사람의 카드는 공개되지 않습니다.</p>`,
     },
     {
-      h: '5라운드, 최다 칩',
-      body: `<div class="tuto-hero"><span class="matile">30칩</span><span class="matile">1</span></div>
-        <h3>칩 30개로 시작</h3>
-        <p>매 라운드 앤티 1칩, <b>5라운드</b> 뒤 가장 많은 칩을 가진 사람이 우승합니다.<br>
-        손패는 낮을수록 좋고, 시드는 클수록 좋습니다 — 시드가 판을 뒤집습니다.</p>`,
+      h: '15칩 · 7라운드',
+      body: `<div class="tuto-hero"><span class="matile">15칩</span><span class="matile">7R</span></div>
+        <h3>칩이 0이 되면</h3>
+        <p>각자 <b>15칩</b>으로 시작해 <b>7라운드</b>를 겨룹니다. 칩이 0이 되면 그 라운드는 빠지지만, <b>피스 1개로 3칩</b>을 충전해 다시 참가할 수 있습니다.<br>
+        가장 많은 칩을 남긴 사람이 우승입니다.</p>`,
     },
   ];
+
+  const SP_GUIDE_HTML = `
+    <div class="tuto-hero"><span class="sp-mini-seed">15</span><span class="sp-mini-seed">9</span><span class="sp-handcard big">7</span></div>
+    <h3>시드 포커 한눈에</h3>
+    <ul class="tuto-list">
+      <li><i>1</i><span><b>인원 · 라운드</b> — 3~7인, <b>7라운드</b>. 라운드마다 선이 한 칸씩 옮겨 갑니다.</span></li>
+      <li><i>2</i><span><b>시작</b> — 각자 <b>15칩</b>. 1~15 카드 한 장씩 배분 뒤 남은 더미 맨 위 1장이 <b>첫 시드 카드</b>로 공개됩니다.</span></li>
+      <li><i>3</i><span><b>결정</b> — 선부터 <b>카드 받기</b>(1장 남기고 나머지는 테이블에 공개) 또는 <b>시드 추가</b>(최대 3장, 높은 3장만 유지).</span></li>
+      <li><i>4</i><span><b>베팅</b> — 전원 기본 <b>1칩</b> → 선부터 참가/포기. 첫 참가자가 칩 수를 정하면 뒤따르는 참가자는 같은 수를 냅니다. 칩이 모자라면 참가할 수 없습니다.</span></li>
+      <li><i>5</i><span><b>쇼다운</b> — 마지막 베팅자부터 카드 공개. 공개 카드 중 <b>가장 낮은 숫자</b>부터 가장 높은 시드가 붙습니다. <b>손패+시드</b> 최고가 승리, 동률은 <b>선에 가까운 쪽</b>.</span></li>
+      <li><i>6</i><span><b>비공개</b> — 포기한 사람의 카드는 끝까지 공개되지 않습니다.</span></li>
+      <li><i>7</i><span><b>피스</b> — 칩이 0이 되면 그 라운드는 빠집니다. <b>피스 1개로 3칩</b>을 충전하면 다음 라운드부터 다시 참가할 수 있습니다.</span></li>
+    </ul>`;
 
   const MA_GUIDE_HTML = `
     <div class="tuto-hero"><span class="rv-tile neg" style="width:46px;height:60px;font-size:18px">-14</span>
@@ -7635,31 +8866,22 @@
       <span class="matile" style="background:rgba(216,182,120,.16);border-color:rgba(216,182,120,.4);color:#f3e3c4">칩</span></div>
     <h3>마이너스 경매 2 한눈에</h3>
     <ul class="tuto-list">
-      <li><i>1</i><span><b>타일</b> -3 ~ -35 (33장) 중 <b>무작위 1장은 시크릿</b>으로 제외되고, 32장으로 진행합니다. 시크릿 숫자는 경기 종료 뒤 공개됩니다.</span></li>
-      <li><i>2</i><span><b>시작 칩</b> — 3~5인 11개, 6~8인 9개. 칩은 점수이자 경매의 연료입니다.</span></li>
-      <li><i>3</i><span><b>경매</b> — 매 라운드 타일 1장이 공개되면 선부터 시계방향으로 <b>패스</b>(내 칩 1개를 경매장에) 또는 <b>낙찰</b>(경매장 칩 전부 + 타일).</span></li>
-      <li><i>4</i><span><b>강제</b> — 칩이 0개인 사람은 패스할 수 없고 반드시 낙찰해야 합니다.</span></li>
-      <li><i>5</i><span><b>상쇄</b> — 보유 타일 중 연속 숫자(-12, -13, -14)는 <b>0에 가장 가까운 한 장</b>만 반영되고 나머지는 상쇄됩니다.</span></li>
-      <li><i>6</i><span><b>점수</b> = 반영된 마이너스 타일 합 + 남은 칩. <b>가장 높은 사람이 우승</b>(공동 1위 가능).</span></li>
-      <li><i>7</i><span><b>선</b>은 첫 경매만 첫 좌석, 이후에는 <b>직전 낙찰자의 다음 사람</b>부터 시작합니다.</span></li>
+      <li><i>1</i><span><b>큐브</b> — -3부터 -35까지 33장. 게임 시작 전 무작위 <b>2장을 히든 큐브</b>로 빼두고 <b>31장</b>으로 경매합니다.</span></li>
+      <li><i>2</i><span><b>시작 칩</b> — 모두 <b>9개</b>. 칩은 점수이자 경매의 연료입니다.</span></li>
+      <li><i>3</i><span><b>경매</b> — 매 라운드 큐브 1장이 공개되면 선부터 시계방향으로 <b>패스</b>(내 칩 1개를 경매장에) 또는 <b>낙찰</b>(경매장 칩 전부 + 큐브).</span></li>
+      <li><i>4</i><span><b>강제</b> — 칩이 0개인 사람은 패스할 수 없습니다. 낙찰하거나, <b>피스 1개</b>로 낙찰을 거부하세요.</span></li>
+      <li><i>5</i><span><b>첫 히든 큐브</b> — 게임이 끝날 때까지 비공개. 결과 화면에서 공개됩니다.</span></li>
+      <li><i>6</i><span><b>두 번째 히든 큐브</b> — <b>15번째 낙찰 뒤</b> <b>피스 경매</b>가 열립니다. 가장 많은 피스를 제시한 <b>1명</b>만 숫자를 확인하고, 남은 경매에 <b>포함</b>할지 <b>완전히 제외</b>할지 결정합니다.</span></li>
+      <li><i>7</i><span><b>상쇄</b> — 보유 큐브 중 연속 숫자(-12, -13, -14)는 <b>0에 가장 가까운 한 장</b>만 반영됩니다.</span></li>
+      <li><i>8</i><span><b>점수</b> = 반영된 큐브 합 + 남은 칩. <b>가장 높은 사람이 우승</b>합니다.</span></li>
     </ul>`;
 
-  const SP_GUIDE_HTML = `
-    <div class="tuto-hero"><span class="sp-handcard big">4</span><span class="sp-mini-seed">15</span><span class="sp-mini-seed">8</span></div>
-    <h3>시드 포커 한눈에</h3>
-    <ul class="tuto-list">
-      <li><i>1</i><span><b>손패</b> — 1~15 카드 중 한 장을 비공개로 받습니다.</span></li>
-      <li><i>2</i><span><b>시드</b> — 공유 슬롯 최대 3장, 항상 높은 순. 3장이 찬 뒤 새 카드가 최소 시드보다 크면 최소 시드가 버려지고, 낮거나 같으면 새 카드가 버려집니다.</span></li>
-      <li><i>3</i><span><b>결정</b> — 선부터 한 번씩 <b>시드 깔기</b> 또는 <b>패 받기</b>.</span></li>
-      <li><i>4</i><span><b>베팅</b> — 체크 · 베팅 · 콜 · 레이즈(2회) · 올인 · 폴드. 매 라운드 앤티 1칩.</span></li>
-      <li><i>5</i><span><b>쇼다운</b> — 손패 오름차순(낮은 사람부터)으로 시드를 내림차순(큰 시드부터) 매칭. <b>손패 + 시드 총합</b> 최고가 팟 획득.</span></li>
-      <li><i>6</i><span><b>우승</b> — 5라운드 뒤(또는 파산) 가장 많은 칩을 가진 사람.</span></li>
-    </ul>`;
+
 
   let maTutoStep = 0, maTutoAfter = null, spTutoStep = 0, spTutoAfter = null;
 
   function openMTuto(game, step, after) {
-    if (game === 'ta' || game === 'hs') return openMTuto2(game, step, after);
+    if (game === 'ta' || game === 'hs' || game === 'hw') return openMTuto2(game, step, after);
     if (game === 'sp') {
       spTutoStep = clamp(step | 0, 0, SP_TUTO.length - 1);
       spTutoAfter = typeof after === 'function' ? after : null;
@@ -7700,6 +8922,7 @@
   }
 
   function openMGuide(game) {
+    if (game === 'hw') { $('#hwGuideBody').innerHTML = HW_GUIDE_HTML; openModal('modalHwGuide'); return; }
     if (game === 'ta' || game === 'hs') return openMGuide2(game);
     if (game === 'sp') { $('#spGuideBody').innerHTML = SP_GUIDE_HTML; openModal('modalSpGuide'); }
     else { $('#maGuideBody').innerHTML = MA_GUIDE_HTML; openModal('modalMaGuide'); }
@@ -7742,7 +8965,8 @@
         saveMultiPref(game, ai, level);
         if (game === 'sp') startSpAI({ ai, level });
         else if (game === 'ta') startTaAI({ ai, level });
-        else if (game === 'hs') startHsAI({ ai, level });
+        else if (game === 'hs') openPieceShop('hs', (n) => startHsAI({ ai, level, bonus: n }));
+        else if (game === 'hw') startHwAI({ ai, level });
         else startMaAI({ ai, level });
       };
     };
@@ -7764,6 +8988,7 @@
     if ($('#cardSP')) $('#cardSP').onclick = () => { sfx.tap(); openGame('sp'); };
     if ($('#cardTA')) $('#cardTA').onclick = () => { sfx.tap(); openGame('ta'); };
     if ($('#cardHS')) $('#cardHS').onclick = () => { sfx.tap(); openGame('hs'); };
+    if ($('#cardHW')) $('#cardHW').onclick = () => { sfx.tap(); openGame('hw'); };
     if ($('#multiBack')) $('#multiBack').onclick = () => go('scHome');
     if ($('#mlobbyBack')) $('#mlobbyBack').onclick = () => go('scMulti');
     if ($('#mBtnCreate')) $('#mBtnCreate').onclick = () => mCreateRoom();
@@ -7812,6 +9037,12 @@
       if (HSA.on) { HSA.on = false; closeModal('modalHsResult'); go('scHome'); return; }
       leaveNotice(true);
     };
+    if ($('#hwLeave')) $('#hwLeave').onclick = () => {
+      if (HWA.on) { HWA.on = false; closeModal('modalHwResult'); go('scHome'); return; }
+      leaveNotice(true);
+    };
+    if ($('#hwSound')) $('#hwSound').onclick = () => { PREF.muted = !PREF.muted; savePref(); updateSoundBtn(); };
+    if ($('#hwGuide')) $('#hwGuide').onclick = () => openMGuide('hw');
     /* 튜토리얼 */
     if ($('#maTutoX')) $('#maTutoX').onclick = () => endMTuto('ma');
     if ($('#maTutoSkip')) $('#maTutoSkip').onclick = () => endMTuto('ma');
@@ -7840,6 +9071,13 @@
     if ($('#spTutoNext')) $('#spTutoNext').onclick = () => {
       if (spTutoStep >= SP_TUTO.length - 1) endMTuto('sp');
       else { spTutoStep += 1; renderSpTuto(); }
+    };
+    if ($('#hwTutoX')) $('#hwTutoX').onclick = () => endHwTuto();
+    if ($('#hwTutoSkip')) $('#hwTutoSkip').onclick = () => endHwTuto();
+    if ($('#hwTutoPrev')) $('#hwTutoPrev').onclick = () => { hwTutoStep = Math.max(0, hwTutoStep - 1); renderHwTuto(); };
+    if ($('#hwTutoNext')) $('#hwTutoNext').onclick = () => {
+      if (hwTutoStep >= HW_TUTO.length - 1) endHwTuto();
+      else { hwTutoStep += 1; renderHwTuto(); }
     };
     /* 결과 */
     if ($('#maResHome')) $('#maResHome').onclick = () => {
@@ -7902,6 +9140,21 @@
       const rec = HS_LAST_REC || PROF.hs.recent[0];
       if (rec) openHsReview(rec);
     };
+    if ($('#hwResHome')) $('#hwResHome').onclick = () => {
+      closeModal('modalHwResult');
+      if (HWA.on) { HWA.on = false; go('scHome'); return; }
+      mLeave(); go('scMulti');
+    };
+    if ($('#hwResAgain')) $('#hwResAgain').onclick = () => {
+      closeModal('modalHwResult');
+      if (HWA.on) { startHwAI({ ai: HWA.ai, level: HWA.level }); return; }
+      if (MAR.host) { mHostStart(); return; }
+      toast('방장이 다시 시작하기를 기다립니다.');
+    };
+    if ($('#hwResReview')) $('#hwResReview').onclick = () => {
+      const rec = PROF.hw.recent[0];
+      if (rec) openHwReview(rec);
+    };
 
     /* 시간 경매 — 누르고 버티기 (마우스 · 터치 · 스페이스) */
     const holdBtn = $('#taHold');
@@ -7960,7 +9213,8 @@
     return html + `<button type="button" data-stat="ma" class="${statTab === 'ma' ? 'on' : ''}">마이너스 경매 2</button>
       <button type="button" data-stat="sp" class="${statTab === 'sp' ? 'on' : ''}">시드 포커</button>
       <button type="button" data-stat="ta" class="${statTab === 'ta' ? 'on' : ''}">시간 경매</button>
-      <button type="button" data-stat="hs" class="${statTab === 'hs' ? 'on' : ''}">HIT, STAY</button>`;
+      <button type="button" data-stat="hs" class="${statTab === 'hs' ? 'on' : ''}">HIT, STAY</button>
+      <button type="button" data-stat="hw" class="${statTab === 'hw' ? 'on' : ''}">히든 워드</button>`;
   }
 
   /* ---------------------------------------------------------
@@ -7968,9 +9222,9 @@
      --------------------------------------------------------- */
   function mDebug() {
     return {
-      mar: MAR, maa: MAA, spa: SPA, taa: TAA, hsa: HSA, go, MAE, SPE, TAE, HSE,
-      startMa: startMaAI, startSp: startSpAI, startTa: startTaAI, startHs: startHsAI,
-      maView, spView, taView, hsView, mSubmitAct, mLeave,
+      mar: MAR, maa: MAA, spa: SPA, taa: TAA, hsa: HSA, hwa: HWA, go, MAE, SPE, TAE, HSE, HWE,
+      startMa: startMaAI, startSp: startSpAI, startTa: startTaAI, startHs: startHsAI, startHw: startHwAI,
+      maView, spView, taView, hsView, hwView, mSubmitAct, mLeave, renderHw, hwSendWord, hwSendHint, hwSendGuess,
       openMTuto, openMGuide, showMaResult, showSpResult,
       recordMa, recordSp, openMaReview, openSpReview,
       get mgo() { return MGO; },
