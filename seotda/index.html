@@ -12,12 +12,12 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="섯다">
 <meta name="application-name" content="섯다">
-<link rel="manifest" href="manifest.webmanifest?v=20261214c2">
-<link rel="apple-touch-icon" sizes="180x180" href="icons/icon-180.png?v=20261214c2">
-<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png?v=20261214c2">
-<link rel="icon" type="image/png" sizes="512x512" href="icons/icon-512.png?v=20261214c2">
+<link rel="manifest" href="manifest.webmanifest?v=20261214c3">
+<link rel="apple-touch-icon" sizes="180x180" href="icons/icon-180.png?v=20261214c3">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png?v=20261214c3">
+<link rel="icon" type="image/png" sizes="512x512" href="icons/icon-512.png?v=20261214c3">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2312240f'/%3E%3Ctext x='32' y='45' font-size='32' font-weight='900' text-anchor='middle' fill='%23e9c877' font-family='serif'%3E%E7%87%BB%3C/text%3E%3C/svg%3E">
-<link rel="stylesheet" href="styles.css?v=20261214c2">
+<link rel="stylesheet" href="styles.css?v=20261214c3">
 </head>
 <body>
 <div id="app">
@@ -486,11 +486,13 @@
       </div>
       <p class="bank-lede" id="bankLede">손에 든 쩐을 통장에 넣어 둡니다.</p>
       <div class="bank-quick" id="bankQuick">
-        <button type="button" data-amt="10000">1만</button>
-        <button type="button" data-amt="50000">5만</button>
-        <button type="button" data-amt="100000">10만</button>
+        <button type="button" data-amt="10000">+1만</button>
+        <button type="button" data-amt="50000">+5만</button>
+        <button type="button" data-amt="100000">+10만</button>
         <button type="button" data-amt="all">전액</button>
+        <button type="button" data-amt="clear">초기화</button>
       </div>
+      <p class="bank-quick-hint">버튼을 누를 때마다 금액이 더해집니다 · 최대 금액을 넘지 않습니다</p>
       <input id="bankAmt" type="text" inputmode="numeric" maxlength="12" placeholder="금액 직접 입력" autocomplete="off" aria-label="금액">
       <div class="rowbtns">
         <button class="btn ghost" data-close="modalBank" type="button">닫기</button>
@@ -600,11 +602,11 @@
   </div>
 </div>
 
-<script src="mqtt.min.js?v=20261214c2"></script>
-<script src="accounts.js?v=20261214c2"></script>
-<script src="cards.js?v=20261214c2"></script>
-<script src="engine.js?v=20261214c2"></script>
-<script src="net.js?v=20261214c2"></script>
-<script src="app.js?v=20261214c2"></script>
+<script src="mqtt.min.js?v=20261214c3"></script>
+<script src="accounts.js?v=20261214c3"></script>
+<script src="cards.js?v=20261214c3"></script>
+<script src="engine.js?v=20261214c3"></script>
+<script src="net.js?v=20261214c3"></script>
+<script src="app.js?v=20261214c3"></script>
 </body>
 </html>
