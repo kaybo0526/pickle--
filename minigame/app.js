@@ -1728,6 +1728,7 @@
       Net.leaveRoom();
     }
     if (AIG.on) { AIG.on = false; clearAITimers(); }
+    bwClearIntro();
     if (DPA.on) { DPA.on = false; dpClearTimers(); }
     dpFxClear();
     MP.dpCard = null; MP.dpPending = 0; MP.dpDeadline = 0; MP.dpRound = 0;
