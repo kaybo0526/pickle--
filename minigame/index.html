@@ -7,7 +7,7 @@
 <title>미니게임 · 흑과 백 · 십이장기 · 양면포커 · 다인전</title>
 <meta name="description" content="계정으로 전적을 쌓는 미니게임 — 1대1 흑과 백·십이장기·양면포커, 다인전 마이너스 경매 2·시드 포커, AI 연습. 링크만 열면 바로 시작.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%23f4efe2'/%3E%3Cpath d='M32 2a30 30 0 0 1 0 60z' fill='%23141719'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="styles.css?v=20261214a26">
+<link rel="stylesheet" href="styles.css?v=20261214a27">
 </head>
 <body>
 <div id="app">
@@ -82,7 +82,7 @@
       <section class="hero">
         <div class="hero-copy">
           <h1>미니게임</h1>
-          <p>짧게 한 판, 머리로 겨루는 승부. <b>흑과 백</b> · <b>십이장기</b> · <b>양면포커</b> · <b>다인전</b>.</p>
+          <p>짧게 한 판, 머리로 겨루는 승부. <b>흑과 백</b> · <b>십이장기</b> · <b>양면포커</b> · <b>다인전 4게임</b>.</p>
         </div>
         <div class="hero-stats" id="heroStats"></div>
         <div class="hero-art" aria-hidden="true">
@@ -105,7 +105,7 @@
           <span class="mc-art slots" aria-hidden="true"><i></i><i></i><i></i></span>
           <b>다인전</b>
           <small>3~8명이 한 탁에</small>
-          <em>마이너스 경매 2 · 시드 포커</em>
+          <em>경매 · 포커 · 심리전 4게임</em>
         </button>
         <button class="modecard m-ai" data-go="ai" type="button">
           <span class="mc-tag gold">혼자</span>
@@ -172,7 +172,7 @@
             <div class="hfn-actions"><button class="ghostbtn" id="btnTgGuide2" type="button">십이장기 방법 보기</button></div>
           </div>
         </div>
-        <p class="hfn-note">돈·쿠폰 없이 전적만 쌓는 게임장입니다. 계정마다 전적이 따로 저장됩니다 · 다인전은 <b>마이너스 경매 2</b>(3~8인)와 <b>시드 포커</b>(3~6인)를 3~5인 AI로도 연습할 수 있습니다.</p>
+        <p class="hfn-note">돈·쿠폰 없이 전적만 쌓는 게임장입니다. 계정마다 전적이 따로 저장됩니다 · 다인전은 <b>마이너스 경매 2</b> · <b>시드 포커</b> · <b>시간 경매</b> · <b>HIT, STAY</b>를 AI로도 연습할 수 있습니다.</p>
       </section>
     </div>
   </section>
@@ -570,10 +570,28 @@
           <em>방 만들기 · 참가하기 ›</em>
         </span>
       </button>
-      <div class="gamecard locked" aria-disabled="true">
-        <span class="gc-art soon" aria-hidden="true">＋</span>
-        <span class="gc-info"><b>다음 게임</b><span class="gc-en">COMING SOON</span><p>다인전 게임은 계속 추가됩니다.</p></span>
-      </div>
+      <button class="gamecard" id="cardTA" type="button">
+        <span class="gc-art ta-art" aria-hidden="true">
+          <i class="ta-mini-clock"><b>120</b><em>초</em></i><i class="ta-mini-hand">✊</i>
+        </span>
+        <span class="gc-info">
+          <b>시간 경매</b>
+          <span class="gc-en">TIME AUCTION</span>
+          <p>3~8인. 각자 <b>120초</b>를 들고 8라운드. 버튼을 <b>누르고 버티는 만큼</b> 시간이 깎이고, 가장 많이 쓴 사람이 1점.</p>
+          <em>방 만들기 · 참가하기 ›</em>
+        </span>
+      </button>
+      <button class="gamecard" id="cardHS" type="button">
+        <span class="gc-art hs-art" aria-hidden="true">
+          <i class="hs-mini-die">8</i><i class="hs-mini-card up">5</i><i class="hs-mini-card">?</i>
+        </span>
+        <span class="gc-info">
+          <b>HIT, STAY</b>
+          <span class="gc-en">HIT STAY</span>
+          <p>3~6인. 한계 숫자에 <b>가까울수록</b> 좋다. <b>HIT</b>으로 한 장 더, <b>STAY</b>로 지킨다. 칩 0개면 탈락.</p>
+          <em>방 만들기 · 참가하기 ›</em>
+        </span>
+      </button>
     </div>
   </section>
 
@@ -749,6 +767,140 @@
       <div class="spfx" id="spFxLayer" aria-hidden="true"></div>
     </div>
     <div class="resultcard" id="spResultCard" hidden></div>
+  </section>
+
+  <!-- ================= 시간 경매 ================= -->
+  <section class="screen sc-ta" id="scTa" hidden>
+    <header class="gbar">
+      <div class="gbar-left">
+        <span class="groom" id="taRoom">시간 경매</span>
+        <span class="gmode" id="taMode">AI 다인전</span>
+        <span class="gspec" id="taSpec" hidden>👀 0</span>
+      </div>
+      <div class="gbar-mid">
+        <span class="ground" id="taRound">ROUND 1 / 8</span>
+        <span class="deckpill gold" id="taMyPill">내 시간 120.0초</span>
+      </div>
+      <div class="gbar-right">
+        <button class="ghostbtn" id="taGuide" type="button">게임 방법</button>
+        <button class="iconbtn" id="taSound" type="button" aria-label="효과음">🔊</button>
+        <button class="ghostbtn leavebtn" id="taLeave" type="button">나가기</button>
+      </div>
+    </header>
+    <div class="tamain">
+      <div class="tawrap">
+        <div class="taseats" id="taSeats"></div>
+        <div class="tacenter">
+          <div class="taroundlab" id="taRoundLab">ROUND 1 · 입찰</div>
+          <div class="taintro" id="taIntro" hidden>
+            <span class="ti-round" id="taIntroRound">ROUND 1</span>
+            <span class="ti-count" id="taIntroCount">3</span>
+            <em id="taIntroSub">곧 입찰이 시작됩니다 · 누르고 버티세요</em>
+          </div>
+          <div class="tatimebox" id="taTimeBox">
+            <div class="taclock" id="taClock">
+              <i class="tc-ring" id="taRing" aria-hidden="true"></i>
+              <div class="tc-in"><b id="taTimeNum">120.0</b><span>초 남음</span></div>
+            </div>
+          </div>
+          <div class="tacapbar"><i id="taCapFill"></i><span id="taCapTx">라운드 시간</span></div>
+          <div class="taroundres" id="taRoundRes" hidden></div>
+          <div class="taturn" id="taTurnTx">경매를 준비하는 중…</div>
+        </div>
+        <div class="taactions" id="taActions">
+          <div class="tastatus" id="taStatus">곧 시작합니다</div>
+          <button class="tahold" id="taHold" type="button">
+            <span class="th-ring" aria-hidden="true"></span>
+            <span class="th-t">입찰</span>
+            <span class="th-s">누르고 버티세요 · 뗀 만큼 확정</span>
+            <span class="th-v" id="taSpentNow">이번 라운드 0.0초</span>
+          </button>
+        </div>
+        <div class="board-foot ta-foot">
+          <span><b>보유</b>각자 120초 · 8라운드</span>
+          <span><b>입찰</b>누르고 버틴 만큼 차감</span>
+          <span><b>승점</b>라운드에서 가장 많이 쓴 사람 +1</span>
+          <span><b>우승</b>승점 최다 · 동률이면 남은 시간</span>
+        </div>
+      </div>
+      <aside class="gside">
+        <section class="logpanel">
+          <div class="lp-head"><span>라운드 기록</span><em id="taNote">승자 · 쓴 시간</em></div>
+          <div class="lp-list" id="taLog"></div>
+        </section>
+        <section class="chatbox side" id="chatTa">
+          <div class="chb-head"><b>채팅</b><span id="chatTaWhere">방</span></div>
+          <div class="chb-list" id="chatListTa"></div>
+          <form class="chb-form" data-chat="ta" autocomplete="off">
+            <input type="text" maxlength="120" placeholder="메시지" aria-label="채팅 메시지">
+            <button type="submit">보내기</button>
+          </form>
+        </section>
+      </aside>
+      <div class="mafx" id="taFxLayer" aria-hidden="true"></div>
+    </div>
+    <div class="resultcard" id="taResultCard" hidden></div>
+  </section>
+
+  <!-- ================= HIT, STAY ================= -->
+  <section class="screen sc-hs" id="scHs" hidden>
+    <header class="gbar">
+      <div class="gbar-left">
+        <span class="groom" id="hsRoom">HIT, STAY</span>
+        <span class="gmode" id="hsMode">AI 다인전</span>
+        <span class="gspec" id="hsSpec" hidden>👀 0</span>
+      </div>
+      <div class="gbar-mid">
+        <span class="ground" id="hsRound">라운드 1</span>
+        <span class="deckpill" id="hsBase">기본 베팅 1칩</span>
+        <span class="deckpill gold" id="hsLimitPill">한계 ?</span>
+      </div>
+      <div class="gbar-right">
+        <button class="ghostbtn" id="hsGuide" type="button">게임 방법</button>
+        <button class="iconbtn" id="hsSound" type="button" aria-label="효과음">🔊</button>
+        <button class="ghostbtn leavebtn" id="hsLeave" type="button">나가기</button>
+      </div>
+    </header>
+    <div class="hsmain">
+      <div class="hswrap">
+        <div class="hsseats" id="hsSeats"></div>
+        <div class="hscenter">
+          <div class="hsdiebox" id="hsDieBox"></div>
+          <div class="hspot" id="hsPotBox">
+            <span class="hspot-lab">POT</span>
+            <span class="chipstack" id="hsPotStack"></span>
+            <b id="hsPotNum">0</b>
+            <span class="hspot-sub" id="hsPotSub">칩</span>
+          </div>
+          <div class="hsme" id="hsMeBox"></div>
+          <div class="hsturn" id="hsTurnTx">카드를 준비하는 중…</div>
+          <div class="hsshow" id="hsShowBox" hidden></div>
+        </div>
+        <div class="hsactions" id="hsActions"></div>
+        <div class="board-foot hs-foot">
+          <span><b>한계</b>5~12 주사위</span>
+          <span><b>합계</b>한계를 넘으면 버스트</span>
+          <span><b>HIT</b>한 장 더 · <b>STAY</b> 지키기</span>
+          <span><b>승리</b>한계에 가장 가까운 사람</span>
+        </div>
+      </div>
+      <aside class="gside">
+        <section class="logpanel">
+          <div class="lp-head"><span>라운드 기록</span><em id="hsNote">베팅 · 결과</em></div>
+          <div class="lp-list" id="hsLog"></div>
+        </section>
+        <section class="chatbox side" id="chatHs">
+          <div class="chb-head"><b>채팅</b><span id="chatHsWhere">방</span></div>
+          <div class="chb-list" id="chatListHs"></div>
+          <form class="chb-form" data-chat="hs" autocomplete="off">
+            <input type="text" maxlength="120" placeholder="메시지" aria-label="채팅 메시지">
+            <button type="submit">보내기</button>
+          </form>
+        </section>
+      </aside>
+      <div class="mafx" id="hsFxLayer" aria-hidden="true"></div>
+    </div>
+    <div class="resultcard" id="hsResultCard" hidden></div>
   </section>
 </div>
 
@@ -956,6 +1108,102 @@
   </div>
 </div>
 
+<!-- ================= 시간 경매 결과 ================= -->
+<div class="modal" id="modalTaResult" hidden>
+  <div class="sheet result-sheet" role="dialog" aria-modal="true" aria-labelledby="taResTitle">
+    <div class="result-hero ta-res-hero" id="taResHero">
+      <span class="rh-badge" id="taResBadge">1위</span>
+      <b id="taResTitle">5점</b>
+      <span class="rh-sub" id="taResSub">3인 · 8라운드</span>
+    </div>
+    <div class="result-body" id="taResBody"></div>
+    <div class="rowbtns">
+      <button class="btn ghost" id="taResReview" type="button">복기 보기</button>
+      <button class="btn ghost" id="taResHome" type="button">홈으로</button>
+      <button class="btn primary" id="taResAgain" type="button">다시 하기</button>
+    </div>
+  </div>
+</div>
+
+<!-- ================= 시간 경매 튜토리얼 ================= -->
+<div class="modal" id="modalTaTuto" hidden>
+  <div class="sheet wide tutosheet" role="dialog" aria-modal="true" aria-labelledby="taTutoTitle">
+    <div class="sheet-head">
+      <h2 id="taTutoTitle">시간 경매, 이렇게 합니다</h2>
+      <span class="st-nick" id="taTutoStep">1 / 5</span>
+      <button class="xbtn" id="taTutoX" type="button" aria-label="닫기">✕</button>
+    </div>
+    <div class="sheet-body tuto-body" id="taTutoBody"></div>
+    <div class="tuto-foot">
+      <div class="tuto-dots" id="taTutoDots"></div>
+      <div class="rowbtns">
+        <button class="btn ghost" id="taTutoSkip" type="button">건너뛰기</button>
+        <button class="btn ghost" id="taTutoPrev" type="button">이전</button>
+        <button class="btn primary" id="taTutoNext" type="button">다음</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ================= 시간 경매 게임 방법 ================= -->
+<div class="modal" id="modalTaGuide" hidden>
+  <div class="sheet wide" role="dialog" aria-modal="true" aria-labelledby="taGuideTitle">
+    <div class="sheet-head">
+      <h2 id="taGuideTitle">시간 경매 게임 방법</h2>
+      <button class="xbtn" data-close="modalTaGuide" type="button" aria-label="닫기">✕</button>
+    </div>
+    <div class="sheet-body" id="taGuideBody"></div>
+  </div>
+</div>
+
+<!-- ================= HIT, STAY 결과 ================= -->
+<div class="modal" id="modalHsResult" hidden>
+  <div class="sheet result-sheet" role="dialog" aria-modal="true" aria-labelledby="hsResTitle">
+    <div class="result-hero hs-res-hero" id="hsResHero">
+      <span class="rh-badge" id="hsResBadge">우승</span>
+      <b id="hsResTitle">48칩</b>
+      <span class="rh-sub" id="hsResSub">12라운드</span>
+    </div>
+    <div class="result-body" id="hsResBody"></div>
+    <div class="rowbtns">
+      <button class="btn ghost" id="hsResReview" type="button">복기 보기</button>
+      <button class="btn ghost" id="hsResHome" type="button">홈으로</button>
+      <button class="btn primary" id="hsResAgain" type="button">다시 하기</button>
+    </div>
+  </div>
+</div>
+
+<!-- ================= HIT, STAY 튜토리얼 ================= -->
+<div class="modal" id="modalHsTuto" hidden>
+  <div class="sheet wide tutosheet" role="dialog" aria-modal="true" aria-labelledby="hsTutoTitle">
+    <div class="sheet-head">
+      <h2 id="hsTutoTitle">HIT, STAY 이렇게 합니다</h2>
+      <span class="st-nick" id="hsTutoStep">1 / 5</span>
+      <button class="xbtn" id="hsTutoX" type="button" aria-label="닫기">✕</button>
+    </div>
+    <div class="sheet-body tuto-body" id="hsTutoBody"></div>
+    <div class="tuto-foot">
+      <div class="tuto-dots" id="hsTutoDots"></div>
+      <div class="rowbtns">
+        <button class="btn ghost" id="hsTutoSkip" type="button">건너뛰기</button>
+        <button class="btn ghost" id="hsTutoPrev" type="button">이전</button>
+        <button class="btn primary" id="hsTutoNext" type="button">다음</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ================= HIT, STAY 게임 방법 ================= -->
+<div class="modal" id="modalHsGuide" hidden>
+  <div class="sheet wide" role="dialog" aria-modal="true" aria-labelledby="hsGuideTitle">
+    <div class="sheet-head">
+      <h2 id="hsGuideTitle">HIT, STAY 게임 방법</h2>
+      <button class="xbtn" data-close="modalHsGuide" type="button" aria-label="닫기">✕</button>
+    </div>
+    <div class="sheet-body" id="hsGuideBody"></div>
+  </div>
+</div>
+
 <!-- ================= 비밀번호 ================= -->
 <div class="modal" id="modalPw" hidden>
   <div class="sheet small" role="dialog" aria-modal="true" aria-labelledby="pwTitle">
@@ -1107,15 +1355,17 @@
 
 <div class="toast" id="toast"></div>
 
-<script src="mqtt.min.js?v=20261214a26"></script>
-<script src="mqtt-stub.js?v=20261214a26"></script>
-<script src="bw.js?v=20261214a26"></script>
-<script src="s12.js?v=20261214a26"></script>
-<script src="dp.js?v=20261214a26"></script>
-<script src="ma.js?v=20261214a26"></script>
-<script src="sp.js?v=20261214a26"></script>
-<script src="accounts.js?v=20261214a26"></script>
-<script src="net.js?v=20261214a26"></script>
-<script src="app.js?v=20261214a26"></script>
+<script src="mqtt.min.js?v=20261214a27"></script>
+<script src="mqtt-stub.js?v=20261214a27"></script>
+<script src="bw.js?v=20261214a27"></script>
+<script src="s12.js?v=20261214a27"></script>
+<script src="dp.js?v=20261214a27"></script>
+<script src="ma.js?v=20261214a27"></script>
+<script src="ta.js?v=20261214a27"></script>
+<script src="hs.js?v=20261214a27"></script>
+<script src="sp.js?v=20261214a27"></script>
+<script src="accounts.js?v=20261214a27"></script>
+<script src="net.js?v=20261214a27"></script>
+<script src="app.js?v=20261214a27"></script>
 </body>
 </html>
