@@ -67,7 +67,8 @@
       over: s.over ? { winner: s.over.winner, reason: s.over.reason } : null,
       trySeat: s.trySeat || null,
       ply: s.ply,
-      log: s.log,
+      /* 탐색용 복제본은 수 기록을 따로 갖는다 — 원본 기록을 건드리지 않는다 */
+      log: [],
     };
   }
 

@@ -1066,14 +1066,18 @@
   /* ---------------------------------------------------------
      라운드 연출 — ① 양쪽 타일 색 공개(약 1초) ② 승패 발표
      --------------------------------------------------------- */
-  const FX = { key: '', timers: [], busy: false, until: 0 };
-  const FX_REVEAL_MS = 1000;
-  const FX_RESULT_MS = 900;
+  const FX = { key: '', timers: [], busy: false, until: 0, phase: '', scoreEl: null, scoreFrom: 0, scoreTo: null };
+  /* 연출 시간 — 색 공개 뒤 약 1초를 두고 승패를 발표한다 */
+  const FX_T = { reveal: 1000, result: 900 };
+  const FX_REVEAL_MS = () => FX_T.reveal;
+  const FX_RESULT_MS = () => FX_T.result;
   function fxClear() {
     FX.timers.forEach((t) => clearTimeout(t));
     FX.timers = [];
     FX.busy = false;
     FX.until = 0;
+    FX.phase = '';
+    FX.scoreEl = null;
     const st = $('#fxStage');
     if (st) { st.hidden = true; st.innerHTML = ''; }
   }
@@ -1102,7 +1106,13 @@
     if (!st || !cfg) return;
     fxClear();
     FX.busy = true;
-    FX.until = Date.now() + FX_REVEAL_MS + FX_RESULT_MS + 260;
+    FX.phase = 'reveal';
+    FX.scoreEl = cfg.scoreEl || null;
+    FX.scoreFrom = cfg.scoreFrom != null ? cfg.scoreFrom : 0;
+    FX.scoreTo = cfg.scoreTo != null ? cfg.scoreTo : null;
+    const REVEAL = FX_REVEAL_MS();
+    const RESULT = FX_RESULT_MS();
+    FX.until = Date.now() + REVEAL + RESULT + 260;
     st.hidden = false;
     const colName = (c) => (c === 'black' ? '흑' : c === 'white' ? '백' : '?');
     st.innerHTML = `
@@ -1136,6 +1146,7 @@
       const banner = $('#fxBanner');
       const label = $('#fxLabel');
       if (!banner) return;
+      FX.phase = 'result';
       banner.hidden = false;
       banner.className = 'fxbanner show ' + (cfg.resultKind || 'draw') + (cfg.zc ? ' zero' : '');
       banner.textContent = cfg.resultText || '';
@@ -1159,18 +1170,19 @@
       if (cfg.scoreEl && cfg.scoreTo != null) {
         countTo(cfg.scoreEl, cfg.scoreFrom != null ? cfg.scoreFrom : 0, cfg.scoreTo, 380);
       }
-    }, FX_REVEAL_MS);
+    }, REVEAL);
 
     fxLater(() => {
       FX.busy = false;
+      FX.phase = '';
       FX.until = 0;
       const stage = $('#fxStage');
       if (stage) { const duo = $('#fxDuo'); if (duo) duo.classList.add('out'); }
-    }, FX_REVEAL_MS + FX_RESULT_MS);
+    }, REVEAL + RESULT);
     fxLater(() => {
       const stage = $('#fxStage');
       if (stage) { stage.hidden = true; stage.innerHTML = ''; }
-    }, FX_REVEAL_MS + FX_RESULT_MS + 240);
+    }, REVEAL + RESULT + 240);
   }
   /** 연출이 끝난 뒤에 할 일 */
   function afterFx(fn, extraMs) {
@@ -2114,6 +2126,8 @@
     $('#plOppName').textContent = oppName;
     $('#plMeScore').textContent = v.scores[me] | 0;
     $('#plOppScore').textContent = v.scores[opp] | 0;
+    /* 색 공개 단계에서는 점수를 아직 올리지 않는다 — 승패는 1초 뒤에 발표 */
+    if (FX.busy && FX.phase === 'reveal' && FX.scoreEl) FX.scoreEl.textContent = String(FX.scoreFrom);
     $('#plMeSub').textContent = `남은 타일 ${v.myTiles.length}`;
     $('#plOppSub').textContent = `남은 타일 ${AIG.on ? v.oppLeft : Math.max(0, 9 - (v.log ? v.log.length : 0))}`;
     const meLead = v.leadSeat === me;
@@ -2217,8 +2231,8 @@
       rc.hidden = true;
     }
 
-    /* AI 라운드 결과 플래시 */
-    if (AIG.on && AIG.flash) {
+    /* AI 라운드 결과 플래시 — 연출 중에는 승패를 미리 말하지 않는다 */
+    if (AIG.on && AIG.flash && !FX.busy) {
       tl.textContent = `라운드 ${AIG.flash.round} — ${AIG.flash.text}`;
       tl.className = 'turnline ' + (AIG.flash.kind === 'win' ? '' : 'wait');
     }
@@ -2551,7 +2565,11 @@
     }
     const st = tgStateFor(v);
     const myTurn = !v.over && v.turn === seat && !TGA.busy && !(MP.role === 'spec');
-    const moves = myTurn ? S12.legalMoves(st, seat) : [];
+    const allMoves = myTurn ? S12.legalMoves(st, seat) : [];
+    /* 선택한 말(또는 포로)의 갈 수 있는 칸만 표시한다 */
+    const moves = TGSEL.drop
+      ? allMoves.filter((m) => m.type === 'drop' && m.piece === TGSEL.drop)
+      : (TGSEL.from >= 0 ? allMoves.filter((m) => m.type === 'move' && m.from === TGSEL.from) : []);
     const cells = [];
     for (let disp = 0; disp < S12.N; disp++) {
       const i = seat === 'p2' ? S12.N - 1 - disp : disp;
@@ -2560,8 +2578,8 @@
       if (cell) cls.push(cell.o === seat ? 'mine' : 'foe', 'p-' + cell.p);
       if (S12.rowOf(i) === S12.GOAL_ROW[seat]) cls.push('goal');
       if (TGSEL.from === i) cls.push('sel');
-      if (moves.some((m) => m.type === 'move' && m.to === i)) cls.push('can');
-      if (TGSEL.drop && moves.some((m) => m.type === 'drop' && m.to === i && m.piece === TGSEL.drop)) cls.push('can');
+      if (moves.some((m) => m.to === i)) cls.push('can');
+      if (moves.some((m) => m.to === i && m.capture)) cls.push('can-cap');
       if (v.last && (v.last.to === i)) cls.push('last');
       cells.push(`<button type="button" class="${cls.join(' ')}" data-cell="${i}" aria-label="${sqName(i)}">
         ${cell ? `<span class="tgp">${esc(S12.NAME[cell.p] || '?')}</span>` : '<span class="tgdot"></span>'}
@@ -2600,7 +2618,7 @@
       tl.textContent = 'AI가 생각 중…';
       tl.className = 'tgturn wait';
     } else if (v.turn === seat) {
-      tl.textContent = TGSEL.drop ? `포로 ${S12.NAME[TGSEL.drop]}을(를) 놓을 칸을 고르세요` : '내 차례 — 말을 고르세요';
+      tl.textContent = TGSEL.drop ? `포로 ${S12.NAME[TGSEL.drop]}을 놓을 칸을 고르세요` : '내 차례 — 말을 고르세요';
       tl.className = 'tgturn me';
     } else {
       tl.textContent = '상대 차례';
@@ -2918,7 +2936,7 @@
         go('scWait'); renderWait();
       }
     };
-    $$('.tuto-foot .btn').forEach((b) => {
+    $$('#modalTuto .tuto-foot .btn').forEach((b) => {
       b.onclick = () => {
         if (b.id === 'tutoSkip') endTuto(true);
         else if (b.id === 'tutoPrev') { tutoStep = Math.max(0, tutoStep - 1); renderTuto(); }
@@ -3042,7 +3060,7 @@
     go, startAIGame, playTile, openStats, openGuide, openTuto,
     startTgAI, tgView, submitTgMove, tgCellClick, openTgTuto, openTgGuide, openTgAI,
     openAIModal, runRoundFx, fxClear, openReview, openS12Review, reviewRoundsFromGame,
-    get fxBusy() { return FX.busy; },
+    fxTiming: FX_T, get fxBusy() { return FX.busy; },
   };
 
   boot();

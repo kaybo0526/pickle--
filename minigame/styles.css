@@ -905,3 +905,11 @@ b,strong{font-weight:800}
   .rv-row{grid-template-columns:40px 38px 1fr 1fr 34px 62px;gap:4px;font-size:11px}
   .rv-tile{width:22px;height:28px;font-size:11.5px}
 }
+
+/* 선택한 말이 잡을 수 있는 칸 */
+.tgcell.can-cap{background:rgba(224,83,63,.18);box-shadow:inset 0 0 0 1px rgba(224,83,63,.55)}
+.tgcell.can-cap .tgdot{background:rgba(255,140,120,.85)}
+@media (min-width:1200px) and (min-height:820px){
+  .tgboard{width:min(480px,100%)}
+  .tgplayers,.tgtray,.tg-foot{width:min(480px,100%)}
+}
