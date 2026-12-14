@@ -254,8 +254,8 @@ b,strong{font-weight:800}
 .modecard.m-multi{opacity:.9}
 .mc-art{position:absolute;right:16px;top:18px;display:flex;align-items:center;gap:0;opacity:.95}
 .mc-art i{width:24px;height:32px;border-radius:7px;display:block}
-.mc-art .mc-b{background:linear-gradient(165deg,#262b32,#12151a);border:1px solid rgba(255,255,255,.13)}
-.mc-art .mc-w{background:linear-gradient(165deg,#f7f2e4,#dfd6c2);border:1px solid rgba(0,0,0,.26);margin-left:-9px}
+.mc-art .mc-b{background:linear-gradient(165deg,#333a43,#1a1f25);border:1px solid rgba(255,255,255,.22);box-shadow:0 6px 14px rgba(0,0,0,.4)}
+.mc-art .mc-w{background:linear-gradient(165deg,#f7f2e4,#dfd6c2);border:1px solid rgba(0,0,0,.26);margin-left:-9px;box-shadow:0 6px 14px rgba(0,0,0,.35)}
 .mc-art i:last-child{transform:rotate(6deg)}
 .mc-art.slots i{width:18px;height:18px;border-radius:50%;background:rgba(255,255,255,.05);border:1px dashed rgba(255,255,255,.16)}
 
@@ -1421,4 +1421,12 @@ b,strong{font-weight:800}
   .hfn-recent .hf-line{padding:9px 12px;font-size:12px}
   .tgboard-col{width:min(calc((100vh - 360px) * 0.75),560px)}
   .tgporo{width:clamp(220px,19vw,290px)}
+}
+
+/* 아주 넓은 화면 — 테이블과 판을 조금 더 키운다 */
+@media (min-width:1500px){
+  .dptable{max-width:1120px}
+  .dpc{width:clamp(130px,10vw,172px)}
+  .tgporo{width:clamp(240px,18vw,330px)}
+  .poro-grid{gap:10px}
 }
