@@ -215,6 +215,7 @@
       taTutoSeen: false, hsTutoSeen: false,
       maAI: { ai: 3, level: 'normal' }, spAI: { ai: 3, level: 'normal' },
       taAI: { ai: 3, level: 'normal' }, hsAI: { ai: 3, level: 'normal' },
+      hwAI: { ai: 3, level: 'normal' },
       ma: {
         played: 0, wins: 0, top3: 0, scoreSum: 0, bestScore: null, longest: 0, chipBest: 0,
         streak: 0, bestStreak: 0, recent: [],
@@ -278,14 +279,17 @@
     p.spTutoSeen = !!raw.spTutoSeen;
     p.taTutoSeen = !!raw.taTutoSeen;
     p.hsTutoSeen = !!raw.hsTutoSeen;
+    p.hwTutoSeen = !!raw.hwTutoSeen;
     const maAI = raw.maAI && typeof raw.maAI === 'object' ? raw.maAI : {};
-    p.maAI = { ai: clamp(num(maAI.ai) || 3, 2, 4), level: ['easy', 'normal', 'hard'].includes(maAI.level) ? maAI.level : 'normal' };
+    p.maAI = { ai: clamp(num(maAI.ai) || 3, 2, 7), level: ['easy', 'normal', 'hard'].includes(maAI.level) ? maAI.level : 'normal' };
     const spAI = raw.spAI && typeof raw.spAI === 'object' ? raw.spAI : {};
-    p.spAI = { ai: clamp(num(spAI.ai) || 3, 2, 4), level: ['easy', 'normal', 'hard'].includes(spAI.level) ? spAI.level : 'normal' };
+    p.spAI = { ai: clamp(num(spAI.ai) || 3, 2, 7), level: ['easy', 'normal', 'hard'].includes(spAI.level) ? spAI.level : 'normal' };
     const taAI = raw.taAI && typeof raw.taAI === 'object' ? raw.taAI : {};
-    p.taAI = { ai: clamp(num(taAI.ai) || 3, 2, 4), level: ['easy', 'normal', 'hard'].includes(taAI.level) ? taAI.level : 'normal' };
+    p.taAI = { ai: clamp(num(taAI.ai) || 3, 2, 7), level: ['easy', 'normal', 'hard'].includes(taAI.level) ? taAI.level : 'normal' };
     const hsAI = raw.hsAI && typeof raw.hsAI === 'object' ? raw.hsAI : {};
-    p.hsAI = { ai: clamp(num(hsAI.ai) || 3, 2, 4), level: ['easy', 'normal', 'hard'].includes(hsAI.level) ? hsAI.level : 'normal' };
+    p.hsAI = { ai: clamp(num(hsAI.ai) || 3, 2, 5), level: ['easy', 'normal', 'hard'].includes(hsAI.level) ? hsAI.level : 'normal' };
+    const hwAI = raw.hwAI && typeof raw.hwAI === 'object' ? raw.hwAI : {};
+    p.hwAI = { ai: clamp(num(hwAI.ai) || 3, 2, 7), level: ['easy', 'normal', 'hard'].includes(hwAI.level) ? hwAI.level : 'normal' };
     /* 시간 경매 전적 */
     const ta = raw.ta && typeof raw.ta === 'object' ? raw.ta : {};
     for (const k of ['played', 'wins', 'top3', 'pointSum', 'bestPoints', 'bestLeft', 'streak', 'bestStreak']) p.ta[k] = num(ta[k]);
@@ -1116,13 +1120,13 @@
           <button class="btn primary big" id="aiStart" type="button">${START_LABEL[game]}</button>
         </div>
         <div class="ai-multi">
-          <div class="am-head">다인전 AI 연습 <em>나 + AI 2~4명</em></div>
+          <div class="am-head">다인전 AI 연습 <em>나 + AI 2~7명 (최대 8인)</em></div>
           <div class="ai-games">
-            <button type="button" class="aig" data-mgame="ma"><b>마이너스 경매 2</b><span>3~5인 · 경매와 상쇄</span></button>
-            <button type="button" class="aig" data-mgame="sp"><b>시드 포커</b><span>3~5인 · 손패와 시드</span></button>
-            <button type="button" class="aig" data-mgame="ta"><b>시간 경매</b><span>3~5인 · 누르고 버티기</span></button>
-            <button type="button" class="aig" data-mgame="hs"><b>HIT, STAY</b><span>3~5인 · 한계 숫자</span></button>
-            <button type="button" class="aig" data-mgame="hw"><b>히든 워드</b><span>3~5인 · 힌트 유사도</span></button>
+            <button type="button" class="aig" data-mgame="ma"><b>마이너스 경매 2</b><span>3~8인 · 경매와 상쇄</span></button>
+            <button type="button" class="aig" data-mgame="sp"><b>시드 포커</b><span>3~8인 · 손패와 시드</span></button>
+            <button type="button" class="aig" data-mgame="ta"><b>시간 경매</b><span>3~8인 · 누르고 버티기</span></button>
+            <button type="button" class="aig" data-mgame="hs"><b>HIT, STAY</b><span>3~6인 · 한계 숫자</span></button>
+            <button type="button" class="aig" data-mgame="hw"><b>히든 워드</b><span>3~8인 · 힌트 유사도</span></button>
           </div>
         </div>`;
       $$('#aiBody [data-aig]').forEach((b) => {
@@ -1342,7 +1346,7 @@
       recordFromGame('ai', 'p1', g);
     }
     sfx.over();
-    showResult(aiView(), { mode: 'ai' });
+    mgEndSequence('bw', aiView(), 'p1', () => showResult(aiView(), { mode: 'ai' }));
   }
 
   /* ---------------------------------------------------------
@@ -1409,6 +1413,160 @@
   /* ---------------------------------------------------------
      결과 모달
      --------------------------------------------------------- */
+  /* ---------------------------------------------------------
+     모든 게임 공통 마무리 연출
+       ① 마지막 액션 · 승리/패배 이펙트 → ② 승패 이유 배너 → ③ 결과창
+     --------------------------------------------------------- */
+  const MGEND = { at: 0, until: 0, timer: null, hide: null };
+  /** 마무리 연출이 도는 동안 — 보드 위 결과 카드로 화면을 가리지 않는다 */
+  function mgEndRunning() { return Date.now() < (MGEND.until || 0); }
+
+  function mgEndInfo(game, view, seat) {
+    const v = view || {};
+    const over = v.over || {};
+    const names = v.names || {};
+    let res = 'draw', why = '', title = '';
+    const multi = !!(v.order && v.order.length > 2);
+    if (game === 'bw') {
+      const s = over.scores || { p1: 0, p2: 0 };
+      const me = seat === 'p2' ? 'p2' : 'p1';
+      const opp = me === 'p1' ? 'p2' : 'p1';
+      const mine = s[me] | 0, theirs = s[opp] | 0;
+      const zc = (v.log || []).some((e) => (e.leadTile === 0 && e.followTile === 8) || (e.leadTile === 8 && e.followTile === 0));
+      res = (!over.winner || over.winner === 'draw') ? 'draw' : over.winner === me ? 'win' : 'lose';
+      if (over.reason === 'early') why = `${mine} : ${theirs} — 5승 선점${zc ? ' (0으로 8을 잡은 판 포함)' : ''}!`;
+      else if (over.reason === 'decided') why = `${mine} : ${theirs} — 남은 라운드로 뒤집을 수 없어 승부 확정`;
+      else why = `${mine} : ${theirs} — 9라운드 합계${res === 'win' ? ' 우세' : res === 'lose' ? ' 열세' : ' 동률'}${zc ? ' · 0으로 8 잡기' : ''}`;
+    } else if (game === 's12') {
+      const me = seat === 'p2' ? 'p2' : 'p1';
+      res = over.winner === me ? 'win' : over.winner ? 'lose' : 'draw';
+      why = over.reason === 'king' ? `${over.winner === me ? '내가' : '상대가'} 왕(王)을 포획했습니다`
+        : over.reason === 'try' ? '트라이(왕의 길) 성공으로 승부가 났습니다'
+          : over.reason === 'stuck' ? '상대가 둘 수 있는 수가 없어 승리'
+            : '경기 종료';
+    } else if (game === 'dp') {
+      res = over.draw ? 'draw' : over.winner === seat ? 'win' : 'lose';
+      why = (DPE && DPE.reasonText) ? DPE.reasonText(over) : '경기 종료';
+      const st = over.stacks || {};
+      const me = seat === 'p2' ? 'p2' : 'p1';
+      const opp = me === 'p1' ? 'p2' : 'p1';
+      if (st[me] != null || st[opp] != null) why += ` · 칩 ${st[me] | 0} : ${st[opp] | 0}`;
+    } else if (game === 'ma') {
+      const rows = over.ranking || [];
+      const top = rows[0], mine = rows.find((r) => r.seat === seat);
+      res = mine ? (mine.rank === 1 ? 'win' : 'lose') : 'lose';
+      if (top) {
+        const sum = (top.counted || []).reduce((a, b) => a + (b | 0), 0);
+        why = `${top.nick} 1위 — 반영 큐브 합 ${sum > 0 ? '+' + sum : sum} + 남은 칩 ${top.chips} = ${top.score}점`;
+        if (mine && mine.rank !== 1) why += ` · 내 ${mine.score}점(${mine.rank}위)`;
+      }
+    } else if (game === 'sp') {
+      const rows = over.ranking || [];
+      const top = rows[0], mine = rows.find((r) => r.seat === seat);
+      res = mine ? (mine.rank === 1 ? 'win' : 'lose') : 'lose';
+      const sds = (v.log || []).filter((e) => e.type === 'showdown');
+      const sd = sds[sds.length - 1];
+      const row = top && sd ? (sd.rows || []).find((r) => r.seat === top.seat) : null;
+      if (top) {
+        why = row ? `${top.nick} 1위 — 손패 ${row.hand} + 시드 ${row.seed} = ${row.total}, 최고 총합`
+          : `${top.nick} 1위 — 최종 ${top.stack}칩`;
+        if (mine && mine.rank !== 1) why += ` · 내 ${mine.stack}칩(${mine.rank}위)`;
+      }
+    } else if (game === 'ta') {
+      const rows = over.ranking || [];
+      const top = rows[0], mine = rows.find((r) => r.seat === seat);
+      res = mine ? (mine.rank === 1 ? 'win' : 'lose') : 'lose';
+      if (top) {
+        why = `${over.rounds || v.round || 7}R 합계 ${top.points}점 · ${top.wins}회 낙찰로 1위`;
+        if (rows[1] && rows[1].points === top.points) why += ` (동점 → 남은 시간 ${taFmt(top.left)}초 우위)`;
+        if (mine && mine.rank !== 1) why += ` · 내 ${mine.points}점(${mine.rank}위)`;
+      }
+    } else if (game === 'hs') {
+      const rows = over.ranking || [];
+      const top = rows[0], mine = rows.find((r) => r.seat === seat);
+      res = mine ? (mine.rank === 1 ? 'win' : 'lose') : 'lose';
+      if (top) why = over.reason === 'last' ? `최후 1인 — ${top.nick} ${top.chips}칩`
+        : `${over.rounds || v.round}R 종료 — ${top.nick} ${top.chips}칩 1위`;
+    } else if (game === 'hw') {
+      const rows = over.ranking || [];
+      const top = rows[0], mine = rows.find((r) => r.seat === seat);
+      res = mine ? (mine.rank === 1 ? 'win' : 'lose') : 'lose';
+      if (top) why = `${over.rounds || v.round}R 합계 ${top.points}점 1위`;
+    }
+    if (!why) why = '경기 종료';
+    title = res === 'win' ? (multi ? '우승' : '승리') : res === 'draw' ? '무승부'
+      : multi ? `${(v.over && ((v.over.ranking || []).find((r) => r.seat === seat) || {}).rank) || '-'}위` : '패배';
+    if (title === '-위') title = '종료';
+    return { res, title, why, multi };
+  }
+
+  function mgReasonLine(why) {
+    return why ? `<div class="res-why"><span>승패 이유</span><b>${esc(why)}</b></div>` : '';
+  }
+
+  function mgEndShow(game, info) {
+    /* 보드 위 결과 카드가 마지막 액션 화면을 가리지 않게 잠시 내린다 */
+    document.querySelectorAll('.resultcard').forEach((r) => { r.hidden = true; });
+    let el = document.getElementById('mgEnd');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'mgEnd';
+      el.className = 'mgend';
+      el.setAttribute('aria-hidden', 'true');
+      el.innerHTML = '<i class="mge-flash"></i><div class="mge-spark"></div>'
+        + '<div class="mge-banner"><span class="mge-kick"></span><b class="mge-title"></b><p class="mge-why"></p></div>';
+      document.body.appendChild(el);
+    }
+    const label = { bw: '흑과 백', s12: '십이장기', dp: '양면포커', ma: '마이너스 경매 2', sp: '시드 포커', ta: '시간 경매', hs: 'HIT, STAY', hw: '히든 워드' }[game] || '게임';
+    el.className = 'mgend show ' + (info.res === 'win' ? 'win' : info.res === 'lose' ? 'lose' : 'draw');
+    el.hidden = false;
+    el.querySelector('.mge-kick').textContent = label + ' · 경기 종료';
+    el.querySelector('.mge-title').textContent = info.title;
+    el.querySelector('.mge-why').textContent = info.why;
+    const box = el.querySelector('.mge-spark');
+    box.innerHTML = '';
+    const n = info.res === 'win' ? 22 : 14;
+    for (let i = 0; i < n; i++) {
+      const sp = document.createElement('i');
+      const a = Math.random() * Math.PI * 2;
+      const r = 90 + Math.random() * 200;
+      sp.style.setProperty('--tx', (Math.cos(a) * r).toFixed(1) + 'px');
+      sp.style.setProperty('--ty', (Math.sin(a) * r).toFixed(1) + 'px');
+      sp.style.setProperty('--sz', (3 + Math.random() * 5).toFixed(1) + 'px');
+      sp.style.animationDelay = (Math.random() * 0.3).toFixed(2) + 's';
+      box.appendChild(sp);
+    }
+    void el.offsetWidth;
+  }
+
+  function mgEndHide() {
+    const el = document.getElementById('mgEnd');
+    if (el) { el.hidden = true; el.classList.remove('show'); }
+  }
+
+  /** 마무리 연출을 재생하고, 여운 뒤에 결과창을 연다 (약 2.4초) */
+  function mgEndSequence(game, view, seat, open, hold) {
+    const info = mgEndInfo(game, view, seat);
+    const wait = hold == null ? 2400 : hold;
+    const now = Date.now();
+    if (now - MGEND.at < wait - 300) {
+      if (open) setTimeout(open, Math.max(0, wait - (now - MGEND.at)));
+      return false;
+    }
+    MGEND.at = now;
+    MGEND.until = now + wait + 200;
+    mgEndShow(game, info);
+    if (info.res === 'win') { sfx.win(); tone(150, 0.5, 'sine', 0.03, 96); }
+    else if (info.res === 'lose') { sfx.lose(); tone(120, 0.55, 'sine', 0.03, 82); }
+    else sfx.draw();
+    clearTimeout(MGEND.timer);
+    MGEND.timer = setTimeout(() => {
+      mgEndHide();
+      if (open) open();
+    }, wait);
+    return true;
+  }
+
   let resultCtx = null;
   function reasonText(reason) {
     if (reason === 'early') return '5승 선점';
@@ -1449,7 +1607,8 @@
       pieceResultLine(),
     ];
     if (p.zeroCatch) lines.push({ lab: '0으로 8 잡기', val: '누적 ' + p.zeroCatch + '회', cls: 'good' });
-    $('#resultBody').innerHTML = lines.map((l) => `<div class="rb-line ${l.cls}"><span>${l.lab}</span><b>${l.val}</b></div>`).join('')
+    $('#resultBody').innerHTML = mgReasonLine(mgEndInfo('bw', view, me).why)
+      + lines.map((l) => `<div class="rb-line ${l.cls}"><span>${l.lab}</span><b>${l.val}</b></div>`).join('')
       + (ctx && ctx.mode === 'mp' && MP.role !== 'spec'
         ? `<div class="rb-line" id="rematchLine"><span>다시 하기</span><b id="rematchVal">…</b></div>` : '');
     const rv = $('#resultReview');
@@ -1458,7 +1617,7 @@
       rv.hidden = !has;
       rv.textContent = '복기 보기';
     }
-    $('#resultAgain').textContent = ctx && ctx.mode === 'mp' ? '다시 하기' : '다시 하기';
+    $('#resultAgain').textContent = ctx && ctx.mode === 'mp' ? '다시하기' : '다시하기';
     $('#resultAgain').disabled = false;
     openModal('modalResult');
     if (over.reason === 'early') sfx.early();
@@ -2086,7 +2245,7 @@
     /* 라운드 색 공개 → 약 1초 → 승패 발표 연출이 끝난 뒤 결과창을 띄운다 */
     afterFx(() => {
       if (!MP.auth || !MP.auth.game || !MP.auth.game.over) return;
-      showResult(pubView(), { mode: 'mp' });
+      mgEndSequence('bw', pubView(), MP.seat, () => showResult(pubView(), { mode: 'mp' }));
     }, 80);
     publishRegistry();
   }
@@ -2368,8 +2527,8 @@
           if (MP.recorded || !MP.pub || !MP.pub.dp || !MP.pub.dp.over) return;
           MP.recorded = true;
           recordDp('duel', dpView(), MP.seat);
-          showDpResult(dpView());
-        }, 3100);
+          mgEndSequence('dp', dpView(), MP.seat, () => showDpResult(dpView()));
+        }, 1200);
       }
       return;
     }
@@ -2385,7 +2544,7 @@
       renderInRoom();
       if (st.status === 'over' && st.tg && st.tg.over && MP.role !== 'spec' && $('#modalTgResult').hidden) {
         setTimeout(() => {
-          if ($('#modalTgResult').hidden && MP.pub && MP.pub.tg && MP.pub.tg.over) showTgResult(pubTgView());
+          if ($('#modalTgResult').hidden && MP.pub && MP.pub.tg && MP.pub.tg.over) mgEndSequence('s12', pubTgView(), MP.seat, () => showTgResult(pubTgView()));
           else updateTgRematchLine();
         }, 650);
       }
@@ -2397,7 +2556,7 @@
         MP.recorded = true;
         recordMineFromPub();
         afterFx(() => {
-          if (MP.recorded && $('#modalResult').hidden) showResult(pubView(), { mode: 'mp' });
+          if (MP.recorded && $('#modalResult').hidden) mgEndSequence('bw', pubView(), MP.seat, () => showResult(pubView(), { mode: 'mp' }));
           else updateRematchLine();
         }, 80);
       }, 500);
@@ -3546,8 +3705,8 @@
       recordDp('ai', dpView(), 'p1');
     }
     setTimeout(() => {
-      if (DPA.on && DPA.game && DPA.game.over) showDpResult(dpView());
-    }, 2400);
+      if (DPA.on && DPA.game && DPA.game.over) mgEndSequence('dp', dpView(), 'p1', () => showDpResult(dpView()));
+    }, 900);
   }
 
   /* ---- 전적 ---- */
@@ -3619,7 +3778,8 @@
       { lab: '현재 연승', val: t.streak + '연승', cls: t.streak ? 'good' : '' },
       pieceResultLine(),
     ];
-    $('#dpResBody').innerHTML = lines.map((l) => `<div class="rb-line ${l.cls}"><span>${l.lab}</span><b>${l.val}</b></div>`).join('')
+    $('#dpResBody').innerHTML = mgReasonLine(mgEndInfo('dp', v, v.seat || 'p1').why)
+      + lines.map((l) => `<div class="rb-line ${l.cls}"><span>${l.lab}</span><b>${l.val}</b></div>`).join('')
       + (!DPA.on && MP.role !== 'spec' ? '<div class="rb-line" id="dpRematchLine"><span>다시 하기</span><b id="dpRematchVal">…</b></div>' : '');
     const rv = $('#dpResReview');
     if (rv) rv.hidden = !rev.length;
@@ -3705,8 +3865,8 @@
       setTimeout(() => {
         if (!MP.auth || !MP.auth.dp || !MP.auth.dp.over) return;
         hostBroadcast();
-        showDpResult(dpView());
-      }, 3300);
+        mgEndSequence('dp', dpView(), 'p1', () => showDpResult(dpView()));
+      }, 1200);
     }
   }
   function dpActionLabel(a) {
@@ -4085,7 +4245,7 @@
     renderS12();
     if (!TGA.recorded) { TGA.recorded = true; recordTg('ai', g, 'p1'); }
     sfx.tgWin();
-    showTgResult(tgView());
+    mgEndSequence('s12', tgView(), 'p1', () => showTgResult(tgView()));
   }
   function tgSfx(e) {
     if (!e) return;
@@ -4147,7 +4307,8 @@
       { lab: '트라이 / 왕 포획', val: `${t.tryWins} / ${t.captureWins}`, cls: t.tryWins || t.captureWins ? 'good' : '' },
       pieceResultLine(),
     ];
-    $('#tgResBody').innerHTML = lines.map((l) => `<div class="rb-line ${l.cls}"><span>${l.lab}</span><b>${l.val}</b></div>`).join('')
+    $('#tgResBody').innerHTML = mgReasonLine(mgEndInfo('s12', v, seat).why)
+      + lines.map((l) => `<div class="rb-line ${l.cls}"><span>${l.lab}</span><b>${l.val}</b></div>`).join('')
       + (v.mode === 'mp' && MP.role !== 'spec' ? '<div class="rb-line" id="tgRematchLine"><span>다시 하기</span><b id="tgRematchVal">…</b></div>' : '');
     const rv = $('#tgResReview');
     if (rv) rv.hidden = !(v.log && v.log.length);
@@ -4448,7 +4609,7 @@
     if (!MP.recorded) { MP.recorded = true; recordTg('duel', a.tg, 'p1'); }
     afterFx(() => {
       if (!MP.auth || !MP.auth.tg || !MP.auth.tg.over) return;
-      showTgResult(tgView());
+      mgEndSequence('s12', tgView(), 'p1', () => showTgResult(tgView()));
     }, 120);
     publishRegistry();
   }
@@ -4685,6 +4846,10 @@
       if (e.key === 'Escape') $$('.modal:not([hidden])').forEach((m) => { m.hidden = true; });
     });
     window.addEventListener('resize', () => { if (screen === 'scGame' || screen === 'scHome') renderGame(); });
+    window.addEventListener('resize', () => {
+      if (screen === 'scMa') renderMa();
+      else if (screen === 'scSp') renderSp();
+    });
   }
 
   function boot() {
@@ -4815,15 +4980,15 @@
 
   /* =========================================================
      다인전 (a20) — 〈마이너스 경매 2〉 · 〈시드 포커〉
-     · 방 만들기(3~8인 / 3~6인) · 관전 10명 · 채팅 · 방장 권위 판정
-     · AI 다인전 연습(나 + AI 2~4명)
+     · 방 만들기(마이너스·시드·시간·히든 3~8인 / HIT, STAY 3~6인) · 관전 10명 · 채팅 · 방장 권위 판정
+     · AI 다인전 연습(나 + AI 2~7명)
      ========================================================= */
   const MAE = window.MA;
   const SPE = window.SP;
   const MULTI = {
-    hw: { key: 'hw', name: '히든 워드', min: 3, max: 6, screen: 'scHw', tutoSeen: 'hwTutoSeen', aiKey: 'hwAI' },
+    hw: { key: 'hw', name: '히든 워드', min: 3, max: 8, screen: 'scHw', tutoSeen: 'hwTutoSeen', aiKey: 'hwAI' },
     ma: { key: 'ma', name: '마이너스 경매 2', min: 3, max: 8, screen: 'scMa', tutoSeen: 'maTutoSeen', aiKey: 'maAI' },
-    sp: { key: 'sp', name: '시드 포커', min: 3, max: 6, screen: 'scSp', tutoSeen: 'spTutoSeen', aiKey: 'spAI' },
+    sp: { key: 'sp', name: '시드 포커', min: 3, max: 8, screen: 'scSp', tutoSeen: 'spTutoSeen', aiKey: 'spAI' },
     ta: { key: 'ta', name: '시간 경매', min: 3, max: 8, screen: 'scTa', tutoSeen: 'taTutoSeen', aiKey: 'taAI' },
     hs: { key: 'hs', name: 'HIT, STAY', min: 3, max: 6, screen: 'scHs', tutoSeen: 'hsTutoSeen', aiKey: 'hsAI' },
   };
@@ -5214,9 +5379,7 @@
     if (over && !MAR.spec && !MAR.recorded) {
       MAR.recorded = true;
       mRecordMine();
-      setTimeout(() => {
-        if (MAR.pub && MAR.pub.status === 'over') mShowResult();
-      }, 800);
+      mgEndSequence(MAR.game, mEndViewOf(MAR.game), MAR.seat, mShowResult);
     }
     renderInMulti();
   }
@@ -5303,11 +5466,7 @@
       let hr = null;
       if (act && act.type === 'word') hr = HWE.setWord(g, seat, act.word);
       else if (act && act.type === 'hint') hr = HWE.hint(g, seat, act.word, act.sim);
-      else if (act && act.type === 'endhint') {
-        if (!g.turn || g.turn.seat !== seat) hr = { err: '지금은 힌트를 마칠 차례가 아닙니다.' };
-        else if (g.phase !== 'hint') hr = { err: '지금은 힌트 단계가 아닙니다.' };
-        else { HWE.endHintStage(g); hr = { ok: true }; }
-      } else if (act && act.type === 'guess') hr = HWE.guess(g, seat, act.word, !!act.extra);
+      else if (act && act.type === 'guess') hr = HWE.guess(g, seat, act.word, !!act.extra);
       else return;
       if (!hr.ok) { if (seat === MAR.seat && hr.err) toast(hr.err, true); return; }
       mBroadcast();
@@ -5371,7 +5530,7 @@
     mBroadcast();
     mPublishRegistry();
     if (!MAR.recorded) { MAR.recorded = true; mRecordMine(); }
-    setTimeout(() => { if (a.g && a.g.phase === 'over') mShowResult(); }, 700);
+    mgEndSequence(a.game, mEndViewOf(a.game), MAR.seat, mShowResult);
     mPublishRegistry();
   }
 
@@ -5388,7 +5547,7 @@
     mBroadcast();
     chatSys(text);
     if (!MAR.recorded) { MAR.recorded = true; mRecordMine(); }
-    setTimeout(() => mShowResult(), 500);
+    mgEndSequence(a.game, mEndViewOf(a.game), MAR.seat, mShowResult);
   }
 
   function mHostTick() {
@@ -5547,7 +5706,7 @@
     <span><b>15번째 낙찰 뒤 두 번째 히든 큐브 경매</b>(피스 입찰) → 낙찰자가 포함/제외 결정 · 연속 숫자는 0에 가까운 한 장만</span>`;
 
   const SP_RULES_SHORT = `<b>시드 포커</b>
-    <span>1~15 카드 · 시작 칩 <b>15개</b> · <b>7라운드</b> · 3~7인</span>
+    <span>1~15 카드 · 시작 칩 <b>15개</b> · <b>7라운드</b> · 3~8인</span>
     <span>각자 1장 배분 + <b>첫 시드 카드 오픈</b> → 선부터 <b>카드 받기</b>(1장 남기고 공개) 또는 <b>시드 추가</b>(최대 3장)</span>
     <span>기본 1칩 → 선부터 <b>참가/포기</b> · 먼저 참가한 사람이 칩 수를 정하면 뒤따르는 사람도 같은 수</span>
     <span>쇼다운: 마지막 베팅자부터 공개 · 낮은 손패부터 큰 시드 · <b>손패+시드</b> 최고가 승리</span>`;
@@ -5625,6 +5784,7 @@
         </div>`;
       }).join('');
     }
+    mgRingLayout(document.getElementById('maTable'), box, seat);
 
     /* 중앙 — 타일 · 경매장 */
     const tileBox = $('#maTileBox');
@@ -5709,7 +5869,7 @@
     /* 보드 위 결과 */
     const rc = $('#maResultCard');
     if (rc) {
-      if (v.phase === 'over' && v.over) {
+      if (v.phase === 'over' && v.over && !mgEndRunning()) {
         const rows = v.over.ranking;
         const mine = rows.find((r) => r.seat === seat);
         rc.hidden = false;
@@ -5808,7 +5968,7 @@
     mLeave(true);
     clearMTimers();
     MAR.room = null;
-    const ai = clamp(o.ai || 3, 2, 4);
+    const ai = clamp(o.ai || 3, 2, 7);
     MAA.on = true; MAA.ai = ai; MAA.level = o.level || 'normal';
     MAA.recorded = false; MAA.ended = false; MPREV.ma = null;
     const seats = [{ seat: 's1', nick: ACC.nick }];
@@ -5907,7 +6067,7 @@
     renderMa();
     if (!MAA.recorded) { MAA.recorded = true; mRecordMine(); }
     sfx.over();
-    setTimeout(() => { if (MAA.on && MAA.game && MAA.game.over) mShowResult(); }, 900);
+    mgEndSequence('ma', maView(), 's1', mShowResult);
   }
 
   /* ---------------------------------------------------------
@@ -6010,6 +6170,7 @@
         }).join('');
       }
     }
+    mgRingLayout(document.getElementById('spTable'), box, seat);
 
     /* 시드 · 오픈 카드 · 팟 */
     if ($('#spSeeds')) {
@@ -6133,7 +6294,7 @@
     /* 결과 카드 */
     const rc = $('#spResultCard');
     if (rc) {
-      if (v.phase === 'over' && v.over) {
+      if (v.phase === 'over' && v.over && !mgEndRunning()) {
         const mine = (v.over.ranking || []).find((r) => r.seat === seat);
         rc.hidden = false;
         rc.innerHTML = `<div class="rc-box"><span class="rc-badge">${mine ? mine.rank + '위' : ''}</span>
@@ -6254,7 +6415,7 @@
     mLeave(true);
     clearMTimers();
     MAR.room = null;
-    const ai = clamp(o.ai || 3, 2, 5);
+    const ai = clamp(o.ai || 3, 2, 7);
     SPA.on = true; SPA.ai = ai; SPA.level = o.level || 'normal';
     SPA.recorded = false; SPA.ended = false; MPREV.sp = null;
     pieceSyncReset('sp');
@@ -6337,7 +6498,7 @@
     renderSp();
     if (!SPA.recorded) { SPA.recorded = true; mRecordMine(); }
     sfx.over();
-    setTimeout(() => { if (SPA.on && SPA.game && SPA.game.over) mShowResult(); }, 900);
+    mgEndSequence('sp', spView(), 's1', mShowResult);
   }
 
   /* =========================================================
@@ -6352,9 +6513,10 @@
   };
 
   const HW_RULES_SHORT = `<b>히든 워드</b>
-    <span>3~6인 · <b>2라운드</b> · 라운드마다 선부터 한 번씩 출제자</span>
+    <span>3~8인 · <b>2라운드</b> · 라운드마다 선부터 한 번씩 출제자</span>
     <span>각자 <b>30초</b> 안에 2글자 이상 한글 명사로 히든 워드를 정합니다</span>
-    <span>힌트마다 <b>유사도 %</b> 공개 · <b>95% 이상이면 즉시 종료</b> · 못 맞히면 출제자 승점</span>`;
+    <span>출제자는 <b>95% 이상 힌트 1개</b> 또는 <b>95% 미만 힌트 5개</b>까지 내고, 그제서야 정답 유추</span>
+    <span>못 맞히면 <b>출제자 +1점</b> · 같은 출제자가 반복 · 한 차례 3점이면 다음 사람</span>`;
 
   const HW_TUTO = [
     {
@@ -6368,29 +6530,29 @@
     {
       h: '힌트와 유사도',
       body: `<div class="tuto-hero"><span class="matile">과일 92.5%</span><span class="matile">빨강 74.0%</span><span class="matile canc">자동차 4.0%</span></div>
-        <h3>힌트마다 %가 나온다</h3>
-        <p>출제자는 힌트를 <b>최대 10개</b>까지 낼 수 있고, 힌트마다 히든 워드와의 <b>유사도(%)</b>가 공개됩니다.<br>
-        <b>95% 이상</b> 힌트가 나오면 그 즉시 힌트 제시가 끝납니다 — 너무 가까운 힌트는 오히려 정답을 열어 줍니다.</p>`,
+        <h3>힌트는 95% 또는 5개까지</h3>
+        <p>출제자는 <b>유사도 95% 이상 힌트 1개</b>가 나올 때까지, 또는 <b>95% 미만 힌트 5개</b>를 낼 때까지 계속 힌트를 냅니다.<br>
+        힌트마다 히든 워드와의 <b>유사도(%)</b>가 공개됩니다.</p>`,
     },
     {
       h: '정답 유추',
       body: `<div class="tuto-hero"><span class="matile">정답 ?</span><span style="color:var(--dim)">→</span><span class="matile cnt">사과</span></div>
-        <h3>한 번에 적어 동시 공개</h3>
-        <p>출제자를 뺀 플레이어는 제한시간 안에 정답을 적습니다. 모두 적으면 <b>동시에 공개</b>됩니다.<br>
+        <h3>95% 힌트나 5개가 차면 그제서야</h3>
+        <p>힌트가 열리면 출제자를 뺀 플레이어가 제한시간 안에 정답을 적습니다. 모두 적으면 <b>동시에 공개</b>됩니다.<br>
         <b>피스 1개</b>를 쓰면 정답을 <b>하나 더</b> 적을 수 있습니다(문제당 1회).</p>`,
     },
     {
       h: '승점 — 맞히면 나, 못 맞히면 출제자',
-      body: `<div class="tuto-hero"><span class="matile cnt">+1</span><span class="matile">+1</span><span class="matile">출제자 +2</span></div>
+      body: `<div class="tuto-hero"><span class="matile cnt">정답자 +1</span><span class="matile">출제자 +1</span><span class="matile">3점 교대</span></div>
         <h3>누가 점수를 가져가나</h3>
-        <p>맞힌 사람은 <b>각 +1점</b>. 아무도 못 맞히면 <b>출제자</b>가 승점을 가져갑니다 — 1차 힌트 <b>1점</b>, 2차 <b>2점</b>, 3차 <b>3점</b>.<br>
-        그래서 출제자는 일부러 <b>95% 아래</b>에서 헷갈리게 힌트를 내야 합니다.</p>`,
+        <p>맞힌 사람은 <b>각 +1점</b>을 받고 <b>출제자가 다음 사람</b>으로 넘어갑니다.<br>
+        아무도 못 맞히면 <b>출제자가 +1점</b>을 받고 <b>같은 출제자가</b> 다시 새 힌트를 냅니다. 한 차례에 <b>3점</b>을 모으면 그때 다음 사람으로 넘어갑니다.</p>`,
     },
     {
-      h: '2라운드는 두 배',
-      body: `<div class="tuto-hero"><span class="matile">1점</span><span class="matile">×2</span><span class="matile cnt">2점</span></div>
-        <h3>마지막 한 판이 뒤집는다</h3>
-        <p>2라운드에는 <b>모든 승점이 2배</b>입니다. 라운드마다 선부터 한 번씩 출제자를 맡고, 2라운드가 끝나면 승점으로 순위를 정합니다.</p>`,
+      h: '2라운드',
+      body: `<div class="tuto-hero"><span class="matile">1R</span><span style="color:var(--dim)">→</span><span class="matile">2R</span><span class="matile cnt">순위</span></div>
+        <h3>두 바퀴를 돌면 끝</h3>
+        <p>2라운드 동안 라운드마다 선부터 한 번씩 출제자를 맡습니다. 모든 라운드가 끝나면 <b>승점</b>으로 순위를 정합니다.</p>`,
     },
   ];
 
@@ -6399,13 +6561,13 @@
       <span class="matile cnt" style="width:auto;padding:0 10px">92%</span></div>
     <h3>히든 워드 한눈에</h3>
     <ul class="tuto-list">
-      <li><i>1</i><span><b>인원 · 라운드</b> — 3~6인, <b>2라운드</b>. 매 라운드 선부터 한 번씩 <b>출제자</b>가 됩니다(추첨 순서).</span></li>
+      <li><i>1</i><span><b>인원 · 라운드</b> — 3~8인, <b>2라운드</b>. 매 라운드 선부터 한 번씩 <b>출제자</b>가 됩니다(추첨 순서).</span></li>
       <li><i>2</i><span><b>단어 정하기</b> — 라운드 시작 뒤 <b>30초</b> 안에 <b>2글자 이상 완성형 한글 명사</b>를 직접 적습니다. 1글자·자모·숫자·특수문자는 거부되고, 시간이 지나면 후보 풀에서 자동 지정됩니다.</span></li>
-      <li><i>3</i><span><b>힌트 제시</b> — 출제자가 한글 명사 힌트를 <b>최대 10개</b>까지. 힌트마다 <b>유사도 %</b>가 즉시 공개됩니다.</span></li>
-      <li><i>4</i><span><b>즉시 종료</b> — 힌트의 유사도가 <b>95% 이상</b>이면 힌트 제시가 그 즉시 끝납니다. 10개를 다 내도 95% 미만이면 가장 높은 힌트만 남고 종료됩니다.</span></li>
+      <li><i>3</i><span><b>힌트 제시</b> — 출제자는 <b>95% 이상 힌트 1개</b>가 나올 때까지, 또는 <b>95% 미만 힌트 5개</b>를 낼 때까지 계속 힌트를 냅니다(최대 5개). 힌트마다 <b>유사도 %</b>가 즉시 공개됩니다.</span></li>
+      <li><i>4</i><span><b>정답 유추 시작</b> — 95% 힌트가 나오거나 5개가 다 차면 그제서야 정답 유추가 열립니다. 그전에는 아무도 정답을 적을 수 없습니다.</span></li>
       <li><i>5</i><span><b>정답 유추</b> — 출제자를 뺀 모두가 제한시간 안에 정답을 적고 <b>동시 공개</b>. <b>피스 1개</b>로 정답을 하나 더 적을 수 있습니다(문제당 1회).</span></li>
-      <li><i>6</i><span><b>승점</b> — 맞힌 사람 <b>각 +1점</b>. 아무도 못 맞히면 <b>출제자</b>가 1차 1점 · 2차 2점 · 3차 3점을 받고 다음 힌트 단계로.</span></li>
-      <li><i>7</i><span><b>2라운드</b> — 모든 승점 <b>2배</b>. 2라운드가 끝나면 승점으로 순위 결정.</span></li>
+      <li><i>6</i><span><b>승점</b> — 맞힌 사람 <b>각 +1점</b>, 출제자는 다음 사람. 아무도 못 맞히면 <b>출제자 +1점</b>을 받고 <b>같은 출제자</b>가 다시 새 힌트를 냅니다. 한 차례에 <b>3점</b>을 모으면 교대.</span></li>
+      <li><i>7</i><span><b>2라운드</b> — 라운드마다 선부터 한 번씩 출제자를 맡고, 2라운드가 끝나면 승점으로 순위 결정.</span></li>
       <li><i>8</i><span><b>유사도 엔진</b> — AI가 의미적 거리 · 문맥적 공생 · 관계 구조를 합쳐 계산합니다. 설정에서 <b>Gemini API 키</b>를 넣으면 더 폭넓은 판단을 씁니다(없어도 내장 엔진으로 동작).</span></li>
     </ul>`;
 
@@ -6493,7 +6655,7 @@
           return `<div class="hwseat ${isMe ? 'me' : ''} ${isWriter ? 'writer' : ''}" data-seat="${sid}">
             <div class="hs-top"><span class="hs-nm">${esc(names[sid] || sid)}${isMe ? ' (나)' : ''}</span>
               <span class="hs-pts">${v.points[sid] | 0}점</span></div>
-            <div class="hs-sub">${isWriter ? '<span class="hw-wtag">출제자</span> ' : ''}${sub}</div>
+            <div class="hs-sub">${isWriter ? '<span class="hw-wtag">출제자</span> ' : ''}${sub}${isWriter && t && t.stint ? ` <i class="hw-stint">방어 ${t.stint}/${t.cap || 3}</i>` : ''}</div>
           </div>`;
         }).join('');
       }
@@ -6515,11 +6677,12 @@
           </div>`;
         } else if (t) {
           if (v.phase === 'hint') {
+            const n = (t.hints || []).filter((h) => h.stage === t.stage).length;
             html = `<div class="hw-card">
               <span class="hw-kicker">${esc(names[writer] || '')}님의 히든 워드 · ${t.stage}차 힌트</span>
               ${iAmWriter && !reveal ? `<div class="hw-mine"><span>내 히든 워드</span><b>${esc(t.word || HWA.myWord || '')}</b></div>` : ''}
               ${hwHintList(t.hints, { markBest: true })}
-              <p class="hw-sub">유사도 95% 이상이면 즉시 종료 · 힌트 ${t.hints.length}개</p>
+              <p class="hw-sub">힌트 <b>${n} / ${HWE.HINT_MAX}</b> · 95% 이상 1개 또는 5개가 차면 정답 유추</p>
             </div>`;
           } else if (v.phase === 'guess') {
             html = `<div class="hw-card">
@@ -6530,6 +6693,7 @@
           } else {
             const word = t.word || '';
             const gs = t.guesses || {};
+            const cont = !t.rotate && t.stage < (HWE.STAGES || 3);
             html = `<div class="hw-card reveal">
               <span class="hw-kicker">${esc(names[writer] || '')}님의 히든 워드</span>
               <b class="hw-word">${esc(word)}</b>
@@ -6543,6 +6707,11 @@
               <div class="hw-gain">${(t.gained && Object.keys(t.gained).length)
                 ? Object.keys(t.gained).map((s2) => `${esc(names[s2] || s2)} <b>+${t.gained[s2]}</b>`).join(' · ')
                 : ''}</div>
+              <p class="hw-why">${t.solved
+                ? `${esc(names[writer] || '')}님의 히든 워드 <b>${esc(word)}</b> — 정답자 <b>+1점</b>, 출제자는 다음 사람으로`
+                : cont
+                  ? `아무도 못 맞혔습니다 — 출제자 <b>+1점</b>(${t.stint | 0}/${t.cap || 3}) · 같은 출제자가 다시 힌트를 냅니다`
+                  : `출제자가 <b>${t.cap || 3}점</b>을 모았습니다 — 다음 사람으로 출제자 교대`}</p>
             </div>`;
           }
         }
@@ -6578,7 +6747,6 @@
             html = `<div class="hwform">
               <input id="hwHintIn" type="text" maxlength="12" placeholder="힌트 단어 (한글 명사)" autocomplete="off" aria-label="힌트">
               <button class="btn primary" id="hwHintGo" type="button">힌트 내기</button>
-              <button class="btn ghost" id="hwHintEnd" type="button">힌트 마치기</button>
             </div>
             <div class="hw-err" id="hwErr"></div>`;
           } else html = `<div class="mawaitline">${esc(names[writer] || '')}님이 힌트를 내는 중 <span class="thinkdots"><i></i><i></i><i></i></span></div>`;
@@ -6633,7 +6801,7 @@
     if (tl) {
       if (v.phase === 'over') tl.textContent = '경기가 끝났습니다 — 승점을 확인하세요';
       else if (v.phase === 'word') tl.textContent = '2글자 이상 한글 명사로 히든 워드를 정하세요';
-      else if (v.phase === 'hint') tl.textContent = iAmWriter ? '내 히든 워드에 가까운 힌트를 내되 95%는 넘기지 마세요' : `${esc(names[writer] || '')}님이 힌트를 내는 중`;
+      else if (v.phase === 'hint') tl.textContent = iAmWriter ? '95% 이상 힌트 1개 또는 5개가 찰 때까지 계속 내세요' : `${esc(names[writer] || '')}님이 힌트를 내는 중 · 95% 이상 또는 5개면 정답 유추`;
       else if (v.phase === 'guess') tl.textContent = iAmWriter ? '정답을 기다리는 중입니다' : '정답을 적어 주세요 · 동시 공개';
       else tl.textContent = '결과 공개';
     }
@@ -6661,7 +6829,7 @@
     }
     const rc = $('#hwResultCard');
     if (rc) {
-      if (v.phase === 'over' && v.over) {
+      if (v.phase === 'over' && v.over && !mgEndRunning()) {
         const mine = (v.over.ranking || []).find((r) => r.seat === seat);
         rc.hidden = false;
         rc.innerHTML = `<div class="rc-box"><span class="rc-badge">${mine ? mine.rank + '위' : '종료'}</span>
@@ -6749,7 +6917,6 @@
     let r = null;
     if (act.type === 'word') r = HWE.setWord(g, seat, act.word);
     else if (act.type === 'hint') r = HWE.hint(g, seat, act.word, act.sim);
-    else if (act.type === 'endhint') { if (g.turn && g.turn.seat === seat) { HWE.endHintStage(g); r = { ok: true }; } }
     else if (act.type === 'guess') r = HWE.guess(g, seat, act.word, !!act.extra);
     if (r && !r.ok) { toast(r.err, true); return; }
     renderHw();
@@ -6832,7 +6999,7 @@
     const o = opts || {};
     mLeave(true);
     MAR.room = null;
-    const ai = clamp(o.ai || 3, 2, 4);
+    const ai = clamp(o.ai || 3, 2, 7);
     HWA.on = true; HWA.ai = ai; HWA.level = o.level || 'normal';
     HWA.recorded = false; HWA.ended = false; HWA.myWord = ''; HWA.myGuessKey = '';
     HWA.stageKey = ''; HWA.hintAt = 0; HWA.guessAt = {}; HWA.extraOpen = false;
@@ -6854,7 +7021,7 @@
     renderHw();
     if (!HWA.recorded) { HWA.recorded = true; mRecordMine(); }
     sfx.over();
-    setTimeout(() => { if (HWA.on && HWA.game && HWA.game.over) mShowResult(); }, 900);
+    mgEndSequence('hw', hwView(), 's1', mShowResult);
   }
 
   /* ---- 전적 · 결과 · 복기 · 통계 ---- */
@@ -6911,7 +7078,8 @@
       { lab: '보유 피스', val: `${pieceCount()}개`, cls: '' },
       pieceResultLine(),
     ];
-    $('#hwResBody').innerHTML = `<div class="ma-ranks">${rows.map((r) => `<div class="ma-rank ${r.seat === seat ? 'me' : ''}">
+    $('#hwResBody').innerHTML = mgReasonLine(mgEndInfo('hw', v, seat).why)
+      + `<div class="ma-ranks">${rows.map((r) => `<div class="ma-rank ${r.seat === seat ? 'me' : ''}">
         <span class="mr1">${r.rank}</span>
         <span class="mr2"><b>${esc(r.nick)}${r.seat === seat ? ' (나)' : ''}</b><span>${(r.words || []).length ? '단어 ' + esc((r.words || []).join(', ')) : ''}</span></span>
         <span class="mr3"></span>
@@ -7095,9 +7263,9 @@
   const HSE = window.HS;
   const TA_RULES_SHORT = `<b>시간 경매</b>
     <span>각자 <b>100초</b> 보유 · 총 <b>7라운드</b> · 3~8인</span>
-    <span>카운트다운 동안 <b>버튼을 잡고 대기</b> → 차감 시작 (떼면 포기) · 떼면 그 시간으로 확정</span>
+    <span>카운트다운 동안 <b>버튼을 잡고 대기</b> → 잡고 넘긴 사람만 그 라운드 입찰 · 떼거나 안 잡았으면 <b>미참여</b></span>
     <span>라운드 <b>제한 시간 없음</b> — 마지막 입찰자가 <b>손을 뗄 때까지</b> 계속 (혼자 남아도 마찬가지)</span>
-    <span>진행 중에는 <b>경과 시간만</b> 공개 · 내 잔여 시간은 라운드 뒤 확인 · 0.1초까지 같으면 <b>유찰</b></span>`;
+    <span>라운드가 끝나면 <b>낙찰 시간 + 낙찰자</b> 공개 · <b>남은 시간·참여 여부</b>는 <b>7라운드 뒤</b></span>`;
 
   const HS_RULES_SHORT = `<b>HIT, STAY</b>
     <span>카드 35장(7~-1) · 시작 <b>30칩</b> · 3~6인 · 기본 베팅 1칩(10라운드마다 +1)</span>
@@ -7106,6 +7274,69 @@
 
   function mScreenOf(g) {
     return g === 'sp' ? 'scSp' : g === 'ta' ? 'scTa' : g === 'hs' ? 'scHs' : g === 'hw' ? 'scHw' : 'scMa';
+  }
+
+  /** 마무리 연출에 넘길 현재 뷰 */
+  function mEndViewOf(game) {
+    if (game === 'ma') return maView();
+    if (game === 'sp') return spView();
+    if (game === 'ta') return taView();
+    if (game === 'hs') return hsView();
+    if (game === 'hw') return hwView();
+    return null;
+  }
+
+  /* ---------------------------------------------------------
+     원형 테이블 배치 — 좌석을 가운데 테이블을 둘러싼 타원에 놓는다
+     · 내 좌석이 아래(6시)에 오도록 회전한다
+     · 좌석 폭·높이를 재서 겹치지 않는 타원 반지름을 잡는다
+     --------------------------------------------------------- */
+  function mgRingLayout(host, seatsEl, mySeat) {
+    if (!host || !seatsEl) return;
+    const seats = Array.prototype.slice.call(seatsEl.children);
+    if (!seats.length) return;
+    const W = host.clientWidth, H = host.clientHeight;
+    if (W < 80 || H < 80) return;
+    const n = seats.length;
+    const narrow = W < 640;
+    host.classList.toggle('compact', narrow || n >= 6);
+    host.classList.toggle('tight', narrow);
+    const denom = narrow ? (n <= 4 ? 3.5 : 4.2) : (n <= 4 ? 4.3 : 5.2);
+    const w = Math.round(Math.max(84, Math.min(narrow ? 118 : 198, W / denom)));
+    host.style.setProperty('--seat-w', w + 'px');
+    let hh = 0;
+    seats.forEach((el) => { hh = Math.max(hh, el.offsetHeight || 0); });
+    hh = hh || 72;
+    const centerEl = host.querySelector('.macenter, .spcenter');
+    const myIdx = Math.max(0, seats.findIndex((el) => el.dataset.seat === mySeat));
+    const angles = seats.map((el, i) => (90 + ((i - myIdx) * 360) / n) * Math.PI / 180);
+    /* 가운데 테이블과 겹치지 않으려면 대각선 좌석까지 고려해야 한다 */
+    const limitRx = Math.max(60, W / 2 - w / 2 + 4);
+    const limitRy = Math.max(50, H / 2 - hh / 2 + 4);
+    const SCALES = [1, 0.92, 0.84, 0.76, 0.68, 0.6];
+    let scale = 1, rx = 0, ry = 0;
+    for (let k = 0; k < SCALES.length; k++) {
+      scale = SCALES[k];
+      const cw = (centerEl ? centerEl.offsetWidth : 0) * scale;
+      const chh = (centerEl ? centerEl.offsetHeight : 0) * scale;
+      let needRx = W / 2 - w / 2 - 6;
+      let needRy = H / 2 - hh / 2 - 8;
+      angles.forEach((a) => {
+        const c = Math.abs(Math.cos(a)), sn = Math.abs(Math.sin(a));
+        if (c > 0.02) needRx = Math.max(needRx, (cw / 2 + w / 2 + 8) / Math.max(c, 0.4));
+        if (sn > 0.02) needRy = Math.max(needRy, (chh / 2 + hh / 2 + 8) / Math.max(sn, 0.4));
+      });
+      rx = Math.min(needRx, limitRx);
+      ry = Math.min(needRy, limitRy);
+      if (needRx <= limitRx && needRy <= limitRy) break;
+    }
+    host.style.setProperty('--center-scale', String(Math.round(scale * 100) / 100));
+    host.style.setProperty('--rx', Math.round(rx) + 'px');
+    host.style.setProperty('--ry', Math.round(ry) + 'px');
+    seats.forEach((el, i) => {
+      el.style.left = Math.round(W / 2 + rx * Math.cos(angles[i])) + 'px';
+      el.style.top = Math.round(H / 2 + ry * Math.sin(angles[i])) + 'px';
+    });
   }
 
   /** 100ms 실시간 틱 — AI 대전과 방장 권위 판정을 함께 돌린다 */
@@ -7135,22 +7366,18 @@
     const v = st.ta;
     if (!v) return null;
     const out = Object.assign({}, v, { mode: 'mp', spec: MAR.spec, specs: st.specs | 0, seat: MAR.seat });
-    if (MAR.spec || !MAR.seat) { out.myLeft = null; out.mySpent = null; out.myHolding = false; out.myFrozen = true; out.canPress = false; }
+    /* 진행 중에는 내 시간도 화면에 올리지 않는다 — 남은 시간·승점은 경기 종료 때 공개 */
+    if (MAR.spec || !MAR.seat) { out.myHolding = false; out.myFrozen = true; out.canPress = false; }
     else if (MAR.host) {
       const g = MAR.auth && MAR.auth.g;
       if (g) {
-        out.myLeft = g.left[MAR.seat] | 0;
-        out.mySpent = TAE.liveSpent(g, MAR.seat, Date.now());
         out.myHolding = !!g.holding[MAR.seat];
         out.myFrozen = !!g.frozen[MAR.seat];
         out.canPress = (g.phase === 'auction' || g.phase === 'intro') && !g.holding[MAR.seat] && !g.frozen[MAR.seat] && (g.left[MAR.seat] | 0) > 0;
       }
     } else if (MAR.myTime) {
       const t = MAR.myTime;
-      const el = Math.max(0, Date.now() - (t.at || Date.now()) - (MAR.taSkew || 0));
       out.myHolding = !!t.holding;
-      out.myLeft = Math.max(0, (t.left | 0) - (t.holding ? el : 0));
-      out.mySpent = Math.max(0, (t.spent | 0) + (t.holding ? el : 0));
       out.myFrozen = !!t.frozen;
       out.canPress = !!t.canPress && !t.holding;
     }
@@ -7181,31 +7408,38 @@
     $('#taRound').textContent = v.phase === 'over' ? '경기 종료' : `ROUND ${v.round} / ${v.total}`;
     if ($('#taMyPill')) {
       $('#taMyPill').textContent = !me ? '관전 중'
-        : reveal && v.myLeft != null ? `내 시간 ${taFmt(v.myLeft)}초`
-          : v.phase === 'over' ? '내 시간 —' : '내 시간 비공개';
-      $('#taMyPill').classList.toggle('secret', !!me && !reveal && v.phase !== 'over');
+        : v.phase === 'over' && v.myLeft != null ? `내 시간 ${taFmt(v.myLeft)}초`
+          : '내 시간 비공개';
+      $('#taMyPill').classList.toggle('secret', !!me && v.phase !== 'over');
     }
 
     /* 좌석 — 남의 참여 여부는 보이지 않는다 */
     const box = $('#taSeats');
     if (box) {
-      const sig = v.order.map((sid) => `${sid}:${v.phase}:${v.points[sid]}:${reveal && res && res.winner === sid ? 1 : 0}`).join('|')
-        + `|${me || ''}|${reveal && res ? res.best : 0}`
-        + `|${v.myHolding ? 1 : 0}${v.myArmed ? 1 : 0}${v.myFrozen ? 1 : 0}`;
+      const over = v.phase === 'over';
+      const sig = v.order.map((sid) => `${sid}:${v.phase}:${over ? v.points[sid] : '-'}:${reveal && res && res.winner === sid ? 1 : 0}`).join('|')
+        + `|${me || ''}|${over && res ? res.winner : ''}`
+        + `|${v.myHolding ? 1 : 0}${v.myArmed ? 1 : 0}${v.myFrozen ? 1 : 0}${v.myJoined ? 1 : 0}`;
       if (box.dataset.sig !== sig) {
         box.dataset.sig = sig;
         box.innerHTML = v.order.map((sid) => {
           const isMe = sid === seat && !v.spec;
           let tag = '', sub = '', cls = '';
-          if (reveal) {
+          if (over) {
+            const ord = (v.over && v.over.ranking) || [];
+            const row = ord.find((r) => r.seat === sid);
             if (res && res.winner === sid) { tag = '낙찰'; sub = `${taFmt((res.spent || {})[sid] | 0)}초`; cls = 'win'; }
-            else if (res && res.void && (res.tied || []).indexOf(sid) >= 0) { tag = '동률'; sub = '유찰'; cls = 'void'; }
-            else if (isMe && v.spent && v.spent[sid] != null) { tag = '내 기록'; sub = `${taFmt(v.spent[sid] | 0)}초 · 남은 ${taFmt((v.lefts || {})[sid] | 0)}초`; }
-            else { tag = '—'; sub = '비공개'; }
+            else if (row) { tag = `남은 ${taFmt(row.left)}초`; sub = `사용 ${taFmt((v.startMs || 100000) - row.left)}초`; }
+            else { tag = '—'; sub = ''; }
+          } else if (reveal) {
+            if (res && res.winner === sid) { tag = '낙찰'; sub = `${taFmt(res.best | 0)}초 · +1점`; cls = 'win'; }
+            else if (res && res.void) { tag = '—'; sub = '유찰 · 참여 비공개'; }
+            else { tag = '—'; sub = isMe ? '낙찰자 · 남은 시간 비공개' : '참여 · 남은 시간 비공개'; }
           } else if (isMe) {
             if (v.myHolding) { tag = v.myArmed ? '잡고 대기' : '버티는 중'; sub = v.myArmed ? '카운트다운이 끝나면 차감 시작' : '손 떼면 확정'; cls = 'live'; }
-            else if (v.myFrozen) { tag = '포기'; sub = '이번 라운드 제외'; cls = 'out'; }
-            else { tag = '대기'; sub = v.phase === 'intro' ? '버튼을 누르고 대기' : '버튼을 누르면 참여'; }
+            else if (v.myFrozen) { tag = v.myJoined ? '마감' : '미참여'; sub = v.myJoined ? '내 입찰 확정' : '카운트다운에 손을 떼 이번 라운드 포기'; cls = 'out'; }
+            else if (v.phase === 'auction' && !v.myJoined) { tag = '미참여'; sub = '카운트다운에 잡지 않아 이번 라운드 포기'; cls = 'out'; }
+            else { tag = '대기'; sub = '버튼을 누르고 대기'; }
           } else {
             tag = v.phase === 'intro' ? '준비' : '경매 중';
             sub = '참여 비공개';
@@ -7213,9 +7447,9 @@
           return `<div class="taseat ${isMe ? 'me' : ''} ${cls}" data-seat="${sid}">
             <div class="ts-top">
               <span class="ts-nm">${esc(names[sid] || sid)}${isMe ? ' (나)' : ''}</span>
-              <span class="ts-pts">${v.points[sid] | 0}점</span>
+              <span class="ts-pts">${over ? (v.points[sid] | 0) + '점' : '<i class="ts-secret" title="경기 종료 후 공개">•••</i>'}</span>
             </div>
-            <div class="ts-state"><i class="ts-dot"></i>${tag}${isMe && v.myHolding && !v.myArmed ? ' · 손 떼면 확정' : ''}</div>
+            <div class="ts-state"><i class="ts-dot"></i>${tag}${isMe && v.myHolding && !v.myArmed && !reveal ? ' · 손 떼면 확정' : ''}</div>
             <div class="ts-sub">${sub}</div>
           </div>`;
         }).join('');
@@ -7254,11 +7488,11 @@
     if (clockLab) clockLab.textContent = v.phase === 'intro' ? '준비' : (reveal ? '낙찰 시간' : '초 · 경과');
     if ($('#taRoundLab')) {
       const lab = v.phase === 'over' ? '경기 종료'
-        : v.phase === 'reveal' ? `ROUND ${v.round} 결과`
+        : v.phase === 'reveal' ? `ROUND ${v.round} 낙찰 시간`
           : v.phase === 'intro' ? `ROUND ${v.round} 준비`
             : `ROUND ${v.round} · ${v.myHolding ? '버티는 중' : v.myFrozen ? '포기' : '입찰'}`;
       $('#taRoundLab').textContent = lab;
-      $('#taRoundLab').classList.toggle('win', reveal && !!res && res.winner === seat);
+      $('#taRoundLab').classList.toggle('win', v.phase === 'over');
       $('#taRoundLab').classList.toggle('void', reveal && !!res && !!res.void);
     }
     if ($('#taRing')) {
@@ -7280,30 +7514,27 @@
     if ($('#taSpentNow')) {
       $('#taSpentNow').textContent = v.phase === 'intro'
         ? (v.myHolding ? '잡고 대기 — 아직 차감 전' : '아직 차감 전')
-        : v.myHolding ? '버티는 중 · 뗀 만큼 확정' : (reveal ? '' : '이번 라운드 기록은 종료 후 공개');
+        : v.myHolding ? '버티는 중 · 뗀 만큼 확정' : (reveal ? '' : '내 남은 시간 · 승점은 경기 종료 후 공개');
     }
     if (v.myHolding && v.phase === 'auction') {
       const beat = Math.floor((v.roundMs | 0) / 200);
       if (TAA.beat !== beat) { TAA.beat = beat; tone(1460, 0.018, 'square', 0.005); }
     } else TAA.beat = -1;
 
-    /* 라운드 결과 — 낙찰자만 공개 + 내 기록 */
+    /* 라운드 결과 — 낙찰 시간 + 낙찰자(승점) 공개 · 남은 시간·참여 여부는 비공개 */
     const rbox = $('#taRoundRes');
     if (rbox) {
       if (reveal && res) {
         const who = res.winner ? (names[res.winner] || res.winner) : '';
-        const mineSpent = v.spent && v.spent[seat] != null ? v.spent[seat] : null;
-        const mineLeft = v.lefts && v.lefts[seat] != null ? v.lefts[seat] : null;
         rbox.hidden = false;
         rbox.classList.toggle('void', !!res.void);
         rbox.innerHTML = `<div class="tr-head"><span>ROUND ${res.round} ${res.void ? '유찰' : '낙찰'}</span>
-            <span>${res.void ? '동일 시간 — 아무도 못 받음' : who + ' +1점'}</span></div>
+            <span>${res.void ? '0.1초 동률 — 유찰' : taFmt(res.best | 0) + '초'}</span></div>
           <div class="tr-body">
             ${res.void
-              ? `<div class="tr-void">0.1초 단위까지 겹쳤습니다 · 이번 라운드 승리 표식은 <b>유찰</b>${(res.tied || []).length ? ` · ${(res.tied || []).map((s) => esc(names[s] || s)).join(', ')}` : ''}</div>`
-              : `<div class="tr-win"><b>${esc(who)}</b><span>${taFmt((res.spent || {})[res.winner] | 0)}초 사용</span></div>`}
-            ${mineSpent != null ? `<div class="tr-me">내 기록 · 이번 라운드 <b>${taFmt(mineSpent)}초</b>${mineLeft != null ? ` · 남은 시간 <b>${taFmt(mineLeft)}초</b>` : ''}</div>`
-              : '<div class="tr-me dim">내 이번 라운드 기록은 다음 결과에서 확인할 수 있습니다</div>'}
+              ? '<div class="tr-void">0.1초 단위까지 겹쳤습니다 · 이번 라운드 승리 표식은 <b>유찰</b></div>'
+              : `<div class="tr-win"><b>${esc(who)}</b><span>낙찰 시간 ${taFmt(res.best | 0)}초 · 승점 <b>+1</b></span></div>`}
+            <div class="tr-me dim">각자의 남은 시간 · 참여 여부는 <b>7라운드가 끝난 뒤</b> 공개됩니다</div>
           </div>`;
       } else {
         rbox.hidden = true;
@@ -7316,63 +7547,54 @@
     if (tl) {
       if (v.phase === 'over') tl.textContent = '경기가 끝났습니다 — 승점과 남은 시간을 확인하세요';
       else if (v.phase === 'intro') tl.textContent = '카운트다운 동안 버튼을 잡고 계세요 · 떼면 이번 라운드 포기';
-      else if (v.phase === 'reveal') tl.textContent = res && res.void ? '동일 시간 입찰 — 유찰입니다' : '이번 라운드 결과 · 낙찰자만 공개됩니다';
+      else if (v.phase === 'reveal') tl.textContent = res && res.void ? '0.1초 동률 — 유찰입니다'
+        : `이번 라운드 낙찰 ${taFmt((res && res.best) | 0)}초 · ${(res && res.winner ? (names[res.winner] || res.winner) : '')} +1점 · 남은 시간은 비공개`;
       else if (v.spec) tl.textContent = '관전 중입니다 · 참여 여부와 남은 시간은 공개되지 않습니다';
       else if (v.myHolding) tl.textContent = '버티는 중 — 뗀 순간 입찰이 확정됩니다';
       else if (v.myFrozen) tl.textContent = '이번 라운드는 포기했습니다';
+      else if (v.phase === 'auction' && !v.myJoined) tl.textContent = '카운트다운에 잡지 않았습니다 — 이번 라운드 미참여(포기)';
       else tl.textContent = '버튼을 누르고 버티세요 · 0.1초까지 같으면 유찰';
     }
 
     /* 버튼 · 상태 */
     const hold = $('#taHold');
     if (hold) {
+      const out = v.phase === 'auction' && !v.myHolding && !v.myJoined && !v.myFrozen;
+      const done = v.myFrozen && !v.myHolding;
       const can = !!v.canPress && !v.spec;
       const holding = !!v.myHolding;
       hold.disabled = !(can || holding);
       hold.classList.toggle('holding', holding);
       hold.classList.toggle('armed', holding && !!v.myArmed);
       hold.classList.toggle('done', !can && !holding);
+      hold.classList.toggle('out', !!out);
       const t = hold.querySelector('.th-t');
       const s = hold.querySelector('.th-s');
       if (t) t.textContent = v.phase === 'intro'
         ? (holding ? '잡고 대기…' : '누르고 대기')
-        : holding ? '버티는 중…' : (v.myFrozen ? '마감' : '입찰');
+        : holding ? '버티는 중…' : (out ? '미참여' : done ? '마감' : '입찰');
       if (s) s.textContent = v.phase === 'intro'
-        ? (holding ? '떼면 이번 라운드 포기' : '카운트다운이 끝나면 차감 시작')
-        : holding ? '손을 떼면 이 시간으로 확정' : (v.myFrozen ? '이번 라운드는 끝났습니다' : '누르고 버티세요 · 뗀 만큼 확정');
+        ? (holding ? '떼면 이번 라운드 포기' : '카운트다운이 끝나면 차감 시작 · 지금 잡아야 참가')
+        : holding ? '손을 떼면 이 시간으로 확정'
+          : out ? '카운트다운에 잡지 않아 이번 라운드는 참가할 수 없습니다'
+            : (v.myFrozen ? '이번 라운드는 끝났습니다' : '누르고 버티세요 · 뗀 만큼 확정');
     }
     const stx = $('#taStatus');
     if (stx) {
       if (v.phase === 'over') stx.textContent = '경기가 끝났습니다';
       else if (v.spec) stx.textContent = '관전 중';
       else if (v.phase === 'intro') stx.textContent = `ROUND ${v.round} 준비 · 버튼을 잡고 대기`;
-      else if (v.phase === 'reveal') stx.textContent = res && res.void ? '유찰 — 아무도 표식을 받지 못했습니다' : '낙찰자만 공개됩니다';
+      else if (v.phase === 'reveal') stx.textContent = res && res.void ? '유찰 — 아무도 표식을 받지 못했습니다' : '낙찰자 공개 · 남은 시간은 비공개';
       else if (v.myHolding) stx.textContent = v.myArmed ? '차감을 기다리는 중' : '버티는 중';
       else if (v.myFrozen) stx.textContent = '이번 라운드는 포기';
-      else stx.textContent = '버튼을 누르면 이번 라운드에 참여합니다';
-    }
-
-    /* 기록 */
-    const lp = $('#taLog');
-    if (lp) {
-      const log = v.log || [];
-      const sig = `l${log.length}:${v.phase}`;
-      if (lp.dataset.sig !== sig) {
-        lp.dataset.sig = sig;
-        lp.innerHTML = log.length ? log.slice().reverse().map((e) => `<div class="lp-row">
-          <span class="lr-r">${e.round}R</span>
-          <span class="lr-mid">${e.void ? '<b>유찰</b> <span class="dim">· 동일 시간 입찰</span>'
-            : e.winner ? `${esc(names[e.winner] || e.winner)} <b>+1점</b> <span class="dim">· ${taFmt((e.spent && e.spent[e.winner]) | 0)}초</span>`
-              : '<span class="dim">아무도 시간을 쓰지 않음</span>'}</span>
-        </div>`).join('') : '<div class="lp-empty">아직 끝난 라운드가 없습니다.</div>';
-        if ($('#taNote')) $('#taNote').textContent = log.length ? `${log.length} / ${v.total} 라운드` : '낙찰자 · 쓴 시간';
-      }
+      else if (v.phase === 'auction' && !v.myJoined) stx.textContent = '미참여 — 이번 라운드는 입찰할 수 없습니다';
+      else stx.textContent = v.phase === 'intro' ? '버튼을 잡아야 이번 라운드에 참가합니다' : '버튼을 누르면 이번 라운드에 참여합니다';
     }
 
     /* 결과 카드 */
     const rc = $('#taResultCard');
     if (rc) {
-      if (v.phase === 'over' && v.over) {
+      if (v.phase === 'over' && v.over && !mgEndRunning()) {
         const mine = (v.over.ranking || []).find((r) => r.seat === seat);
         rc.hidden = false;
         rc.innerHTML = `<div class="rc-box"><span class="rc-badge">${mine ? mine.rank + '위' : '종료'}</span>
@@ -7389,8 +7611,9 @@
   function taSeatEl(seat) { return document.querySelector(`#taSeats [data-seat="${seat}"]`); }
 
   function taFxFrom(v, prev) {
+    /* 진행 중·라운드 결과에는 낙찰자를 배지로도 드러내지 않는다 — 최종 결과에서만 */
     if (!prev || !v) return;
-    if (v.phase === 'reveal' && v.result && v.result.winner && (prev.round !== v.round || prev.phase !== 'reveal')) {
+    if (v.phase === 'over' && v.result && v.result.winner && prev.phase !== 'over') {
       const to = taSeatEl(v.result.winner);
       const from = $('#taTimeBox');
       if (to && from) mgFlyBadge('#taFxLayer', from, to, '+1', 'pt');
@@ -7413,7 +7636,7 @@
     const o = opts || {};
     mLeave(true);
     MAR.room = null;
-    const ai = clamp(o.ai || 3, 2, 4);
+    const ai = clamp(o.ai || 3, 2, 7);
     TAA.on = true; TAA.ai = ai; TAA.level = o.level || 'normal';
     TAA.recorded = false; TAA.ended = false; TAA.plan = {}; TAA.thinkKey = '';
     MPREV.ta = null;
@@ -7438,7 +7661,9 @@
     if (!g) return;
     const now = Date.now();
     if (act.type === 'hold') {
-      if (!g.holding[seat] && !g.frozen[seat] && (g.phase === 'auction' || g.phase === 'intro')) { TAE.press(g, seat, now); taSfxHold(); }
+      const r = TAE.press(g, seat, now);
+      if (!r.ok) { if (r.err) toast(r.err, true); }
+      else if (!r.already) taSfxHold();
     } else if (act.type === 'release') {
       if (g.holding[seat]) { const r = TAE.release(g, seat, now); taSfxRelease(r.spent || 0); if (r.fold) toast('카운트다운에 손을 뗐습니다 · 이번 라운드 포기'); }
     }
@@ -7499,7 +7724,7 @@
     renderTa();
     if (!TAA.recorded) { TAA.recorded = true; mRecordMine(); }
     sfx.over();
-    setTimeout(() => { if (TAA.on && TAA.game && TAA.game.over) mShowResult(); }, 900);
+    mgEndSequence('ta', taView(), 's1', mShowResult);
   }
 
   /* ---------------------------------------------------------
@@ -7784,7 +8009,7 @@
     /* 결과 카드 */
     const rc = $('#hsResultCard');
     if (rc) {
-      if (v.phase === 'over' && v.over) {
+      if (v.phase === 'over' && v.over && !mgEndRunning()) {
         const mine = (v.over.ranking || []).find((r) => r.seat === seat);
         rc.hidden = false;
         rc.innerHTML = `<div class="rc-box"><span class="rc-badge">${mine ? mine.rank + '위' : '종료'}</span>
@@ -7824,7 +8049,7 @@
     const o = opts || {};
     mLeave(true);
     MAR.room = null;
-    const ai = clamp(o.ai || 3, 2, 4);
+    const ai = clamp(o.ai || 3, 2, 5);
     HSA.on = true; HSA.ai = ai; HSA.level = o.level || 'normal';
     HSA.recorded = false; HSA.ended = false; HSA.thinkKey = ''; HSA.thinkAt = 0;
     MPREV.hs = null;
@@ -7940,7 +8165,7 @@
     renderHs();
     if (!HSA.recorded) { HSA.recorded = true; mRecordMine(); }
     sfx.over();
-    setTimeout(() => { if (HSA.on && HSA.game && HSA.game.over) mShowResult(); }, 900);
+    mgEndSequence('hs', hsView(), 's1', mShowResult);
   }
 
   /* ---------------------------------------------------------
@@ -8047,8 +8272,6 @@
       if (!s) return;
       const payload = {
         t: 'taTime', at: Date.now(),
-        left: g.left[s.seat] | 0,
-        spent: TAE.liveSpent(g, s.seat, Date.now()),
         holding: !!g.holding[s.seat],
         frozen: !!g.frozen[s.seat],
         canPress: (g.phase === 'auction' || g.phase === 'intro') && !g.holding[s.seat] && !g.frozen[s.seat] && (g.left[s.seat] | 0) > 0,
@@ -8170,7 +8393,8 @@
       { lab: '평균 승점', val: `${t.played ? (Math.round(((t.pointSum | 0) / t.played) * 10) / 10) : 0}점`, cls: '' },
       pieceResultLine(),
     ];
-    $('#taResBody').innerHTML = `<div class="ma-ranks">${rows.map((r) => `<div class="ma-rank ${r.seat === seat ? 'me' : ''}">
+    $('#taResBody').innerHTML = mgReasonLine(mgEndInfo('ta', v, seat).why)
+      + `<div class="ma-ranks">${rows.map((r) => `<div class="ma-rank ${r.seat === seat ? 'me' : ''}">
         <span class="mr1">${r.rank}</span>
         <span class="mr2"><b>${esc(r.nick)}${r.seat === seat ? ' (나)' : ''}</b><span>남은 ${taFmt(r.left)}초 · 사용 ${taFmt((v.startMs || 100000) - r.left)}초</span></span>
         <span class="mr3">${r.wins}승</span>
@@ -8200,7 +8424,8 @@
       { lab: '최고 칩', val: `${t.bestChips | 0}칩`, cls: '' },
       pieceResultLine(),
     ];
-    $('#hsResBody').innerHTML = `<div class="ma-ranks">${rows.map((r) => `<div class="ma-rank ${r.seat === seat ? 'me' : ''}">
+    $('#hsResBody').innerHTML = mgReasonLine(mgEndInfo('hs', v, seat).why)
+      + `<div class="ma-ranks">${rows.map((r) => `<div class="ma-rank ${r.seat === seat ? 'me' : ''}">
         <span class="mr1">${r.rank}</span>
         <span class="mr2"><b>${esc(r.nick)}${r.seat === seat ? ' (나)' : ''}</b><span>${r.alive ? '생존' : '탈락'}</span></span>
         <span class="mr3"></span>
@@ -8360,9 +8585,9 @@
       h: '카운트다운 동안 잡고 대기',
       body: `<div class="tuto-hero"><span class="matile">3</span><span class="matile">2</span><span class="matile">1</span>
         <span style="color:var(--dim)">→</span><span class="matile cnt">차감 시작</span></div>
-        <h3>라운드 시작은 모두 손을 잡고</h3>
-        <p>라운드가 시작되면 모두 <b>버튼을 누른 채</b> 카운트다운을 기다립니다.<br>
-        <b>카운트다운 안에 손을 떼면</b> 그 라운드는 <b>포기</b>입니다. 잡고 있으면 카운트다운이 끝나는 순간부터 내 시간이 깎입니다.</p>`,
+        <h3>잡고 넘겨야 그 라운드에 참가</h3>
+        <p>라운드가 시작되면 모두 <b>버튼을 누른 채</b> 카운트다운을 기다립니다. <b>카운트다운이 끝나는 순간 잡고 있는 사람만</b> 그 라운드 경매에 참가합니다.<br>
+        <b>카운트다운 안에 손을 떼거나</b> 아예 잡지 않았다면 그 라운드는 <b>미참여(포기)</b>입니다. 경매가 시작된 뒤에 늦게 누르는 것은 <b>막힙니다</b>.</p>`,
     },
     {
       h: '누르고 버티기',
@@ -8380,18 +8605,18 @@
         누가 포기했는지, 혼자인지도 진행 중에는 보이지 않습니다.</p>`,
     },
     {
-      h: '내 시간도 비공개',
-      body: `<div class="tuto-hero"><span class="matile">전광판 6.4초</span><span class="matile canc">내 시간 ?</span><span class="matile">?</span></div>
-        <h3>보이는 건 경과 시간뿐</h3>
-        <p>진행 중에는 <b>전광판에 경과 시간만</b> 크게 보입니다. 내가 쓴 시간도 화면에 나오지 않으니 <b>스스로 기억</b>해야 합니다.<br>
-        라운드가 끝나면 <b>내 잔여 시간</b>과 이번 라운드 기록을 결과에서 확인할 수 있습니다.</p>`,
+      h: '낙찰 시간 + 낙찰자 공개',
+      body: `<div class="tuto-hero"><span class="matile">ROUND 3 · 8.4초</span><span class="matile cnt">낙찰자 +1</span><span class="matile canc">남은 시간 ?</span></div>
+        <h3>라운드가 끝나면 둘만 보인다</h3>
+        <p>라운드가 끝나면 <b>이번 라운드 낙찰 시간(예: 8.4초)</b>과 <b>누가 승점을 얻었는지(낙찰자)</b>가 공개됩니다.<br>
+        <b>각자의 남은 시간</b>과 <b>개별 참여·포기 여부</b>는 게임이 완전히 끝날 때까지 비공개입니다.</p>`,
     },
     {
       h: '0.1초까지 같으면 유찰',
       body: `<div class="tuto-hero"><span class="matile">5.0초</span><span class="matile">5.0초</span><span class="matile canc">유찰</span></div>
         <h3>같은 시간은 아무도 못 받는다</h3>
-        <p>가장 많이 쓴 시간이 <b>0.1초 단위까지 겹치면</b> 그 라운드의 승리 표식은 <b>유찰</b> — 아무도 받지 못합니다.<br>
-        누가 참여했는지도 공개되지 않고, <b>낙찰자만</b> 공개됩니다.</p>`,
+        <p>가장 많이 쓴 시간이 <b>0.1초 단위까지 겹치면</b> 그 라운드의 승리 표식은 <b>유찰</b> — <b>"0.1초 동률 — 유찰"</b>만 표시되고 아무도 받지 못합니다.<br>
+        누가 참여했는지도 공개되지 않습니다.</p>`,
     },
     {
       h: '7라운드 뒤 우승',
@@ -8449,13 +8674,13 @@
     <ul class="tuto-list">
       <li><i>1</i><span><b>보유 시간</b> — 각자 <b>100초</b>. 이 시간이 곧 자본이고, 0.1초 단위로 기록됩니다. 다 쓰면 그 뒤로는 입찰할 수 없습니다.</span></li>
       <li><i>2</i><span><b>7라운드</b> — 매 라운드 <b>4초 카운트다운</b> 뒤 차감이 시작됩니다. <b>라운드 제한 시간은 없습니다</b> — 마지막 입찰자가 손을 뗄 때까지 계속됩니다.</span></li>
-      <li><i>3</i><span><b>카운트다운</b> — 모두 버튼을 <b>누른 채</b> 대기합니다. 카운트다운 안에 손을 떼면 <b>포기</b>, 잡고 있으면 0초부터 차감.</span></li>
+      <li><i>3</i><span><b>카운트다운</b> — 모두 버튼을 <b>누른 채</b> 대기합니다. <b>카운트다운이 끝날 때 잡고 있는 사람만</b> 그 라운드에 참가합니다. 떼거나 안 잡았으면 <b>미참여(포기)</b>이고, 경매 시작 뒤 늦은 참가는 <b>막힙니다</b>.</span></li>
       <li><i>4</i><span><b>확정</b> — 버티다가 손을 떼면 그 순간의 시간으로 입찰 확정. 같은 라운드에서 재입찰은 없습니다.</span></li>
       <li><i>5</i><span><b>마지막 1인도 손을 떼야 낙찰</b> — 혼자 남았더라도 자동으로 끝나지 않습니다. 그 사람이 손을 떼거나 잔여 시간을 모두 써야 전광판이 멈추고 낙찰이 확정됩니다.</span></li>
-      <li><i>6</i><span><b>비공개</b> — 내 남은 시간도 화면에 나오지 않습니다(전광판엔 경과 시간만). 라운드가 끝나면 결과에서 내 잔여 시간을 확인합니다. 누가 참여했는지도 비공개, <b>낙찰자만</b> 공개됩니다.</span></li>
-      <li><i>7</i><span><b>유찰</b> — 가장 많이 쓴 시간이 <b>0.1초 단위까지 겹치면</b> 그 라운드는 유찰. 아무도 승리 표식을 받지 못합니다.</span></li>
-      <li><i>8</i><span><b>승점</b> — 라운드 낙찰자 <b>+1점</b>. 7라운드 뒤 승점이 가장 높은 사람이 우승, 같으면 <b>남은 시간이 많은 쪽</b>.</span></li>
-      <li><i>9</i><span><b>멀티</b> — 방장이 <b>시각을 권위로</b> 판정하고, 내 남은 시간은 나에게만 전달됩니다.</span></li>
+      <li><i>6</i><span><b>라운드 결과</b> — 라운드가 끝나면 <b>낙찰 시간(예: 8.4초)</b>과 <b>낙찰자(승점 +1)</b>가 공개됩니다. 각자의 <b>남은 시간</b>과 <b>참여 여부</b>는 7라운드가 끝날 때까지 비공개입니다.</span></li>
+      <li><i>7</i><span><b>유찰</b> — 가장 많이 쓴 시간이 <b>0.1초 단위까지 겹치면</b> 그 라운드는 유찰. <b>"0.1초 동률 — 유찰"</b>만 표시되고 아무도 승리 표식을 받지 못합니다.</span></li>
+      <li><i>8</i><span><b>승점</b> — 라운드 낙찰자 <b>+1점</b>. 7라운드 뒤 승점이 가장 높은 사람이 우승, 같으면 <b>남은 시간이 많은 쪽</b>. 최종 화면에서 전체 승점 · 남은 시간 · 순위가 <b>한꺼번에</b> 공개됩니다.</span></li>
+      <li><i>9</i><span><b>멀티</b> — 방장이 <b>시각을 권위로</b> 판정합니다. 라운드 낙찰자는 그 라운드가 끝날 때 공개되고, <b>승점 · 남은 시간</b>은 7라운드가 끝날 때까지 어느 화면에도 표시되지 않습니다.</span></li>
     </ul>`;
 
   const HS_GUIDE_HTML = `
@@ -8681,7 +8906,8 @@
       pieceResultLine(),
     ];
     const secret = (v.over.excluded || [])[0];
-    $('#maResBody').innerHTML = `<div class="secret-reveal">
+    $('#maResBody').innerHTML = mgReasonLine(mgEndInfo('ma', v, seat).why)
+      + `<div class="secret-reveal">
         <div class="sr-card">${secret == null ? '?' : secret}</div>
         <div class="sr-tx"><b>이번 판 시크릿 제외 숫자</b><span>경매에 나오지 않은 타일 · ${secret == null ? '?' : secret}</span></div>
       </div>
@@ -8721,7 +8947,8 @@
       { lab: '평균 칩', val: `${t.played ? Math.round((t.stackSum | 0) / t.played) : 0}칩`, cls: '' },
       pieceResultLine(),
     ];
-    $('#spResBody').innerHTML = `<div class="ma-ranks">${rows.map((r) => `<div class="ma-rank ${r.seat === seat ? 'me' : ''}">
+    $('#spResBody').innerHTML = mgReasonLine(mgEndInfo('sp', v, seat).why)
+      + `<div class="ma-ranks">${rows.map((r) => `<div class="ma-rank ${r.seat === seat ? 'me' : ''}">
         <span class="mr1">${r.rank}</span>
         <span class="mr2"><b>${esc(r.nick)}${r.seat === seat ? ' (나)' : ''}</b><span>${v.round}라운드</span></span>
         <span class="mr3"></span>
@@ -8943,7 +9170,7 @@
     <div class="tuto-hero"><span class="sp-mini-seed">15</span><span class="sp-mini-seed">9</span><span class="sp-handcard big">7</span></div>
     <h3>시드 포커 한눈에</h3>
     <ul class="tuto-list">
-      <li><i>1</i><span><b>인원 · 라운드</b> — 3~7인, <b>7라운드</b>. 라운드마다 선이 한 칸씩 옮겨 갑니다.</span></li>
+      <li><i>1</i><span><b>인원 · 라운드</b> — 3~8인, <b>7라운드</b>. 라운드마다 선이 한 칸씩 옮겨 갑니다.</span></li>
       <li><i>2</i><span><b>시작</b> — 각자 <b>15칩</b>. 1~15 카드 한 장씩 배분 뒤 남은 더미 맨 위 1장이 <b>첫 시드 카드</b>로 공개됩니다.</span></li>
       <li><i>3</i><span><b>결정</b> — 선부터 <b>카드 받기</b>(1장 남기고 나머지는 테이블에 공개) 또는 <b>시드 추가</b>(최대 3장, 높은 3장만 유지).</span></li>
       <li><i>4</i><span><b>베팅</b> — 전원 기본 <b>1칩</b> → 선부터 참가/포기. 첫 참가자가 칩 수를 정하면 뒤따르는 참가자는 같은 수를 냅니다. 칩이 모자라면 참가할 수 없습니다.</span></li>
@@ -8958,7 +9185,7 @@
       <span class="matile" style="background:rgba(216,182,120,.16);border-color:rgba(216,182,120,.4);color:#f3e3c4">칩</span></div>
     <h3>마이너스 경매 2 한눈에</h3>
     <ul class="tuto-list">
-      <li><i>1</i><span><b>큐브</b> — -3부터 -35까지 33장. 게임 시작 전 무작위 <b>2장을 히든 큐브</b>로 빼두고 <b>31장</b>으로 경매합니다.</span></li>
+      <li><i>1</i><span><b>인원 · 큐브</b> — <b>3~8인</b>. -3부터 -35까지 33장. 게임 시작 전 무작위 <b>2장을 히든 큐브</b>로 빼두고 <b>31장</b>으로 경매합니다.</span></li>
       <li><i>2</i><span><b>시작 칩</b> — 모두 <b>9개</b>. 칩은 점수이자 경매의 연료입니다.</span></li>
       <li><i>3</i><span><b>경매</b> — 매 라운드 큐브 1장이 공개되면 선부터 시계방향으로 <b>패스</b>(내 칩 1개를 경매장에) 또는 <b>낙찰</b>(경매장 칩 전부 + 큐브).</span></li>
       <li><i>4</i><span><b>강제</b> — 칩이 0개인 사람은 패스할 수 없습니다. 낙찰하거나, <b>피스 1개</b>로 낙찰을 거부하세요.</span></li>
@@ -9026,7 +9253,9 @@
   function openMultiAI(game) {
     const meta = MULTI[game];
     const prefs = PROF[meta.aiKey] || {};
-    let ai = clamp(prefs.ai || 3, 2, 4);
+    /* HIT, STAY는 3~6인(나 + AI 5명), 나머지 다인전은 3~8인(나 + AI 7명) */
+    const aiMax = game === 'hs' ? 5 : 7;
+    let ai = clamp(prefs.ai || 3, 2, aiMax);
     let level = prefs.level || 'normal';
     const INFO = [
       { k: 'easy', ic: '🌱', t: '쉬움', d: '결정이 무작위에 가깝습니다. 규칙 익히기 좋습니다.' },
@@ -9040,8 +9269,8 @@
           <span class="al-ic">${x.ic}</span><span class="al-tx"><b>${x.t}</b><span>${x.d}</span></span>
           <span class="al-check">${x.k === level ? '✓' : ''}</span></button>`).join('')}</div>
         <div class="mkcount" style="margin-top:14px">
-          <span>AI 인원 <b>${ai}</b>명 <i>(AI 2~4명 · 나 포함 ${ai + 1}인)</i></span>
-          <div class="mkcount-btns">${[2, 3, 4].map((n) => `<button type="button" data-mai="${n}" class="${n === ai ? 'on' : ''}">${n}명</button>`).join('')}</div>
+          <span>AI 인원 <b>${ai}</b>명 <i>(AI 2~${aiMax}명 · 나 포함 ${ai + 1}인)</i></span>
+          <div class="mkcount-btns">${[2, 3, 4, 5, 6, 7].filter((n) => n <= aiMax).map((n) => `<button type="button" data-mai="${n}" class="${n === ai ? 'on' : ''}">${n}명</button>`).join('')}</div>
         </div>
         <div class="rowbtns" style="border:0;padding:10px 0 0">
           <button class="btn primary big" id="mAiStart" type="button">${meta.name} 시작</button>
@@ -9332,6 +9561,7 @@
       startMa: startMaAI, startSp: startSpAI, startTa: startTaAI, startHs: startHsAI, startHw: startHwAI,
       maView, spView, taView, hsView, hwView, mSubmitAct, mLeave, renderHw, hwSendWord, hwSendHint, hwSendGuess,
       openMTuto, openMGuide, showMaResult, showSpResult,
+      maKick: maKickAI, spKick: spKickAI, hsKick: hsAITick, taKick: taAITick, hwKick: hwAITick,
       recordMa, recordSp, openMaReview, openSpReview,
       get mgo() { return MGO; },
     };

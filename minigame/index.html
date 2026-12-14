@@ -7,7 +7,7 @@
 <title>미니게임 · 흑과 백 · 십이장기 · 양면포커 · 다인전 · 히든 워드</title>
 <meta name="description" content="계정으로 전적을 쌓는 미니게임 — 1대1 흑과 백·십이장기·양면포커, 다인전 마이너스 경매 2·시드 포커·시간 경매·HIT, STAY·히든 워드, AI 연습. 링크만 열면 바로 시작.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%23f4efe2'/%3E%3Cpath d='M32 2a30 30 0 0 1 0 60z' fill='%23141719'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="styles.css?v=20261215a33">
+<link rel="stylesheet" href="styles.css?v=20261215a34">
 </head>
 <body>
 <div id="app">
@@ -574,7 +574,7 @@
         <span class="gc-info">
           <b>시드 포커</b>
           <span class="gc-en">SEED POKER</span>
-          <p>3~6인. 손패 한 장과 <b>공유 시드 3장</b>. 낮은 손패부터 큰 시드를 차례로 받아 <b>총합</b>이 높은 사람이 승리.</p>
+          <p>3~8인. 손패 한 장과 <b>공유 시드 3장</b>. 낮은 손패부터 큰 시드를 차례로 받아 <b>총합</b>이 높은 사람이 승리.</p>
           <em>방 만들기 · 참가하기 ›</em>
         </span>
       </button>
@@ -607,7 +607,7 @@
         <span class="gc-info">
           <b>히든 워드</b>
           <span class="gc-en">HIDDEN WORD</span>
-          <p>3~6인. 각자 <b>히든 워드</b>를 정하고, <b>힌트의 유사도</b>만 보고 정답을 맞힙니다. 95%가 넘으면 즉시 종료.</p>
+          <p>3~8인. 각자 <b>히든 워드</b>를 정하고, <b>힌트의 유사도</b>만 보고 정답을 맞힙니다. 힌트는 95% 이상 1개 또는 5개까지 — 못 맞히면 출제자가 점수를 가져갑니다.</p>
           <em>방 만들기 · 참가하기 ›</em>
         </span>
       </button>
@@ -694,16 +694,18 @@
     </header>
     <div class="mamain">
       <div class="mawrap">
-        <div class="maseats" id="maSeats"></div>
-        <div class="macenter">
-          <div class="matilebox" id="maTileBox"></div>
-          <div class="mapot" id="maPotBox">
-            <span class="mapot-lab">경매장</span>
-            <span class="chipstack" id="maPotStack"></span>
-            <b id="maPotNum">0</b>
-            <span class="mapot-sub" id="maPotSub">칩</span>
+        <div class="matable" id="maTable">
+          <div class="maseats ring" id="maSeats"></div>
+          <div class="macenter">
+            <div class="matilebox" id="maTileBox"></div>
+            <div class="mapot" id="maPotBox">
+              <span class="mapot-lab">경매장</span>
+              <span class="chipstack" id="maPotStack"></span>
+              <b id="maPotNum">0</b>
+              <span class="mapot-sub" id="maPotSub">칩</span>
+            </div>
+            <div class="maturn" id="maTurnTx">경매를 준비하는 중…</div>
           </div>
-          <div class="maturn" id="maTurnTx">경매를 준비하는 중…</div>
         </div>
         <div class="maactions" id="maActions"></div>
         <div class="board-foot ma-foot">
@@ -754,17 +756,19 @@
     </header>
     <div class="spmain">
       <div class="spwrap">
-        <div class="spseats" id="spSeats"></div>
-        <div class="spcenter">
-          <div class="spseeds" id="spSeeds"></div>
-          <div class="spopen" id="spOpen"></div>
-          <div class="sppot" id="spPotBox">
-            <span class="sppot-lab">POT</span>
-            <span class="chipstack" id="spPotStack"></span>
-            <b id="spPotNum">0</b>
+        <div class="sptable" id="spTable">
+          <div class="spseats ring" id="spSeats"></div>
+          <div class="spcenter">
+            <div class="spseeds" id="spSeeds"></div>
+            <div class="spopen" id="spOpen"></div>
+            <div class="sppot" id="spPotBox">
+              <span class="sppot-lab">POT</span>
+              <span class="chipstack" id="spPotStack"></span>
+              <b id="spPotNum">0</b>
+            </div>
+            <div class="spme" id="spMeBox"></div>
+            <div class="spturn" id="spTurnTx">카드를 나누는 중…</div>
           </div>
-          <div class="spme" id="spMeBox"></div>
-          <div class="spturn" id="spTurnTx">카드를 나누는 중…</div>
         </div>
         <div class="spactions" id="spActions"></div>
         <div class="board-foot sp-foot">
@@ -843,24 +847,24 @@
         </div>
         <div class="board-foot ta-foot">
           <span><b>보유</b>각자 100초 · 7라운드</span>
+          <span><b>참가</b>카운트다운을 잡고 넘겨야 그 라운드 입찰 · 늦은 참가 불가</span>
           <span><b>낙찰</b>마지막 1인도 손을 떼야 확정 · 라운드 제한 시간 없음</span>
-          <span><b>비공개</b>내 남은 시간은 라운드 뒤 공개</span>
-          <span><b>유찰</b>0.1초까지 같으면 아무도 못 받음</span>
-          <span><b>승점</b>낙찰자 +1 · 동률이면 남은 시간</span>
+          <span><b>공개</b>라운드가 끝나면 낙찰 시간(예: 8.4초) + 낙찰자</span>
+          <span><b>비공개</b>남은 시간·참여 여부는 7라운드 뒤</span>
         </div>
       </div>
-      <aside class="gside">
-        <section class="logpanel">
-          <div class="lp-head"><span>라운드 기록</span><em id="taNote">승자 · 쓴 시간</em></div>
-          <div class="lp-list" id="taLog"></div>
-        </section>
-        <section class="chatbox side" id="chatTa">
+      <aside class="gside ta-side">
+        <section class="chatbox side ta-chat" id="chatTa">
           <div class="chb-head"><b>채팅</b><span id="chatTaWhere">방</span></div>
           <div class="chb-list" id="chatListTa"></div>
           <form class="chb-form" data-chat="ta" autocomplete="off">
             <input type="text" maxlength="120" placeholder="메시지" aria-label="채팅 메시지">
             <button type="submit">보내기</button>
           </form>
+        </section>
+        <section class="ta-memo">
+          <span>진행 중 기록 없음</span>
+          <p>라운드가 끝나면 <b>낙찰 시간과 낙찰자</b>만 보입니다. <b>각자의 남은 시간 · 포기 여부</b>는 7라운드가 끝날 때까지 비공개 — 내 시간은 <b>스스로 기억</b>해야 합니다.</p>
         </section>
       </aside>
       <div class="mafx" id="taFxLayer" aria-hidden="true"></div>
@@ -960,9 +964,9 @@
         <div class="hwactions" id="hwActions"></div>
         <div class="board-foot hw-foot">
           <span><b>단어</b>2글자 이상 한글 명사</span>
-          <span><b>힌트</b>유사도 95% 이상이면 즉시 종료</span>
-          <span><b>정답</b>맞히면 +1점 · 못 맞히면 출제자 승점</span>
-          <span><b>2라운드</b>모든 승점 2배</span>
+          <span><b>힌트</b>95% 이상 1개 또는 5개까지</span>
+          <span><b>정답</b>맞히면 정답자 +1점 · 못 맞히면 출제자 +1점</span>
+          <span><b>교대</b>출제자가 한 차례에 3점이면 다음 사람</span>
         </div>
       </div>
       <aside class="gside">
@@ -996,8 +1000,8 @@
     <div class="result-body" id="resultBody"></div>
     <div class="rowbtns">
       <button class="btn ghost" id="resultReview" type="button" hidden>복기 보기</button>
-      <button class="btn ghost" id="resultHome" type="button">홈으로</button>
-      <button class="btn primary" id="resultAgain" type="button">다시 하기</button>
+      <button class="btn ghost" id="resultHome" type="button">메인 메뉴로</button>
+      <button class="btn primary" id="resultAgain" type="button">다시하기</button>
     </div>
   </div>
 </div>
@@ -1104,8 +1108,8 @@
     <div class="result-body" id="maResBody"></div>
     <div class="rowbtns">
       <button class="btn ghost" id="maResReview" type="button">복기 보기</button>
-      <button class="btn ghost" id="maResHome" type="button">홈으로</button>
-      <button class="btn primary" id="maResAgain" type="button">다시 하기</button>
+      <button class="btn ghost" id="maResHome" type="button">메인 메뉴로</button>
+      <button class="btn primary" id="maResAgain" type="button">다시하기</button>
     </div>
   </div>
 </div>
@@ -1152,8 +1156,8 @@
     <div class="result-body" id="spResBody"></div>
     <div class="rowbtns">
       <button class="btn ghost" id="spResReview" type="button">복기 보기</button>
-      <button class="btn ghost" id="spResHome" type="button">홈으로</button>
-      <button class="btn primary" id="spResAgain" type="button">다시 하기</button>
+      <button class="btn ghost" id="spResHome" type="button">메인 메뉴로</button>
+      <button class="btn primary" id="spResAgain" type="button">다시하기</button>
     </div>
   </div>
 </div>
@@ -1200,8 +1204,8 @@
     <div class="result-body" id="taResBody"></div>
     <div class="rowbtns">
       <button class="btn ghost" id="taResReview" type="button">복기 보기</button>
-      <button class="btn ghost" id="taResHome" type="button">홈으로</button>
-      <button class="btn primary" id="taResAgain" type="button">다시 하기</button>
+      <button class="btn ghost" id="taResHome" type="button">메인 메뉴로</button>
+      <button class="btn primary" id="taResAgain" type="button">다시하기</button>
     </div>
   </div>
 </div>
@@ -1248,8 +1252,8 @@
     <div class="result-body" id="hsResBody"></div>
     <div class="rowbtns">
       <button class="btn ghost" id="hsResReview" type="button">복기 보기</button>
-      <button class="btn ghost" id="hsResHome" type="button">홈으로</button>
-      <button class="btn primary" id="hsResAgain" type="button">다시 하기</button>
+      <button class="btn ghost" id="hsResHome" type="button">메인 메뉴로</button>
+      <button class="btn primary" id="hsResAgain" type="button">다시하기</button>
     </div>
   </div>
 </div>
@@ -1297,8 +1301,8 @@
     <div class="result-body" id="hwResBody"></div>
     <div class="rowbtns">
       <button class="btn ghost" id="hwResReview" type="button">복기 보기</button>
-      <button class="btn ghost" id="hwResHome" type="button">홈으로</button>
-      <button class="btn primary" id="hwResAgain" type="button">다시 하기</button>
+      <button class="btn ghost" id="hwResHome" type="button">메인 메뉴로</button>
+      <button class="btn primary" id="hwResAgain" type="button">다시하기</button>
     </div>
   </div>
 </div>
@@ -1386,8 +1390,8 @@
     <div class="result-body" id="tgResBody"></div>
     <div class="rowbtns">
       <button class="btn ghost" id="tgResReview" type="button">복기 보기</button>
-      <button class="btn ghost" id="tgResHome" type="button">홈으로</button>
-      <button class="btn primary" id="tgResAgain" type="button">다시 하기</button>
+      <button class="btn ghost" id="tgResHome" type="button">메인 메뉴로</button>
+      <button class="btn primary" id="tgResAgain" type="button">다시하기</button>
     </div>
   </div>
 </div>
@@ -1403,8 +1407,8 @@
     <div class="result-body" id="dpResBody"></div>
     <div class="rowbtns">
       <button class="btn ghost" id="dpResReview" type="button">복기 보기</button>
-      <button class="btn ghost" id="dpResHome" type="button">홈으로</button>
-      <button class="btn primary" id="dpResAgain" type="button">다시 하기</button>
+      <button class="btn ghost" id="dpResHome" type="button">메인 메뉴로</button>
+      <button class="btn primary" id="dpResAgain" type="button">다시하기</button>
     </div>
   </div>
 </div>
@@ -1496,18 +1500,18 @@
 
 <div class="toast" id="toast"></div>
 
-<script src="mqtt.min.js?v=20261215a33"></script>
-<script src="mqtt-stub.js?v=20261215a33"></script>
-<script src="bw.js?v=20261215a33"></script>
-<script src="s12.js?v=20261215a33"></script>
-<script src="dp.js?v=20261215a33"></script>
-<script src="ma.js?v=20261215a33"></script>
-<script src="ta.js?v=20261215a33"></script>
-<script src="hs.js?v=20261215a33"></script>
-<script src="sp.js?v=20261215a33"></script>
-<script src="hw.js?v=20261215a33"></script>
-<script src="accounts.js?v=20261215a33"></script>
-<script src="net.js?v=20261215a33"></script>
-<script src="app.js?v=20261215a33"></script>
+<script src="mqtt.min.js?v=20261215a34"></script>
+<script src="mqtt-stub.js?v=20261215a34"></script>
+<script src="bw.js?v=20261215a34"></script>
+<script src="s12.js?v=20261215a34"></script>
+<script src="dp.js?v=20261215a34"></script>
+<script src="ma.js?v=20261215a34"></script>
+<script src="ta.js?v=20261215a34"></script>
+<script src="hs.js?v=20261215a34"></script>
+<script src="sp.js?v=20261215a34"></script>
+<script src="hw.js?v=20261215a34"></script>
+<script src="accounts.js?v=20261215a34"></script>
+<script src="net.js?v=20261215a34"></script>
+<script src="app.js?v=20261215a34"></script>
 </body>
 </html>

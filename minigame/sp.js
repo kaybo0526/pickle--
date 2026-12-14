@@ -1,7 +1,7 @@
 'use strict';
 /* =========================================================
    시드 포커 (Seed Poker) — 규칙 엔진 + AI  (원작 룰 반영)
-   · 1~15 카드 · 시작 칩 15개 · 총 7라운드 · 3~7인
+   · 1~15 카드 · 시작 칩 15개 · 총 7라운드 · 3~8인
    · 라운드 시작: 각자 1~15 카드 1장씩 비공개 배분
      → 남은 더미 맨 위 1장을 첫 번째 시드 카드로 오픈
    · 결정(선부터 한 번씩)
@@ -24,7 +24,7 @@
   const DECK_MIN = 1, DECK_MAX = 15;
   const START_CHIPS = 15, ANTE = 1;
   const ROUNDS = 7, SEED_MAX = 3;
-  const MIN_P = 3, MAX_P = 7;
+  const MIN_P = 3, MAX_P = 8;
   const TURN_MS = 22000;
   const RESOLVE_MS = 3200;
   const PIECE_CHIPS = 3;
@@ -41,8 +41,25 @@
     for (let v = DECK_MIN; v <= DECK_MAX; v++) out.push(v);
     return shuffle(out);
   }
+  /** 지금 판에 깔려 있는 카드 — 덱이 떨어졌을 때 남은 카드만 다시 섞는다 */
+  function cardsInPlay(g) {
+    const used = [];
+    Object.keys(g.hands || {}).forEach((s) => { if (g.hands[s] != null) used.push(g.hands[s]); });
+    (g.seeds || []).forEach((c) => used.push(c));
+    (g.opened || []).forEach((o) => used.push(o.card));
+    (g.seedToss || []).forEach((c) => used.push(c));
+    if (g.pending) { used.push(g.pending.card); used.push(g.pending.from); }
+    return used;
+  }
   function draw(g) {
-    if (!g.deck.length) g.deck = buildDeck();
+    if (!g.deck.length) {
+      /* 8인처럼 카드가 빨리 떨어질 때 — 다른 사람 손패·시드·버린 카드와 겹치지 않게 */
+      const used = cardsInPlay(g);
+      const rest = [];
+      for (let v = DECK_MIN; v <= DECK_MAX; v++) if (used.indexOf(v) < 0) rest.push(v);
+      g.deck = rest.length ? shuffle(rest) : buildDeck();
+      g.shuffles = (g.shuffles | 0) + 1;
+    }
     return g.deck.pop();
   }
   function nextSeat(g, seat) {

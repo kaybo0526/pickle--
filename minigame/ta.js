@@ -2,16 +2,19 @@
 /* =========================================================
    시간 경매 (Time Auction) — 규칙 엔진 + AI
    · 각자 100초를 들고 시작, 총 7라운드
-   · 라운드 시작 시 모두 버튼을 누른 채 대기 → 4초 카운트다운
-     · 카운트다운 안에 손을 떼면 그 라운드는 포기
+   · 라운드가 시작할 때 4초 카운트다운 → 그동안 버튼을 잡고 있어야 그 라운드에 참가
+     · 카운트다운 중에 떼거나 잡지 않았으면 그 라운드는 참가 불가(미참여)
+     · 경매가 시작된 뒤 늦게 누르는 것은 막힌다
    · 카운트다운이 끝나면 보유 시간이 0.1초 단위로 차감되기 시작
    · 라운드에 제한 시간은 없다 — 마지막 입찰자가 손을 뗄 때까지 계속 간다
      · 혼자 남아도 그 사람이 손을 떼기 전에는 낙찰되지 않는다
      · 버티다가 손을 떼면 그 순간 내 입찰이 확정 — 이번 라운드 재입찰 불가
    · 내 남은 시간은 진행 중에 보이지 않는다 (전광판에 경과 시간만)
-     → 라운드가 끝나면 결과에서 내 잔여 시간을 확인
-   · 누가 참여했는지도 공개되지 않는다 — 낙찰자만 공개
+   · 라운드가 끝나면 '낙찰 시간(XX.X초)'과 '누가 승점을 얻었는지(낙찰자)'만 공개
+     · 각자의 남은 시간, 개별 참여/포기 여부는 게임 종료까지 비공개
+     · 유찰이면 '0.1초 동률 — 유찰'만 보인다
    · 가장 많이 쓴 시간이 0.1초 단위로 겹치면 그 라운드는 유찰 (아무도 못 받음)
+   · 7라운드 전체가 끝난 최종 화면에서만 승점 · 낙찰 기록 · 남은 시간 · 순위를 공개
    · 7라운드 뒤 승점이 가장 높은 사람 우승 (동률이면 남은 시간이 많은 쪽)
    ========================================================= */
 (function (global) {
@@ -51,6 +54,7 @@
       spent: {},                   /* 이번 라운드에 쓴 시간 (확정값) */
       holding: {},
       armed: {},                   /* 카운트다운 동안 버튼을 잡고 있는 상태 */
+      joined: {},                  /* 카운트다운이 끝날 때 잡고 있었는가 — 이번 라운드 참가 자격 */
       holdStart: {},
       frozen: {},
       markAt: {},
@@ -79,6 +83,7 @@
     g.round += 1;
     g.order.forEach((s) => {
       g.spent[s] = 0; g.holding[s] = false; g.armed[s] = false; g.holdStart[s] = 0;
+      g.joined[s] = false;
       g.frozen[s] = (g.left[s] | 0) <= 0;   /* 시간이 없는 사람은 이번 라운드 포기 */
       g.markAt[s] = 0;
     });
@@ -93,7 +98,7 @@
     return true;
   }
 
-  /** 카운트다운 종료 → 차감 시작. 잡고 있던 사람은 0초부터 차감된다 */
+  /** 카운트다운 종료 → 차감 시작. 잡고 있던 사람만 이번 라운드에 참가한다 */
   function beginAuction(g, now) {
     if (!g || g.phase !== 'intro') return false;
     const t = now || Date.now();
@@ -106,8 +111,12 @@
       if (g.armed[s]) {
         g.armed[s] = false;
         g.holding[s] = true;
+        g.joined[s] = true;      /* 카운트다운을 잡고 넘겼다 → 입찰 자격 */
         g.holdStart[s] = t;      /* 차감은 경매 시작 시각부터 */
         g.acted += 1;
+      } else {
+        /* 잡지 않았거나 카운트다운 중에 뗀 사람은 이번 라운드 참가 불가 */
+        g.joined[s] = false;
       }
     });
     return true;
@@ -125,7 +134,7 @@
     return Math.max(0, (g.spent[seat] | 0));
   }
 
-  /** 버튼을 누른다 — 카운트다운(intro)과 경매(auction) 모두 가능 */
+  /** 버튼을 누른다 — 카운트다운(intro)에서는 대기, 경매 중에는 붙잡기 */
   function press(g, seat, now) {
     if (!g || (g.phase !== 'auction' && g.phase !== 'intro')) return { err: '지금은 입찰 시간이 아닙니다.' };
     if (g.order.indexOf(seat) < 0) return { err: '참가자가 아닙니다.' };
@@ -139,6 +148,8 @@
       g.holdStart[seat] = g.introUntil || t;   /* 카운트다운이 끝난 시각부터 차감 */
       return { ok: true, seat, at: t, armed: true };
     }
+    /* 경매가 시작된 뒤에는 카운트다운을 잡고 넘긴 사람만 입찰할 수 있다 */
+    if (!g.joined[seat]) return { err: '카운트다운에 버튼을 잡고 있지 않아 이번 라운드에는 입찰할 수 없습니다.' };
     g.holding[seat] = true;
     g.armed[seat] = false;
     g.holdStart[seat] = t;
@@ -179,7 +190,8 @@
     const t = now || Date.now();
     const live = liveAll(g);
     if (!live.length) return true;
-    if (live.every((s) => g.frozen[s])) return true;      /* 살아 있는 모두가 결정 끝 */
+    /* 살아 있는 모두가 결정했거나, 카운트다운에 참가하지 않아 입찰할 수 없는 상태 */
+    if (live.every((s) => g.frozen[s] || !g.joined[s])) return true;
     if (!holders(g).length && t >= (g.graceUntil || 0)) return true;
     return false;
   }
@@ -237,7 +249,7 @@
     g.order.forEach((s) => { lefts[s] = g.left[s] | 0; });
     g.log.push({
       round: g.round, winner: result.winner, tie: result.tie, void: result.void,
-      tied: result.tied.slice(),
+      tied: result.tied.slice(), best: result.best | 0,
       spent: Object.assign({}, result.spent), points: Object.assign({}, result.points),
       left: lefts,
     });
@@ -337,7 +349,10 @@
   }
 
   /* ---------------------------------------------------------
-     뷰 — 남의 시간도, 참여 여부도 숨긴다
+     뷰 — 진행 중·라운드 결과에는 낙찰 시간만, 나머지는 전부 숨긴다
+     · 라운드 종료 직후에도 누가 낙찰받았는지(누가 승점을 얻었는지),
+       누구의 승점·남은 시간이 몇 초인지는 공개하지 않는다
+     · 7라운드가 모두 끝난 최종 화면에서만 전부 공개된다
      --------------------------------------------------------- */
   function publicView(g, opts) {
     if (!g) return null;
@@ -345,56 +360,64 @@
     const now = o.now || Date.now();
     const seat = o.seat || null;
     const mine = seat && g.order.indexOf(seat) >= 0 ? seat : null;
-    const reveal = g.phase === 'reveal' || g.phase === 'over';
+    const finished = g.phase === 'over';
+    const reveal = g.phase === 'reveal' || finished;
     const holding = {}, frozen = {};
     g.order.forEach((s) => {
       if (s === mine) { holding[s] = !!g.holding[s]; frozen[s] = !!g.frozen[s]; }
       else { holding[s] = false; frozen[s] = false; }
     });
-    /* 라운드가 끝나면 낙찰자와 내 기록만 공개한다 */
     const spent = {}, lefts = {};
-    if (reveal && g.result) {
+    if (finished) {
       g.order.forEach((s) => {
-        if (s === mine || s === g.result.winner) {
-          spent[s] = g.result.spent[s] | 0;
-          lefts[s] = g.left[s] | 0;
-        }
+        lefts[s] = g.left[s] | 0;
+        spent[s] = Math.max(0, START_MS - (g.left[s] | 0));
       });
     }
     return {
       phase: g.phase, round: g.round, total: g.total,
       order: g.order.slice(), names: Object.assign({}, g.names),
-      points: Object.assign({}, g.points),
+      points: finished ? Object.assign({}, g.points) : {},
       holding, frozen,
-      spent: reveal ? spent : null,
-      lefts: reveal ? lefts : null,
+      spent: finished ? spent : null,
+      lefts: finished ? lefts : null,
       mySeat: mine,
-      myLeft: mine ? Math.max(0, (g.left[mine] | 0) - (g.holding[mine] && !g.armed[mine] ? liveSpent(g, mine, now) : 0)) : null,
-      mySpent: mine ? liveSpent(g, mine, now) : null,
+      myLeft: finished && mine ? (g.left[mine] | 0) : null,
+      mySpent: finished && mine ? Math.max(0, START_MS - (g.left[mine] | 0)) : null,
       myHolding: mine ? !!g.holding[mine] : false,
+      myJoined: mine ? !!g.joined[mine] : false,
       noCap: true,               /* 라운드 제한 시간 없음 */
       myArmed: mine ? !!g.armed[mine] : false,
       myFrozen: mine ? !!g.frozen[mine] : false,
       canPress: !!(mine && (g.phase === 'auction' || g.phase === 'intro')
-        && !g.holding[mine] && !g.frozen[mine] && (g.left[mine] | 0) > 0),
+        && !g.holding[mine] && !g.frozen[mine] && (g.left[mine] | 0) > 0
+        && (g.phase === 'intro' || g.joined[mine])),
       introMs: g.introUntil ? Math.max(0, g.introUntil - now) : 0,
       capMs: 0,
       nextMs: g.nextAt ? Math.max(0, g.nextAt - now) : 0,
       roundMs: g.phase === 'auction' ? Math.max(0, now - (g.roundAt || now)) : (reveal && g.result ? (g.result.best | 0) : 0),
       result: g.result ? {
-        round: g.result.round, winner: g.result.winner, tie: !!g.result.tie, void: !!g.result.void,
-        tied: (g.result.tied || []).slice(),
+        round: g.result.round,
+        /* 공개: 이번 라운드 낙찰 시간과 낙찰자(승점을 얻은 사람) — 남은 시간은 비공개 */
         best: g.result.best | 0,
-        spent: Object.assign({}, g.result.spent),
-        points: Object.assign({}, g.result.points),
+        tie: !!g.result.tie, void: !!g.result.void,
+        winner: reveal ? g.result.winner : null,
+        spent: finished ? Object.assign({}, g.result.spent) : {},
+        points: finished ? Object.assign({}, g.result.points) : {},
+        tied: finished ? (g.result.tied || []).slice() : [],
       } : null,
-      log: g.log.map((e) => ({
-        round: e.round, winner: e.winner, tie: !!e.tie, void: !!e.void,
-        tied: (e.tied || []).slice(),
-        spent: Object.assign({}, e.spent),
-        points: Object.assign({}, e.points || {}),
-        left: Object.assign({}, e.left || {}),
-      })),
+      log: g.log.map((e) => (finished
+        ? {
+          round: e.round, winner: e.winner, tie: !!e.tie, void: !!e.void,
+          tied: (e.tied || []).slice(), best: e.best | 0,
+          spent: Object.assign({}, e.spent),
+          points: Object.assign({}, e.points || {}),
+          left: Object.assign({}, e.left || {}),
+        }
+        : {
+          round: e.round, void: !!e.void, tie: !!e.tie, best: e.best | 0,
+          winner: e.winner || null, tied: [], spent: {}, points: {}, left: {},
+        })),
       over: g.over,
       startMs: START_MS,
       now,

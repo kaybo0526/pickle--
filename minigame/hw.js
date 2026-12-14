@@ -1,28 +1,31 @@
 'use strict';
 /* =========================================================
    히든 워드 (Hidden Word) — 규칙 엔진 + 유사도 엔진 + AI
-   · 2라운드, 매 라운드 선부터 한 번씩 출제자 (3~6인)
+   · 2라운드, 매 라운드 선부터 한 번씩 출제자 (3~8인)
    · 라운드 시작: 각자 30초 안에 2글자 이상 한글 명사로
      자신의 히든 워드를 직접 적는다 (미입력 시 후보 풀에서 자동)
-   · 힌트 제시: 출제자가 한글 명사형 힌트를 최대 10개 (스테이지당)
+   · 힌트 제시: 출제자는 유사도 95% 이상 힌트 1개가 나올 때까지,
+     또는 95% 미만 힌트 5개를 낼 때까지 계속 힌트를 낸다 (최대 5개)
      · 힌트마다 유사도(%)가 공개된다
-     · 95% 이상 힌트가 나오면 그 즉시 힌트 제시 종료
-   · 정답 유추: 출제자 외 플레이어가 제한시간 안에 정답을 적어 동시 공개
+   · 정답 유추: 95% 힌트가 나오거나 5개가 차면 그제서야
+     출제자 외 플레이어가 제한시간 안에 정답을 적어 동시 공개
      · 피스 1개로 정답을 한 개 더 적을 수 있다 (문제당 1회)
-     · 맞춘 사람이 있으면 각 +1점, 다음 사람이 출제자
-     · 아무도 못 맞추면 출제자 승점 (1차 1점 · 2차 2점 · 3차 3점)
-       → 다음 힌트 단계로 (최대 3차)
-   · 2라운드는 모든 승점 2배
+   · 판정
+     · 맞춘 사람이 있으면 정답자 각 +1점 · 출제자는 다음 사람으로
+     · 아무도 못 맞추면 출제자 +1점 · 같은 출제자가 다시
+       '95% 이상 힌트 1개 또는 5개 힌트' 단계를 반복
+     · 출제자가 한 차례에 3점(3연속 방어)을 얻으면 다음 사람으로
    ========================================================= */
 (function (global) {
-  const MIN_P = 3, MAX_P = 6;
+  const MIN_P = 3, MAX_P = 8;
   const ROUNDS = 2, STAGES = 3;
   const WORD_MS = 30000;
-  const HINT_MS = 100000;
+  const HINT_MS = 60000;
   const GUESS_MS = 30000;
   const REVEAL_MS = 3600;
-  const HINT_MAX = 10;
+  const HINT_MAX = 5;
   const AUTO_STOP = 95;
+  const WRITER_CAP = 3;          /* 출제자가 한 차례에 3점을 얻으면 교대 */
 
   function shuffle(a) {
     for (let i = a.length - 1; i > 0; i--) {
@@ -516,7 +519,7 @@
   function startTurn(g) {
     const seat = currentSeat(g);
     g.turn = {
-      seat, word: g.words[seat], stage: 1,
+      seat, word: g.words[seat], stage: 1, stint: 0, rotate: false,
       hints: [], guesses: {}, gained: {}, extraUsed: {},
       resolved: false, guessSeats: g.order.filter((s) => s !== seat),
     };
@@ -534,17 +537,18 @@
     if (v.word === g.turn.word) return { err: '히든 워드와 같은 단어는 힌트가 될 수 없습니다.' };
     if (g.turn.hints.some((h) => h.word === v.word)) return { err: '이미 낸 힌트입니다.' };
     const stageHints = g.turn.hints.filter((h) => h.stage === g.turn.stage).length;
-    if (stageHints >= HINT_MAX) return { err: '이번 단계에서는 힌트 10개까지 낼 수 있습니다.' };
+    if (stageHints >= HINT_MAX) return { err: '이번 차례에서는 힌트 5개까지 낼 수 있습니다.' };
     const sim = Number.isFinite(simOverride) && simOverride != null
       ? Math.max(1, Math.min(99.8, Math.round(Number(simOverride) * 10) / 10))
       : similarity(v.word, g.turn.word);
     g.turn.hints.push({ word: v.word, sim, stage: g.turn.stage, at: Date.now() });
     g.log.push({ round: g.round, type: 'hint', seat, word: v.word, sim });
+    /* 95% 이상 힌트가 나왔거나, 95% 미만 힌트 5개가 차면 그제서야 정답 유추 */
     let ended = false;
     if (sim >= AUTO_STOP) ended = true;
     else if (stageHints + 1 >= HINT_MAX) ended = true;
     if (ended) endHintStage(g);
-    return { ok: true, sim, ended };
+    return { ok: true, sim, ended, open: ended, count: stageHints + 1, hot: sim >= AUTO_STOP };
   }
 
   function endHintStage(g) {
@@ -597,24 +601,27 @@
       const ok = !!rec && (rec.correct || (rec.extraWord && rec.extraWord === t.word));
       if (ok) correct.push(seat);
     });
-    const mult = g.round >= 2 ? 2 : 1;
     t.correct = correct;
     t.gained = {};
     if (correct.length) {
-      correct.forEach((s) => { t.gained[s] = 1 * mult; g.points[s] = (g.points[s] | 0) + 1 * mult; });
+      /* 정답자 각 +1점 · 출제자는 다음 사람으로 */
+      correct.forEach((s) => { t.gained[s] = 1; g.points[s] = (g.points[s] | 0) + 1; });
       t.reason = 'correct';
+      t.rotate = true;
     } else {
-      const pts = t.stage * mult;
-      t.gained[t.seat] = pts;
-      g.points[t.seat] = (g.points[t.seat] | 0) + pts;
+      /* 아무도 못 맞히면 출제자 +1점 — 3점이 되면 그때 다음 사람으로 */
+      t.stint = (t.stint | 0) + 1;
+      t.gained[t.seat] = 1;
+      g.points[t.seat] = (g.points[t.seat] | 0) + 1;
       t.reason = 'writergain';
+      t.rotate = t.stint >= WRITER_CAP;
     }
     t.resolved = true;
     t.solved = correct.length > 0;
     g.phase = 'reveal';
     g.nextAt = Date.now() + REVEAL_MS;
     g.guessUntil = 0;
-    g.log.push({ round: g.round, type: 'reveal', seat: t.seat, word: t.word, correct: correct.slice(), gained: Object.assign({}, t.gained), stage: t.stage });
+    g.log.push({ round: g.round, type: 'reveal', seat: t.seat, word: t.word, correct: correct.slice(), gained: Object.assign({}, t.gained), stage: t.stage, stint: t.stint | 0, rotate: !!t.rotate });
     return t;
   }
 
@@ -623,12 +630,17 @@
     if (g.phase === 'word') { autoAssignWords(g); beginTurns(g); return true; }
     if (g.phase === 'reveal') {
       const t = g.turn;
-      if (t && t.resolved && !t.solved && t.stage < STAGES) {
+      /* 아무도 못 맞혔고 출제자가 3점에 닿지 않았으면 같은 출제자가 다시 힌트부터 */
+      if (t && t.resolved && !t.rotate && t.stage < STAGES) {
         t.stage += 1;
+        t.resolved = false;
+        t.solved = false;
+        t.guesses = {};
+        t.extraUsed = {};
         g.phase = 'hint';
         g.hintUntil = Date.now() + HINT_MS;
         g.nextAt = 0;
-        g.log.push({ round: g.round, type: 'stage', seat: t.seat, stage: t.stage });
+        g.log.push({ round: g.round, type: 'stage', seat: t.seat, stage: t.stage, stint: t.stint | 0 });
         return true;
       }
       /* 차례 넘김 */
@@ -695,17 +707,31 @@
     return autoWord();
   }
 
-  /** 힌트 — 목표 구간(레벨별) 안에서 아직 안 쓴 단어를 고른다 */
+  /** 힌트 — 힌트 순번(1~5)마다 점점 가까워지는 구간에서 고른다 */
   function aiHint(g, seat, level) {
     if (!g || g.phase !== 'hint' || !g.turn || g.turn.seat !== seat) return null;
     const lvl = level || 'normal';
     const word = g.turn.word;
     const cands = usableNeighbors(word).filter((x) => !g.turn.hints.some((h) => h.word === x.word));
-    const stage = g.turn.stage;
-    const lo = lvl === 'easy' ? 30 : stage === 1 ? 55 : stage === 2 ? 70 : 80;
-    const hi = lvl === 'easy' ? 78 : stage === 1 ? 88 : stage === 2 ? 93 : 94.8;
-    let pick = cands.find((x) => x.sim >= lo && x.sim <= hi);
-    if (!pick) pick = cands.find((x) => x.sim >= lo * 0.7 && x.sim <= 94.9);
+    const idx = g.turn.hints.filter((h) => h.stage === g.turn.stage).length;   /* 0부터 */
+    /* 마지막 힌트(5번째)에는 가끔 95% 이상을 내 정답 유추를 여는 공격형 출제자 */
+    const hot = idx >= HINT_MAX - 1 && Math.random() < 0.3;
+    const bands = lvl === 'easy'
+      ? [[28, 62], [44, 72], [56, 82], [66, 88], [74, 94.5]]
+      : lvl === 'hard'
+        ? [[52, 80], [66, 88], [76, 92], [82, 94.5], [86, 94.8]]
+        : [[42, 74], [58, 84], [70, 90], [78, 93], [82, 94.8]];
+    const band = bands[Math.min(idx, bands.length - 1)];
+    let pick = null;
+    if (hot) {
+      pick = cands.filter((x) => x.sim >= AUTO_STOP).sort((a, b) => a.sim - b.sim)[0] || null;
+    }
+    if (!pick) pick = cands.find((x) => x.sim >= band[0] && x.sim <= band[1]);
+    if (!pick) {
+      const mid = (band[0] + band[1]) / 2;
+      pick = cands.filter((x) => x.sim <= 94.9)
+        .sort((a, b) => Math.abs(a.sim - mid) - Math.abs(b.sim - mid))[0];
+    }
     if (!pick) {
       /* 후보가 없으면 풀에서 무관한 단어 = 사전식 힌트 */
       const pool = POOL_OK.filter((w) => w !== word && !g.turn.hints.some((h) => h.word === w));
@@ -763,6 +789,9 @@
       hints: (t.hints || []).map((h) => ({ word: h.word, sim: h.sim, stage: h.stage })),
       best: (t.hints || []).reduce((m, h) => (h.sim > m ? h.sim : m), 0),
       word: reveal ? t.word : null,
+      stint: t.stint | 0,
+      cap: WRITER_CAP,
+      rotate: !!t.rotate,
       isWriter: seat === t.seat,
       guesses: reveal ? Object.keys(t.guesses || {}).reduce((acc, s) => {
         const r = t.guesses[s];
@@ -799,7 +828,7 @@
   }
 
   global.HW = {
-    MIN_P, MAX_P, ROUNDS, STAGES, WORD_MS, HINT_MS, GUESS_MS, REVEAL_MS, HINT_MAX, AUTO_STOP,
+    MIN_P, MAX_P, ROUNDS, STAGES, WORD_MS, HINT_MS, GUESS_MS, REVEAL_MS, HINT_MAX, AUTO_STOP, WRITER_CAP,
     createGame, startRound, setWord, autoAssignWords, beginTurns, hint, endHintStage, guess,
     resolveGuesses, next, tick, finish, currentSeat, canGuess, wordSeatOk,
     similarity, aiWord, aiHint, aiGuess, publicView, validWord, normWord, POOL, POOL_OK, SAMPLE, LEX, isUsable,
