@@ -4866,6 +4866,7 @@
       go(MAR.game === 'sp' ? 'scSp' : 'scMa');
       renderMGame();
       setTimeout(() => { if (MAR.room && !MAR.host) Net.sendRoom({ t: 'mhello', from: Net.SID }); }, 400);
+      if (PROF && !MAR.spec && !PROF[MULTI[MAR.game].tutoSeen]) setTimeout(() => openMTuto(MAR.game, 0), 600);
       return;
     }
     if (msg.t === 'mclosed') {

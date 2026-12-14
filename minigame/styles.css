@@ -1452,7 +1452,7 @@ b,strong{font-weight:800}
 .gc-tile.sub{transform:rotate(7deg);margin-left:-10px;color:#c9b3ab;border-color:rgba(255,255,255,.14);z-index:-1;opacity:.9}
 .gc-tile.sub::after{content:"";position:absolute;inset:0}
 .ma-mini-chip{
-  position:absolute;left:2px;bottom:2px;width:16px;height:16px;border-radius:50%;
+  position:absolute;left:-8px;bottom:6px;width:16px;height:16px;border-radius:50%;
   background:radial-gradient(circle at 35% 30%,#e9c98c,#a9863f);border:1px solid rgba(0,0,0,.4);
   box-shadow:0 2px 5px rgba(0,0,0,.5)
 }
