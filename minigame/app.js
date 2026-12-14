@@ -100,7 +100,7 @@
     },
   };
   function updateSoundBtn() {
-    for (const id of ['#btnSound', '#gSound', '#tgSound', '#dpSound']) {
+    for (const id of ['#btnSound', '#gSound', '#tgSound', '#dpSound', '#maSound', '#spSound']) {
       const el = $(id);
       if (el) { el.textContent = PREF.muted ? '🔇' : '🔊'; el.classList.toggle('off', PREF.muted); }
     }
@@ -122,7 +122,16 @@
       byColor: { black: { rounds: 0, wins: 0 }, white: { rounds: 0, wins: 0 } },
       streak: 0, bestStreak: 0, early5: 0, zeroCatch: 0, zeroCaught: 0, bestScore: 0,
       recent: [], since: Date.now(), lastAt: 0, tutoSeen: false, aiLevel: 'normal',
-      aiGame: 'bw', tgTutoSeen: false, dpTutoSeen: false,
+      aiGame: 'bw', tgTutoSeen: false, dpTutoSeen: false, maTutoSeen: false, spTutoSeen: false,
+      maAI: { ai: 3, level: 'normal' }, spAI: { ai: 3, level: 'normal' },
+      ma: {
+        played: 0, wins: 0, top3: 0, scoreSum: 0, bestScore: null, longest: 0, chipBest: 0,
+        streak: 0, bestStreak: 0, recent: [],
+      },
+      sp: {
+        played: 0, wins: 0, stackSum: 0, bestStack: 0, bestTotal: 0, seedFlip: 0,
+        streak: 0, bestStreak: 0, recent: [],
+      },
       dp: {
         played: 0, wins: 0, losses: 0, draws: 0,
         vsAI: { played: 0, wins: 0, losses: 0, draws: 0 },
@@ -161,6 +170,60 @@
     p.aiGame = raw.aiGame === 's12' ? 's12' : raw.aiGame === 'dp' ? 'dp' : 'bw';
     p.tgTutoSeen = !!raw.tgTutoSeen;
     p.dpTutoSeen = !!raw.dpTutoSeen;
+    p.maTutoSeen = !!raw.maTutoSeen;
+    p.spTutoSeen = !!raw.spTutoSeen;
+    const maAI = raw.maAI && typeof raw.maAI === 'object' ? raw.maAI : {};
+    p.maAI = { ai: clamp(num(maAI.ai) || 3, 2, 4), level: ['easy', 'normal', 'hard'].includes(maAI.level) ? maAI.level : 'normal' };
+    const spAI = raw.spAI && typeof raw.spAI === 'object' ? raw.spAI : {};
+    p.spAI = { ai: clamp(num(spAI.ai) || 3, 2, 4), level: ['easy', 'normal', 'hard'].includes(spAI.level) ? spAI.level : 'normal' };
+    /* 마이너스 경매 2 전적 */
+    const ma = raw.ma && typeof raw.ma === 'object' ? raw.ma : {};
+    for (const k of ['played', 'wins', 'top3', 'scoreSum', 'longest', 'chipBest', 'streak', 'bestStreak']) p.ma[k] = num(ma[k]);
+    p.ma.bestScore = Number.isFinite(Number(ma.bestScore)) ? Math.round(Number(ma.bestScore)) : null;
+    p.ma.recent = Array.isArray(ma.recent) ? ma.recent
+      .filter((r) => r && r.rank)
+      .slice(0, 10)
+      .map((r) => ({
+        m: r.m === 'ai' ? 'ai' : 'multi',
+        rank: clamp(num(r.rank) || 1, 1, 8),
+        sc: Number.isFinite(Number(r.sc)) ? Math.round(Number(r.sc)) : 0,
+        at: num(r.at), p: clamp(num(r.p) || 3, 3, 8),
+        sec: Number.isFinite(Number(r.sec)) ? Math.round(Number(r.sec)) : null,
+        rows: Array.isArray(r.rows) ? r.rows.slice(0, 8).map((x) => ({
+          seat: String((x && x.seat) || 's1').slice(0, 3),
+          nick: String((x && x.nick) || '').slice(0, 10),
+          sc: Number.isFinite(Number(x && x.sc)) ? Math.round(Number(x.sc)) : 0,
+          cn: Array.isArray(x && x.cn) ? x.cn.slice(0, 33).map(Number) : [],
+          cx: Array.isArray(x && x.cx) ? x.cx.slice(0, 33).map(Number) : [],
+          ch: num(x && x.ch),
+        })) : [],
+        log: Array.isArray(r.log) ? r.log.slice(0, 40).map((x) => ({
+          r: num(x && x.r), t: Number.isFinite(Number(x && x.t)) ? Math.round(Number(x.t)) : null,
+          w: String((x && x.w) || '').slice(0, 3), c: num(x && x.c),
+        })) : [],
+      })) : [];
+    /* 시드 포커 전적 */
+    const sp = raw.sp && typeof raw.sp === 'object' ? raw.sp : {};
+    for (const k of ['played', 'wins', 'stackSum', 'bestStack', 'bestTotal', 'seedFlip', 'streak', 'bestStreak']) p.sp[k] = num(sp[k]);
+    p.sp.recent = Array.isArray(sp.recent) ? sp.recent
+      .filter((r) => r && r.rank)
+      .slice(0, 10)
+      .map((r) => ({
+        m: r.m === 'ai' ? 'ai' : 'multi',
+        rank: clamp(num(r.rank) || 1, 1, 6),
+        st: num(r.st), at: num(r.at), p: clamp(num(r.p) || 3, 3, 6),
+        names: r.names && typeof r.names === 'object' ? Object.keys(r.names).slice(0, 8).reduce((o, k) => { o[k] = String(r.names[k] || '').slice(0, 10); return o; }, {}) : {},
+        rounds: Array.isArray(r.rounds) ? r.rounds.slice(0, 6).map((x) => ({
+          r: num(x && x.r), pot: num(x && x.pot),
+          win: Array.isArray(x && x.win) ? x.win.slice(0, 6).map((y) => String(y).slice(0, 3)) : [],
+          rows: Array.isArray(x && x.rows) ? x.rows.slice(0, 6).map((y) => ({
+            seat: String((y && y.seat) || 's1').slice(0, 3),
+            hand: num(y && y.hand),
+            seed: Number.isFinite(Number(y && y.seed)) ? Math.round(Number(y.seed)) : null,
+            total: num(y && y.total),
+          })) : [],
+        })) : [],
+      })) : [];
     /* 양면포커 전적 */
     const dp = raw.dp && typeof raw.dp === 'object' ? raw.dp : {};
     for (const k of ['played', 'wins', 'losses', 'draws', 'doubleTry', 'doubleWin', 'bestChips', 'streak', 'bestStreak']) {
@@ -253,7 +316,7 @@
   /* ---------------------------------------------------------
      화면 전환
      --------------------------------------------------------- */
-  const SCREENS = ['scAccount', 'scHome', 'scDuel', 'scLobby', 'scWait', 'scGame', 'scTg', 'scDp'];
+  const SCREENS = ['scAccount', 'scHome', 'scDuel', 'scLobby', 'scWait', 'scGame', 'scTg', 'scDp', 'scMulti', 'scMLobby', 'scMWait', 'scMa', 'scSp'];
   let screen = '';
   function go(name) {
     screen = name;
@@ -271,6 +334,11 @@
     if (name === 'scTg') renderS12();
     else { const tb = $('#tgBoard'); if (tb) tb.innerHTML = ''; }
     if (name === 'scDp') renderDp();
+    if (name === 'scMulti') { renderNetPills(Net.status); }
+    if (name === 'scMLobby') { renderMLobby(); ensureNet(); }
+    if (name === 'scMWait') renderMWait();
+    if (name === 'scMa') renderMa();
+    if (name === 'scSp') renderSp();
     window.scrollTo && window.scrollTo(0, 0);
   }
   function toast(msg, bad) {
@@ -420,12 +488,18 @@
         { lab: '현재 연승', val: PROF.streak + '연승' },
       ].map((x) => `<div class="hs"><span>${x.lab}</span><b>${x.val}</b></div>`).join('');
     }
-    const rec = (PROF.recent || []).slice(0, 3);
+    const rec = [];
+    (PROF.recent || []).forEach((r) => rec.push({ at: r.at, r: r.r, mode: r.m === 'duel' ? '1대1' : 'AI', s: r.s }));
+    (PROF.tg.recent || []).forEach((r) => rec.push({ at: r.at, r: r.r, mode: '십이', s: r.s }));
+    (PROF.dp.recent || []).forEach((r) => rec.push({ at: r.at, r: r.r, mode: '양면', s: r.s }));
+    (PROF.ma.recent || []).forEach((r) => rec.push({ at: r.at, r: r.rank === 1 ? 'w' : r.rank <= 3 ? 'd' : 'l', mode: '경매', s: `${r.rank}위 ${r.sc}점` }));
+    (PROF.sp.recent || []).forEach((r) => rec.push({ at: r.at, r: r.rank === 1 ? 'w' : 'l', mode: '시드', s: `${r.rank}위 ${r.st}칩` }));
+    rec.sort((x, y) => (y.at | 0) - (x.at | 0));
     const box = $('#homeRecent');
     if (box) {
-      box.innerHTML = rec.length ? rec.map((r) => `<div class="hf-line">
+      box.innerHTML = rec.length ? rec.slice(0, 3).map((r) => `<div class="hf-line">
         <span class="hf-res ${r.r}">${r.r === 'w' ? '승' : r.r === 'l' ? '패' : '무'}</span>
-        <span class="hf-mode">${r.m === 'duel' ? '1대1' : 'AI'}</span>
+        <span class="hf-mode">${esc(r.mode)}</span>
         <span class="hf-score">${esc(r.s)}</span>
         <span class="hf-at">${fmtAt(r.at)}</span>
       </div>`).join('') : '<div class="hf-empty">아직 경기 기록이 없습니다 · AI 연습으로 첫 판을 해 보세요.</div>';
@@ -544,14 +618,18 @@
     $('#statsNick').textContent = ACC.nick + '님';
     const tabs = $('#statsTabs');
     if (tabs) {
-      tabs.innerHTML = `<button type="button" data-stat="bw" class="${statTab === 'bw' ? 'on' : ''}">흑과 백</button>
+      tabs.innerHTML = multiStatTabs(`<button type="button" data-stat="bw" class="${statTab === 'bw' ? 'on' : ''}">흑과 백</button>
         <button type="button" data-stat="s12" class="${statTab === 's12' ? 'on' : ''}">십이장기</button>
-        <button type="button" data-stat="dp" class="${statTab === 'dp' ? 'on' : ''}">양면포커</button>`;
+        <button type="button" data-stat="dp" class="${statTab === 'dp' ? 'on' : ''}">양면포커</button>`);
       tabs.querySelectorAll('[data-stat]').forEach((b) => {
         b.onclick = () => { statTab = b.dataset.stat; openStats(statTab); };
       });
     }
-    $('#statsBody').innerHTML = statTab === 's12' ? statBlocksTG() : statTab === 'dp' ? statBlocksDP() : statBlocksBW();
+    $('#statsBody').innerHTML = statTab === 's12' ? statBlocksTG()
+      : statTab === 'dp' ? statBlocksDP()
+        : statTab === 'ma' ? statBlocksMA()
+          : statTab === 'sp' ? statBlocksSP()
+            : statBlocksBW();
     bindStatReviews();
     openModal('modalStats');
   }
@@ -570,6 +648,18 @@
         const r = (PROF.tg.recent || [])[Number(b.dataset.tgreview)];
         if (!r) return;
         openReviewGame(r, 's12');
+      };
+    });
+    body.querySelectorAll('[data-mareview]').forEach((b) => {
+      b.onclick = () => {
+        const r = (PROF.ma.recent || [])[Number(b.dataset.mareview)];
+        if (r) openMaReview(r);
+      };
+    });
+    body.querySelectorAll('[data-spreview]').forEach((b) => {
+      b.onclick = () => {
+        const r = (PROF.sp.recent || [])[Number(b.dataset.spreview)];
+        if (r) openSpReview(r);
       };
     });
     body.querySelectorAll('[data-dpreview]').forEach((b) => {
@@ -829,9 +919,19 @@
         ${renderLevels()}
         <div class="rowbtns" style="border:0;padding:10px 0 0">
           <button class="btn primary big" id="aiStart" type="button">${START_LABEL[game]}</button>
+        </div>
+        <div class="ai-multi">
+          <div class="am-head">다인전 AI 연습 <em>나 + AI 2~4명</em></div>
+          <div class="ai-games">
+            <button type="button" class="aig" data-mgame="ma"><b>마이너스 경매 2</b><span>3~5인 · 경매와 상쇄</span></button>
+            <button type="button" class="aig" data-mgame="sp"><b>시드 포커</b><span>3~5인 · 손패와 시드</span></button>
+          </div>
         </div>`;
       $$('#aiBody [data-aig]').forEach((b) => {
         b.onclick = () => { game = b.dataset.aig; PROF.aiGame = game; saveProfile(); sfx.tap(); paint(); };
+      });
+      $$('#aiBody [data-mgame]').forEach((b) => {
+        b.onclick = () => { sfx.tap(); closeModal('modalAI'); openMultiAI(b.dataset.mgame); };
       });
       $$('#aiBody .ai-level').forEach((b) => {
         b.onclick = () => {
@@ -857,6 +957,32 @@
   function clearAITimers() {
     if (AIG.timer) { clearTimeout(AIG.timer); AIG.timer = null; }
   }
+  /* 템포 — 여유 있는 라운드 시작과 상대의 고민 시간 */
+  const BW_T = { intro: 660, thinkMin: 900, thinkMax: 1420, settle: 950 };
+  let bwIntroTimer = null;
+  let bwIntroRound = 0;
+  let bwLastRound = 0;
+  function bwClearIntro() {
+    if (bwIntroTimer) { clearTimeout(bwIntroTimer); bwIntroTimer = null; }
+    const el = $('#roundIntro');
+    if (el) { el.hidden = true; el.classList.remove('show'); }
+  }
+  function bwIntro(round, after) {
+    bwClearIntro();
+    bwIntroRound = round;
+    const el = $('#roundIntro');
+    if (!el) { if (after) after(); return; }
+    el.innerHTML = `<span>ROUND</span><b>${round}</b>`;
+    el.hidden = false;
+    el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
+    sfx.slide();
+    bwIntroTimer = setTimeout(() => {
+      bwIntroTimer = null;
+      el.hidden = true; el.classList.remove('show');
+      if (after) after();
+    }, BW_T.intro);
+  }
+  function bwThinkDelay() { return BW_T.thinkMin + Math.round(Math.random() * (BW_T.thinkMax - BW_T.thinkMin)); }
 
   function startAIGame(level) {
     if (!ACC) return showAccountScreen();
@@ -872,6 +998,8 @@
     AIG.busy = false; AIG.recorded = false; AIG.flash = null; AIG.ended = false;
     AIG.paused = false;
     FX.key = '';
+    bwClearIntro();
+    bwIntroRound = 0; bwLastRound = 0;
     fxClear();
     go('scGame');
     renderGame();
@@ -906,12 +1034,16 @@
     if (!g || AIG.paused) return;
     renderGame();
     if (g.phase === 'over') return finishAI();
+    clearAITimers();
     if (g.phase === 'open' && g.lead === 'p2') {
-      clearAITimers();
-      AIG.timer = setTimeout(aiLead, 850);
+      /* 새 라운드 — 카드가 배분되는 여유를 두고 나서 상대가 고민한다 */
+      if (bwIntroRound !== g.round) {
+        bwIntro(g.round, () => { if (AIG.on && AIG.game && !AIG.paused) { clearAITimers(); AIG.timer = setTimeout(aiLead, bwThinkDelay()); } });
+      } else {
+        AIG.timer = setTimeout(aiLead, bwThinkDelay());
+      }
     } else if (g.phase === 'leading' && g.lead === 'p1') {
-      clearAITimers();
-      AIG.timer = setTimeout(aiFollow, 750);
+      AIG.timer = setTimeout(aiFollow, bwThinkDelay());
     }
   }
 
@@ -972,8 +1104,10 @@
     afterFx(() => {
       AIG.busy = false;
       AIG.flash = null;
-      if (AIG.game.phase === 'over') finishAI();
-      else kickAI();
+      if (AIG.game.phase === 'over') { finishAI(); return; }
+      /* 승패 배너 · 칩 정산을 잠시 눈으로 확인한 뒤 다음 라운드로 */
+      renderGame();
+      AIG.timer = setTimeout(() => { AIG.timer = null; if (AIG.on && !AIG.paused) kickAI(); }, BW_T.settle);
     }, 60);
   }
 
@@ -986,7 +1120,7 @@
       AIG.myTiles = g.tiles.p1.slice();
       sfx.place();
       renderGame();
-      kickAI();
+      AIG.timer = setTimeout(() => { AIG.timer = null; kickAI(); }, 420);
       return;
     }
     if (g.phase === 'leading' && g.lead === 'p2') {
@@ -1144,7 +1278,7 @@
      --------------------------------------------------------- */
   const FX = { key: '', timers: [], busy: false, until: 0, phase: '', scoreEl: null, oppEl: null, scoreFrom: 0, oppFrom: 0, scoreTo: null };
   /* 연출 시간 — 색 공개 뒤 약 1초를 두고 승패를 발표한다 */
-  const FX_T = { reveal: 1000, result: 900 };
+  const FX_T = { reveal: 1080, result: 980 };
   const FX_REVEAL_MS = () => FX_T.reveal;
   const FX_RESULT_MS = () => FX_T.result;
   function fxClear() {
@@ -1794,10 +1928,10 @@
      채팅
      --------------------------------------------------------- */
   function chatSys(text) {
-    if (!MP.room) return;
+    if (!MP.room && !MAR.room) return;
     const msg = { id: 'sys-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6), sys: true, text: String(text).slice(0, 120), at: Date.now() };
     pushChat(msg);
-    if (MP.role === 'host') Net.sendRoom({ t: 'chat', id: msg.id, sys: true, text: msg.text, at: msg.at });
+    if (MP.role === 'host' || MAR.host) Net.sendRoom({ t: 'chat', id: msg.id, sys: true, text: msg.text, at: msg.at });
   }
   function pushChat(msg) {
     if (!msg || !msg.text) return;
@@ -1809,7 +1943,7 @@
   function sendChat(raw) {
     const text = String(raw == null ? '' : raw).replace(/\s+/g, ' ').trim().slice(0, 120);
     if (!text) return false;
-    if (!MP.room) { toast('채팅은 방 안에서만 할 수 있습니다', true); return false; }
+    if (!MP.room && !MAR.room) { toast('채팅은 방 안에서만 할 수 있습니다', true); return false; }
     if (!ACC) return false;
     const now = Date.now();
     if (now - (sendChat._last || 0) < 400) { toast('너무 빨리 보냈습니다', true); return false; }
@@ -1827,13 +1961,14 @@
       : '<div class="chb-sys">아직 대화가 없습니다.</div>';
     if (renderChat._sig !== html) {
       renderChat._sig = html;
-      for (const id of ['#chatListWait', '#chatListGame', '#chatListTg', '#chatListDp']) {
+      for (const id of ['#chatListWait', '#chatListGame', '#chatListTg', '#chatListDp', '#chatListMWait', '#chatListMa', '#chatListSp']) {
         const el = $(id);
         if (el) { el.innerHTML = html; el.scrollTop = el.scrollHeight; }
       }
     }
-    const where = MP.room ? (MP.room.name + (MP.role === 'spec' ? ' · 관전' : '')) : '';
-    for (const id of ['#chatWaitWhere', '#chatGameWhere', '#chatTgWhere', '#chatDpWhere']) {
+    const roomNow = MP.room || MAR.room;
+    const where = roomNow ? (roomNow.name + ((MP.role === 'spec' || MAR.spec) ? ' · 관전' : '')) : '';
+    for (const id of ['#chatWaitWhere', '#chatGameWhere', '#chatTgWhere', '#chatDpWhere', '#chatMWaitWhere', '#chatMaWhere', '#chatSpWhere']) {
       const el = $(id);
       if (el) el.textContent = where;
     }
@@ -1843,12 +1978,14 @@
      수신 처리
      --------------------------------------------------------- */
   function onRoomEvent(msg) {
-    if (!msg || !MP.room) return;
+    if (!msg) return;
+    if (!MP.room && !MAR.room) return;
     if (msg.t === 'chat') {
       if (msg.sys) pushChat(msg);
       else if (msg.sid) pushChat(msg);
       return;
     }
+    if (MAR.room) return mOnRoom(msg);
     if (MP.role === 'host') return hostOnRoom(msg);
     return guestOnRoom(msg);
   }
@@ -2344,8 +2481,12 @@
       tl.className = 'turnline';
     } else {
       const sec = v.remain ? directionCountdown() : 0;
-      tl.textContent = (AIG.on ? 'AI가 고르는 중…' : '상대가 고르는 중…') + (sec > 0 ? ` (${sec}초)` : '');
+      tl.innerHTML = (AIG.on ? 'AI가 고르는 중' : '상대가 고르는 중') + ' <span class="thinkdots"><i></i><i></i><i></i></span>' + (sec > 0 ? ` <span style="opacity:.7">(${sec}초)</span>` : '');
       tl.className = 'turnline wait';
+      /* 멀티 · 관전에서 라운드가 바뀌면 시작 연출을 겹쳐 보여 준다 */
+      if (!AIG.on && bwLastRound && bwLastRound !== v.round && !FX.busy && v.phase !== 'over') {
+        bwIntro(v.round);
+      }
     }
     const hint = $('#rbHint');
     if (hint) hint.textContent = v.phase === 'over' ? '종료' : (myTurn ? '내 차례' : '대기');
@@ -2424,6 +2565,7 @@
     if (!AIG.on && MP.role && v.status === 'wait' ) { gw.hidden = false; $('#gameWaitingText').textContent = '게임을 준비하는 중…'; }
     else gw.hidden = true;
 
+    bwLastRound = v.round;
     renderChat();
   }
 
@@ -2479,7 +2621,7 @@
       DPFX.stage = 1;
       if (typeof sfx.dpFlip === 'function') sfx.dpFlip();
       renderDp();
-    }, 950));
+    }, 1080));
     DPFX.timers.push(setTimeout(() => {
       DPFX.stage = 2;
       const r = v.result;
@@ -2488,7 +2630,7 @@
       renderDp();
       /* 팟이 승자 쪽으로 쓸려 가는 액션 */
       dpSweepPot(v);
-    }, 2100));
+    }, 2320));
   }
 
   let dpSeenShuffles = -1;
@@ -2720,6 +2862,7 @@
   }
 
   /* ---- 화면 렌더 ---- */
+  let dpLastRound = -1;
   function renderDp() {
     if (screen !== 'scDp') return;
     const v = dpView();
@@ -2776,7 +2919,9 @@
     const myCard = v.myCard;
     const oppCard = v.cards ? v.cards[oppSeat] : null;
     const flipNow = DPFX.active && DPFX.stage === 1;
-    $('#dpMyCards').innerHTML = dpCardHtml(myCard, { mine: true, showBack: true });
+    const dealing = dpLastRound !== (v.round | 0);
+    dpLastRound = v.round | 0;
+    $('#dpMyCards').innerHTML = dpCardHtml(myCard, { mine: true, showBack: true }).replace('class="dpc ', 'class="dpc ' + (dealing ? 'dealing ' : ''));
     $('#dpOppCards').innerHTML = dpCardHtml(oppCard, { mine: false, showBack: revealed, flip: flipNow });
 
     $('#dpMyDecl').textContent = spec ? '관전' : dpDeclText(v.decl && v.decl[viewSeat]);
@@ -2794,7 +2939,7 @@
     else if (!v.cards || !v.cards[viewSeat]) tl.textContent = '카드 배분 중…';
     else if (spec) tl.textContent = (v.actor === 'p1' ? (names.p1 || 'P1') : (names.p2 || 'P2')) + '님 차례 · 관전';
     else if (myTurn) tl.textContent = v.level > 0 ? '내 차례 — 콜 · 레이즈 · 포기' : '내 차례 — 면을 고르고 베팅';
-    else tl.textContent = '상대가 고르는 중…';
+    else tl.innerHTML = '상대가 고르는 중 <span class="thinkdots"><i></i><i></i><i></i></span>';
 
     /* 배너 */
     const bn = $('#dpBanner');
@@ -3107,7 +3252,7 @@
           const a = DPA.ai.act(DPA.game, 'p2');
           const r = DPE.act(DPA.game, 'p2', a);
           if (r.ok) { sfx.dpFlip && sfx.dpFlip(); renderDp(); kickDpAI(); }
-        }, 800);
+        }, 900 + Math.round(Math.random() * 420));
       }
       return;
     }
@@ -3124,7 +3269,7 @@
         } else dpSfxAction(a, r.entry);
         renderDp();
         kickDpAI();
-      }, 820);
+      }, 950 + Math.round(Math.random() * 480));
     }
   }
 
@@ -3653,7 +3798,7 @@
     if (g.over) return finishTgAI();
     if (g.turn === 'p2') {
       clearTimeout(TGA.timer);
-      TGA.timer = setTimeout(tgAIMove, 620);
+      TGA.timer = setTimeout(tgAIMove, 780 + Math.round(Math.random() * 420));
     }
   }
   function tgAIMove() {
@@ -3665,8 +3810,8 @@
     if (!r.ok) { renderS12(); return; }
     tgSfx(r.entry);
     renderS12();
-    if (g.over) setTimeout(finishTgAI, 760);
-    else setTimeout(tgKick, 300);
+    if (g.over) setTimeout(finishTgAI, 820);
+    else setTimeout(tgKick, 380);
   }
   function finishTgAI() {
     const g = TGA.game;
@@ -3787,6 +3932,7 @@
     }
     return out;
   }
+  let tgAnimPly = -1;
   function renderS12() {
     if (screen !== 'scTg') return;
     if (!TGA.on && MP.role === 'host') MP.pub = hostPub();
@@ -3826,6 +3972,10 @@
       if (moves.some((m) => m.to === i)) cls.push('can');
       if (moves.some((m) => m.to === i && m.capture)) cls.push('can-cap');
       if (v.last && (v.last.to === i)) cls.push('last');
+      if (v.last && v.last.to === i && tgAnimPly !== (v.ply | 0)) {
+        cls.push('arrive');
+        if (v.last.capture) cls.push('arrive-cap');
+      }
       cells.push(`<button type="button" class="${cls.join(' ')}" data-cell="${i}" aria-label="${sqName(i)}">
         ${cell
           ? `<span class="tgp"><b class="tg-hz">${esc(S12.HANJA[cell.p] || '?')}</b>${tgDirsHtml(cell.p, cell.o, seat)}</span>`
@@ -3870,7 +4020,7 @@
       tl.textContent = '경기 종료 — ' + S12.describeOver(v.over);
       tl.className = 'tgturn over';
     } else if (TGA.on && v.turn === 'p2') {
-      tl.textContent = 'AI가 생각 중…';
+      tl.innerHTML = 'AI가 생각 중 <span class="thinkdots"><i></i><i></i><i></i></span>';
       tl.className = 'tgturn wait';
     } else if (v.turn === seat) {
       tl.textContent = TGSEL.drop ? `포로 ${S12.HANJA[TGSEL.drop]} — 놓을 칸을 고르세요` : '내 차례 — 말을 고르세요';
@@ -3902,6 +4052,7 @@
     }
 
     /* 보드 위 결과 카드 */
+    tgAnimPly = v.ply | 0;
     const rc = $('#tgResult');
     if (rc) {
       if (v.over) {
@@ -3951,8 +4102,8 @@
       if (!r.ok) return;
       tgSfx(r.entry);
       renderS12();
-      if (g.over) setTimeout(finishTgAI, 800);
-      else setTimeout(tgKick, 240);
+      if (g.over) setTimeout(finishTgAI, 860);
+      else setTimeout(tgKick, 360);
       return;
     }
     if (MP.role === 'host') {
@@ -4065,7 +4216,7 @@
         sfx.tap();
         const g = b.dataset.go;
         if (g === 'duel') { go('scDuel'); ensureNet(); }
-        else if (g === 'multi') openModal('modalMulti');
+        else if (g === 'multi') { go('scMulti'); ensureNet(); }
         else if (g === 'ai') { if (PROF) { PROF.aiGame = 'bw'; saveProfile(); } openAIModal(); }
         else if (g === 'tgduel') { LOBBY_GAME = 's12'; go('scLobby'); ensureNet(); }
         else if (g === 'tgai') { if (PROF) { PROF.aiGame = 's12'; saveProfile(); } openAIModal(); }
@@ -4073,7 +4224,6 @@
         else if (g === 'dpai') { if (PROF) { PROF.aiGame = 'dp'; saveProfile(); } openAIModal(); }
       };
     });
-    $('#multiDuel').onclick = () => { closeModal('modalMulti'); go('scDuel'); ensureNet(); };
     $('#duelBack').onclick = () => go('scHome');
     $('#cardBW').onclick = () => { sfx.tap(); LOBBY_GAME = 'bw'; go('scLobby'); };
     if ($('#cardS12')) $('#cardS12').onclick = () => { sfx.tap(); LOBBY_GAME = 's12'; go('scLobby'); };
@@ -4271,6 +4421,7 @@
 
   function boot() {
     bind();
+    bindMulti();
     renderNetPills('idle');
     Net.init({
       onStatus: (s) => {
@@ -4288,10 +4439,11 @@
         MP.presence = list;
         checkOpponentPresence(list);
       },
-      onRooms: () => { if (screen === 'scLobby') renderLobby(); },
+      onRooms: () => { if (screen === 'scLobby') renderLobby(); if (screen === 'scMLobby') renderMLobby(); },
       onRoomEvent: onRoomEvent,
       onDirect: (msg) => {
         if (!msg) return;
+        if (MAR.room) { mOnRoom(Object.assign({}, msg, { from: msg.from || msg.sid || '' })); return; }
         if (MP.role === 'host') hostOnRoom(Object.assign({}, msg, { from: msg.from || msg.sid || '' }));
         else guestOnRoom(msg);
       },
@@ -4302,6 +4454,7 @@
     });
     setInterval(() => {
       hostTick();
+      mHostTick();
       if (screen === 'scGame' && !AIG.on) updateCountdown();
       if (screen === 'scDp' && !DPA.on) tickDpTurn();
       /* 손님: 내 패나 공개 상태를 못 받아 멈춰 있으면 방장에게 다시 청한다 */
@@ -4316,6 +4469,7 @@
     setInterval(() => {
       if (!Net.connected) return;
       if (screen === 'scLobby') renderLobby();
+      if (screen === 'scMLobby') renderMLobby();
     }, 10000);
     const cur = Store.current();
     if (cur) {
@@ -4377,7 +4531,1811 @@
     startTgAI, tgView, submitTgMove, tgCellClick, openTgTuto, openTgGuide, openTgAI,
     openAIModal, runRoundFx, fxClear, openReview, openS12Review, reviewRoundsFromGame,
     fxTiming: FX_T, get fxBusy() { return FX.busy; },
+    get multi() { return mDebug(); },
+    get mgo() { return MGO; },
+    setMgo(g) { MGO = g === 'sp' ? 'sp' : 'ma'; },
+    startMaAI, startSpAI, openMultiAI, openMGuide, openMTuto,
+    maView, spView, mSubmitAct, renderMa, renderSp,
   };
+
+  /* =========================================================
+     다인전 (a20) — 〈마이너스 경매 2〉 · 〈시드 포커〉
+     · 방 만들기(3~8인 / 3~6인) · 관전 10명 · 채팅 · 방장 권위 판정
+     · AI 다인전 연습(나 + AI 2~4명)
+     ========================================================= */
+  const MAE = window.MA;
+  const SPE = window.SP;
+  const MULTI = {
+    ma: { key: 'ma', name: '마이너스 경매 2', min: 3, max: 8, screen: 'scMa', tutoSeen: 'maTutoSeen', aiKey: 'maAI' },
+    sp: { key: 'sp', name: '시드 포커', min: 3, max: 6, screen: 'scSp', tutoSeen: 'spTutoSeen', aiKey: 'spAI' },
+  };
+  let MGO = 'ma';                       /* 다인전에서 고른 게임 */
+  const MAR = {
+    host: false, seat: null, spec: false, room: null, pw: '', game: 'ma',
+    auth: null, pub: null, seats: [], ready: {}, specs: new Map(), hb: null,
+    status: 'idle', joining: false, recorded: false, myHand: null,
+    deadline: 0, count: 4, lastSeatCount: 0,
+  };
+  const MAA = { on: false, game: null, level: 'normal', ai: 3, recorded: false, ended: false, timer: null, busy: false };
+  const SPA = { on: false, game: null, level: 'normal', ai: 3, recorded: false, ended: false, timer: null, busy: false };
+  const MPREV = { ma: null, sp: null };
+
+  const mName = (g) => (MULTI[g || MAR.game] || MULTI.ma).name;
+  const mMin = (g) => (MULTI[g || MAR.game] || MULTI.ma).min;
+  const mMax = (g) => (MULTI[g || MAR.game] || MULTI.ma).max;
+
+  function clearMTimers() {
+    if (MAA.timer) { clearTimeout(MAA.timer); MAA.timer = null; }
+    if (SPA.timer) { clearTimeout(SPA.timer); SPA.timer = null; }
+  }
+  function resetMAR() {
+    if (MAR.hb) { clearInterval(MAR.hb); MAR.hb = null; }
+    MAR.host = false; MAR.seat = null; MAR.spec = false; MAR.room = null; MAR.pw = '';
+    MAR.auth = null; MAR.pub = null; MAR.seats = []; MAR.ready = {}; MAR.specs = new Map();
+    MAR.status = 'idle'; MAR.joining = false; MAR.recorded = false; MAR.myHand = null;
+    MAR.deadline = 0; MAR.lastSeatCount = 0;
+    MPREV.ma = null; MPREV.sp = null;
+  }
+  function mIsOn() { return !!(MAR.room || MAA.on || SPA.on); }
+
+  /* ---------------------------------------------------------
+     로비 · 방
+     --------------------------------------------------------- */
+  function renderMLobby() {
+    const meta = MULTI[MGO] || MULTI.ma;
+    if ($('#mlobbyTitle')) $('#mlobbyTitle').textContent = `${meta.name} · 다인전`;
+    if ($('#mCountHint')) $('#mCountHint').textContent = `(${meta.min}~${meta.max}명)`;
+    if ($('#mCountNow')) $('#mCountNow').textContent = String(MAR.count);
+    MAR.count = clamp(MAR.count, meta.min, meta.max);
+    const btns = $('#mCountBtns');
+    if (btns) {
+      const opts = [];
+      for (let n = meta.min; n <= meta.max; n++) opts.push(n);
+      btns.innerHTML = opts.map((n) => `<button type="button" data-count="${n}" class="${n === MAR.count ? 'on' : ''}">${n}인</button>`).join('');
+      btns.querySelectorAll('[data-count]').forEach((b) => {
+        b.onclick = () => { MAR.count = Number(b.dataset.count); sfx.tap(); renderMLobby(); };
+      });
+    }
+    const list = (Net.roomList() || []).filter((r) => r.mode === MGO);
+    const ul = $('#mRoomList');
+    if (!ul) return;
+    ul.innerHTML = list.map((r) => {
+      const playing = r.state === 'playing';
+      const full = (r.players | 0) >= (r.max | 0);
+      return `<li class="roomrow" data-id="${esc(r.id)}">
+        <span class="rr-main">
+          <b>${esc(r.name || '방')}</b>
+          <small>${esc(r.host || '')} · ${r.players | 0}/${r.max | 0}명${r.specs ? ' · 관전 ' + (r.specs | 0) : ''}${playing ? ' · 진행 중' : ''}</small>
+        </span>
+        ${r.locked ? '<span class="rr-tag lock">🔒</span>' : ''}
+        <span class="rr-tag ${full ? 'full' : ''}">${playing ? '진행 중' : full ? '가득' : '대기'}</span>
+        <span class="rr-btns">
+          <button class="join" type="button" data-mjoin="${esc(r.id)}" data-locked="${r.locked ? '1' : ''}" ${full || playing ? 'disabled' : ''}>참가</button>
+          <button type="button" data-mspec="${esc(r.id)}" data-locked="${r.locked ? '1' : ''}">관전</button>
+        </span>
+      </li>`;
+    }).join('');
+    if ($('#mRlEmpty')) $('#mRlEmpty').hidden = list.length > 0;
+    ul.querySelectorAll('[data-mjoin]').forEach((b) => {
+      b.onclick = () => mAskJoin(b.dataset.mjoin, b.dataset.locked === '1', 'player');
+    });
+    ul.querySelectorAll('[data-mspec]').forEach((b) => {
+      b.onclick = () => mAskJoin(b.dataset.mspec, b.dataset.locked === '1', 'spec');
+    });
+  }
+
+  let mPendingJoin = null;
+  function mAskJoin(id, locked, role) {
+    const room = (Net.roomList() || []).find((r) => r.id === id);
+    if (!room) { toast('방이 이미 닫혔습니다', true); renderMLobby(); return; }
+    if (!locked) { mJoinRoom(room, '', role); return; }
+    mPendingJoin = { room, role };
+    $('#pwLead').textContent = `「${room.name || '방'}」 비밀번호를 입력하세요.`;
+    $('#pwInput').value = '';
+    $('#pwErr').textContent = '';
+    openModal('modalPw');
+    setTimeout(() => $('#pwInput').focus(), 80);
+  }
+
+  function mPublishRegistry() {
+    if (!MAR.host || !MAR.room || !MAR.auth) return;
+    const a = MAR.auth;
+    Net.publishRegistry({
+      id: MAR.room.id, name: MAR.room.name, mode: MAR.game, host: ACC ? ACC.nick : '',
+      players: a.seats.filter(Boolean).length, max: a.seats.length,
+      locked: !!MAR.room.pw, state: a.status, specs: a.specs.size, multi: true, at: Date.now(),
+    });
+  }
+
+  async function mCreateRoom() {
+    if (!ACC) return showAccountScreen();
+    const meta = MULTI[MGO];
+    const max = clamp(MAR.count, meta.min, meta.max);
+    const name = ($('#mRoomName').value || '').trim().slice(0, 16) || (ACC.nick + '의 방');
+    const pw = ($('#mRoomPw').value || '').trim().slice(0, 8);
+    const ok = await ensureNet();
+    if (!ok) { toast('서버 연결에 실패했습니다. 잠시 후 다시 시도해 주세요.', true); return; }
+    mLeave(true); resetMAR();
+    MAR.host = true; MAR.game = MGO; MAR.seat = 's1'; MAR.count = max;
+    MAR.room = { id: Net.rid(6), name, pw };
+    const seats = new Array(max).fill(null);
+    seats[0] = { seat: 's1', sid: Net.SID, nick: ACC.nick };
+    MAR.auth = { game: MGO, status: 'waiting', seats, ready: { s1: true }, specs: new Map(), g: null, deadline: 0 };
+    MAR.seats = seats; MAR.ready = { s1: true }; MAR.status = 'waiting';
+    Net.setHostRoom(MAR.room.id);
+    Net.enterRoom(MAR.room.id);
+    mPublishRegistry();
+    MAR.hb = setInterval(() => { if (MAR.host && MAR.room) mPublishRegistry(); }, 8000);
+    $('#mRoomName').value = ''; $('#mRoomPw').value = '';
+    go('scMWait');
+    renderMWait();
+    chatSys('방을 만들었습니다. 친구가 참가하면 시작할 수 있습니다.');
+  }
+
+  async function mJoinRoom(room, pw, role) {
+    if (!ACC) return showAccountScreen();
+    const ok = await ensureNet();
+    if (!ok) { toast('서버 연결에 실패했습니다. 잠시 후 다시 시도해 주세요.', true); return; }
+    mLeave(true); resetMAR();
+    MAR.game = ['ma', 'sp'].includes(room.mode) ? room.mode : MGO;
+    MAR.host = false;
+    MAR.spec = role === 'spec';
+    MAR.room = { id: room.id, name: room.name, pw: pw || '' };
+    MAR.joining = true;
+    Net.enterRoom(room.id);
+    go('scMWait');
+    renderMWait();
+    Net.sendRoom({ t: 'mjoin', from: Net.SID, nick: ACC.nick, pw: pw || '', role: role === 'spec' ? 'spec' : 'player' });
+    clearTimeout(mJoinRoom._t);
+    mJoinRoom._t = setTimeout(() => {
+      if (MAR.joining && !MAR.seat && !MAR.spec) {
+        notice('방에 들어가지 못했습니다. 방이 닫혔거나 정원이 찼을 수 있습니다.');
+        mLeave();
+      }
+    }, 8000);
+  }
+
+  function mLeave(silent) {
+    const room = MAR.room;
+    const wasHost = MAR.host;
+    const wasIn = !!(room || MAA.on || SPA.on);
+    if (room) {
+      if (wasHost) {
+        Net.sendRoom({ t: 'mclosed', reason: 'host-left' });
+        Net.clearRegistry(room.id);
+      } else {
+        Net.sendRoom({ t: 'mbye', from: Net.SID, spec: MAR.spec });
+      }
+      Net.setHostRoom(null);
+      Net.leaveRoom();
+    }
+    MAA.on = false; SPA.on = false;
+    clearMTimers();
+    closeModal('modalMaResult');
+    closeModal('modalSpResult');
+    closeModal('modalMaTuto');
+    closeModal('modalSpTuto');
+    resetMAR();
+    if (!silent && wasIn) go('scMLobby');
+  }
+
+  /* ---------------------------------------------------------
+     방장 공개 상태
+     --------------------------------------------------------- */
+  function mHostPub() {
+    const a = MAR.auth;
+    if (!a) return null;
+    const n = a.seats.filter(Boolean).length;
+    const st = {
+      status: a.status, game: a.game,
+      seats: a.seats.map((s) => (s ? { seat: s.seat, nick: s.nick, sid: s.sid } : null)),
+      ready: Object.assign({}, a.ready),
+      specs: a.specs.size, max: a.seats.length, seatCount: n,
+      remain: a.deadline ? Math.max(0, a.deadline - Date.now()) : 0,
+      ma: null, sp: null,
+    };
+    if (a.g && a.game === 'ma') st.ma = MAE.publicView(a.g);
+    if (a.g && a.game === 'sp') st.sp = SPE.publicView(a.g);
+    return st;
+  }
+
+  function mBroadcast() {
+    if (!MAR.host || !MAR.auth) return;
+    MAR.pub = mHostPub();
+    Net.sendRoom({ t: 'mpub', st: MAR.pub });
+    if (MAR.auth.game === 'sp' && MAR.auth.g) mSendSpHands();
+    renderInMulti();
+  }
+  function mSendSpHands() {
+    const a = MAR.auth;
+    if (!a || !a.g) return;
+    a.seats.forEach((s) => {
+      if (!s) return;
+      const payload = { t: 'sppriv', hand: a.g.hands[s.seat], round: a.g.round, phase: a.g.phase };
+      if (s.sid === Net.SID) MAR.myHand = a.g.hands[s.seat];
+      else Net.sendDirect(s.sid, payload);
+    });
+  }
+
+  /* ---------------------------------------------------------
+     수신 — 방장 / 참가자
+     --------------------------------------------------------- */
+  function mOnRoom(msg) {
+    if (!msg) return;
+    if (msg.t === 'chat') return;   /* 채팅은 공용 처리 */
+    if (MAR.host) return mHostOnRoom(msg);
+    return mGuestOnRoom(msg);
+  }
+
+  function mFindSeat(a, sid) {
+    const i = a.seats.findIndex((s) => s && s.sid === sid);
+    return i < 0 ? null : a.seats[i];
+  }
+
+  function mHostOnRoom(msg) {
+    const a = MAR.auth;
+    if (!a || !MAR.room) return;
+    if (msg.t === 'mjoin') {
+      const sid = String(msg.from || '');
+      if (!sid || sid === Net.SID) return;
+      if (msg.role === 'spec') {
+        if (a.specs.size >= 10) { Net.sendDirect(sid, { t: 'mdenied', reason: 'spec-full' }); return; }
+        a.specs.set(sid, msg.nick || '관전');
+        Net.sendDirect(sid, { t: 'mwelcome', role: 'spec', room: { id: MAR.room.id, name: MAR.room.name, game: a.game, max: a.seats.length } });
+        mBroadcast(); mPublishRegistry();
+        chatSys((msg.nick || '관전자') + '님이 관전으로 들어왔습니다.');
+        return;
+      }
+      if (mFindSeat(a, sid)) { Net.sendDirect(sid, { t: 'mwelcome', role: 'player', seat: mFindSeat(a, sid).seat, room: { id: MAR.room.id, name: MAR.room.name, game: a.game, max: a.seats.length } }); mBroadcast(); return; }
+      if (a.status === 'playing') { Net.sendDirect(sid, { t: 'mdenied', reason: 'playing' }); return; }
+      if ((msg.pw || '') !== (MAR.room.pw || '')) { Net.sendDirect(sid, { t: 'mdenied', reason: 'pw' }); return; }
+      const idx = a.seats.findIndex((s) => !s);
+      if (idx < 0) { Net.sendDirect(sid, { t: 'mdenied', reason: 'full' }); return; }
+      const seat = 's' + (idx + 1);
+      a.seats[idx] = { seat, sid, nick: msg.nick || ('플레이어 ' + (idx + 1)) };
+      a.ready[seat] = false;
+      Net.sendDirect(sid, { t: 'mwelcome', role: 'player', seat, room: { id: MAR.room.id, name: MAR.room.name, game: a.game, max: a.seats.length } });
+      mBroadcast(); mPublishRegistry();
+      chatSys(a.seats[idx].nick + '님이 들어왔습니다.');
+      return;
+    }
+    if (msg.t === 'mready') {
+      const s = mFindSeat(a, String(msg.from || ''));
+      if (!s) return;
+      a.ready[s.seat] = !!msg.v;
+      mBroadcast();
+      return;
+    }
+    if (msg.t === 'mhello') { mBroadcast(); return; }
+    if (msg.t === 'mact') {
+      const s = mFindSeat(a, String(msg.from || ''));
+      if (!s) return;
+      mHostAct(s.seat, msg.act);
+      return;
+    }
+    if (msg.t === 'mbye') {
+      const sid = String(msg.from || '');
+      const i = a.seats.findIndex((s) => s && s.sid === sid);
+      if (i >= 0) {
+        const nick = a.seats[i].nick;
+        a.seats[i] = null;
+        a.ready['s' + (i + 1)] = false;
+        chatSys(nick + '님이 나갔습니다.');
+        if (a.status === 'playing') { mAbort('참가자가 나가 경기를 마무리합니다.'); return; }
+        mBroadcast(); mPublishRegistry();
+        return;
+      }
+      if (a.specs.has(sid)) { a.specs.delete(sid); mBroadcast(); }
+    }
+  }
+
+  function mGuestOnRoom(msg) {
+    if (msg.t === 'mwelcome') {
+      MAR.joining = false;
+      MAR.spec = msg.role === 'spec';
+      MAR.seat = msg.seat || null;
+      if (msg.room) { MAR.room.name = msg.room.name || MAR.room.name; MAR.game = msg.room.game || MAR.game; }
+      go('scMWait'); renderMWait();
+      return;
+    }
+    if (msg.t === 'mdenied') {
+      MAR.joining = false;
+      const why = msg.reason === 'pw' ? '비밀번호가 맞지 않습니다.'
+        : msg.reason === 'full' ? '방이 가득 찼습니다.'
+          : msg.reason === 'playing' ? '이미 진행 중인 방입니다. 관전으로 들어갈 수 있습니다.'
+            : msg.reason === 'spec-full' ? '관전 인원이 가득 찼습니다.' : '방에 들어갈 수 없습니다.';
+      notice(why);
+      mLeave();
+      return;
+    }
+    if (msg.t === 'mpub') {
+      MAR.pub = msg.st || null;
+      if (MAR.pub && MAR.pub.game) MAR.game = MAR.pub.game;
+      mOnPub();
+      return;
+    }
+    if (msg.t === 'sppriv') {
+      MAR.myHand = msg.hand;
+      if (screen === 'scSp') renderSp();
+      return;
+    }
+    if (msg.t === 'mbegin') {
+      MAR.recorded = false; MAR.myHand = null; MPREV.ma = null; MPREV.sp = null;
+      MAR.game = msg.game === 'sp' ? 'sp' : 'ma';
+      closeModal('modalMaResult'); closeModal('modalSpResult');
+      go(MAR.game === 'sp' ? 'scSp' : 'scMa');
+      renderMGame();
+      setTimeout(() => { if (MAR.room && !MAR.host) Net.sendRoom({ t: 'mhello', from: Net.SID }); }, 400);
+      return;
+    }
+    if (msg.t === 'mclosed') {
+      notice('방장이 방을 닫았습니다.', () => mLeave());
+    }
+  }
+
+  function mOnPub() {
+    const st = MAR.pub;
+    if (!st) return;
+    MAR.status = st.status;
+    MAR.seats = st.seats || [];
+    MAR.ready = st.ready || {};
+    MAR.deadline = st.remain ? Date.now() + (st.remain | 0) : 0;
+    if (st.status === 'playing' && !MAR.spec) {
+      const want = MAR.game === 'sp' ? 'scSp' : 'scMa';
+      if (screen !== want) go(want);
+    }
+    const over = MAR.game === 'sp' ? (st.sp && st.sp.over) : (st.ma && st.ma.over);
+    if (over && !MAR.spec && !MAR.recorded) {
+      MAR.recorded = true;
+      mRecordMine();
+      setTimeout(() => {
+        if (MAR.pub && MAR.pub.status === 'over') mShowResult();
+      }, 800);
+    }
+    renderInMulti();
+  }
+
+  function renderInMulti() {
+    if (MAR.host) MAR.pub = mHostPub();
+    if (screen === 'scMWait') renderMWait();
+    if (screen === 'scMa') renderMa();
+    if (screen === 'scSp') renderSp();
+    if (screen === 'scMLobby') renderMLobby();
+  }
+  function renderMGame() {
+    if (screen === 'scMa') renderMa();
+    else if (screen === 'scSp') renderSp();
+  }
+
+  /* ---------------------------------------------------------
+     시작 · 행동 · 진행
+     --------------------------------------------------------- */
+  function mSeatList(a) { return a.seats.filter(Boolean).map((s) => ({ seat: s.seat, nick: s.nick })); }
+
+  function mHostStart() {
+    const a = MAR.auth;
+    if (!MAR.host || !a) return;
+    const list = mSeatList(a);
+    if (list.length < mMin(a.game)) { toast(`${mMin(a.game)}명 이상 모여야 시작할 수 있습니다.`, true); return; }
+    if (a.game === 'ma') a.g = MAE.createGame(list);
+    else a.g = SPE.createGame(list);
+    a.status = 'playing';
+    a.deadline = a.g.actUntil || 0;
+    MAR.recorded = false; MAR.myHand = null;
+    MPREV.ma = null; MPREV.sp = null;
+    Net.sendRoom({ t: 'mbegin', game: a.game });
+    mBroadcast();
+    go(a.game === 'ma' ? 'scMa' : 'scSp');
+    renderMGame();
+    chatSys(`${mName(a.game)}을 시작합니다 · ${list.length}명`);
+    if (a.game === 'sp') mSendSpHands();
+    if (PROF && !PROF[MULTI[a.game].tutoSeen]) setTimeout(() => openMTuto(a.game, 0), 450);
+  }
+
+  function mHostAct(seat, act) {
+    const a = MAR.auth;
+    if (!a || !a.g || a.status !== 'playing') return;
+    const g = a.g;
+    let r = null;
+    if (a.game === 'ma') {
+      if (g.phase !== 'auction' || g.turnSeat !== seat) return;
+      r = MAE.act(g, seat, act);
+      if (!r.ok) { if (seat === MAR.seat) toast(r.err, true); return; }
+      a.deadline = g.actUntil || 0;
+      maSfxAction(act);
+      const who = (a.seats.find((s) => s && s.seat === seat) || {}).nick || seat;
+      if (act.type === 'take') chatSys(`${who} — 낙찰 ${g.result.tile} (칩 ${g.result.chip})`);
+      else chatSys(`${who} — 패스 (경매장 ${g.pot})`);
+    } else {
+      if (g.phase === 'decide') {
+        if (g.actor !== seat) return;
+        r = SPE.decide(g, seat, act);
+      } else if (g.phase === 'bet') {
+        r = SPE.betAct(g, seat, act);
+      } else return;
+      if (!r.ok) { if (seat === MAR.seat) toast(r.err, true); return; }
+      a.deadline = g.actUntil || 0;
+      spSfxAction(act);
+    }
+    mAfterHostAction(a);
+  }
+
+  function mAfterHostAction(a) {
+    const g = a.g;
+    if (!g) return;
+    if (a.game === 'ma') {
+      if (g.phase === 'resolve' && g.nextAt) { a.deadline = 0; }
+    } else {
+      if (g.phase === 'showdown' && g.nextAt) { a.deadline = 0; }
+    }
+    mBroadcast();
+    if (g.phase === 'over') mHostFinish();
+  }
+
+  function mHostFinish() {
+    const a = MAR.auth;
+    if (!a || !a.g || a.g.phase !== 'over') return;
+    a.status = 'over';
+    a.deadline = 0;
+    mBroadcast();
+    mPublishRegistry();
+    if (!MAR.recorded) { MAR.recorded = true; mRecordMine(); }
+    setTimeout(() => { if (a.g && a.g.phase === 'over') mShowResult(); }, 700);
+    mPublishRegistry();
+  }
+
+  /** 중간에 사람이 빠졌을 때 — 남은 사람끼리 순위를 확정한다 */
+  function mAbort(text) {
+    const a = MAR.auth;
+    if (!a || !a.g) return;
+    a.status = 'over'; a.deadline = 0;
+    if (a.game === 'ma') MAE.finish(a.g); else SPE.finish(a.g);
+    mBroadcast();
+    chatSys(text);
+    if (!MAR.recorded) { MAR.recorded = true; mRecordMine(); }
+    setTimeout(() => mShowResult(), 500);
+  }
+
+  function mHostTick() {
+    if (!MAR.host || !MAR.auth || MAR.auth.status !== 'playing') return;
+    const a = MAR.auth, g = a.g;
+    if (!g || g.phase === 'over') return;
+    if (a.game === 'ma') {
+      if (g.phase === 'auction' && g.actUntil && Date.now() > g.actUntil) {
+        const seat = MAE.actingSeat(g);
+        const act = MAE.autoAction(g, seat);
+        if (act) {
+          const who = (a.seats.find((s) => s && s.seat === seat) || {}).nick || seat;
+          mHostAct(seat, act);
+          chatSys(`${who}님 시간 초과 — 자동 ${act.type === 'pass' ? '패스' : '낙찰'}`);
+        }
+        return;
+      }
+      if (g.phase === 'resolve' && g.nextAt && Date.now() > g.nextAt) {
+        MAE.nextRound(g);
+        if (g.phase === 'over') mHostFinish();
+        else mBroadcast();
+      }
+      return;
+    }
+    if (g.phase === 'showdown' && g.nextAt && Date.now() > g.nextAt) {
+      SPE.nextRound(g);
+      if (g.phase === 'over') mHostFinish();
+      else mBroadcast();
+      return;
+    }
+    if (g.actUntil && Date.now() > g.actUntil) {
+      if (g.phase === 'decide') {
+        const seat = g.actor;
+        const who = (a.seats.find((s) => s && s.seat === seat) || {}).nick || seat;
+        mHostAct(seat, { type: 'draw' });
+        chatSys(`${who}님 시간 초과 — 자동으로 패를 받았습니다.`);
+      } else if (g.phase === 'bet') {
+        const seat = g.bet.actor;
+        const act = SPE.autoBet(g, seat);
+        const who = (a.seats.find((s) => s && s.seat === seat) || {}).nick || seat;
+        if (act) { mHostAct(seat, act); chatSys(`${who}님 시간 초과 — 자동 ${act.type === 'check' ? '체크' : act.type === 'call' ? '콜' : '폴드'}`); }
+      }
+    }
+  }
+
+  /* 참가자 · AI — 행동 보내기 */
+  function mSubmitAct(act) {
+    if (MAA.on) { maLocalAct('s1', act); return; }
+    if (SPA.on) { spLocalAct('s1', act); return; }
+    if (MAR.spec || !MAR.seat) return;
+    if (MAR.host) { mHostAct(MAR.seat, act); return; }
+    Net.sendRoom({ t: 'mact', from: Net.SID, act });
+    if (screen === 'scMa' || screen === 'scSp') renderMGame();
+  }
+
+  /* ---------------------------------------------------------
+     대기실 렌더
+     --------------------------------------------------------- */
+  function renderMWait() {
+    if (!MAR.room) return;
+    const st = MAR.pub || (MAR.host ? mHostPub() : null) || {};
+    const seats = st.seats || MAR.seats || [];
+    const ready = st.ready || MAR.ready || {};
+    const max = seats.length || (st.max | 0) || mMax();
+    const cnt = seats.filter(Boolean).length;
+    if ($('#mwaitName')) $('#mwaitName').textContent = MAR.room.name || '방';
+    if ($('#mwaitMeta')) {
+      $('#mwaitMeta').textContent = `${mName(MAR.game)} · ${cnt}/${max}명`
+        + (MAR.spec ? ' · 관전' : '')
+        + ((st.specs | 0) ? ` · 관전 ${st.specs}명` : '');
+    }
+    const box = $('#mSeats');
+    if (box) {
+      const cells = [];
+      for (let i = 0; i < max; i++) {
+        const s = seats[i];
+        const seat = 's' + (i + 1);
+        if (!s) {
+          cells.push(`<div class="mseat empty"><span class="ms-av">＋</span><b>${i === 0 ? '방장' : '기다리는 중'}</b></div>`);
+          continue;
+        }
+        const isMe = MAR.seat === seat;
+        const r = !!ready[seat];
+        cells.push(`<div class="mseat ${isMe ? 'me' : ''}">
+          <span class="ms-ready ${r ? '' : 'no'}">${i === 0 ? '방장' : r ? '준비 완료' : '준비 중'}</span>
+          <span class="ms-av">${esc((s.nick || '?').slice(0, 1))}</span>
+          <span class="ms-nm">${esc(s.nick)}${isMe ? ' (나)' : ''}</span>
+          <span class="ms-role">${i === 0 ? 'HOST' : 'PLAYER ' + (i + 1)}</span>
+        </div>`);
+      }
+      box.innerHTML = cells.join('');
+    }
+    if ($('#mwaitTip')) {
+      if (MAR.joining && !MAR.seat) $('#mwaitTip').textContent = '방에 참가하는 중…';
+      else if (MAR.spec) $('#mwaitTip').textContent = '관전 중입니다 · 경기 화면에서 모든 공개 정보를 볼 수 있습니다.';
+      else if (MAR.host) $('#mwaitTip').textContent = cnt < mMin() ? `${mMin()}명 이상 모이면 시작할 수 있습니다 · 지금 ${cnt}명` : (cnt < max ? '지금 인원으로 시작하거나, 더 기다릴 수 있습니다.' : '모두 모였습니다. 시작을 누르세요.');
+      else $('#mwaitTip').textContent = ready[MAR.seat] ? '방장이 시작하기를 기다리는 중입니다.' : '준비를 누르면 방장이 시작할 수 있습니다.';
+    }
+    const rules = $('#mwaitRules');
+    if (rules) rules.innerHTML = MAR.game === 'sp' ? SP_RULES_SHORT : MA_RULES_SHORT;
+    const isHost = MAR.host;
+    if ($('#mBtnReady')) {
+      $('#mBtnReady').hidden = isHost || MAR.spec || !MAR.seat;
+      $('#mBtnReady').classList.toggle('on', !!ready[MAR.seat]);
+      $('#mBtnReady').textContent = ready[MAR.seat] ? '준비 완료 · 취소' : '준비';
+    }
+    if ($('#mBtnStart')) {
+      $('#mBtnStart').hidden = !isHost || MAR.spec;
+      const can = cnt >= mMin() && seats.slice(1).filter(Boolean).every((s) => ready[s.seat]);
+      $('#mBtnStart').disabled = !can;
+    }
+    renderChat();
+  }
+
+  const MA_RULES_SHORT = `<b>마이너스 경매 2</b>
+    <span>-3 ~ -35 타일 33장 중 <b>1장은 시크릿</b> · 32장 경매 · 시작 칩 11개(6~8인 9개)</span>
+    <span>선부터 <b>패스</b>(칩 1개) 또는 <b>낙찰</b>(경매장 칩 전부 + 타일) — 칩이 0이면 반드시 낙찰</span>
+    <span>연속 숫자는 0에 가까운 한 장만 반영 · 점수 = 반영 타일 합 + 남은 칩</span>`;
+  const SP_RULES_SHORT = `<b>시드 포커</b>
+    <span>1~15 손패 1장 · 공유 시드 최대 3장(높은 순) · 시작 칩 30개 · 5라운드</span>
+    <span>선부터 한 번씩 <b>시드 깔기</b> 또는 <b>패 받기</b> 뒤 베팅</span>
+    <span>쇼다운: 손패 낮은 사람부터 큰 시드를 차례로 매칭 · 손패 + 시드 총합 승리</span>`;
+
+  /* ---------------------------------------------------------
+     마이너스 경매 2 — 화면
+     --------------------------------------------------------- */
+  function maView() {
+    if (MAA.on) {
+      const v = MAE.publicView(MAA.game);
+      if (!v) return null;
+      v.seat = 's1'; v.mode = 'ai'; v.spec = false; v.specs = 0;
+      return v;
+    }
+    const st = MAR.pub || (MAR.host ? mHostPub() : null) || {};
+    const v = st.ma;
+    if (!v) return null;
+    return Object.assign({}, v, { seat: MAR.seat, mode: 'mp', spec: MAR.spec, specs: st.specs | 0 });
+  }
+
+  function maHandHtml(h, fresh) {
+    if (!h || !h.tiles || !h.tiles.length) return '<span class="ms-hand" style="color:var(--faint);font-size:10.5px">아직 없음</span>';
+    return `<span class="ms-hand">${h.tiles.map((t) => {
+      const cls = h.canceled.includes(t) ? 'canc' : 'cnt';
+      return `<span class="matile ${cls}${fresh && fresh.tiles.includes(t) ? ' fresh' : ''}">${t}</span>`;
+    }).join('')}</span>`;
+  }
+
+  function maScoreOf(h, chips) { return (h && h.sum ? h.sum : 0) + (chips | 0); }
+
+  function renderMa() {
+    if (screen !== 'scMa') return;
+    if (!MAA.on && MAR.host) MAR.pub = mHostPub();
+    const v = maView();
+    if (!v) return;
+    const names = v.names || {};
+    const seat = v.seat || 's1';
+    $('#maRoom').textContent = MAA.on ? 'AI 다인전' : (MAR.room ? MAR.room.name : '마이너스 경매 2');
+    $('#maMode').textContent = MAA.on ? `마이너스 경매 2 · AI ${LEVEL_NAME[MAA.level]}` : (v.spec ? '관전' : `다인전 · ${v.order.length}명`);
+    const sp = $('#maSpec');
+    if (sp) { sp.hidden = !((v.specs | 0) > 0); if (v.specs > 0) sp.textContent = '👀 ' + v.specs; }
+    $('#maRound').textContent = v.phase === 'over' ? '경매 종료' : `경매 ${v.round} / ${v.total}`;
+    const sec = $('#maSecret');
+    if (sec) {
+      if (v.phase === 'over' && v.over) sec.textContent = '🎴 시크릿 ' + (v.over.excluded || []).join(' · ');
+      else sec.textContent = '🎴 시크릿 ?';
+      sec.classList.toggle('open', v.phase === 'over');
+    }
+
+    /* 좌석 */
+    const box = $('#maSeats');
+    const prev = MPREV.ma;
+    if (box) {
+      box.innerHTML = v.order.map((sid) => {
+        const h = (v.hands && v.hands[sid]) || null;
+        const chips = (v.chips && v.chips[sid]) | 0;
+        const isMe = sid === seat && !v.spec;
+        const lastRes = v.result && v.result.seat === sid ? v.result : null;
+        const fresh = prev && lastRes && prev.round !== v.round ? { tiles: lastRes.hand || [] } : null;
+        return `<div class="maseat ${sid === seat ? 'me' : ''} ${v.turnSeat === sid ? 'turn' : ''} ${v.leadSeat === sid ? 'lead' : ''} ${lastRes && lastRes.newCancel ? 'cancelFlash' : ''}" data-seat="${sid}">
+          <div class="ms-top">
+            <span class="ms-nm">${esc(names[sid] || sid)}</span>
+            ${isMe ? '<span class="ms-me-tag">나</span>' : ''}
+            ${v.leadSeat === sid ? '<span class="ms-lead">선</span>' : ''}
+            <span class="ms-chips"><i></i>${chips}</span>
+          </div>
+          ${maHandHtml(h || { tiles: [], canceled: [] }, fresh)}
+          <div class="ms-top">
+            <span class="ms-score">점수 <b>${maScoreOf(h, chips)}</b></span>
+          </div>
+        </div>`;
+      }).join('');
+    }
+
+    /* 중앙 — 타일 · 경매장 */
+    const tileBox = $('#maTileBox');
+    const freshRound = prev && prev.round !== v.round;
+    if (tileBox) {
+      if (v.tile != null) {
+        tileBox.innerHTML = `<div class="matile-big${freshRound ? ' deal' : ''}"><span>MINUS</span><b>${v.tile}</b></div>
+          <span class="matile-cap">${v.round}번째 경매</span>`;
+      } else if (v.phase === 'resolve' && v.result) {
+        tileBox.innerHTML = `<div class="matile-big taken"><span>낙찰</span><b>${v.result.tile}</b></div>
+          <span class="matile-cap">${esc(names[v.result.seat] || '')}이(가) 가져갑니다</span>`;
+      } else if (v.phase === 'over') {
+        tileBox.innerHTML = `<div class="matile-big" style="opacity:.5"><span>END</span><b>—</b></div><span class="matile-cap">32경매 종료</span>`;
+      } else {
+        tileBox.innerHTML = `<div class="matile-big deal"><span>AUCTION</span><b>?</b></div><span class="matile-cap">타일을 준비합니다</span>`;
+      }
+    }
+    const potN = $('#maPotNum');
+    if (potN) {
+      const before = potN.textContent;
+      potN.textContent = String(v.pot | 0);
+      const potBox = $('#maPotBox');
+      if (before !== String(v.pot | 0) && potBox) { potBox.classList.remove('bump'); void potBox.offsetWidth; potBox.classList.add('bump'); }
+    }
+    if ($('#maPotStack')) $('#maPotStack').innerHTML = dpChipStackHtml(v.pot | 0);
+
+    /* 차례 안내 */
+    const tl = $('#maTurnTx');
+    if (tl) {
+      if (v.phase === 'over') tl.textContent = '경매가 끝났습니다 — 점수를 확인하세요';
+      else if (v.phase === 'resolve') tl.textContent = `${names[v.result.seat] || ''} 낙찰 · ${v.result.tile} (칩 ${v.result.chip})`;
+      else if (v.turnSeat === seat && !v.spec) tl.textContent = '내 차례 — 패스하거나 낙찰하세요';
+      else if (v.spec) tl.textContent = `${names[v.turnSeat] || ''}님 고민 중 · 관전`;
+      else tl.innerHTML = `${esc(names[v.turnSeat] || '상대')}님이 고르는 중 <span class="thinkdots"><i></i><i></i><i></i></span>`;
+    }
+
+    /* 액션 */
+    const act = $('#maActions');
+    if (act) {
+      if (v.phase === 'over') act.innerHTML = '<div class="mawaitline">경기가 끝났습니다 · 결과를 확인하세요</div>';
+      else if (v.phase === 'resolve') act.innerHTML = '<div class="mawaitline">다음 경매를 준비합니다…</div>';
+      else if (v.spec) act.innerHTML = '<div class="mawaitline">관전 중입니다</div>';
+      else if (!(v.turnSeat === seat)) {
+        act.innerHTML = `<div class="mawaitline">${esc(names[v.turnSeat] || '상대')}님 차례 <span class="thinkdots"><i></i><i></i><i></i></span></div>`;
+      } else {
+        const chips = (v.chips && v.chips[seat]) | 0;
+        const takeGain = v.pot;
+        act.innerHTML = `
+          <button class="maact pass" type="button" id="maPass" ${chips > 0 ? '' : 'disabled'}>
+            패스 <small>내 칩 1개</small>
+          </button>
+          <button class="maact take" type="button" id="maTake">
+            낙찰 <b>${v.tile}</b> <small>+${takeGain}칩</small>
+          </button>`;
+        const pb = $('#maPass');
+        if (pb) pb.onclick = () => { sfx.tap(); mSubmitAct({ type: 'pass' }); };
+        const tb = $('#maTake');
+        if (tb) tb.onclick = () => { sfx.tap(); mSubmitAct({ type: 'take' }); };
+        if (chips <= 0) {
+          act.insertAdjacentHTML('beforeend', '<div class="mawaitline" style="width:100%;justify-content:center;color:#e6b3a6">칩이 없습니다 — 반드시 낙찰해야 합니다</div>');
+        }
+      }
+    }
+
+    /* 기록 */
+    const lp = $('#maLog');
+    if (lp) {
+      const log = v.log || [];
+      lp.innerHTML = log.length ? log.slice().reverse().slice(0, 30).map((e) => `<div class="lp-row">
+        <span class="lr-r">${e.round}R</span>
+        <span class="lr-mid"><span class="matile">${e.tile}</span> ${esc(names[e.seat] || e.seat)} 낙찰 <span class="dim">· 칩 ${e.chip}</span></span>
+      </div>`).join('') : '<div class="lp-empty">아직 낙찰이 없습니다.</div>';
+      if ($('#maNote')) $('#maNote').textContent = log.length ? `${log.length} / ${v.total} 경매` : '낙찰자 · 가격';
+    }
+
+    /* 보드 위 결과 */
+    const rc = $('#maResultCard');
+    if (rc) {
+      if (v.phase === 'over' && v.over) {
+        const rows = v.over.ranking;
+        const mine = rows.find((r) => r.seat === seat);
+        rc.hidden = false;
+        rc.innerHTML = `<div class="rc-box"><span class="rc-badge">${MAA.on ? (mine ? mine.rank + '위' : '') : (mine && mine.rank === 1 ? '1위' : (mine ? mine.rank + '위' : '종료'))}</span>
+          <b class="rc-score">${mine ? mine.score : '—'}점</b>
+          <span class="rc-sub">시크릿 제외 ${ (v.over.excluded || []).join(', ') }</span></div>`;
+      } else rc.hidden = true;
+    }
+
+    /* 칩 · 카드 연출 */
+    maFxFrom(v, prev);
+    MPREV.ma = { round: v.round, pot: v.pot | 0, phase: v.phase, chips: Object.assign({}, v.chips), result: v.result ? { seat: v.result.seat, tile: v.result.tile } : null };
+    renderChat();
+  }
+  function maSeatEl(seat) { return document.querySelector(`#maSeats [data-seat="${seat}"]`); }
+
+  function maFxFrom(v, prev) {
+    if (!prev || !v) return;
+    /* 패스 — 칩이 좌석에서 경매장으로 */
+    if (prev.phase === 'auction' && v.phase === 'auction' && v.pot > prev.pot) {
+      const mover = (v.order || []).find((s) => (prev.chips[s] | 0) > (v.chips[s] | 0));
+      const from = mover ? maSeatEl(mover) : null;
+      if (from) dpFlyChips(from, $('#maPotBox'), Math.min(4, v.pot - prev.pot), 'c-gold');
+    }
+    /* 낙찰 — 카드와 칩이 낙찰자에게 */
+    if (v.result && prev.result == null && v.phase === 'resolve') {
+      const to = maSeatEl(v.result.seat);
+      if (to) setTimeout(() => {
+        dpFlyChips($('#maPotBox'), to, Math.min(6, Math.max(2, Math.ceil(Math.sqrt((v.result.chip || 1) + 1)))), 'c-gold');
+        const box = $('#maTileBox');
+        if (box) box.classList.add('taken');
+      }, 220);
+    }
+  }
+
+  function maSfxAction(act) {
+    if (!act) return;
+    if (act.type === 'pass') { tone(880, 0.06, 'square', 0.02); tone(1180, 0.05, 'triangle', 0.014, null, 0.05); }
+    else { tone(320, 0.16, 'sawtooth', 0.035, 180); tone(940, 0.1, 'triangle', 0.025, null, 0.08); }
+  }
+
+  /* ---- AI · 내 행동 ---- */
+  function startMaAI(opts) {
+    if (!ACC) return showAccountScreen();
+    const o = opts || {};
+    mLeave(true);
+    clearMTimers();
+    MAR.room = null;
+    const ai = clamp(o.ai || 3, 2, 4);
+    MAA.on = true; MAA.ai = ai; MAA.level = o.level || 'normal';
+    MAA.recorded = false; MAA.ended = false; MPREV.ma = null;
+    const seats = [{ seat: 's1', nick: ACC.nick }];
+    for (let i = 0; i < ai; i++) seats.push({ seat: 's' + (i + 2), nick: 'AI ' + (i + 1) });
+    MAA.game = MAE.createGame(seats);
+    go('scMa');
+    renderMa();
+    if (PROF && !PROF.maTutoSeen) openMTuto('ma', 0, () => maKickAI());
+    else maKickAI();
+  }
+
+  function maLocalAct(seat, act) {
+    const g = MAA.game;
+    if (!g || g.phase !== 'auction' || g.turnSeat !== seat) return;
+    const r = MAE.act(g, seat, act);
+    if (!r.ok) { toast(r.err, true); return; }
+    maSfxAction(act);
+    renderMa();
+    maKickAI();
+  }
+
+  function maKickAI() {
+    const g = MAA.game;
+    if (!g || MAA.ended || !MAA.on) return;
+    renderMa();
+    if (g.over) return finishMaAI();
+    clearMTimers();
+    if (g.phase === 'resolve') {
+      const wait = Math.max(500, (g.nextAt || 0) - Date.now());
+      MAA.timer = setTimeout(() => {
+        if (!MAA.on || !MAA.game) return;
+        MAE.nextRound(MAA.game);
+        if (MAA.game.phase === 'over') finishMaAI();
+        else maKickAI();
+      }, wait);
+      return;
+    }
+    if (g.phase === 'auction' && g.turnSeat !== 's1') {
+      const seat = g.turnSeat;
+      const delay = 780 + Math.round(Math.random() * 680);
+      MAA.timer = setTimeout(() => {
+        if (!MAA.on || !MAA.game || MAA.game.phase !== 'auction' || MAA.game.turnSeat !== seat) return;
+        const a = MAE.aiAct(MAA.game, seat, MAA.level);
+        if (!a) return;
+        const r = MAE.act(MAA.game, seat, a);
+        if (r.ok) maSfxAction(a);
+        renderMa();
+        maKickAI();
+      }, delay);
+    }
+  }
+
+  function finishMaAI() {
+    const g = MAA.game;
+    if (!g || !g.over || MAA.ended) return;
+    MAA.ended = true;
+    renderMa();
+    if (!MAA.recorded) { MAA.recorded = true; mRecordMine(); }
+    sfx.over();
+    setTimeout(() => { if (MAA.on && MAA.game && MAA.game.over) mShowResult(); }, 900);
+  }
+
+  /* ---------------------------------------------------------
+     시드 포커 — 화면
+     --------------------------------------------------------- */
+  function spView() {
+    if (SPA.on) {
+      const g = SPA.game;
+      const v = SPE.publicView(g);
+      if (!v) return null;
+      v.seat = 's1'; v.mode = 'ai'; v.spec = false; v.specs = 0;
+      v.myHand = g.hands.s1;
+      return v;
+    }
+    const st = MAR.pub || (MAR.host ? mHostPub() : null) || {};
+    const v = st.sp;
+    if (!v) return null;
+    const mine = MAR.seat;
+    return Object.assign({}, v, {
+      seat: mine, mode: 'mp', spec: MAR.spec, specs: st.specs | 0,
+      myHand: MAR.host ? (MAR.auth && MAR.auth.g ? MAR.auth.g.hands[mine] : null) : MAR.myHand,
+    });
+  }
+
+  function spSeedHtml(seeds) {
+    const out = [];
+    for (let i = 0; i < 3; i++) {
+      const s = seeds[i];
+      out.push(s == null
+        ? '<div class="spseed empty"><b>—</b><span>EMPTY</span></div>'
+        : `<div class="spseed deal"><b>${s}</b><span>SEED ${i + 1}</span></div>`);
+    }
+    return out.join('');
+  }
+
+  function renderSp() {
+    if (screen !== 'scSp') return;
+    if (!SPA.on && MAR.host) MAR.pub = mHostPub();
+    const v = spView();
+    if (!v) return;
+    const names = v.names || {};
+    const seat = v.seat || 's1';
+    const prev = MPREV.sp;
+    $('#spRoom').textContent = SPA.on ? 'AI 다인전' : (MAR.room ? MAR.room.name : '시드 포커');
+    $('#spMode').textContent = SPA.on ? `시드 포커 · AI ${LEVEL_NAME[SPA.level]}` : (v.spec ? '관전' : `다인전 · ${v.order.length}명`);
+    const sp = $('#spSpec');
+    if (sp) { sp.hidden = !((v.specs | 0) > 0); if (v.specs > 0) sp.textContent = '👀 ' + v.specs; }
+    $('#spRound').textContent = v.phase === 'over' ? '경기 종료' : `라운드 ${v.round} / ${v.totalRounds}`;
+    if ($('#spDeck')) $('#spDeck').textContent = `덱 ${v.deckLeft == null ? 15 : v.deckLeft}장`;
+
+    /* 좌석 */
+    const box = $('#spSeats');
+    if (box) {
+      box.innerHTML = v.order.map((sid) => {
+        const bet = v.bet || {};
+        const folded = !!(bet.folded && bet.folded[sid]);
+        const allin = !!(bet.allin && bet.allin[sid]);
+        const isMe = sid === seat && !v.spec;
+        const hand = v.hands ? v.hands[sid] : null;
+        const hasHand = hand != null;
+        const win = v.results && v.results.winners && v.results.winners.indexOf(sid) >= 0;
+        const decided = v.decided && v.decided[sid];
+        const stake = (bet.stakes && bet.stakes[sid]) | 0;
+        let tag = '';
+        if (folded) tag = '<span class="ss-tag fold">폴드</span>';
+        else if (win) tag = '<span class="ss-tag win">승리</span>';
+        else if (allin) tag = '<span class="ss-tag">올인</span>';
+        else if (stake > 0) tag = `<span class="ss-tag call">베팅 ${stake}</span>`;
+        else if (decided) tag = `<span class="ss-tag">${v.decided[sid] ? '결정 완료' : '결정 중'}</span>`;
+        const cardHtml = hasHand
+          ? `<span class="ss-handcard">${hand}</span>`
+          : (v.phase === 'wait' ? '' : '<span class="ss-handcard back">?</span>');
+        return `<div class="spseat ${sid === seat ? 'me' : ''} ${v.actor === sid ? 'turn' : ''} ${folded ? 'fold' : ''} ${win ? 'win' : ''}" data-seat="${sid}">
+          <div class="ss-top"><span class="ss-nm">${esc(names[sid] || sid)}</span>${isMe ? '<span class="ms-me-tag">나</span>' : ''}<span class="ss-stack">${(v.stacks && v.stacks[sid]) | 0}칩</span></div>
+          <div class="ss-sub">${cardHtml}${tag}${hasHand && isMe ? '<span class="dim" style="font-size:10px">내 패</span>' : ''}</div>
+        </div>`;
+      }).join('');
+    }
+
+    /* 시드 · 팟 */
+    if ($('#spSeeds')) {
+      const seedsHtml = spSeedHtml(v.seeds || []);
+      const changed = prev && (prev.seedsLen !== (v.seeds || []).length || (prev.topSeed !== ((v.seeds || [])[0])));
+      if ($('#spSeeds').dataset.sig !== String((v.seeds || []).join(','))) {
+        $('#spSeeds').dataset.sig = String((v.seeds || []).join(','));
+        $('#spSeeds').innerHTML = seedsHtml;
+        $('#spSeeds').classList.add('drop');
+      }
+    }
+    if ($('#spPotNum')) {
+      const before = $('#spPotNum').textContent;
+      $('#spPotNum').textContent = String(v.pot | 0);
+      if (before !== String(v.pot | 0)) { const b = $('#spPotBox'); b.classList.remove('bump'); void b.offsetWidth; b.classList.add('bump'); }
+    }
+    if ($('#spPotStack')) $('#spPotStack').innerHTML = dpChipStackHtml(v.pot | 0);
+
+    /* 내 손패 */
+    const meBox = $('#spMeBox');
+    if (meBox) {
+      if (v.phase === 'showdown' || v.phase === 'over') {
+        meBox.innerHTML = '';
+        meBox.hidden = true;
+      } else {
+        meBox.hidden = false;
+        const h = v.myHand;
+        meBox.innerHTML = `<span class="spme-lab">내 패</span>
+          ${h == null ? '<span class="ss-handcard back">?</span>' : `<span class="sp-handcard big">${h}</span>`}
+          <span class="sp-drawn">${v.phase === 'decide' ? '결정 후 베팅' : v.phase === 'bet' ? '베팅 중' : ''}</span>`;
+      }
+    }
+
+    /* 차례 안내 */
+    const tl = $('#spTurnTx');
+    if (tl) {
+      if (v.phase === 'over') tl.textContent = '경기가 끝났습니다';
+      else if (v.phase === 'showdown') tl.textContent = '쇼다운 — 손패와 시드를 매칭합니다';
+      else if (v.phase === 'decide') tl.textContent = v.decideActor === seat && !v.spec ? '내 차례 — 시드를 깔거나 패를 받으세요' : `${names[v.decideActor] || ''}님이 고르는 중`;
+      else if (v.phase === 'bet') tl.textContent = v.betActor === seat && !v.spec ? (v.bet && v.bet.level ? '내 차례 — 콜 · 레이즈 · 폴드' : '내 차례 — 체크 또는 베팅') : `${names[v.betActor] || ''}님이 베팅 중`;
+      else tl.textContent = '카드를 나누는 중…';
+    }
+
+    /* 액션 */
+    const act = $('#spActions');
+    if (act) {
+      const folded = !!(v.bet && v.bet.folded && v.bet.folded[seat]);
+      if (v.phase === 'over') act.innerHTML = '<div class="mawaitline">경기가 끝났습니다</div>';
+      else if (v.phase === 'showdown') act.innerHTML = '<div class="mawaitline">시드 매칭 결과를 확인하세요</div>';
+      else if (v.spec) act.innerHTML = '<div class="mawaitline">관전 중입니다</div>';
+      else if (v.phase === 'decide') {
+        if (v.decideActor !== seat) act.innerHTML = `<div class="mawaitline">${esc(names[v.decideActor] || '')}님 차례 <span class="thinkdots"><i></i><i></i><i></i></span></div>`;
+        else act.innerHTML = `<button class="maact pass" type="button" id="spSeedGo">🌱 시드 깔기</button>
+          <button class="maact take" type="button" id="spDrawGo">🃏 패 받기 <small>내 패 교체</small></button>`;
+        if ($('#spSeedGo')) $('#spSeedGo').onclick = () => { sfx.tap(); mSubmitAct({ type: 'seed' }); };
+        if ($('#spDrawGo')) $('#spDrawGo').onclick = () => { sfx.tap(); mSubmitAct({ type: 'draw' }); };
+      } else if (v.phase === 'bet') {
+        if (folded) act.innerHTML = '<div class="mawaitline">폴드했습니다 — 이번 라운드 결과를 기다립니다</div>';
+        else if (v.betActor !== seat) act.innerHTML = `<div class="mawaitline">${esc(names[v.betActor] || '')}님이 고르는 중 <span class="thinkdots"><i></i><i></i><i></i></span></div>`;
+        else {
+          const need = Math.max(0, (v.bet.level | 0) - ((v.bet.stakes && v.bet.stakes[seat]) | 0));
+          const myStack = (v.stacks && v.stacks[seat]) | 0;
+          const raises = v.bet.raises | 0;
+          act.innerHTML = `
+            ${need > 0
+              ? `<button class="maact pass" type="button" id="spFold">폴드</button>
+                 <button class="maact" type="button" id="spCall">콜 <b>${Math.min(need, myStack)}</b></button>`
+              : '<button class="maact pass" type="button" id="spCheck">체크</button>'}
+            ${raises < SPE.MAX_RAISES
+              ? `<button class="maact" type="button" id="spBet">${need > 0 ? '레이즈' : '베팅'} <b>1</b></button>
+                 <button class="maact" type="button" id="spBet2">${need > 0 ? '레이즈' : '베팅'} <b>2</b></button>`
+              : ''}
+            <button class="maact take" type="button" id="spAllin">올인 <b>${myStack}</b></button>`;
+          if ($('#spCheck')) $('#spCheck').onclick = () => { sfx.tap(); mSubmitAct({ type: 'check' }); };
+          if ($('#spFold')) $('#spFold').onclick = () => { sfx.tap(); mSubmitAct({ type: 'fold' }); };
+          if ($('#spCall')) $('#spCall').onclick = () => { sfx.tap(); mSubmitAct({ type: 'call' }); };
+          if ($('#spBet')) $('#spBet').onclick = () => { sfx.tap(); mSubmitAct({ type: need > 0 ? 'raise' : 'bet', amount: 1 }); };
+          if ($('#spBet2')) $('#spBet2').onclick = () => { sfx.tap(); mSubmitAct({ type: need > 0 ? 'raise' : 'bet', amount: 2 }); };
+          if ($('#spAllin')) $('#spAllin').onclick = () => { sfx.tap(); mSubmitAct({ type: 'allin' }); };
+        }
+      } else act.innerHTML = '<div class="mawaitline">카드를 나누는 중…</div>';
+    }
+
+    /* 쇼다운 매칭 표 — 손패 오름차순 × 시드 내림차순 */
+    const center = $('#spSeeds');
+    const oldMatch = document.getElementById('spMatch');
+    if (v.results && (v.phase === 'showdown' || v.phase === 'over')) {
+      const html = spMatchHtml(v);
+      if (oldMatch) oldMatch.outerHTML = html;
+      else if (center && center.parentNode) center.parentNode.insertAdjacentHTML('beforeend', html);
+    } else if (oldMatch) oldMatch.remove();
+    /* 결과 카드 */
+    const rc = $('#spResultCard');
+    if (rc) {
+      if (v.phase === 'over' && v.over) {
+        const mine = (v.over.ranking || []).find((r) => r.seat === seat);
+        rc.hidden = false;
+        rc.innerHTML = `<div class="rc-box"><span class="rc-badge">${mine ? mine.rank + '위' : ''}</span>
+          <b class="rc-score">${mine ? mine.stack : '—'}칩</b>
+          <span class="rc-sub">${v.round}라운드</span></div>`;
+      } else rc.hidden = true;
+    }
+    /* 기록 */
+    const lp = $('#spLog');
+    if (lp) {
+      const log = (v.log || []).filter((e) => e.type !== 'draw' || true).slice().reverse().slice(0, 26);
+      lp.innerHTML = log.length ? log.map((e) => {
+        if (e.type === 'seed') {
+          return `<div class="lp-row"><span class="lr-r">${e.round}R</span>
+            <span class="lr-mid">${esc(names[e.seat] || e.seat)} 시드 <b>${e.card}</b> ${e.placed ? '' : '<span class="dim">· 버려짐</span>'}${e.threwMin != null ? ` <span class="dim">· 최소 ${e.threwMin} 교체</span>` : ''}</span></div>`;
+        }
+        if (e.type === 'draw') {
+          return `<div class="lp-row"><span class="lr-r">${e.round}R</span><span class="lr-mid">${esc(names[e.seat] || e.seat)} 패 교체</span></div>`;
+        }
+        if (e.type === 'showdown') {
+          const w = (e.winners || []).map((s) => esc(names[s] || s)).join(', ');
+          return `<div class="lp-row"><span class="lr-r">${e.round}R</span><span class="lr-mid"><b>쇼다운</b> · ${w} 팟 ${e.pot}</span><span class="lr-res win">획득</span></div>`;
+        }
+        const label = e.type === 'fold' ? '폴드' : e.type === 'check' ? '체크' : e.type === 'call' ? '콜' : e.type === 'raise' ? '레이즈' : e.type === 'allin' ? '올인' : '베팅';
+        return `<div class="lp-row"><span class="lr-r">${e.round}R</span><span class="lr-mid">${esc(names[e.seat] || e.seat)} ${label}${e.amount ? ' <b>' + e.amount + '</b>' : ''}</span></div>`;
+      }).join('') : '<div class="lp-empty">아직 진행된 라운드가 없습니다.</div>';
+      if ($('#spNote')) $('#spNote').textContent = log.length ? `${log.length}개 기록` : '결정 · 베팅 · 결과';
+    }
+    spFxFrom(v, prev);
+    MPREV.sp = {
+      seedsLen: (v.seeds || []).length, topSeed: (v.seeds || [])[0],
+      discarded: (v.discarded || []).length, phase: v.phase, round: v.round,
+    };
+    renderChat();
+  }
+
+  function spMatchHtml(v) {
+    const r = v.results;
+    if (!r) return '';
+    const names = v.names || {};
+    const rows = r.rows.map((row) => `<div class="spmatch-row ${row.total === r.best ? 'top' : ''}">
+      <span class="mr-nm">${esc(names[row.seat] || row.seat)}</span>
+      <span class="mr-card">${row.hand}</span>
+      <span class="mr-arrow">＋</span>
+      <span class="mr-seed ${row.seed == null ? 'none' : ''}">${row.seed == null ? '0' : row.seed}</span>
+      <span class="mr-total">${row.total}</span>
+    </div>`).join('');
+    return `<div class="spmatch" id="spMatch">
+      <div class="spmatch-head"><span>손패 낮은 순 × 시드 높은 순</span><b>최고 ${r.best}</b></div>
+      ${rows}
+      <div class="spmatch-head" style="border-top:1px solid var(--hair);padding-top:6px">
+        <span>${r.split ? '팟 분할' : '팟 획득'}</span><b>${(r.winners || []).map((s) => esc(names[s] || s)).join(', ')} · ${r.pot}칩</b>
+      </div>
+    </div>`;
+  }
+
+  function spSfxAction(a) {
+    if (!a) return;
+    if (a.type === 'fold') tone(320, 0.14, 'sine', 0.03, 190);
+    else if (a.type === 'call' || a.type === 'bet' || a.type === 'raise') { tone(1040, 0.05, 'square', 0.02); tone(1560, 0.04, 'triangle', 0.012, null, 0.04); }
+    else if (a.type === 'seed' || a.type === 'draw') { tone(560, 0.08, 'triangle', 0.03, 700); }
+    else sfx.tap();
+  }
+
+  function spSeatEl(seat) { return document.querySelector(`#spSeats [data-seat="${seat}"]`); }
+
+  function spFxFrom(v, prev) {
+    if (!prev || !v) return;
+    if (prev.phase !== v.phase && v.phase === 'showdown') sfx.dpFlip && sfx.dpFlip();
+  }
+
+  function startSpAI(opts) {
+    if (!ACC) return showAccountScreen();
+    const o = opts || {};
+    mLeave(true);
+    clearMTimers();
+    MAR.room = null;
+    const ai = clamp(o.ai || 3, 2, 4);
+    SPA.on = true; SPA.ai = ai; SPA.level = o.level || 'normal';
+    SPA.recorded = false; SPA.ended = false; MPREV.sp = null;
+    const seats = [{ seat: 's1', nick: ACC.nick }];
+    for (let i = 0; i < ai; i++) seats.push({ seat: 's' + (i + 2), nick: 'AI ' + (i + 1) });
+    SPA.game = SPE.createGame(seats);
+    go('scSp');
+    renderSp();
+    if (PROF && !PROF.spTutoSeen) openMTuto('sp', 0, () => spKickAI());
+    else spKickAI();
+  }
+
+  function spLocalAct(seat, act) {
+    const g = SPA.game;
+    if (!g) return;
+    let r = null;
+    if (g.phase === 'decide' && g.actor === seat) r = SPE.decide(g, seat, act);
+    else if (g.phase === 'bet') r = SPE.betAct(g, seat, act);
+    if (!r) return;
+    if (!r.ok) { toast(r.err, true); return; }
+    spSfxAction(act);
+    renderSp();
+    spKickAI();
+  }
+
+  function spKickAI() {
+    const g = SPA.game;
+    if (!g || SPA.ended || !SPA.on) return;
+    renderSp();
+    if (g.over) return finishSpAI();
+    clearMTimers();
+    if (g.phase === 'showdown') {
+      const wait = Math.max(700, (g.nextAt || 0) - Date.now());
+      SPA.timer = setTimeout(() => {
+        if (!SPA.on || !SPA.game) return;
+        SPE.nextRound(SPA.game);
+        if (SPA.game.phase === 'over') finishSpAI();
+        else spKickAI();
+      }, wait);
+      return;
+    }
+    if (g.phase === 'decide' && g.actor !== 's1') {
+      const seat = g.actor;
+      SPA.timer = setTimeout(() => {
+        if (!SPA.on || !SPA.game || SPA.game.phase !== 'decide' || SPA.game.actor !== seat) return;
+        const a = SPE.aiDecide(SPA.game, seat, SPA.level);
+        if (a) { const r = SPE.decide(SPA.game, seat, a); if (r.ok) spSfxAction(a); }
+        renderSp();
+        spKickAI();
+      }, 820 + Math.round(Math.random() * 620));
+      return;
+    }
+    if (g.phase === 'bet' && g.bet.actor !== 's1') {
+      const seat = g.bet.actor;
+      SPA.timer = setTimeout(() => {
+        if (!SPA.on || !SPA.game || SPA.game.phase !== 'bet' || SPA.game.bet.actor !== seat) return;
+        const a = SPE.aiBet(SPA.game, seat, SPA.level);
+        if (a) {
+          const r = SPE.betAct(SPA.game, seat, a);
+          if (!r.ok) { const fb = SPE.autoBet(SPA.game, seat); if (fb) SPE.betAct(SPA.game, seat, fb); }
+          else spSfxAction(a);
+        }
+        renderSp();
+        spKickAI();
+      }, 900 + Math.round(Math.random() * 700));
+    }
+  }
+
+  function finishSpAI() {
+    const g = SPA.game;
+    if (!g || !g.over || SPA.ended) return;
+    SPA.ended = true;
+    renderSp();
+    if (!SPA.recorded) { SPA.recorded = true; mRecordMine(); }
+    sfx.over();
+    setTimeout(() => { if (SPA.on && SPA.game && SPA.game.over) mShowResult(); }, 900);
+  }
+
+  /* ---------------------------------------------------------
+     전적 · 결과 · 복기
+     --------------------------------------------------------- */
+  function mMySeat() { return MAA.on || SPA.on ? 's1' : MAR.seat; }
+
+  function mRecordMine() {
+    if (!PROF) return;
+    const seat = mMySeat();
+    if (!seat) return;
+    const mode = (MAA.on || SPA.on) ? 'ai' : 'multi';
+    if (MAA.on) {
+      const v = MAE.publicView(MAA.game);
+      recordMa(mode, v, seat);
+    } else if (SPA.on) {
+      const v = SPE.publicView(SPA.game);
+      v.myHand = SPA.game.hands[seat];
+      recordSp(mode, v, seat);
+    } else if (MAR.auth && MAR.auth.g && MAR.auth.g.phase === 'over') {
+      const g = MAR.auth.g;
+      if (MAR.game === 'ma') recordMa(mode, MAE.publicView(g), seat);
+      else { const v = SPE.publicView(g); recordSp(mode, v, seat); }
+    } else if (MAR.pub) {
+      /* 참가자(손님) — 방장이 보내 준 공개 상태로 내 전적을 남긴다 */
+      if (MAR.game === 'ma' && MAR.pub.ma && MAR.pub.ma.over) recordMa(mode, MAR.pub.ma, seat);
+      else if (MAR.game === 'sp' && MAR.pub.sp && MAR.pub.sp.over) recordSp(mode, MAR.pub.sp, seat);
+    }
+  }
+
+  function recordMa(mode, v, seat) {
+    if (!PROF || !v || !v.over) return;
+    const t = PROF.ma;
+    const rows = v.over.ranking || [];
+    const mine = rows.find((r) => r.seat === seat);
+    if (!mine) return;
+    t.played += 1;
+    if (mine.rank === 1) t.wins += 1;
+    if (mine.rank <= 3) t.top3 += 1;
+    t.scoreSum = (t.scoreSum | 0) + mine.score;
+    if (t.bestScore == null || mine.score > t.bestScore) t.bestScore = mine.score;
+    t.longest = Math.max(t.longest | 0, mine.longest | 0);
+    t.chipBest = Math.max(t.chipBest | 0, mine.chips | 0);
+    if (mine.rank === 1) { t.streak = (t.streak | 0) + 1; t.bestStreak = Math.max(t.bestStreak | 0, t.streak); }
+    else t.streak = 0;
+    t.recent.unshift({
+      m: mode, rank: mine.rank, sc: mine.score, at: Date.now(), p: v.order.length,
+      sec: (v.over.excluded || [])[0],
+      rows: rows.map((r) => ({ seat: r.seat, nick: String(r.nick || '').slice(0, 10), sc: r.score, cn: r.counted.slice(), cx: r.canceled.slice(), ch: r.chips })),
+      log: (v.log || []).map((e) => ({ r: e.round, t: e.tile, w: e.seat, c: e.chip })),
+    });
+    t.recent = t.recent.slice(0, 10);
+    MA_LAST_REC = t.recent[0];
+    saveProfile();
+    if (screen === 'scHome') renderHome();
+  }
+  let MA_LAST_REC = null;
+  let SP_LAST_REC = null;
+
+  function recordSp(mode, v, seat) {
+    if (!PROF || !v || !v.over) return;
+    const t = PROF.sp;
+    const rows = v.over.ranking || [];
+    const mine = rows.find((r) => r.seat === seat);
+    if (!mine) return;
+    t.played += 1;
+    if (mine.rank === 1) t.wins += 1;
+    t.stackSum = (t.stackSum | 0) + mine.stack;
+    t.bestStack = Math.max(t.bestStack | 0, mine.stack);
+    /* 이번 판 손패·시드 기록 */
+    const rounds = [];
+    (v.log || []).forEach((e) => {
+      if (e.type !== 'showdown') return;
+      const mineRow = (e.rows || []).find((r) => r.seat === seat);
+      if (mineRow) {
+        t.bestTotal = Math.max(t.bestTotal | 0, mineRow.total);
+        if ((e.winners || []).length === 1 && e.winners[0] === seat) {
+          /* 시드 역전승 — 손패는 가장 높지 않았는데 시드 매칭으로 총합 1위가 된 판 */
+          const others = (e.rows || []).filter((r) => r.seat !== seat);
+          const bestHand = Math.max.apply(null, (e.rows || []).map((r) => r.hand));
+          const bestOtherTotal = others.length ? Math.max.apply(null, others.map((r) => r.total)) : -1;
+          if (mineRow.hand < bestHand && mineRow.total > bestOtherTotal) t.seedFlip = (t.seedFlip | 0) + 1;
+        }
+      }
+      rounds.push({ r: e.round, pot: e.pot, win: (e.winners || []).slice(), rows: (e.rows || []).map((r) => ({ seat: r.seat, hand: r.hand, seed: r.seed, total: r.total })) });
+    });
+    if (mine.rank === 1) { t.streak = (t.streak | 0) + 1; t.bestStreak = Math.max(t.bestStreak | 0, t.streak); }
+    else t.streak = 0;
+    t.recent.unshift({
+      m: mode, rank: mine.rank, st: mine.stack, at: Date.now(), p: v.order.length,
+      rounds, names: Object.assign({}, v.names),
+    });
+    t.recent = t.recent.slice(0, 10);
+    SP_LAST_REC = t.recent[0];
+    saveProfile();
+    if (screen === 'scHome') renderHome();
+  }
+
+  function mShowResult() {
+    if (MAA.on || SPA.on) {
+      if (MAA.on) showMaResult(MAE.publicView(MAA.game), 's1');
+      else showSpResult(SPE.publicView(SPA.game), 's1');
+      return;
+    }
+    const a = MAR.auth;
+    if (MAR.host && a && a.g) {
+      if (a.game === 'ma') showMaResult(MAE.publicView(a.g), MAR.seat);
+      else showSpResult(SPE.publicView(a.g), MAR.seat);
+      return;
+    }
+    const v = MAR.pub;
+    if (!v) return;
+    if (MAR.game === 'ma' && v.ma) showMaResult(maView(), MAR.seat);
+    else if (MAR.game === 'sp' && v.sp) showSpResult(spView(), MAR.seat);
+  }
+
+  function showMaResult(v, seat) {
+    if (!v || !v.over) return;
+    const rows = v.over.ranking || [];
+    const mine = rows.find((r) => r.seat === seat);
+    const hero = $('#maResHero');
+    if (hero) hero.className = 'result-hero ma-res-hero' + (mine && mine.rank === 1 ? ' win' : '');
+    $('#maResBadge').textContent = mine ? (mine.rank === 1 ? '1위 · 우승' : mine.rank + '위') : '종료';
+    $('#maResTitle').textContent = mine ? `${mine.score}점` : '—';
+    $('#maResSub').textContent = `${v.order.length}인 · ${v.round}경매 · 남은 칩 ${mine ? mine.chips : 0}`;
+    const lines = [
+      { lab: '반영된 타일', val: mine ? (mine.counted.join(' ') || '없음') : '', cls: '' },
+      { lab: '상쇄된 타일', val: mine ? (mine.canceled.join(' ') || '없음') : '', cls: '' },
+      { lab: '최장 연속 상쇄', val: mine ? `${mine.longest}연속` : '', cls: mine && mine.longest >= 3 ? 'good' : '' },
+      { lab: '최근 10판 1위', val: `${PROF.ma.wins}회 · 평균 ${maAvgScore()}점`, cls: '' },
+    ];
+    const secret = (v.over.excluded || [])[0];
+    $('#maResBody').innerHTML = `<div class="secret-reveal">
+        <div class="sr-card">${secret == null ? '?' : secret}</div>
+        <div class="sr-tx"><b>이번 판 시크릿 제외 숫자</b><span>경매에 나오지 않은 타일 · ${secret == null ? '?' : secret}</span></div>
+      </div>
+      <div class="ma-ranks">${rows.map((r) => `<div class="ma-rank ${r.seat === seat ? 'me' : ''}">
+        <span class="mr1">${r.rank}</span>
+        <span class="mr2"><b>${esc(r.nick)}${r.seat === seat ? ' (나)' : ''}</b><span>${r.counted.join(' ') || '—'}${r.canceled.length ? ' · 취소 ' + r.canceled.length : ''}</span></span>
+        <span class="mr3">${r.chips}칩</span>
+        <span class="mr4 ${r.score >= 0 ? 'pos' : ''}">${r.score}점</span>
+      </div>`).join('')}</div>
+      ${lines.map((l) => `<div class="rb-line ${l.cls}"><span>${l.lab}</span><b>${esc(l.val)}</b></div>`).join('')}`;
+    const rv = $('#maResReview');
+    if (rv) rv.hidden = false;
+    openModal('modalMaResult');
+    sfx.over();
+  }
+
+  function maAvgScore() {
+    const t = PROF.ma;
+    if (!t.played) return '0';
+    return String(Math.round((t.scoreSum | 0) / t.played));
+  }
+
+  function showSpResult(v, seat) {
+    if (!v || !v.over) return;
+    const rows = v.over.ranking || [];
+    const mine = rows.find((r) => r.seat === seat);
+    const hero = $('#spResHero');
+    if (hero) hero.className = 'result-hero sp-res-hero' + (mine && mine.rank === 1 ? ' win' : '');
+    $('#spResBadge').textContent = mine ? (mine.rank === 1 ? '우승' : mine.rank + `위`) : '종료';
+    $('#spResTitle').textContent = mine ? `${mine.stack}칩` : '—';
+    $('#spResSub').textContent = `${v.order.length}인 · ${v.round}라운드`;
+    const t = PROF.sp;
+    const lines = [
+      { lab: '최고 총합', val: `${t.bestTotal | 0}`, cls: '' },
+      { lab: '시드 역전승', val: `${t.seedFlip | 0}회`, cls: (t.seedFlip | 0) ? 'good' : '' },
+      { lab: '통산 우승', val: `${t.wins} / ${t.played}판`, cls: '' },
+      { lab: '평균 칩', val: `${t.played ? Math.round((t.stackSum | 0) / t.played) : 0}칩`, cls: '' },
+    ];
+    $('#spResBody').innerHTML = `<div class="ma-ranks">${rows.map((r) => `<div class="ma-rank ${r.seat === seat ? 'me' : ''}">
+        <span class="mr1">${r.rank}</span>
+        <span class="mr2"><b>${esc(r.nick)}${r.seat === seat ? ' (나)' : ''}</b><span>${v.round}라운드</span></span>
+        <span class="mr3"></span>
+        <span class="mr4">${r.stack}칩</span>
+      </div>`).join('')}</div>
+      ${lines.map((l) => `<div class="rb-line ${l.cls}"><span>${l.lab}</span><b>${esc(l.val)}</b></div>`).join('')}`;
+    const rv = $('#spResReview');
+    if (rv) rv.hidden = !(t.recent.length);
+    openModal('modalSpResult');
+    sfx.over();
+  }
+
+  /* 복기 */
+  function openMaReview(rec) {
+    if (!rec) return;
+    const body = $('#reviewBody');
+    const head = $('#reviewHead');
+    const rows = rec.rows || [];
+    if (head) {
+      head.innerHTML = `<b class="rv-badge ${rec.rank === 1 ? 'win' : ''}">${rec.rank}위 · ${rec.sc}점</b>
+        <span class="rv-sub">${rec.m === 'ai' ? 'AI 다인전' : '다인전'} · ${rec.p}인 · ${fmtAt(rec.at)}</span>`;
+    }
+    body.innerHTML = `<div class="secret-reveal">
+        <div class="sr-card flip">${rec.sec == null ? '?' : rec.sec}</div>
+        <div class="sr-tx"><b>시크릿 제외 숫자</b><span>경매에 나오지 않은 타일</span></div>
+      </div>
+      <div class="ma-ranks">${rows.map((r) => `<div class="ma-rank">
+        <span class="mr1">${r.sc}</span>
+        <span class="mr2"><b>${esc(r.nick)}</b><span>반영 ${r.cn.join(' ') || '—'}${r.cx.length ? ' · 상쇄 ' + r.cx.join(' ') : ''}</span></span>
+        <span class="mr3">${r.ch}칩</span>
+        <span class="mr4">${r.sc}점</span>
+      </div>`).join('')}</div>
+      <div class="rv-table">
+        <div class="rv-row head"><span>경매</span><span>타일</span><span>낙찰</span><span>가격</span><span></span><span></span></div>
+        ${(rec.log || []).map((e) => `<div class="rv-row">
+          <span class="rv-rd">${e.r}</span>
+          <span class="rv-cell"><span class="rv-tile neg">${e.t}</span></span>
+          <span class="rv-cell">${esc((rec.rows || []).find((r) => r.seat === e.w) ? rec.rows.find((r) => r.seat === e.w).nick : e.w)}</span>
+          <span class="rv-cell">${e.c}칩</span><span></span><span></span>
+        </div>`).join('')}
+      </div>`;
+    openModal('modalReview');
+  }
+
+  function openSpReview(rec) {
+    if (!rec) return;
+    const body = $('#reviewBody');
+    const head = $('#reviewHead');
+    if (head) {
+      head.innerHTML = `<b class="rv-badge ${rec.rank === 1 ? 'win' : ''}">${rec.rank}위 · ${rec.st}칩</b>
+        <span class="rv-sub">${rec.m === 'ai' ? 'AI 다인전' : '다인전'} · ${rec.p}인 · ${fmtAt(rec.at)}</span>`;
+    }
+    const names = rec.names || {};
+    body.innerHTML = `<div class="rv-moves">${(rec.rounds || []).map((rd) => `<div class="rv-mv" style="flex-direction:column;align-items:stretch;gap:4px">
+      <div style="display:flex;align-items:center;gap:8px">
+        <span class="rv-mv-n">${rd.r}</span>
+        <span style="font-size:11px;color:var(--dim)">팟 ${rd.pot}칩 · ${(rd.win || []).map((s) => esc(names[s] || s)).join(', ')} 획득</span>
+      </div>
+      <div class="spmatch" style="max-width:none">
+        ${(rd.rows || []).map((r) => `<div class="spmatch-row ${(rd.win || []).includes(r.seat) ? 'top' : ''}">
+          <span class="mr-nm">${esc(names[r.seat] || r.seat)}</span>
+          <span class="mr-card">${r.hand}</span><span class="mr-arrow">＋</span>
+          <span class="mr-seed ${r.seed == null ? 'none' : ''}">${r.seed == null ? '0' : r.seed}</span>
+          <span class="mr-total">${r.total}</span>
+        </div>`).join('')}
+      </div>
+    </div>`).join('')}</div>`;
+    openModal('modalReview');
+  }
+
+  /* ---------------------------------------------------------
+     통계 탭
+     --------------------------------------------------------- */
+  function statBlocksMA() {
+    const t = PROF.ma;
+    const avg = t.played ? Math.round((t.scoreSum | 0) / t.played) : 0;
+    const rows = [];
+    rows.push(`<div class="st-hero">
+      <div class="st-cell"><span>총 판수</span><b>${t.played}</b></div>
+      <div class="st-cell"><span>1위</span><b>${t.wins}</b></div>
+      <div class="st-cell"><span>평균 점수</span><b>${avg}</b></div>
+      <div class="st-cell"><span>최고 점수</span><b>${t.bestScore == null ? '—' : t.bestScore}</b></div>
+    </div>`);
+    rows.push(`<div class="st-block"><h3>경매 실력 <em>마이너스 경매 2</em></h3>
+      <div class="st-hero">
+        <div class="st-cell"><span>1위 비율</span><b>${t.played ? Math.round((t.wins / t.played) * 100) : 0}%</b></div>
+        <div class="st-cell"><span>3위 이내</span><b>${t.top3}</b></div>
+        <div class="st-cell"><span>최다 연속 상쇄</span><b>${t.longest || 0}</b></div>
+        <div class="st-cell"><span>최다 보유 칩</span><b>${t.chipBest || 0}</b></div>
+      </div></div>`);
+    const rec = (t.recent || []).slice(0, 8);
+    rows.push(`<div class="st-block"><h3>최근 경기 <em>${rec.length ? '최근 ' + rec.length + '판 · 복기 가능' : ''}</em></h3>
+      <div class="st-recent">${rec.length ? rec.map((r, i) => `<div class="sr-line">
+        <span class="srl-res ${r.rank === 1 ? 'w' : r.rank <= 3 ? 'd' : 'l'}">${r.rank}위</span>
+        <span class="srl-mode">${r.m === 'ai' ? 'AI' : '다인전'}</span>
+        <span class="srl-score">${r.sc}점 · ${r.p}인</span>
+        <span class="srl-at">${fmtAt(r.at)}</span>
+        <button class="srl-rev" type="button" data-mareview="${i}">복기</button>
+      </div>`).join('') : '<div class="st-empty">아직 마이너스 경매 2 기록이 없습니다. 다인전에서 한 판 해 보세요.</div>'}</div></div>`);
+    return rows.join('');
+  }
+
+  function statBlocksSP() {
+    const t = PROF.sp;
+    const avg = t.played ? Math.round((t.stackSum | 0) / t.played) : 0;
+    const rows = [];
+    rows.push(`<div class="st-hero">
+      <div class="st-cell"><span>총 판수</span><b>${t.played}</b></div>
+      <div class="st-cell"><span>우승</span><b>${t.wins}</b></div>
+      <div class="st-cell"><span>평균 칩</span><b>${avg}</b></div>
+      <div class="st-cell"><span>최고 칩</span><b>${t.bestStack || 0}</b></div>
+    </div>`);
+    rows.push(`<div class="st-block"><h3>시드 실력 <em>시드 포커</em></h3>
+      <div class="st-hero">
+        <div class="st-cell"><span>승률</span><b>${t.played ? Math.round((t.wins / t.played) * 100) : 0}%</b></div>
+        <div class="st-cell"><span>최고 총합</span><b>${t.bestTotal || 0}</b></div>
+        <div class="st-cell"><span>시드 역전승</span><b>${t.seedFlip || 0}</b></div>
+        <div class="st-cell"><span>현재 연승</span><b>${t.streak || 0}</b></div>
+      </div></div>`);
+    const rec = (t.recent || []).slice(0, 8);
+    rows.push(`<div class="st-block"><h3>최근 경기 <em>${rec.length ? '최근 ' + rec.length + '판 · 복기 가능' : ''}</em></h3>
+      <div class="st-recent">${rec.length ? rec.map((r, i) => `<div class="sr-line">
+        <span class="srl-res ${r.rank === 1 ? 'w' : 'l'}">${r.rank}위</span>
+        <span class="srl-mode">${r.m === 'ai' ? 'AI' : '다인전'}</span>
+        <span class="srl-score">${r.st}칩 · ${r.p}인</span>
+        <span class="srl-at">${fmtAt(r.at)}</span>
+        <button class="srl-rev" type="button" data-spreview="${i}">복기</button>
+      </div>`).join('') : '<div class="st-empty">아직 시드 포커 기록이 없습니다. 다인전에서 한 판 해 보세요.</div>'}</div></div>`);
+    return rows.join('');
+  }
+
+  /* ---------------------------------------------------------
+     튜토리얼 · 게임 방법
+     --------------------------------------------------------- */
+  const MA_TUTO = [
+    {
+      h: '33장 중 1장은 시크릿',
+      body: `<div class="tuto-hero"><span class="rv-tile neg" style="width:46px;height:60px;font-size:18px">-3</span>
+        <span class="rv-tile neg" style="width:46px;height:60px;font-size:18px">-14</span>
+        <span class="rv-tile neg" style="width:46px;height:60px;font-size:18px">-35</span>
+        <span class="rv-tile" style="width:46px;height:60px;font-size:18px;opacity:.5">?</span></div>
+        <h3>-3부터 -35까지, 32번의 경매</h3>
+        <p>마이너스 숫자 타일 33장 중 <b>1장은 게임 내내 비공개(시크릿)</b>로 빠집니다. 남은 32장이 한 장씩 경매에 나옵니다.<br>
+        경기가 끝나면 <b>어떤 숫자가 빠졌는지</b> 결과 화면에서 공개됩니다.</p>`,
+    },
+    {
+      h: '패스 또는 낙찰',
+      body: `<div class="tuto-hero"><span class="matile">-12</span><span class="ma-mini-chip" style="position:static"></span></div>
+        <h3>칩 1개를 걸거나, 전부 가져오거나</h3>
+        <p>선부터 시계방향으로 돌아가며 <b>패스</b>(내 칩 1개를 경매장에 올림) 또는 <b>낙찰</b>(경매장에 쌓인 칩 전부 + 타일을 가져옴)을 고릅니다.<br>
+        <b>칩이 0개면 패스할 수 없습니다</b> — 반드시 낙찰해야 합니다.</p>`,
+    },
+    {
+      h: '연속 숫자는 상쇄',
+      body: `<div class="tuto-hero"><span class="matile cnt">-12</span><span class="matile canc">-13</span><span class="matile canc">-14</span>
+        <span style="font-size:18px;color:var(--dim)">=</span><span class="rv-tile neg" style="width:44px">-12</span></div>
+        <h3>-12, -13, -14가 있으면 -12만</h3>
+        <p>보유한 타일 중 <b>연속된 숫자</b>는 <b>0에 가장 가까운 한 장만</b> 점수에 반영되고 나머지는 회색으로 <b>상쇄</b>됩니다.<br>
+        큰 마이너스를 연속으로 모으면 오히려 한 장만 남으니, 상쇄를 노려 보세요.</p>`,
+    },
+    {
+      h: '점수는 타일 + 칩',
+      body: `<div class="tuto-hero"><span class="rv-tile neg" style="width:44px">-12</span><span style="color:var(--dim);font-size:18px">+</span>
+        <span class="matile" style="background:rgba(216,182,120,.16);border-color:rgba(216,182,120,.4);color:#f3e3c4">7칩</span></div>
+        <h3>남은 칩도 그대로 점수</h3>
+        <p>최종 점수 = <b>반영된 마이너스 타일 합 + 남은 칩 수</b>.<br>
+        칩을 아끼면 점수가 되고, 패스하면 경매장이 커져 다른 사람이 낙찰할 때 이득이 됩니다.<br>
+        <b>가장 높은(0에 가까운) 사람이 우승</b>입니다.</p>`,
+    },
+    {
+      h: '준비 완료',
+      body: `<div class="tuto-hero"><span class="matile cnt">-3</span><span class="matile canc">-4</span><span class="matile cnt">-18</span><span class="matile">+9칩</span></div>
+        <h3>보준님의 첫 경매를 시작합니다</h3>
+        <p>3~8명이 함께할 수 있고, AI와도 다인전 연습을 할 수 있습니다.<br>
+        경매는 <b>32번</b>, 그 뒤 시크릿 타일이 공개되며 점수가 확정됩니다.</p>`,
+    },
+  ];
+
+  const SP_TUTO = [
+    {
+      h: '1~15 손패 한 장',
+      body: `<div class="tuto-hero"><span class="sp-handcard big">8</span><span class="sp-mini-seed">15</span><span class="sp-mini-seed">9</span></div>
+        <h3>각자 비공개 손패 1장</h3>
+        <p>1~15 숫자 카드에서 한 장씩 받습니다. 이 손패는 나만 볼 수 있습니다.<br>
+        가운데에는 모두가 함께 쓰는 <b>시드 카드</b>가 최대 3장까지 <b>높은 순</b>으로 깔립니다.</p>`,
+    },
+    {
+      h: '시드 깔기 또는 패 받기',
+      body: `<div class="tuto-hero"><span class="sp-mini-seed">15</span><span style="font-size:18px;color:var(--dim)">or</span><span class="sp-handcard big">11</span></div>
+        <h3>한 번씩, 하나를 고릅니다</h3>
+        <p>선부터 돌아가며 <b>① 시드 깔기</b>(덱에서 1장을 공개해 공유 시드로) 또는 <b>② 패 받기</b>(덱에서 1장을 받아 내 손패 교체)를 선택합니다.<br>
+        시드가 3장 찬 뒤 새 카드가 <b>최소 시드보다 크면</b> 최소 시드가 버려지고 새 카드가 들어가고, <b>낮거나 같으면 그대로 버려집니다.</b></p>`,
+    },
+    {
+      h: '베팅',
+      body: `<div class="tuto-hero"><span class="matile" style="background:rgba(216,182,120,.16);border-color:rgba(216,182,120,.4);color:#f3e3c4">POT</span></div>
+        <h3>전원 결정 뒤 베팅</h3>
+        <p>체크 · 베팅 · 콜 · 레이즈 · 올인 · 폴드로 팟을 키웁니다. 레이즈는 두 번까지.<br>
+        폴드한 사람은 이번 라운드 정산에서 빠집니다.</p>`,
+    },
+    {
+      h: '쇼다운 매칭',
+      body: `<div class="tuto-hero"><span class="sp-handcard big">3</span><span style="color:var(--dim)">＋</span><span class="sp-mini-seed">15</span>
+        <span style="color:var(--dim)">=</span><span class="rv-tile" style="width:44px;background:rgba(216,182,120,.14);border:1px solid rgba(216,182,120,.3);color:#f4e3c0">18</span></div>
+        <h3>낮은 손패부터, 큰 시드부터</h3>
+        <p>남은 사람들을 <b>손패 오름차순</b>으로 세우고, 시드를 <b>내림차순</b>으로 한 장씩 매칭합니다.<br>
+        <b>손패 + 매칭된 시드 총합</b>이 가장 높은 사람이 팟을 가져갑니다. 시드가 모자라면 남은 사람은 시드 +0입니다.</p>`,
+    },
+    {
+      h: '5라운드, 최다 칩',
+      body: `<div class="tuto-hero"><span class="matile">30칩</span><span class="matile">1</span></div>
+        <h3>칩 30개로 시작</h3>
+        <p>매 라운드 앤티 1칩, <b>5라운드</b> 뒤 가장 많은 칩을 가진 사람이 우승합니다.<br>
+        손패는 낮을수록 좋고, 시드는 클수록 좋습니다 — 시드가 판을 뒤집습니다.</p>`,
+    },
+  ];
+
+  const MA_GUIDE_HTML = `
+    <div class="tuto-hero"><span class="rv-tile neg" style="width:46px;height:60px;font-size:18px">-14</span>
+      <span class="rv-tile" style="width:46px;height:60px;font-size:18px;opacity:.45">?</span>
+      <span class="matile" style="background:rgba(216,182,120,.16);border-color:rgba(216,182,120,.4);color:#f3e3c4">칩</span></div>
+    <h3>마이너스 경매 2 한눈에</h3>
+    <ul class="tuto-list">
+      <li><i>1</i><span><b>타일</b> -3 ~ -35 (33장) 중 <b>무작위 1장은 시크릿</b>으로 제외되고, 32장으로 진행합니다. 시크릿 숫자는 경기 종료 뒤 공개됩니다.</span></li>
+      <li><i>2</i><span><b>시작 칩</b> — 3~5인 11개, 6~8인 9개. 칩은 점수이자 경매의 연료입니다.</span></li>
+      <li><i>3</i><span><b>경매</b> — 매 라운드 타일 1장이 공개되면 선부터 시계방향으로 <b>패스</b>(내 칩 1개를 경매장에) 또는 <b>낙찰</b>(경매장 칩 전부 + 타일).</span></li>
+      <li><i>4</i><span><b>강제</b> — 칩이 0개인 사람은 패스할 수 없고 반드시 낙찰해야 합니다.</span></li>
+      <li><i>5</i><span><b>상쇄</b> — 보유 타일 중 연속 숫자(-12, -13, -14)는 <b>0에 가장 가까운 한 장</b>만 반영되고 나머지는 상쇄됩니다.</span></li>
+      <li><i>6</i><span><b>점수</b> = 반영된 마이너스 타일 합 + 남은 칩. <b>가장 높은 사람이 우승</b>(공동 1위 가능).</span></li>
+      <li><i>7</i><span><b>선</b>은 첫 경매만 첫 좌석, 이후에는 <b>직전 낙찰자의 다음 사람</b>부터 시작합니다.</span></li>
+    </ul>`;
+
+  const SP_GUIDE_HTML = `
+    <div class="tuto-hero"><span class="sp-handcard big">4</span><span class="sp-mini-seed">15</span><span class="sp-mini-seed">8</span></div>
+    <h3>시드 포커 한눈에</h3>
+    <ul class="tuto-list">
+      <li><i>1</i><span><b>손패</b> — 1~15 카드 중 한 장을 비공개로 받습니다.</span></li>
+      <li><i>2</i><span><b>시드</b> — 공유 슬롯 최대 3장, 항상 높은 순. 3장이 찬 뒤 새 카드가 최소 시드보다 크면 최소 시드가 버려지고, 낮거나 같으면 새 카드가 버려집니다.</span></li>
+      <li><i>3</i><span><b>결정</b> — 선부터 한 번씩 <b>시드 깔기</b> 또는 <b>패 받기</b>.</span></li>
+      <li><i>4</i><span><b>베팅</b> — 체크 · 베팅 · 콜 · 레이즈(2회) · 올인 · 폴드. 매 라운드 앤티 1칩.</span></li>
+      <li><i>5</i><span><b>쇼다운</b> — 손패 오름차순(낮은 사람부터)으로 시드를 내림차순(큰 시드부터) 매칭. <b>손패 + 시드 총합</b> 최고가 팟 획득.</span></li>
+      <li><i>6</i><span><b>우승</b> — 5라운드 뒤(또는 파산) 가장 많은 칩을 가진 사람.</span></li>
+    </ul>`;
+
+  let maTutoStep = 0, maTutoAfter = null, spTutoStep = 0, spTutoAfter = null;
+
+  function openMTuto(game, step, after) {
+    if (game === 'sp') {
+      spTutoStep = clamp(step | 0, 0, SP_TUTO.length - 1);
+      spTutoAfter = typeof after === 'function' ? after : null;
+      renderSpTuto();
+      openModal('modalSpTuto');
+    } else {
+      maTutoStep = clamp(step | 0, 0, MA_TUTO.length - 1);
+      maTutoAfter = typeof after === 'function' ? after : null;
+      renderMaTuto();
+      openModal('modalMaTuto');
+    }
+  }
+  function renderMaTuto() {
+    const st = MA_TUTO[maTutoStep];
+    $('#maTutoBody').innerHTML = st.body;
+    $('#maTutoStep').textContent = (maTutoStep + 1) + ' / ' + MA_TUTO.length;
+    $('#maTutoDots').innerHTML = MA_TUTO.map((_, i) => `<i class="${i === maTutoStep ? 'on' : ''}"></i>`).join('');
+    $('#maTutoPrev').disabled = maTutoStep === 0;
+    $('#maTutoNext').textContent = maTutoStep === MA_TUTO.length - 1 ? '시작하기' : '다음';
+  }
+  function renderSpTuto() {
+    const st = SP_TUTO[spTutoStep];
+    $('#spTutoBody').innerHTML = st.body;
+    $('#spTutoStep').textContent = (spTutoStep + 1) + ' / ' + SP_TUTO.length;
+    $('#spTutoDots').innerHTML = SP_TUTO.map((_, i) => `<i class="${i === spTutoStep ? 'on' : ''}"></i>`).join('');
+    $('#spTutoPrev').disabled = spTutoStep === 0;
+    $('#spTutoNext').textContent = spTutoStep === SP_TUTO.length - 1 ? '시작하기' : '다음';
+  }
+  function endMTuto(game) {
+    closeModal(game === 'sp' ? 'modalSpTuto' : 'modalMaTuto');
+    if (PROF) { PROF[game === 'sp' ? 'spTutoSeen' : 'maTutoSeen'] = true; saveProfile(); }
+    sfx.tap();
+    const cb = game === 'sp' ? spTutoAfter : maTutoAfter;
+    if (game === 'sp') spTutoAfter = null; else maTutoAfter = null;
+    if (cb) cb();
+    else if (game === 'sp' && SPA.on) spKickAI();
+    else if (game === 'ma' && MAA.on) maKickAI();
+  }
+
+  function openMGuide(game) {
+    if (game === 'sp') { $('#spGuideBody').innerHTML = SP_GUIDE_HTML; openModal('modalSpGuide'); }
+    else { $('#maGuideBody').innerHTML = MA_GUIDE_HTML; openModal('modalMaGuide'); }
+  }
+
+  /* ---------------------------------------------------------
+     AI 연습 설정 (다인전)
+     --------------------------------------------------------- */
+  function openMultiAI(game) {
+    const meta = MULTI[game];
+    const prefs = PROF[meta.aiKey] || {};
+    let ai = clamp(prefs.ai || 3, 2, 4);
+    let level = prefs.level || 'normal';
+    const INFO = [
+      { k: 'easy', ic: '🌱', t: '쉬움', d: '결정이 무작위에 가깝습니다. 규칙 익히기 좋습니다.' },
+      { k: 'normal', ic: '🎯', t: '보통', d: '손실과 이득을 계산해 패스·낙찰(시드·패)을 고릅니다.' },
+      { k: 'hard', ic: '🔥', t: '어려움', d: '칩을 아끼고 판을 뒤집는 타이밍을 노립니다.' },
+    ];
+    const paint = () => {
+      $('#aiBody').innerHTML = `
+        <p style="margin:0 0 8px;font-size:12.5px;color:#95a99c">${esc(ACC.nick)}님 · ${meta.name} · 나 + AI ${ai}명 = ${ai + 1}인</p>
+        <div class="ai-levels">${INFO.map((x) => `<button class="ai-level ${x.k === level ? 'on' : ''}" data-mlevel="${x.k}" type="button">
+          <span class="al-ic">${x.ic}</span><span class="al-tx"><b>${x.t}</b><span>${x.d}</span></span>
+          <span class="al-check">${x.k === level ? '✓' : ''}</span></button>`).join('')}</div>
+        <div class="mkcount" style="margin-top:14px">
+          <span>AI 인원 <b>${ai}</b>명 <i>(AI 2~4명 · 나 포함 ${ai + 1}인)</i></span>
+          <div class="mkcount-btns">${[2, 3, 4].map((n) => `<button type="button" data-mai="${n}" class="${n === ai ? 'on' : ''}">${n}명</button>`).join('')}</div>
+        </div>
+        <div class="rowbtns" style="border:0;padding:10px 0 0">
+          <button class="btn primary big" id="mAiStart" type="button">${meta.name} 시작</button>
+        </div>`;
+      $$('#aiBody [data-mlevel]').forEach((b) => {
+        b.onclick = () => { level = b.dataset.mlevel; saveMultiPref(game, ai, level); sfx.tap(); paint(); };
+      });
+      $$('#aiBody [data-mai]').forEach((b) => {
+        b.onclick = () => { ai = Number(b.dataset.mai); saveMultiPref(game, ai, level); sfx.tap(); paint(); };
+      });
+      $('#mAiStart').onclick = () => {
+        closeModal('modalAI');
+        saveMultiPref(game, ai, level);
+        if (game === 'sp') startSpAI({ ai, level });
+        else startMaAI({ ai, level });
+      };
+    };
+    paint();
+    openModal('modalAI');
+  }
+  function saveMultiPref(game, ai, level) {
+    if (!PROF) return;
+    PROF[MULTI[game].aiKey] = { ai, level };
+    saveProfile();
+  }
+
+  /* ---------------------------------------------------------
+     바인딩 · 통계 탭 연결
+     --------------------------------------------------------- */
+  function bindMulti() {
+    const openGame = (g) => { MGO = g; go('scMLobby'); ensureNet(); };
+    if ($('#cardMA')) $('#cardMA').onclick = () => { sfx.tap(); openGame('ma'); };
+    if ($('#cardSP')) $('#cardSP').onclick = () => { sfx.tap(); openGame('sp'); };
+    if ($('#multiBack')) $('#multiBack').onclick = () => go('scHome');
+    if ($('#mlobbyBack')) $('#mlobbyBack').onclick = () => go('scMulti');
+    if ($('#mBtnCreate')) $('#mBtnCreate').onclick = () => mCreateRoom();
+    if ($('#mwaitLeave')) $('#mwaitLeave').onclick = () => {
+      if (MAR.host && MAR.auth && MAR.auth.status === 'playing') {
+        notice('경기가 진행 중입니다. 나가면 방이 닫힙니다.', () => { mLeave(); go('scMulti'); });
+        return;
+      }
+      mLeave(); go('scMulti');
+    };
+    if ($('#mBtnReady')) $('#mBtnReady').onclick = () => {
+      if (MAR.host || !MAR.seat) return;
+      const on = $('#mBtnReady').classList.contains('on');
+      Net.sendRoom({ t: 'mready', from: Net.SID, v: !on });
+      $('#mBtnReady').classList.toggle('on', !on);
+      $('#mBtnReady').textContent = !on ? '준비 완료 · 취소' : '준비';
+      sfx.tap();
+    };
+    if ($('#mBtnStart')) $('#mBtnStart').onclick = () => mHostStart();
+    if ($('#mBtnGuide')) $('#mBtnGuide').onclick = () => openMGuide(MAR.game || MGO);
+    if ($('#maGuide')) $('#maGuide').onclick = () => openMGuide('ma');
+    if ($('#spGuide')) $('#spGuide').onclick = () => openMGuide('sp');
+    if ($('#maSound')) $('#maSound').onclick = () => { PREF.muted = !PREF.muted; savePref(); updateSoundBtn(); };
+    if ($('#spSound')) $('#spSound').onclick = () => { PREF.muted = !PREF.muted; savePref(); updateSoundBtn(); };
+    const leaveNotice = (gameOn) => {
+      if (gameOn) { notice('지금 나가면 이번 경기가 끝납니다.', () => { mLeave(); go('scMulti'); }); return; }
+      notice('방에서 나가면 이번 경기가 끝납니다.', () => { mLeave(); go('scMulti'); });
+    };
+    if ($('#maLeave')) $('#maLeave').onclick = () => {
+      if (MAA.on) { MAA.on = false; clearMTimers(); closeModal('modalMaResult'); go('scHome'); return; }
+      leaveNotice(true);
+    };
+    if ($('#spLeave')) $('#spLeave').onclick = () => {
+      if (SPA.on) { SPA.on = false; clearMTimers(); closeModal('modalSpResult'); go('scHome'); return; }
+      leaveNotice(true);
+    };
+    /* 튜토리얼 */
+    if ($('#maTutoX')) $('#maTutoX').onclick = () => endMTuto('ma');
+    if ($('#maTutoSkip')) $('#maTutoSkip').onclick = () => endMTuto('ma');
+    if ($('#maTutoPrev')) $('#maTutoPrev').onclick = () => { maTutoStep = Math.max(0, maTutoStep - 1); renderMaTuto(); };
+    if ($('#maTutoNext')) $('#maTutoNext').onclick = () => {
+      if (maTutoStep >= MA_TUTO.length - 1) endMTuto('ma');
+      else { maTutoStep += 1; renderMaTuto(); }
+    };
+    if ($('#spTutoX')) $('#spTutoX').onclick = () => endMTuto('sp');
+    if ($('#spTutoSkip')) $('#spTutoSkip').onclick = () => endMTuto('sp');
+    if ($('#spTutoPrev')) $('#spTutoPrev').onclick = () => { spTutoStep = Math.max(0, spTutoStep - 1); renderSpTuto(); };
+    if ($('#spTutoNext')) $('#spTutoNext').onclick = () => {
+      if (spTutoStep >= SP_TUTO.length - 1) endMTuto('sp');
+      else { spTutoStep += 1; renderSpTuto(); }
+    };
+    /* 결과 */
+    if ($('#maResHome')) $('#maResHome').onclick = () => {
+      closeModal('modalMaResult');
+      if (MAA.on) { MAA.on = false; clearMTimers(); go('scHome'); return; }
+      mLeave(); go('scMulti');
+    };
+    if ($('#maResAgain')) $('#maResAgain').onclick = () => {
+      closeModal('modalMaResult');
+      if (MAA.on) { startMaAI({ ai: MAA.ai, level: MAA.level }); return; }
+      if (MAR.host) { mHostStart(); return; }
+      toast('방장이 다시 시작하기를 기다립니다.');
+    };
+    if ($('#maResReview')) $('#maResReview').onclick = () => {
+      const rec = MA_LAST_REC || PROF.ma.recent[0];
+      if (rec) openMaReview(rec);
+    };
+    if ($('#spResHome')) $('#spResHome').onclick = () => {
+      closeModal('modalSpResult');
+      if (SPA.on) { SPA.on = false; clearMTimers(); go('scHome'); return; }
+      mLeave(); go('scMulti');
+    };
+    if ($('#spResAgain')) $('#spResAgain').onclick = () => {
+      closeModal('modalSpResult');
+      if (SPA.on) { startSpAI({ ai: SPA.ai, level: SPA.level }); return; }
+      if (MAR.host) { mHostStart(); return; }
+      toast('방장이 다시 시작하기를 기다립니다.');
+    };
+    if ($('#spResReview')) $('#spResReview').onclick = () => {
+      const rec = SP_LAST_REC || PROF.sp.recent[0];
+      if (rec) openSpReview(rec);
+    };
+    /* 비밀번호 모달 — 다인전 참가 */
+    if ($('#pwGo')) {
+      const old = $('#pwGo').onclick;
+      $('#pwGo').onclick = () => {
+        if (mPendingJoin) {
+          const pw = $('#pwInput').value;
+          if (!pw) { $('#pwErr').textContent = '비밀번호를 입력해 주세요.'; return; }
+          const pj = mPendingJoin; mPendingJoin = null;
+          closeModal('modalPw');
+          mJoinRoom(pj.room, pw, pj.role);
+          return;
+        }
+        if (old) old();
+      };
+    }
+  }
+
+  /* 통계 탭 확장 */
+  function multiStatTabs(html) {
+    return html + `<button type="button" data-stat="ma" class="${statTab === 'ma' ? 'on' : ''}">마이너스 경매 2</button>
+      <button type="button" data-stat="sp" class="${statTab === 'sp' ? 'on' : ''}">시드 포커</button>`;
+  }
+
+  /* ---------------------------------------------------------
+     AI 미리보기 · 테스트용 노출
+     --------------------------------------------------------- */
+  function mDebug() {
+    return {
+      mar: MAR, maa: MAA, spa: SPA, go, MAE, SPE,
+      startMa: startMaAI, startSp: startSpAI,
+      maView, spView, mSubmitAct, mLeave,
+      openMTuto, openMGuide, showMaResult, showSpResult,
+      recordMa, recordSp, openMaReview, openSpReview,
+      get mgo() { return MGO; },
+    };
+  }
 
   boot();
 })();

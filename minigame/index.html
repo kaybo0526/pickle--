@@ -4,10 +4,10 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0a0f0d">
-<title>미니게임 · 흑과 백 · 십이장기 · 양면포커</title>
-<meta name="description" content="계정으로 전적을 쌓는 미니게임 — 1대1 실시간 흑과 백·십이장기·양면포커, AI 연습. 링크만 열면 바로 시작.">
+<title>미니게임 · 흑과 백 · 십이장기 · 양면포커 · 다인전</title>
+<meta name="description" content="계정으로 전적을 쌓는 미니게임 — 1대1 흑과 백·십이장기·양면포커, 다인전 마이너스 경매 2·시드 포커, AI 연습. 링크만 열면 바로 시작.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%23f4efe2'/%3E%3Cpath d='M32 2a30 30 0 0 1 0 60z' fill='%23141719'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="styles.css?v=20261214a19">
+<link rel="stylesheet" href="styles.css?v=20261214a20">
 </head>
 <body>
 <div id="app">
@@ -82,7 +82,7 @@
       <section class="hero">
         <div class="hero-copy">
           <h1>미니게임</h1>
-          <p>짧게 한 판, 머리로 겨루는 승부. <b>흑과 백</b> · <b>십이장기</b> · <b>양면포커</b>.</p>
+          <p>짧게 한 판, 머리로 겨루는 승부. <b>흑과 백</b> · <b>십이장기</b> · <b>양면포커</b> · <b>다인전</b>.</p>
         </div>
         <div class="hero-stats" id="heroStats"></div>
         <div class="hero-art" aria-hidden="true">
@@ -101,18 +101,18 @@
           <em>흑과 백 · 십이장기 · 양면포커</em>
         </button>
         <button class="modecard m-multi" data-go="multi" type="button">
-          <span class="mc-tag dim">다인전</span>
+          <span class="mc-tag">다인전</span>
           <span class="mc-art slots" aria-hidden="true"><i></i><i></i><i></i></span>
           <b>다인전</b>
-          <small>여러 명이 한 탁에</small>
-          <em class="soon">준비 중</em>
+          <small>3~8명이 한 탁에</small>
+          <em>마이너스 경매 2 · 시드 포커</em>
         </button>
         <button class="modecard m-ai" data-go="ai" type="button">
           <span class="mc-tag gold">혼자</span>
           <span class="mc-art" aria-hidden="true"><i class="mc-b"></i><i class="mc-w"></i><i class="mc-b"></i></span>
           <b>AI 연습</b>
           <small>난이도를 골라 바로 연습</small>
-          <em>3가지 게임</em>
+          <em>2인 · 다인전 게임</em>
         </button>
       </section>
 
@@ -172,7 +172,7 @@
             <div class="hfn-actions"><button class="ghostbtn" id="btnTgGuide2" type="button">십이장기 방법 보기</button></div>
           </div>
         </div>
-        <p class="hfn-note">돈·쿠폰 없이 전적만 쌓는 게임장입니다. 계정마다 전적이 따로 저장됩니다.</p>
+        <p class="hfn-note">돈·쿠폰 없이 전적만 쌓는 게임장입니다. 계정마다 전적이 따로 저장됩니다 · 다인전은 <b>마이너스 경매 2</b>(3~8인)와 <b>시드 포커</b>(3~6인)를 3~5인 AI로도 연습할 수 있습니다.</p>
       </section>
     </div>
   </section>
@@ -352,6 +352,8 @@
             <span class="wt-spin" aria-hidden="true"></span>
             <b id="gameWaitingText">상대를 기다리는 중…</b>
           </div>
+
+          <div class="roundintro" id="roundIntro" hidden></div>
 
           <div class="board-foot">
             <span><b>선 · 후</b>선이 숨기고, 후는 색만 보고 고릅니다</span>
@@ -537,6 +539,217 @@
 
     <div class="resultcard" id="tgResult" hidden></div>
   </section>
+
+  <!-- ================= 다인전 게임 선택 ================= -->
+  <section class="screen sc-multi" id="scMulti" hidden>
+    <header class="bar">
+      <button class="backbtn" id="multiBack" type="button">← 홈</button>
+      <div class="bar-title"><b>다인전</b><span>여럿이 한 탁에서</span></div>
+      <span class="netpill" id="multiNet">연결 중…</span>
+    </header>
+    <div class="multi-body">
+      <button class="gamecard" id="cardMA" type="button">
+        <span class="gc-art ma-art" aria-hidden="true">
+          <i class="ma-mini-chip"></i><i class="gc-tile neg">-14</i><i class="gc-vs">✕</i><i class="gc-tile neg sub">-15</i>
+        </span>
+        <span class="gc-info">
+          <b>마이너스 경매 2</b>
+          <span class="gc-en">MINUS AUCTION 2</span>
+          <p>3~8인. 1~3명만 남기고 <b>마이너스 타일</b>을 경매로 떠넘깁니다. 연속 숫자는 <b>상쇄</b>, 남은 칩은 <b>플러스 점수</b>.</p>
+          <em>방 만들기 · 참가하기 ›</em>
+        </span>
+      </button>
+      <button class="gamecard" id="cardSP" type="button">
+        <span class="gc-art sp-art" aria-hidden="true">
+          <i class="sp-mini-seed">15</i><i class="sp-mini-seed">8</i><i class="sp-mini-hand">7</i>
+        </span>
+        <span class="gc-info">
+          <b>시드 포커</b>
+          <span class="gc-en">SEED POKER</span>
+          <p>3~6인. 손패 한 장과 <b>공유 시드 3장</b>. 낮은 손패부터 큰 시드를 차례로 받아 <b>총합</b>이 높은 사람이 승리.</p>
+          <em>방 만들기 · 참가하기 ›</em>
+        </span>
+      </button>
+      <div class="gamecard locked" aria-disabled="true">
+        <span class="gc-art soon" aria-hidden="true">＋</span>
+        <span class="gc-info"><b>다음 게임</b><span class="gc-en">COMING SOON</span><p>다인전 게임은 계속 추가됩니다.</p></span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= 다인전 로비 ================= -->
+  <section class="screen sc-mlobby" id="scMLobby" hidden>
+    <header class="bar">
+      <button class="backbtn" id="mlobbyBack" type="button">← 다인전</button>
+      <div class="bar-title"><b id="mlobbyTitle">다인전</b><span>방을 만들거나 참가하세요</span></div>
+      <span class="netpill" id="mlobbyNet">연결 중…</span>
+    </header>
+    <div class="lobby-body">
+      <section class="mkroom">
+        <h2>방 만들기</h2>
+        <label class="field"><span>방 이름</span>
+          <input id="mRoomName" type="text" maxlength="16" placeholder="예: 양평 경매방">
+        </label>
+        <label class="field"><span>비밀번호 <i>(선택)</i></span>
+          <input id="mRoomPw" type="text" maxlength="8" placeholder="없으면 비워두세요" autocomplete="off">
+        </label>
+        <div class="mkcount">
+          <span>인원 <b id="mCountNow">4</b>명 <i id="mCountHint">(3~8명)</i></span>
+          <div class="mkcount-btns" id="mCountBtns"></div>
+        </div>
+        <button class="btn primary big" id="mBtnCreate" type="button">방 만들기</button>
+        <p class="hintline" id="mCreateHint">방을 만들면 친구에게 주소를 보내 함께 할 수 있습니다 · 관전 10명까지</p>
+      </section>
+      <section class="roomlist-wrap">
+        <div class="rl-head"><h2>방 목록</h2><span class="rl-live" id="mRlLive">● 실시간</span></div>
+        <ul class="roomlist" id="mRoomList"></ul>
+        <p class="rl-empty" id="mRlEmpty">아직 열린 방이 없습니다. 첫 방을 만들어 보세요.</p>
+      </section>
+    </div>
+  </section>
+
+  <!-- ================= 다인전 대기실 ================= -->
+  <section class="screen sc-mwait" id="scMWait" hidden>
+    <header class="bar">
+      <button class="backbtn" id="mwaitLeave" type="button">← 나가기</button>
+      <div class="bar-title"><b id="mwaitName">방</b><span id="mwaitMeta">다인전</span></div>
+      <span class="netpill" id="mwaitNet">연결 중…</span>
+    </header>
+    <div class="wait-body mwait-body">
+      <div class="mseats" id="mSeats"></div>
+      <p class="wait-tip" id="mwaitTip">사람을 기다리는 중입니다.</p>
+      <div class="wait-rules" id="mwaitRules"></div>
+      <div class="chatbox" id="chatMWait">
+        <div class="chb-head"><b>채팅</b><span id="chatMWaitWhere">방</span></div>
+        <div class="chb-list" id="chatListMWait"></div>
+        <form class="chb-form" data-chat="mwait" autocomplete="off">
+          <input type="text" maxlength="120" placeholder="메시지 (최대 120자)" aria-label="채팅 메시지">
+          <button type="submit">보내기</button>
+        </form>
+      </div>
+      <div class="wait-foot">
+        <button class="btn ghost" id="mBtnReady" type="button">준비</button>
+        <button class="btn primary big" id="mBtnStart" type="button" hidden>시작</button>
+        <button class="btn ghost" id="mBtnGuide" type="button">게임 방법</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= 마이너스 경매 2 ================= -->
+  <section class="screen sc-ma" id="scMa" hidden>
+    <header class="gbar">
+      <div class="gbar-left">
+        <span class="groom" id="maRoom">마이너스 경매 2</span>
+        <span class="gmode" id="maMode">AI 다인전</span>
+        <span class="gspec" id="maSpec" hidden>👀 0</span>
+      </div>
+      <div class="gbar-mid">
+        <span class="ground" id="maRound">경매 1 / 32</span>
+        <span class="deckpill secret" id="maSecret" title="비공개로 빠진 타일">🎴 시크릿 ?</span>
+      </div>
+      <div class="gbar-right">
+        <button class="ghostbtn" id="maGuide" type="button">게임 방법</button>
+        <button class="iconbtn" id="maSound" type="button" aria-label="효과음">🔊</button>
+        <button class="ghostbtn leavebtn" id="maLeave" type="button">나가기</button>
+      </div>
+    </header>
+    <div class="mamain">
+      <div class="mawrap">
+        <div class="maseats" id="maSeats"></div>
+        <div class="macenter">
+          <div class="matilebox" id="maTileBox"></div>
+          <div class="mapot" id="maPotBox">
+            <span class="mapot-lab">경매장</span>
+            <span class="chipstack" id="maPotStack"></span>
+            <b id="maPotNum">0</b>
+            <span class="mapot-sub" id="maPotSub">칩</span>
+          </div>
+          <div class="maturn" id="maTurnTx">경매를 준비하는 중…</div>
+        </div>
+        <div class="maactions" id="maActions"></div>
+        <div class="board-foot ma-foot">
+          <span><b>패스</b>내 칩 1개를 경매장에</span>
+          <span><b>낙찰</b>경매장 칩 전부 + 타일</span>
+          <span><b>상쇄</b>연속 숫자는 0에 가까운 한 장만</span>
+          <span><b>점수</b>반영 타일 합 + 남은 칩</span>
+        </div>
+      </div>
+      <aside class="gside">
+        <section class="logpanel">
+          <div class="lp-head"><span>경매 기록</span><em id="maNote">낙찰자 · 가격</em></div>
+          <div class="lp-list" id="maLog"></div>
+        </section>
+        <section class="chatbox side" id="chatMa">
+          <div class="chb-head"><b>채팅</b><span id="chatMaWhere">방</span></div>
+          <div class="chb-list" id="chatListMa"></div>
+          <form class="chb-form" data-chat="ma" autocomplete="off">
+            <input type="text" maxlength="120" placeholder="메시지" aria-label="채팅 메시지">
+            <button type="submit">보내기</button>
+          </form>
+        </section>
+      </aside>
+      <div class="mafx" id="maFxLayer" aria-hidden="true"></div>
+    </div>
+    <div class="resultcard" id="maResultCard" hidden></div>
+  </section>
+
+  <!-- ================= 시드 포커 ================= -->
+  <section class="screen sc-sp" id="scSp" hidden>
+    <header class="gbar">
+      <div class="gbar-left">
+        <span class="groom" id="spRoom">시드 포커</span>
+        <span class="gmode" id="spMode">AI 다인전</span>
+        <span class="gspec" id="spSpec" hidden>👀 0</span>
+      </div>
+      <div class="gbar-mid">
+        <span class="ground" id="spRound">라운드 1 / 5</span>
+        <span class="deckpill" id="spDeck">덱 15장</span>
+      </div>
+      <div class="gbar-right">
+        <button class="ghostbtn" id="spGuide" type="button">게임 방법</button>
+        <button class="iconbtn" id="spSound" type="button" aria-label="효과음">🔊</button>
+        <button class="ghostbtn leavebtn" id="spLeave" type="button">나가기</button>
+      </div>
+    </header>
+    <div class="spmain">
+      <div class="spwrap">
+        <div class="spseats" id="spSeats"></div>
+        <div class="spcenter">
+          <div class="spseeds" id="spSeeds"></div>
+          <div class="sppot" id="spPotBox">
+            <span class="sppot-lab">POT</span>
+            <span class="chipstack" id="spPotStack"></span>
+            <b id="spPotNum">0</b>
+          </div>
+          <div class="spme" id="spMeBox"></div>
+          <div class="spturn" id="spTurnTx">카드를 나누는 중…</div>
+        </div>
+        <div class="spactions" id="spActions"></div>
+        <div class="board-foot sp-foot">
+          <span><b>손패</b>1~15 한 장</span>
+          <span><b>시드</b>최대 3장 · 높은 순</span>
+          <span><b>매칭</b>낮은 손패부터 큰 시드</span>
+          <span><b>승리</b>손패 + 시드 총합</span>
+        </div>
+      </div>
+      <aside class="gside">
+        <section class="logpanel">
+          <div class="lp-head"><span>라운드 기록</span><em id="spNote">결정 · 베팅 · 결과</em></div>
+          <div class="lp-list" id="spLog"></div>
+        </section>
+        <section class="chatbox side" id="chatSp">
+          <div class="chb-head"><b>채팅</b><span id="chatSpWhere">방</span></div>
+          <div class="chb-list" id="chatListSp"></div>
+          <form class="chb-form" data-chat="sp" autocomplete="off">
+            <input type="text" maxlength="120" placeholder="메시지" aria-label="채팅 메시지">
+            <button type="submit">보내기</button>
+          </form>
+        </section>
+      </aside>
+      <div class="spfx" id="spFxLayer" aria-hidden="true"></div>
+    </div>
+    <div class="resultcard" id="spResultCard" hidden></div>
+  </section>
 </div>
 
 <!-- ================= 게임 결과 ================= -->
@@ -647,25 +860,99 @@
   </div>
 </div>
 
-<!-- ================= 다인전 준비 중 ================= -->
-<div class="modal" id="modalMulti" hidden>
-  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="multiTitle">
+<!-- ================= 마이너스 경매 2 결과 ================= -->
+<div class="modal" id="modalMaResult" hidden>
+  <div class="sheet result-sheet" role="dialog" aria-modal="true" aria-labelledby="maResTitle">
+    <div class="result-hero ma-res-hero" id="maResHero">
+      <span class="rh-badge" id="maResBadge">1위</span>
+      <b id="maResTitle">-24점</b>
+      <span class="rh-sub" id="maResSub">3인 · 32경매</span>
+    </div>
+    <div class="result-body" id="maResBody"></div>
+    <div class="rowbtns">
+      <button class="btn ghost" id="maResReview" type="button">복기 보기</button>
+      <button class="btn ghost" id="maResHome" type="button">홈으로</button>
+      <button class="btn primary" id="maResAgain" type="button">다시 하기</button>
+    </div>
+  </div>
+</div>
+
+<!-- ================= 마이너스 경매 2 튜토리얼 ================= -->
+<div class="modal" id="modalMaTuto" hidden>
+  <div class="sheet wide tutosheet" role="dialog" aria-modal="true" aria-labelledby="maTutoTitle">
     <div class="sheet-head">
-      <h2 id="multiTitle">다인전</h2>
-      <button class="xbtn" data-close="modalMulti" type="button" aria-label="닫기">✕</button>
+      <h2 id="maTutoTitle">마이너스 경매 2, 이렇게 합니다</h2>
+      <span class="st-nick" id="maTutoStep">1 / 5</span>
+      <button class="xbtn" id="maTutoX" type="button" aria-label="닫기">✕</button>
     </div>
-    <div class="sheet-body">
-      <div class="soon-panel">
-        <span class="soon-art" aria-hidden="true">🃏</span>
-        <b>준비 중</b>
-        <p>곧 새로운 다인전 게임이 추가됩니다.</p>
-        <span class="soon-sub">지금은 <b>1대1 흑과 백</b>과 <b>AI 연습</b>을 즐길 수 있습니다.</span>
-      </div>
+    <div class="sheet-body tuto-body" id="maTutoBody"></div>
+    <div class="tuto-foot">
+      <div class="tuto-dots" id="maTutoDots"></div>
       <div class="rowbtns">
-        <button class="btn ghost" data-close="modalMulti" type="button">닫기</button>
-        <button class="btn primary" id="multiDuel" type="button">1대1 하러 가기</button>
+        <button class="btn ghost" id="maTutoSkip" type="button">건너뛰기</button>
+        <button class="btn ghost" id="maTutoPrev" type="button">이전</button>
+        <button class="btn primary" id="maTutoNext" type="button">다음</button>
       </div>
     </div>
+  </div>
+</div>
+
+<!-- ================= 마이너스 경매 2 게임 방법 ================= -->
+<div class="modal" id="modalMaGuide" hidden>
+  <div class="sheet wide" role="dialog" aria-modal="true" aria-labelledby="maGuideTitle">
+    <div class="sheet-head">
+      <h2 id="maGuideTitle">마이너스 경매 2 게임 방법</h2>
+      <button class="xbtn" data-close="modalMaGuide" type="button" aria-label="닫기">✕</button>
+    </div>
+    <div class="sheet-body" id="maGuideBody"></div>
+  </div>
+</div>
+
+<!-- ================= 시드 포커 결과 ================= -->
+<div class="modal" id="modalSpResult" hidden>
+  <div class="sheet result-sheet" role="dialog" aria-modal="true" aria-labelledby="spResTitle">
+    <div class="result-hero sp-res-hero" id="spResHero">
+      <span class="rh-badge" id="spResBadge">우승</span>
+      <b id="spResTitle">42칩</b>
+      <span class="rh-sub" id="spResSub">5라운드</span>
+    </div>
+    <div class="result-body" id="spResBody"></div>
+    <div class="rowbtns">
+      <button class="btn ghost" id="spResReview" type="button">복기 보기</button>
+      <button class="btn ghost" id="spResHome" type="button">홈으로</button>
+      <button class="btn primary" id="spResAgain" type="button">다시 하기</button>
+    </div>
+  </div>
+</div>
+
+<!-- ================= 시드 포커 튜토리얼 ================= -->
+<div class="modal" id="modalSpTuto" hidden>
+  <div class="sheet wide tutosheet" role="dialog" aria-modal="true" aria-labelledby="spTutoTitle">
+    <div class="sheet-head">
+      <h2 id="spTutoTitle">시드 포커, 이렇게 합니다</h2>
+      <span class="st-nick" id="spTutoStep">1 / 5</span>
+      <button class="xbtn" id="spTutoX" type="button" aria-label="닫기">✕</button>
+    </div>
+    <div class="sheet-body tuto-body" id="spTutoBody"></div>
+    <div class="tuto-foot">
+      <div class="tuto-dots" id="spTutoDots"></div>
+      <div class="rowbtns">
+        <button class="btn ghost" id="spTutoSkip" type="button">건너뛰기</button>
+        <button class="btn ghost" id="spTutoPrev" type="button">이전</button>
+        <button class="btn primary" id="spTutoNext" type="button">다음</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ================= 시드 포커 게임 방법 ================= -->
+<div class="modal" id="modalSpGuide" hidden>
+  <div class="sheet wide" role="dialog" aria-modal="true" aria-labelledby="spGuideTitle">
+    <div class="sheet-head">
+      <h2 id="spGuideTitle">시드 포커 게임 방법</h2>
+      <button class="xbtn" data-close="modalSpGuide" type="button" aria-label="닫기">✕</button>
+    </div>
+    <div class="sheet-body" id="spGuideBody"></div>
   </div>
 </div>
 
@@ -820,13 +1107,15 @@
 
 <div class="toast" id="toast"></div>
 
-<script src="mqtt.min.js?v=20261214a19"></script>
-<script src="mqtt-stub.js?v=20261214a19"></script>
-<script src="bw.js?v=20261214a19"></script>
-<script src="s12.js?v=20261214a19"></script>
-<script src="dp.js?v=20261214a19"></script>
-<script src="accounts.js?v=20261214a19"></script>
-<script src="net.js?v=20261214a19"></script>
-<script src="app.js?v=20261214a19"></script>
+<script src="mqtt.min.js?v=20261214a20"></script>
+<script src="mqtt-stub.js?v=20261214a20"></script>
+<script src="bw.js?v=20261214a20"></script>
+<script src="s12.js?v=20261214a20"></script>
+<script src="dp.js?v=20261214a20"></script>
+<script src="ma.js?v=20261214a20"></script>
+<script src="sp.js?v=20261214a20"></script>
+<script src="accounts.js?v=20261214a20"></script>
+<script src="net.js?v=20261214a20"></script>
+<script src="app.js?v=20261214a20"></script>
 </body>
 </html>
