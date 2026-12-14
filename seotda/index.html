@@ -7,24 +7,54 @@
 <title>섯다 · 멀티 대전</title>
 <meta name="description" content="링크만 열면 바로 함께 하는 실시간 멀티 섯다 — 2장 패방 · 3장 패방 · AI 연습">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2312240f'/%3E%3Ctext x='32' y='45' font-size='32' font-weight='900' text-anchor='middle' fill='%23e9c877' font-family='serif'%3E%E7%87%BB%3C/text%3E%3C/svg%3E">
-<link rel="stylesheet" href="styles.css?v=20261214b4">
+<link rel="stylesheet" href="styles.css?v=20261214c1">
 </head>
 <body>
 <div id="app">
 
-  <!-- ================= 닉네임 ================= -->
+  <!-- ================= 계정 (로그인 · 새 계정) ================= -->
   <section class="screen sc-nick" id="scNick" hidden>
-    <div class="nickwrap">
+    <div class="nickwrap acctwrap">
       <div class="brandbig">
         <span class="bb-main">섯다</span>
         <span class="bb-sub">SEOTDA · 실시간 멀티 대전</span>
       </div>
-      <p class="nicklead">닉네임을 정하면 바로 홈으로 들어갑니다.</p>
-      <div class="nickform">
-        <input id="nickInput" type="text" maxlength="10" placeholder="닉네임 (2~10자)" autocomplete="off" aria-label="닉네임">
-        <button id="nickGo" class="btn primary big" type="button">들어가기</button>
+      <p class="nicklead" id="acctLead">계정으로 로그인하면 쩐·통장·전적이 계정에 쌓입니다.</p>
+
+      <div class="acct-card">
+        <div class="acct-tabs" id="acctTabs">
+          <button type="button" data-tab="login" class="on">로그인</button>
+          <button type="button" data-tab="create">계정 만들기</button>
+        </div>
+        <label class="field">
+          <span>닉네임</span>
+          <input id="nickInput" type="text" maxlength="10" placeholder="닉네임 (2~10자)" autocomplete="username" aria-label="닉네임">
+        </label>
+        <label class="field">
+          <span>비밀번호</span>
+          <input id="acctPw" type="password" maxlength="40" placeholder="비밀번호 (4자 이상)" autocomplete="current-password" aria-label="비밀번호">
+        </label>
+        <label class="field" id="acctPw2Field" hidden>
+          <span>비밀번호 확인</span>
+          <input id="acctPw2" type="password" maxlength="40" placeholder="한 번 더 입력" autocomplete="new-password" aria-label="비밀번호 확인">
+        </label>
+        <p class="nickerr" id="nickErr" role="alert"></p>
+        <button id="nickGo" class="btn primary big" type="button">로그인</button>
+
+        <div class="acct-others" id="acctOthers" hidden>
+          <div class="ao-head">이 기기의 계정</div>
+          <div class="ao-list" id="acctList"></div>
+          <p class="ao-note">닉네임을 누르면 비밀번호만 넣고 바로 로그인할 수 있습니다.</p>
+        </div>
       </div>
-      <p class="nickerr" id="nickErr" role="alert"></p>
+
+      <p class="acct-note" id="acctMigrateNote" hidden>이 기기에 저장돼 있던 <b>닉네임·쩐·통장·전적</b>이 첫 계정으로 그대로 이어집니다.</p>
+      <p class="acct-note">계정은 <b>이 브라우저에만</b> 저장되고, 비밀번호는 <b>SHA-256 해시</b>로만 남습니다.<br>
+        다른 기기로 옮기려면 로그인 뒤 <b>저장 코드</b>를 쓰세요.</p>
+      <div class="acct-links">
+        <button class="linkbtn" id="acctRestore" type="button">저장 코드로 계정 복원</button>
+        <a class="linkbtn" href="../minigame/">미니게임 바로가기 ›</a>
+      </div>
     </div>
   </section>
 
@@ -37,7 +67,7 @@
       </div>
       <div class="home-me">
         <span class="me-nick" id="homeNick">—</span>
-        <button class="linkbtn" id="btnChangeNick" type="button">변경</button>
+        <button class="linkbtn" id="btnChangeNick" type="button">계정 ▾</button>
       </div>
       <div class="home-tools">
         <span class="netpill" id="netPill">연결 중…</span>
@@ -48,6 +78,7 @@
         <button class="ghostbtn" id="btnRules" type="button">족보표</button>
         <button class="ghostbtn" id="btnTuto" type="button">게임 방법</button>
         <button class="ghostbtn" id="btnSaveCode" type="button">저장 코드</button>
+        <a class="ghostbtn" href="../minigame/">미니게임</a>
       </div>
     </header>
 
@@ -484,6 +515,17 @@
 
 <div class="toast" id="toast"></div>
 
+<!-- 계정 관리 -->
+<div class="modal" id="modalAccount" hidden>
+  <div class="sheet acctsheet" role="dialog" aria-modal="true" aria-labelledby="acctTitle">
+    <div class="sheet-head">
+      <h2 id="acctTitle">내 계정</h2>
+      <button class="xbtn" data-close="modalAccount" type="button" aria-label="닫기">✕</button>
+    </div>
+    <div class="sheet-body" id="accountBody"></div>
+  </div>
+</div>
+
 <!-- 채팅 (대기실·게임) -->
 <div class="chatdock" id="chatDock" data-open="0">
   <button class="chatfab" id="chatFab" type="button" aria-label="채팅 열기">
@@ -548,10 +590,11 @@
   </div>
 </div>
 
-<script src="mqtt.min.js?v=20261214b4"></script>
-<script src="cards.js?v=20261214b4"></script>
-<script src="engine.js?v=20261214b4"></script>
-<script src="net.js?v=20261214b4"></script>
-<script src="app.js?v=20261214b4"></script>
+<script src="mqtt.min.js?v=20261214c1"></script>
+<script src="accounts.js?v=20261214c1"></script>
+<script src="cards.js?v=20261214c1"></script>
+<script src="engine.js?v=20261214c1"></script>
+<script src="net.js?v=20261214c1"></script>
+<script src="app.js?v=20261214c1"></script>
 </body>
 </html>

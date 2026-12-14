@@ -24,12 +24,19 @@
   /* ---------------------------------------------------------
      저장
      --------------------------------------------------------- */
-  const WKEY = 'seotda.v3';
+  const WKEY_LEGACY = 'seotda.v3';
+  const MIG_KEY = 'seotda.migrated.v1';
+  const Store = window.AccountKit.store({ accountsKey: 'seotda.accounts.v1', sessionKey: 'seotda.session.v1', minPw: 4 });
+  let ACC = null;
+  let WKEY = WKEY_LEGACY;
   const DEF = { nick: '', chips: 20000, bank: 0, wins: 0, losses: 0, draws: 0, muted: false, mode: 2, aiCount: 2, usedCoupons: [], aiRoster: [], aiSent: 0, aiRating: 1000, aiHist: [], recentAi: [], stats: null, tutoSeen: false, chatOpen: null };
   let W = loadWallet();
-  if (!W.stats) W.stats = normStats(null, W);
   /* 전적의 기준은 stats — 예전 승·패 카운터는 통계와 같은 숫자로 맞춰 둔다 */
-  W.wins = W.stats.wins; W.losses = W.stats.losses; W.draws = W.stats.draws;
+  function applyWalletState() {
+    if (!W.stats) W.stats = normStats(null, W);
+    W.wins = W.stats.wins; W.losses = W.stats.losses; W.draws = W.stats.draws;
+  }
+  applyWalletState();
 
   /* ---- 내 전적 통계 (localStorage 영구 저장) ---- */
   function emptyStats() {
@@ -236,30 +243,216 @@
   /* ---------------------------------------------------------
      닉네임 / 홈
      --------------------------------------------------------- */
-  function goNick(edit) {
-    nickEditing = !!edit;
-    go('scNick');
-    const inp = $('#nickInput');
-    inp.value = W.nick || '';
-    $('#nickErr').textContent = '';
-    setTimeout(() => inp.focus(), 60);
+  /* ---------------------------------------------------------
+     계정 — 로컬 계정(자동 로그인 · 전환 · 로그아웃)
+     --------------------------------------------------------- */
+  let acctTab = 'login';
+  const WKEY_OF = (id) => 'seotda.v3.' + id;
+
+  function readRaw(key) {
+    try { return JSON.parse(localStorage.getItem(key) || 'null'); } catch (e) { return null; }
+  }
+  function legacyWallet() { const w = readRaw(WKEY_LEGACY); return w && typeof w === 'object' ? w : null; }
+  function legacyHasData() {
+    const w = legacyWallet();
+    if (!w) return false;
+    return !!(w.nick || (w.stats && w.stats.played) || Number(w.bank) > 0
+      || (Number.isFinite(Number(w.chips)) && Number(w.chips) !== DEF.chips)
+      || (Array.isArray(w.usedCoupons) && w.usedCoupons.length));
+  }
+  function migrationDone() {
+    try { return !!localStorage.getItem(MIG_KEY); } catch (e) { return true; }
   }
 
-  function validateNick(raw) {
-    const v = String(raw || '').trim().replace(/\s+/g, ' ');
-    if (v.length < 2) return { err: '닉네임은 2자 이상으로 정해 주세요.' };
-    if (v.length > 10) return { err: '닉네임은 10자까지 가능합니다.' };
-    return { nick: v };
-  }
-
-  function submitNick() {
-    const r = validateNick($('#nickInput').value);
-    if (r.err) { $('#nickErr').textContent = r.err; return; }
-    W.nick = r.nick;
-    saveWallet();
+  /** 계정 지갑을 W 로 올린다 */
+  function openAccountWallet(acc) {
+    ACC = acc;
+    WKEY = WKEY_OF(acc.id);
+    W = loadWallet();
+    applyWalletState();
+    if (!W.nick) W.nick = acc.nick;
     Net.setNick(W.nick);
-    goHome();
-    if (!nickEditing && !W.tutoSeen) setTimeout(() => openTuto(0), 400);
+    return W;
+  }
+
+  /** 첫 계정에 기존(닉네임 시절) 쩐·통장·전적을 그대로 옮긴다 */
+  function migrateLegacyTo(acc) {
+    if (migrationDone()) return false;
+    if (Store.list().length > 1) return false;
+    const w = legacyWallet();
+    if (!w || !legacyHasData()) return false;
+    try {
+      localStorage.setItem(WKEY_OF(acc.id), JSON.stringify(w));
+      localStorage.setItem(MIG_KEY, acc.id);
+    } catch (e) { return false; }
+    return true;
+  }
+
+  function goNick() {
+    const list = Store.list();
+    let wanted = null;
+    try { wanted = sessionStorage.getItem('seotda.acctTab'); } catch (e) { wanted = null; }
+    if (wanted === 'create' || wanted === 'login') {
+      acctTab = wanted;
+      try { sessionStorage.removeItem('seotda.acctTab'); } catch (e) { /* ignore */ }
+    } else if (!list.length) {
+      acctTab = 'create';
+    } else {
+      acctTab = 'login';
+    }
+    go('scNick');
+    renderAccountScreen();
+    const inp = $('#nickInput');
+    const legacy = legacyWallet();
+    if (inp) inp.value = (ACC && ACC.nick) || (legacy && legacy.nick) || inp.value || '';
+    const pw = $('#acctPw'); if (pw) pw.value = '';
+    const pw2 = $('#acctPw2'); if (pw2) pw2.value = '';
+    setNickErr('');
+    setTimeout(() => {
+      const f = (acctTab === 'login' && inp && inp.value) ? pw : inp;
+      if (f) f.focus();
+    }, 70);
+  }
+
+  function renderAccountScreen() {
+    const list = Store.list();
+    $$('#acctTabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === acctTab));
+    $('#acctPw2Field').hidden = acctTab !== 'create';
+    $('#nickGo').textContent = acctTab === 'create' ? '계정 만들기' : '로그인';
+    $('#acctLead').textContent = acctTab === 'create'
+      ? '닉네임과 비밀번호만 정하면 바로 시작합니다.'
+      : '계정으로 로그인하면 쩐·통장·전적이 계정에 쌓입니다.';
+    $('#acctPw').setAttribute('autocomplete', acctTab === 'create' ? 'new-password' : 'current-password');
+    const others = $('#acctOthers');
+    const box = $('#acctList');
+    if (list.length) {
+      others.hidden = false;
+      box.innerHTML = list.map((a) => `<button type="button" data-id="${escapeHTML(a.id)}" data-nick="${escapeHTML(a.nick)}">${escapeHTML(a.nick)}${a.current ? ' · 사용 중' : ''}</button>`).join('');
+      [...box.querySelectorAll('button')].forEach((b) => {
+        b.onclick = () => {
+          acctTab = 'login';
+          renderAccountScreen();
+          $('#nickInput').value = b.dataset.nick;
+          $('#acctPw').value = '';
+          setNickErr('');
+          $('#acctPw').focus();
+        };
+      });
+    } else {
+      others.hidden = true;
+      box.innerHTML = '';
+    }
+    const note = $('#acctMigrateNote');
+    if (note) note.hidden = !(Store.list().length === 0 && legacyHasData() && !migrationDone());
+    setNickErr('');
+  }
+
+  function setNickErr(text, ok) {
+    const el = $('#nickErr');
+    if (!el) return;
+    el.textContent = text || '';
+    el.classList.toggle('ok', !!ok);
+  }
+
+  async function submitNick() {
+    const nick = $('#nickInput').value;
+    const pw = $('#acctPw').value;
+    const btn = $('#nickGo');
+    if (btn) btn.disabled = true;
+    try {
+      if (acctTab === 'create') {
+        if ($('#acctPw2').value !== pw) { setNickErr('비밀번호 확인이 맞지 않습니다.'); return; }
+        const r = await Store.create(nick, pw);
+        if (r.err) { setNickErr(r.err); return; }
+        const migrated = migrateLegacyTo(r.account);
+        try { sessionStorage.setItem('seotda.justCreated', migrated ? 'migrated' : 'created'); } catch (e) { /* ignore */ }
+        location.reload();
+        return;
+      }
+      const r = await Store.login(nick, pw);
+      if (r.err) { setNickErr(r.err); return; }
+      location.reload();
+    } catch (e) {
+      setNickErr('계정 처리 중 문제가 생겼습니다: ' + (e && e.message ? e.message : e));
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  }
+
+  function openAccountModal() {
+    if (!ACC) { goNick(); return; }
+    const list = Store.list();
+    const body = $('#accountBody');
+    const st = statsOf();
+    body.innerHTML = `
+      <div class="acc-me">
+        <span class="am-av">👤</span>
+        <span class="am-info"><b class="am-nm">${escapeHTML(ACC.nick)}</b>
+          <span class="am-sub">손에 든 쩐 ${fmt(W.chips)} · 통장 ${fmt(bankVal())} · ${st.played}판</span></span>
+      </div>
+      <label class="field"><span>닉네임 변경</span>
+        <div class="rename-row">
+          <input id="accRename" type="text" maxlength="10" value="${escapeHTML(W.nick || ACC.nick)}" aria-label="새 닉네임">
+          <button class="btn ghost" id="accRenameGo" type="button">저장</button>
+        </div>
+      </label>
+      <div class="acc-list">
+        <div class="ao-head">이 기기의 계정 ${list.length}개</div>
+        ${list.map((a) => `<div class="acc-row">
+          <b>${escapeHTML(a.nick)}</b>
+          ${a.current ? '<span class="acc-cur">사용 중</span>' : `<button type="button" data-switch="${escapeHTML(a.id)}">전환</button>`}
+          <span class="dim">${fmtAtShort(a.seen)}</span>
+        </div>`).join('')}
+      </div>
+      <div class="acc-actions">
+        <button class="btn ghost" id="accSave" type="button">저장 코드 내보내기 / 불러오기</button>
+        <button class="btn ghost" id="accNew" type="button">새 계정 만들기</button>
+        <button class="btn ghost" id="accLogout" type="button">로그아웃</button>
+      </div>`;
+    openModal('modalAccount');
+    const renameGo = $('#accRenameGo');
+    if (renameGo) renameGo.onclick = () => {
+      const r = Store.rename(ACC.id, $('#accRename').value);
+      if (r.err) { toast(r.err, true); return; }
+      ACC = Store.get(ACC.id);
+      W.nick = ACC.nick;
+      saveWallet();
+      Net.setNick(W.nick);
+      renderHome();
+      openAccountModal();
+      toast('닉네임을 바꿨습니다: ' + ACC.nick);
+    };
+    [...body.querySelectorAll('[data-switch]')].forEach((b) => {
+      b.onclick = () => {
+        const a = Store.get(b.dataset.switch);
+        if (!a) return;
+        saveWallet();
+        Store.touch(a);
+        location.reload();
+      };
+    });
+    const saveBtn = $('#accSave');
+    if (saveBtn) saveBtn.onclick = () => { closeModal('modalAccount'); openSaveCode(); };
+    const logoutBtn = $('#accLogout');
+    if (logoutBtn) logoutBtn.onclick = () => {
+      saveWallet();
+      Store.logout();
+      location.reload();
+    };
+    const newBtn = $('#accNew');
+    if (newBtn) newBtn.onclick = () => {
+      saveWallet();
+      Store.logout();
+      try { sessionStorage.setItem('seotda.acctTab', 'create'); } catch (e) { /* ignore */ }
+      location.reload();
+    };
+  }
+
+  function fmtAtShort(ts) {
+    if (!ts) return '';
+    const d = new Date(ts);
+    const p = (n) => String(n).padStart(2, '0');
+    return `${d.getMonth() + 1}/${d.getDate()} ${p(d.getHours())}:${p(d.getMinutes())}`;
   }
 
   function goHome() {
@@ -4925,11 +5118,13 @@
   function packSave() {
     const obj = {
       v: 1, t: Date.now(),
-      n: W.nick || '', c: Math.round(W.chips), b: Math.round(bankVal()),
+      n: (ACC && ACC.nick) || W.nick || '', c: Math.round(W.chips), b: Math.round(bankVal()),
       w: W.wins | 0, l: W.losses | 0, d: W.draws | 0,
       uc: W.usedCoupons || [], st: statsOf(),
       as: W.aiSent | 0, ar: W.aiRating | 0, ah: W.aiHist || [], ra: W.recentAi || [], ro: W.aiRoster || [],
       mo: W.mode, ac: W.aiCount,
+      /* 계정 정보 — 다른 기기에서 같은 계정으로 이어서 로그인할 수 있게 */
+      s: ACC ? ACC.salt : '', h: ACC ? ACC.hash : '',
     };
     const bodyTxt = b64enc(JSON.stringify(obj));
     return 'SD1-' + bodyTxt + '-' + fnv1a(bodyTxt);
@@ -4955,6 +5150,8 @@
     return {
       data: {
         nick: nick.slice(0, 10),
+        salt: typeof obj.s === 'string' ? obj.s : '',
+        hash: typeof obj.h === 'string' ? obj.h : '',
         chips, bank,
         wins: Math.max(0, num(obj.w, 0)), losses: Math.max(0, num(obj.l, 0)), draws: Math.max(0, num(obj.d, 0)),
         usedCoupons: Array.isArray(obj.uc) ? obj.uc.filter((c) => typeof c === 'string').slice(0, 50) : [],
@@ -4979,16 +5176,23 @@
 
   function openSaveCode() {
     const out = $('#saveOut');
-    if (out) out.value = packSave();
+    const hasAcct = !!ACC;
+    if (out) {
+      out.value = hasAcct ? packSave() : '';
+      out.disabled = !hasAcct;
+      out.placeholder = hasAcct ? '' : '로그인하면 내 저장 코드가 표시됩니다.';
+    }
+    const copyBtn = $('#saveCopy');
+    if (copyBtn) copyBtn.disabled = !hasAcct;
     const inp = $('#saveIn');
     if (inp) inp.value = '';
-    setSaveMsg('');
+    setSaveMsg(hasAcct ? '' : '로그인 없이도, 아래에 저장 코드를 붙여넣고 불러오면 계정을 되살릴 수 있습니다.');
     openModal('modalSave');
   }
 
   async function copySaveCode() {
     const out = $('#saveOut');
-    if (!out) return;
+    if (!out || !ACC) { setSaveMsg('먼저 로그인해 주세요.', true); return; }
     const code = out.value || packSave();
     out.value = code;
     try {
@@ -5001,20 +5205,47 @@
     }
   }
 
+  /** 코드에 담긴 지갑 정보를 W 모양으로 만든다 */
+  function walletFromSave(d) {
+    return Object.assign({}, DEF, {
+      chips: d.chips, bank: d.bank,
+      wins: d.wins, losses: d.losses, draws: d.draws,
+      usedCoupons: d.usedCoupons, stats: d.stats,
+      aiSent: d.aiSent, aiRating: d.aiRating,
+      aiHist: d.aiHist, recentAi: d.recentAi, aiRoster: d.aiRoster,
+      mode: d.mode, aiCount: d.aiCount,
+    });
+  }
+
   function importSaveCode() {
     const inp = $('#saveIn');
     const r = unpackSave(inp ? inp.value : '');
     if (r.err) { setSaveMsg(r.err, true); return; }
     const d = r.data;
-    W.nick = d.nick;
-    W.chips = d.chips;
-    W.bank = d.bank;
-    W.wins = d.wins; W.losses = d.losses; W.draws = d.draws;
-    W.usedCoupons = d.usedCoupons;
-    W.stats = d.stats;
-    W.aiSent = d.aiSent; W.aiRating = d.aiRating;
-    W.aiHist = d.aiHist; W.recentAi = d.recentAi; W.aiRoster = d.aiRoster;
-    W.mode = d.mode; W.aiCount = d.aiCount;
+    /* 로그인 전: 코드에 계정 정보가 있으면 그 계정을 이 기기에 만들고 바로 로그인 */
+    if (!ACC) {
+      if (!d.salt || !d.hash) {
+        setSaveMsg('먼저 계정을 만들거나 로그인한 뒤 저장 코드를 불러와 주세요. (예전 코드에는 계정 정보가 없습니다)', true);
+        return;
+      }
+      const ad = Store.adopt({ n: d.nick, s: d.salt, h: d.hash });
+      if (ad.err) { setSaveMsg(ad.err, true); return; }
+      if (ad.created) {
+        try {
+          localStorage.setItem(WKEY_OF(ad.account.id), JSON.stringify(Object.assign(walletFromSave(d), { nick: ad.account.nick })));
+          localStorage.setItem(MIG_KEY, ad.account.id);
+        } catch (e) { /* ignore */ }
+      }
+      location.reload();
+      return;
+    }
+    /* 로그인 후: 지금 계정에 지갑을 적용. 닉네임이 다르면 닉네임도 맞춘다 */
+    if (d.nick && d.nick !== ACC.nick) {
+      const rn = Store.rename(ACC.id, d.nick);
+      if (rn.ok) ACC = Store.get(ACC.id);
+    }
+    W = Object.assign({}, DEF, walletFromSave(d), { nick: (ACC && ACC.nick) || d.nick });
+    applyWalletState();
     saveWallet();
     Net.setNick(W.nick);
     closeModal('modalSave');
@@ -6012,8 +6243,23 @@
      --------------------------------------------------------- */
   function bind() {
     $('#nickGo').onclick = submitNick;
-    $('#nickInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') submitNick(); });
-    $('#btnChangeNick').onclick = () => goNick(true);
+    ['#nickInput', '#acctPw', '#acctPw2'].forEach((id) => {
+      const el = $(id);
+      if (el) el.addEventListener('keydown', (e) => { if (e.key === 'Enter') submitNick(); });
+    });
+    const acctTabs = $('#acctTabs');
+    if (acctTabs) acctTabs.addEventListener('click', (e) => {
+      const b = e.target.closest('button[data-tab]');
+      if (!b) return;
+      acctTab = b.dataset.tab;
+      $('#acctPw2').value = '';
+      renderAccountScreen();
+      const f = acctTab === 'create' ? $('#nickInput') : ($('#nickInput').value ? $('#acctPw') : $('#nickInput'));
+      if (f) f.focus();
+    });
+    $('#btnChangeNick').onclick = openAccountModal;
+    const restoreBtn = $('#acctRestore');
+    if (restoreBtn) restoreBtn.onclick = () => openSaveCode();
     $('#btnCopyUrl').onclick = async () => {
       const url = 'https://kaybo0526.github.io/pickle--/seotda/';
       try {
@@ -6164,12 +6410,22 @@
       },
     });
 
-    if (W.nick) {
-      Net.setNick(W.nick);
+    const cur = Store.current();
+    if (cur) {
+      openAccountWallet(cur);
+      let just = null;
+      try { just = sessionStorage.getItem('seotda.justCreated'); } catch (e) { just = null; }
+      if (just) {
+        try { sessionStorage.removeItem('seotda.justCreated'); } catch (e) { /* ignore */ }
+        setTimeout(() => {
+          if (just === 'migrated') toast('계정을 만들었습니다 — 기존 쩐·통장·전적을 그대로 이어받았습니다');
+          else toast(ACC.nick + ' 계정을 만들었습니다. 즐기세요!');
+        }, 500);
+      }
       goHome();
       Net.connect();
     } else {
-      goNick(false);
+      goNick();
     }
     requestAnimationFrame(tickLoop);
     setInterval(emberLoop, 270);

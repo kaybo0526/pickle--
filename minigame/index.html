@@ -1,0 +1,483 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0a0f0d">
+<title>미니게임 · 흑과 백</title>
+<meta name="description" content="계정으로 전적을 쌓는 미니게임 — 1대1 실시간 흑과 백, AI 연습. 링크만 열면 바로 시작.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%23f4efe2'/%3E%3Cpath d='M32 2a30 30 0 0 1 0 60z' fill='%23141719'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="styles.css?v=20261214a1">
+</head>
+<body>
+<div id="app">
+
+  <!-- ================= 계정 (로그인 · 새 계정) ================= -->
+  <section class="screen sc-account" id="scAccount" hidden>
+    <div class="acct-wrap">
+      <div class="brandbig">
+        <span class="bb-main">미니게임</span>
+        <span class="bb-sub">MINIGAME · 흑과 백</span>
+      </div>
+      <p class="acct-lead" id="acctLead">계정으로 로그인하면 전적이 계정에 쌓입니다.</p>
+
+      <div class="acct-card">
+        <div class="acct-tabs" id="acctTabs">
+          <button type="button" data-tab="login" class="on">로그인</button>
+          <button type="button" data-tab="create">계정 만들기</button>
+        </div>
+        <label class="field">
+          <span>닉네임</span>
+          <input id="acctNick" type="text" maxlength="10" placeholder="닉네임 (2~10자)" autocomplete="username" aria-label="닉네임">
+        </label>
+        <label class="field">
+          <span>비밀번호</span>
+          <input id="acctPw" type="password" maxlength="40" placeholder="비밀번호 (4자 이상)" autocomplete="current-password" aria-label="비밀번호">
+        </label>
+        <label class="field" id="acctPw2Field" hidden>
+          <span>비밀번호 확인</span>
+          <input id="acctPw2" type="password" maxlength="40" placeholder="한 번 더 입력" autocomplete="new-password" aria-label="비밀번호 확인">
+        </label>
+        <p class="acct-err" id="acctErr" role="alert"></p>
+        <button class="btn primary big" id="acctGo" type="button">로그인</button>
+
+        <div class="acct-others" id="acctOthers" hidden>
+          <div class="ao-head">이 기기의 계정</div>
+          <div class="ao-list" id="acctList"></div>
+          <p class="ao-note">닉네임을 누르면 비밀번호만 넣고 바로 로그인할 수 있습니다.</p>
+        </div>
+      </div>
+
+      <p class="acct-note">계정은 <b>이 브라우저에만</b> 저장되고, 비밀번호는 <b>SHA-256 해시</b>로만 남습니다.<br>
+        다른 기기로 옮기려면 로그인 뒤 <b>저장 코드</b>를 내보내세요.</p>
+      <div class="acct-links">
+        <button class="linkbtn" id="acctRestore" type="button">저장 코드로 계정 복원</button>
+        <a class="linkbtn" href="../seotda/">섯다 바로가기 ›</a>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= 홈 (메인 메뉴) ================= -->
+  <section class="screen sc-home" id="scHome" hidden>
+    <header class="home-top">
+      <div class="brand">
+        <span class="brand-main">미니게임</span>
+        <span class="brand-sub">MINIGAME</span>
+      </div>
+      <div class="home-tools">
+        <span class="netpill" id="netPill">연결 중…</span>
+        <button class="ghostbtn" id="btnGuide" type="button">게임 방법</button>
+        <button class="ghostbtn" id="btnSaveCode" type="button">저장 코드</button>
+        <button class="ghostbtn statsbtn" id="btnStats" type="button">통계 <b id="homeRate">0%</b></button>
+        <button class="iconbtn" id="btnSound" type="button" aria-label="효과음">🔊</button>
+      </div>
+      <button class="acct-pill" id="btnAccount" type="button">
+        <i aria-hidden="true">👤</i><b id="homeNick">—</b><span>▾</span>
+      </button>
+    </header>
+
+    <div class="home-body">
+      <section class="hero">
+        <div class="hero-copy">
+          <h1>미니게임</h1>
+          <p>짧게 한 판, 머리로 겨루는 승부. <b>흑과 백</b>으로 시작합니다.</p>
+        </div>
+        <div class="hero-stats" id="heroStats"></div>
+        <div class="hero-art" aria-hidden="true">
+          <span class="ha-tile black">0</span>
+          <span class="ha-tile white">7</span>
+          <span class="ha-tile black">8</span>
+        </div>
+      </section>
+
+      <section class="modes">
+        <button class="modecard m-duel" data-go="duel" type="button">
+          <span class="mc-tag">실시간</span>
+          <span class="mc-art" aria-hidden="true"><i class="mc-b"></i><i class="mc-w"></i></span>
+          <b>1대1</b>
+          <small>친구와 방을 만들어 한 판</small>
+          <em>흑과 백</em>
+        </button>
+        <button class="modecard m-multi" data-go="multi" type="button">
+          <span class="mc-tag dim">다인전</span>
+          <span class="mc-art slots" aria-hidden="true"><i></i><i></i><i></i></span>
+          <b>다인전</b>
+          <small>여러 명이 한 탁에</small>
+          <em class="soon">준비 중</em>
+        </button>
+        <button class="modecard m-ai" data-go="ai" type="button">
+          <span class="mc-tag gold">혼자</span>
+          <span class="mc-art" aria-hidden="true"><i class="mc-b"></i><i class="mc-w"></i><i class="mc-b"></i></span>
+          <b>AI 연습</b>
+          <small>난이도를 골라 바로 연습</small>
+          <em>흑과 백</em>
+        </button>
+      </section>
+
+      <section class="home-foot-note">
+        <div class="hfn-grid">
+          <div class="hfn-card">
+            <div class="hfn-head"><b>최근 경기</b><span id="recentNote"></span></div>
+            <div class="hfn-recent" id="homeRecent"></div>
+          </div>
+          <div class="hfn-card rules">
+            <div class="hfn-head"><b>흑과 백 한눈에</b><span>30초 요약</span></div>
+            <ul class="hfn-rules">
+              <li><i class="lg black"></i>내 타일 0~8 · 짝수 흑 5장 / 홀수 백 4장</li>
+              <li><b>선</b>이 숨기고 <b>후</b>는 색만 보고 고릅니다</li>
+              <li>큰 수 승점 +1 · <b>0은 8을 이깁니다</b></li>
+              <li>5승 선점 또는 9라운드 승점 우위</li>
+            </ul>
+            <div class="hfn-actions"><button class="ghostbtn" id="btnGuide2" type="button">게임 방법 보기</button></div>
+          </div>
+        </div>
+        <p class="hfn-note">돈·쿠폰 없이 전적만 쌓는 게임장입니다. 계정마다 전적이 따로 저장됩니다.</p>
+      </section>
+    </div>
+  </section>
+
+  <!-- ================= 1대1 게임 선택 ================= -->
+  <section class="screen sc-duel" id="scDuel" hidden>
+    <header class="bar">
+      <button class="backbtn" id="duelBack" type="button">← 홈</button>
+      <div class="bar-title"><b>1대1</b><span>게임을 고르세요</span></div>
+      <span class="netpill" id="duelNet">연결 중…</span>
+    </header>
+    <div class="duel-body">
+      <button class="gamecard" id="cardBW" type="button">
+        <span class="gc-art" aria-hidden="true">
+          <i class="gc-tile black">3</i><i class="gc-vs">VS</i><i class="gc-tile white">6</i>
+        </span>
+        <span class="gc-info">
+          <b>흑과 백</b>
+          <span class="gc-en">BLACK &amp; WHITE</span>
+          <p>타일 9장, 최대 9라운드. 상대의 <b>색만</b> 보고 숫자를 감춘 채 승부합니다.</p>
+          <em>방 만들기 · 참가하기 ›</em>
+        </span>
+      </button>
+      <div class="gamecard locked" aria-disabled="true">
+        <span class="gc-art soon" aria-hidden="true">＋</span>
+        <span class="gc-info">
+          <b>다음 게임</b>
+          <span class="gc-en">COMING SOON</span>
+          <p>1대1 게임은 계속 추가됩니다.</p>
+        </span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= 로비 (방 만들기 · 목록) ================= -->
+  <section class="screen sc-lobby" id="scLobby" hidden>
+    <header class="bar">
+      <button class="backbtn" id="lobbyBack" type="button">← 1대1</button>
+      <div class="bar-title"><b id="lobbyTitle">흑과 백 · 1대1</b><span>방을 만들거나 참가하세요</span></div>
+      <span class="netpill" id="lobbyNet">연결 중…</span>
+    </header>
+    <div class="lobby-body">
+      <section class="mkroom">
+        <h2>방 만들기</h2>
+        <label class="field">
+          <span>방 이름</span>
+          <input id="roomName" type="text" maxlength="16" placeholder="예: 양평 흑과백방">
+        </label>
+        <label class="field">
+          <span>비밀번호 <i>(선택)</i></span>
+          <input id="roomPw" type="text" maxlength="8" placeholder="없으면 비워두세요" autocomplete="off">
+        </label>
+        <button class="btn primary big" id="btnCreate" type="button">방 만들기</button>
+        <p class="hintline" id="createHint">방을 만들면 친구에게 주소를 보내 함께 할 수 있습니다.</p>
+      </section>
+
+      <section class="roomlist-wrap">
+        <div class="rl-head">
+          <h2>방 목록</h2>
+          <span class="rl-live" id="rlLive">● 실시간</span>
+        </div>
+        <ul class="roomlist" id="roomList"></ul>
+        <p class="rl-empty" id="rlEmpty">아직 열린 방이 없습니다. 첫 방을 만들어 보세요.</p>
+      </section>
+    </div>
+  </section>
+
+  <!-- ================= 대기실 ================= -->
+  <section class="screen sc-wait" id="scWait" hidden>
+    <header class="bar">
+      <button class="backbtn" id="waitLeave" type="button">← 나가기</button>
+      <div class="bar-title"><b id="waitName">방</b><span id="waitMeta">흑과 백 · 1대1</span></div>
+      <span class="netpill" id="waitNet">연결 중…</span>
+    </header>
+    <div class="wait-body">
+      <div class="wait-seats" id="waitSeats"></div>
+      <p class="wait-tip" id="waitTip">두 사람이 모두 준비하면 방장이 시작할 수 있습니다.</p>
+      <div class="wait-rules" id="waitRules">
+        <b>흑과 백</b>
+        <span>0~8 타일 9장 · 짝수 흑 5장 / 홀수 백 4장</span>
+        <span>선이 비공개로 1장 → 후는 <b>색만</b> 보고 1장 · 숫자는 공개되지 않습니다</span>
+        <span>큰 수 승점 +1 · 5승 선점 또는 9라운드 승점 우위</span>
+      </div>
+      <div class="chatbox" id="chatWait">
+        <div class="chb-head"><b>채팅</b><span id="chatWaitWhere">방</span></div>
+        <div class="chb-list" id="chatListWait"></div>
+        <form class="chb-form" data-chat="wait" autocomplete="off">
+          <input type="text" maxlength="120" placeholder="메시지 (최대 120자)" aria-label="채팅 메시지">
+          <button type="submit">보내기</button>
+        </form>
+      </div>
+      <div class="wait-foot">
+        <button class="btn ghost" id="btnReady" type="button">준비</button>
+        <button class="btn primary big" id="btnStart" type="button" hidden>시작</button>
+        <button class="btn ghost" id="btnWaitGuide" type="button">게임 방법</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= 게임 ================= -->
+  <section class="screen sc-game" id="scGame" hidden>
+    <header class="gbar">
+      <div class="gbar-left">
+        <span class="groom" id="gRoom">—</span>
+        <span class="gmode" id="gMode">AI 연습</span>
+        <span class="gspec" id="gSpec" hidden>👀 0</span>
+      </div>
+      <div class="gbar-mid"><span class="ground" id="gRound">라운드 1 / 9</span></div>
+      <div class="gbar-right">
+        <button class="ghostbtn" id="gGuide" type="button">게임 방법</button>
+        <button class="iconbtn" id="gSound" type="button" aria-label="효과음">🔊</button>
+        <button class="ghostbtn leavebtn" id="gLeave" type="button">나가기</button>
+      </div>
+    </header>
+
+    <div class="gmain">
+      <div class="boardwrap">
+        <div class="board">
+          <div class="score-row">
+            <div class="pl me" id="plMe">
+              <span class="pl-nm" id="plMeName">나</span>
+              <span class="pl-tag" id="plMeTag">선</span>
+              <b class="pl-sc" id="plMeScore">0</b>
+              <span class="pl-sub" id="plMeSub">남은 타일 9</span>
+            </div>
+            <div class="roundbox">
+              <span class="rb-round" id="rbRound">ROUND 1</span>
+              <div class="rb-track" id="rbTrack"></div>
+              <span class="rb-hint" id="rbHint">선공</span>
+            </div>
+            <div class="pl opp" id="plOpp">
+              <span class="pl-nm" id="plOppName">상대</span>
+              <span class="pl-tag" id="plOppTag">후</span>
+              <b class="pl-sc" id="plOppScore">0</b>
+              <span class="pl-sub" id="plOppSub">남은 타일 9</span>
+            </div>
+          </div>
+
+          <div class="turnline" id="turnLine">내 차례입니다</div>
+          <div class="leadline" id="leadLine" hidden></div>
+
+          <div class="tilezone">
+            <div class="tz-head">
+              <span>내 타일 <b id="myTileCount">9</b>장</span>
+              <span class="tz-legend"><i class="lg black"></i>흑 (짝수) <i class="lg white"></i>백 (홀수)</span>
+            </div>
+            <div class="tiles" id="tileGrid"></div>
+          </div>
+
+          <div class="tilezone opp-zone" id="oppZone">
+            <div class="tz-head"><span>상대 타일 <b id="oppTileCount">9</b>장 · 숫자는 보이지 않습니다</span></div>
+            <div class="oppback" id="oppBack"></div>
+          </div>
+
+          <div class="waiting" id="gameWaiting" hidden>
+            <span class="wt-spin" aria-hidden="true"></span>
+            <b id="gameWaitingText">상대를 기다리는 중…</b>
+          </div>
+        </div>
+      </div>
+
+      <aside class="gside">
+        <section class="logpanel">
+          <div class="lp-head"><span>라운드 기록</span><em id="lpNote">숫자는 공개되지 않습니다</em></div>
+          <div class="lp-list" id="roundLog"></div>
+        </section>
+        <section class="chatbox side" id="chatGame">
+          <div class="chb-head"><b>채팅</b><span id="chatGameWhere">방</span></div>
+          <div class="chb-list" id="chatListGame"></div>
+          <form class="chb-form" data-chat="game" autocomplete="off">
+            <input type="text" maxlength="120" placeholder="메시지" aria-label="채팅 메시지">
+            <button type="submit">보내기</button>
+          </form>
+        </section>
+      </aside>
+    </div>
+
+    <div class="resultcard" id="resultCard" hidden></div>
+  </section>
+</div>
+
+<!-- ================= 게임 결과 ================= -->
+<div class="modal" id="modalResult" hidden>
+  <div class="sheet result-sheet" role="dialog" aria-modal="true" aria-labelledby="resultTitle">
+    <div class="result-hero" id="resultHero">
+      <span class="rh-badge" id="rhBadge">승리</span>
+      <b id="resultTitle">5 : 2</b>
+      <span class="rh-sub" id="resultSub">5승 선점</span>
+    </div>
+    <div class="result-body" id="resultBody"></div>
+    <div class="rowbtns">
+      <button class="btn ghost" id="resultHome" type="button">홈으로</button>
+      <button class="btn primary" id="resultAgain" type="button">다시 하기</button>
+    </div>
+  </div>
+</div>
+
+<!-- ================= 통계 ================= -->
+<div class="modal" id="modalStats" hidden>
+  <div class="sheet wide statsheet" role="dialog" aria-modal="true" aria-labelledby="statsTitle">
+    <div class="sheet-head">
+      <h2 id="statsTitle">내 통계</h2>
+      <span class="st-nick" id="statsNick"></span>
+      <button class="xbtn" data-close="modalStats" type="button" aria-label="닫기">✕</button>
+    </div>
+    <div class="sheet-body" id="statsBody"></div>
+  </div>
+</div>
+
+<!-- ================= 계정 관리 ================= -->
+<div class="modal" id="modalAccount" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="accTitle">
+    <div class="sheet-head">
+      <h2 id="accTitle">내 계정</h2>
+      <button class="xbtn" data-close="modalAccount" type="button" aria-label="닫기">✕</button>
+    </div>
+    <div class="sheet-body" id="accountBody"></div>
+  </div>
+</div>
+
+<!-- ================= 저장 코드 ================= -->
+<div class="modal" id="modalSave" hidden>
+  <div class="sheet saveheet" role="dialog" aria-modal="true" aria-labelledby="saveTitle">
+    <div class="sheet-head">
+      <h2 id="saveTitle">저장 코드</h2>
+      <button class="xbtn" data-close="modalSave" type="button" aria-label="닫기">✕</button>
+    </div>
+    <div class="sheet-body">
+      <p class="save-note">계정(닉네임·비밀번호 해시)과 <b>전적</b>이 코드 하나에 담깁니다.<br>
+        다른 기기에서 <b>불러오기</b>에 붙여넣으면 같은 계정으로 이어서 할 수 있습니다.</p>
+      <label class="field"><span>내 저장 코드</span>
+        <textarea id="saveOut" rows="3" readonly spellcheck="false"></textarea>
+      </label>
+      <div class="rowbtns"><button class="btn primary" id="saveCopy" type="button">코드 복사하기</button></div>
+      <div class="save-hr"></div>
+      <label class="field"><span>불러올 코드 붙여넣기</span>
+        <textarea id="saveIn" rows="3" placeholder="MG1-..." spellcheck="false"></textarea>
+      </label>
+      <p class="cp-msg" id="saveMsg" role="status"></p>
+      <div class="rowbtns"><button class="btn primary" id="saveLoad" type="button">불러오기</button></div>
+      <p class="save-warn">이미 있는 계정과 닉네임이 겹치면 불러오지 않습니다. 코드는 비밀번호를 아는 사람만 쓸 수 있습니다.</p>
+    </div>
+  </div>
+</div>
+
+<!-- ================= 튜토리얼 ================= -->
+<div class="modal" id="modalTuto" hidden>
+  <div class="sheet wide tutosheet" role="dialog" aria-modal="true" aria-labelledby="tutoTitle">
+    <div class="sheet-head">
+      <h2 id="tutoTitle">흑과 백, 이렇게 합니다</h2>
+      <span class="st-nick" id="tutoStep">1 / 4</span>
+      <button class="xbtn" id="tutoX" type="button" aria-label="닫기">✕</button>
+    </div>
+    <div class="sheet-body tuto-body" id="tutoBody"></div>
+    <div class="tuto-foot">
+      <div class="tuto-dots" id="tutoDots"></div>
+      <div class="rowbtns">
+        <button class="btn ghost" id="tutoSkip" type="button">건너뛰기</button>
+        <button class="btn ghost" id="tutoPrev" type="button">이전</button>
+        <button class="btn primary" id="tutoNext" type="button">다음</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ================= 게임 방법 ================= -->
+<div class="modal" id="modalGuide" hidden>
+  <div class="sheet wide" role="dialog" aria-modal="true" aria-labelledby="guideTitle">
+    <div class="sheet-head">
+      <h2 id="guideTitle">흑과 백 게임 방법</h2>
+      <button class="xbtn" data-close="modalGuide" type="button" aria-label="닫기">✕</button>
+    </div>
+    <div class="sheet-body" id="guideBody"></div>
+  </div>
+</div>
+
+<!-- ================= AI 연습 설정 ================= -->
+<div class="modal" id="modalAI" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="aiTitle">
+    <div class="sheet-head">
+      <h2 id="aiTitle">AI 연습</h2>
+      <button class="xbtn" data-close="modalAI" type="button" aria-label="닫기">✕</button>
+    </div>
+    <div class="sheet-body" id="aiBody"></div>
+  </div>
+</div>
+
+<!-- ================= 다인전 준비 중 ================= -->
+<div class="modal" id="modalMulti" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="multiTitle">
+    <div class="sheet-head">
+      <h2 id="multiTitle">다인전</h2>
+      <button class="xbtn" data-close="modalMulti" type="button" aria-label="닫기">✕</button>
+    </div>
+    <div class="sheet-body">
+      <div class="soon-panel">
+        <span class="soon-art" aria-hidden="true">🃏</span>
+        <b>준비 중</b>
+        <p>곧 새로운 다인전 게임이 추가됩니다.</p>
+        <span class="soon-sub">지금은 <b>1대1 흑과 백</b>과 <b>AI 연습</b>을 즐길 수 있습니다.</span>
+      </div>
+      <div class="rowbtns">
+        <button class="btn ghost" data-close="modalMulti" type="button">닫기</button>
+        <button class="btn primary" id="multiDuel" type="button">1대1 하러 가기</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ================= 비밀번호 ================= -->
+<div class="modal" id="modalPw" hidden>
+  <div class="sheet small" role="dialog" aria-modal="true" aria-labelledby="pwTitle">
+    <div class="sheet-head">
+      <h2 id="pwTitle">방 비밀번호</h2>
+      <button class="xbtn" data-close="modalPw" type="button" aria-label="닫기">✕</button>
+    </div>
+    <div class="sheet-body">
+      <p class="pwlead" id="pwLead">이 방은 비밀번호가 있습니다.</p>
+      <input id="pwInput" type="text" maxlength="8" autocomplete="off" aria-label="방 비밀번호">
+      <p class="pwerr" id="pwErr" role="alert"></p>
+      <div class="rowbtns">
+        <button class="btn ghost" data-close="modalPw" type="button">취소</button>
+        <button class="btn primary" id="pwGo" type="button">참가</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ================= 알림 ================= -->
+<div class="modal" id="modalNotice" hidden>
+  <div class="sheet small" role="dialog" aria-modal="true" aria-labelledby="noticeTitle">
+    <div class="sheet-head"><h2 id="noticeTitle">알림</h2></div>
+    <div class="sheet-body">
+      <p class="noticelead" id="noticeText"></p>
+      <div class="rowbtns"><button class="btn primary" id="noticeOk" type="button">확인</button></div>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script src="mqtt.min.js?v=20261214a1"></script>
+<script src="mqtt-stub.js?v=20261214a1"></script>
+<script src="bw.js?v=20261214a1"></script>
+<script src="accounts.js?v=20261214a1"></script>
+<script src="net.js?v=20261214a1"></script>
+<script src="app.js?v=20261214a1"></script>
+</body>
+</html>
