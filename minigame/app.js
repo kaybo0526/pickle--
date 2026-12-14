@@ -2491,9 +2491,10 @@
     }, 2100));
   }
 
-  let dpSeenShuffles = 0;
+  let dpSeenShuffles = -1;
   function dpCheckShuffle(v) {
     const sh = (v && v.shuffles) | 0;
+    if (dpSeenShuffles < 0) { dpSeenShuffles = sh; return; }   /* 처음 본 값은 조용히 기록 */
     if (sh > dpSeenShuffles) {
       dpSeenShuffles = sh;
       toast('덱 20장을 모두 사용했습니다 · 새 덱으로 다시 섞습니다');
@@ -2577,9 +2578,9 @@
     return `<div class="dpc ${my ? 'me-card' : 'opp-card'}">
       <div class="half front">
         <span class="dpc-lab">앞면 · 공개</span>
-        <span class="dpc-corner tl">${f == null ? '·' : f}</span>
+        <span class="dpc-corner tl" aria-hidden="true">${f == null ? '·' : f}</span>
         <b class="dpc-num">${f == null ? '·' : f}</b>
-        <span class="dpc-corner br">${f == null ? '·' : f}</span>
+        <span class="dpc-corner br" aria-hidden="true">${f == null ? '·' : f}</span>
       </div>
       <div class="half back ${backKnown ? 'known' : 'hidden'}${o.flip && backKnown ? ' flip' : ''}">
         <span class="dpc-lab">${my ? '뒷면 · 나만 봄' : (backKnown ? '뒷면 · 공개' : '뒷면 · 비공개')}</span>
@@ -3066,7 +3067,7 @@
     DPA.game = DPE.createGame(Math.random() < 0.5 ? 'p1' : 'p2');
     DPA.ai = DPE.createAI(DPA.level);
     DPA.recorded = false; DPA.ended = false;
-    dpSeenShuffles = 0;
+    dpSeenShuffles = -1;
     DPSEL.side = null; DPSEL.amount = 1;
     dpFxClear();
     MP.pub = null;
