@@ -6102,7 +6102,7 @@
     window.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') $$('.modal:not([hidden])').forEach((m) => { m.hidden = true; });
     });
-    window.addEventListener('resize', () => { if (T) { hudPlaceKey = ''; renderGame(); } if (screen === 'scHome') fitChips($('#homeChips')); placeChatDock(); });
+    window.addEventListener('resize', () => { if (T) { hudPlaceKey = ''; renderGame(); } if (screen === 'scHome') fitChips($('#homeChips')); placeChatDock(); mountChat(); });
     bindJjogi();
   }
 
