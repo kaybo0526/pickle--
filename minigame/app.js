@@ -2976,10 +2976,12 @@
   function flip3d(key, front, back, opts) {
     const o = opts || {};
     if (FLIP_SEEN.has(key)) {
-      return `<span class="c3d up ${o.cls || ''}"><span class="c3d-in"><span class="c3d-b">${back}</span><span class="c3d-f">${front}</span></span></span>`;
+      return `<span class="c3d up ${o.cls || ''}" data-c3d="${esc(key)}"><span class="c3d-in"><span class="c3d-b">${back}</span><span class="c3d-f">${front}</span></span></span>`;
     }
-    if (o.fresh) {
-      return `<span class="c3d ${o.cls || ''}" data-flip="1"><span class="c3d-in"><span class="c3d-b">${back}</span><span class="c3d-f">${front}</span></span></span>`;
+    /* 처음 보이는 카드만 뒷면에서 앞면으로 뒤집는다 */
+    if (!o.noFlip) {
+      FLIP_SEEN.add(key);
+      return `<span class="c3d ${o.cls || ''}" data-flip="1" data-c3d="${esc(key)}"><span class="c3d-in"><span class="c3d-b">${back}</span><span class="c3d-f">${front}</span></span></span>`;
     }
     return `<span class="c3d ${o.cls || ''}"><span class="c3d-in"><span class="c3d-b">${back}</span><span class="c3d-f">${front}</span></span></span>`;
   }
@@ -4809,7 +4811,7 @@
     MAR.status = 'idle'; MAR.joining = false; MAR.recorded = false; MAR.myHand = null;
     MAR.deadline = 0; MAR.lastSeatCount = 0;
     MAR.myTime = null; MAR.taSkew = 0; MAR.lastTaPub = 0; MAR.lastTaPriv = 0;
-    MAR.hcTile = null; MAR.hcSent = false; MAR.myPending = null;
+    MAR.hcTile = null; MAR.hcSent = false; MAR.myPending = null; MAR.bonus = {};
     MPREV.ma = null; MPREV.sp = null; MPREV.ta = null; MPREV.hs = null; MPREV.hw = null;
   }
   function mIsOn() { return !!(MAR.room || MAA.on || SPA.on || TAA.on || HSA.on || HWA.on); }
@@ -4972,7 +4974,8 @@
       ready: Object.assign({}, a.ready),
       specs: a.specs.size, max: a.seats.length, seatCount: n,
       remain: a.deadline ? Math.max(0, a.deadline - Date.now()) : 0,
-      ma: null, sp: null, ta: null, hs: null,
+      ma: null, sp: null, ta: null, hs: null, hw: null,
+      bonus: Object.assign({}, (a && a.bonus) || {}),
     };
     if (a.g && a.game === 'ma') st.ma = MAE.publicView(a.g);
     if (a.g && a.game === 'sp') st.sp = SPE.publicView(a.g);
@@ -5042,6 +5045,15 @@
       Net.sendDirect(sid, { t: 'mwelcome', role: 'player', seat, room: { id: MAR.room.id, name: MAR.room.name, game: a.game, max: a.seats.length } });
       mBroadcast(); mPublishRegistry();
       chatSys(a.seats[idx].nick + '님이 들어왔습니다.');
+      return;
+    }
+    if (msg.t === 'mpiece') {
+      const s2 = mFindSeat(a, String(msg.from || ''));
+      if (!s2 || a.status === 'playing') return;
+      a.bonus = a.bonus || {};
+      a.bonus[s2.seat] = Math.max(0, Math.min(5, msg.n | 0));
+      mBroadcast();
+      chatSys(`${s2.nick} — 피스 ${a.bonus[s2.seat]}개를 칩으로 교환`);
       return;
     }
     if (msg.t === 'mready') {
@@ -5144,6 +5156,7 @@
     MAR.seats = st.seats || [];
     MAR.ready = st.ready || {};
     MAR.deadline = st.remain ? Date.now() + (st.remain | 0) : 0;
+    MAR.bonus = st.bonus || MAR.bonus;
     if (st.status === 'playing' && !MAR.spec) {
       const want = mScreenOf(MAR.game);
       if (screen !== want) go(want);
@@ -5193,7 +5206,7 @@
     else if (a.game === 'sp') a.g = SPE.createGame(list);
     else if (a.game === 'ta') a.g = TAE.createGame(list);
     else if (a.game === 'hw') a.g = HWE.createGame(list);
-    else a.g = HSE.createGame(list);
+    else a.g = HSE.createGame(list, { bonus: Object.assign({}, a.bonus || {}) });
     a.status = 'playing';
     a.deadline = a.g.actUntil || 0;
     MAR.recorded = false; MAR.myHand = null; MAR.myTime = null; MAR.hcTile = null; MAR.hcSent = false;
@@ -5467,6 +5480,12 @@
       $('#mBtnReady').classList.toggle('on', !!ready[MAR.seat]);
       $('#mBtnReady').textContent = ready[MAR.seat] ? '준비 완료 · 취소' : '준비';
     }
+    if ($('#mBtnPiece')) {
+      const pg2 = MAR.game === 'hs';
+      $('#mBtnPiece').hidden = !pg2 || MAR.spec || !MAR.seat;
+      const bonusNow = (MAR.host && MAR.auth) ? ((MAR.auth.bonus || {})[MAR.seat] | 0) : ((MAR.bonus || {})[MAR.seat] | 0);
+      $('#mBtnPiece').textContent = `피스 → 칩${bonusNow ? ' · +' + bonusNow : ''}`;
+    }
     if ($('#mBtnStart')) {
       $('#mBtnStart').hidden = !isHost || MAR.spec;
       const can = cnt >= mMin() && seats.slice(1).filter(Boolean).every((s) => ready[s.seat]);
@@ -5568,7 +5587,7 @@
         const key = 'ma-tile-' + v.round + '-' + v.tile;
         tileBox.innerHTML = `<div class="matile-big${freshRound ? ' deal' : ''}">${flip3d(key, `<b>${v.tile}</b>`, '<b>?</b>', { fresh: freshRound, cls: 'tile3d' })}<span>MINUS</span></div>
           <span class="matile-cap">${v.round}번째 경매</span>`;
-        if (freshRound) flipRun(tileBox);
+        flipRun(tileBox);
       } else if (v.phase === 'resolve' && v.result) {
         tileBox.innerHTML = `<div class="matile-big taken"><span>낙찰</span><b>${v.result.tile}</b></div>
           <span class="matile-cap">${esc(names[v.result.seat] || '')}이(가) 가져갑니다</span>`;
@@ -9009,6 +9028,20 @@
     };
     if ($('#mBtnStart')) $('#mBtnStart').onclick = () => mHostStart();
     if ($('#mBtnGuide')) $('#mBtnGuide').onclick = () => openMGuide(MAR.game || MGO);
+    if ($('#mBtnPiece')) $('#mBtnPiece').onclick = () => {
+      if (!MAR.seat || MAR.spec) return;
+      openPieceShop('hs', (n) => {
+        if (!n) return;
+        if (MAR.host && MAR.auth) {
+          MAR.auth.bonus = MAR.auth.bonus || {};
+          MAR.auth.bonus[MAR.seat] = Math.max(0, Math.min(5, n));
+          mBroadcast();
+        } else {
+          Net.sendRoom({ t: 'mpiece', from: Net.SID, n });
+        }
+        chatSys(`피스 ${n}개를 칩으로 교환했습니다`);
+      });
+    };
     if ($('#maGuide')) $('#maGuide').onclick = () => openMGuide('ma');
     if ($('#spGuide')) $('#spGuide').onclick = () => openMGuide('sp');
     if ($('#taGuide')) $('#taGuide').onclick = () => openMGuide('ta');

@@ -2156,7 +2156,7 @@ b,strong{font-weight:800}
 
 /* 3D 뒤집기 */
 .c3d{display:inline-block;perspective:760px}
-.c3d-in{position:relative;width:100%;height:100%;transform-style:preserve-3d;transition:transform .54s cubic-bezier(.3,.75,.25,1);transform:rotateY(180deg)}
+.c3d-in{display:block;position:relative;width:100%;height:100%;transform-style:preserve-3d;transition:transform .54s cubic-bezier(.3,.75,.25,1);transform:rotateY(180deg)}
 .c3d.up .c3d-in{transform:rotateY(0deg)}
 .c3d-b,.c3d-f{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
   backface-visibility:hidden;-webkit-backface-visibility:hidden;border-radius:inherit}
@@ -2164,6 +2164,10 @@ b,strong{font-weight:800}
 .c3d-f{transform:rotateY(0deg)}
 .tile3d{width:100%;height:100%}
 .tile3d .c3d-b,.tile3d .c3d-f{border-radius:inherit}
+/* 마이너스 큐브 — 숫자만 뒤집힌다 */
+.matile-big .tile3d{width:100%;height:64px;flex:0 0 auto}
+.matile-big .tile3d .c3d-in{width:100%;height:100%}
+.matile-big .tile3d .c3d-b b{color:#6f7b86;font-size:30px}
 
 /* 시간 경매 — 유찰 · 내 기록 */
 .tr-void{color:#f0d7b0;font-weight:700;font-size:12.5px;line-height:1.5}
