@@ -903,7 +903,7 @@
     role: null, seat: null, room: null, pw: '', status: 'idle', pub: null,
     myTiles: [], names: {}, chat: [], auth: null, hb: null, deadline: 0,
     myPicks: {}, endExtra: null, recorded: false, joining: false, pendingTile: null,
-    presence: [], closed: false,
+    presence: [], closed: false, missSince: 0, hostGone: false,
   };
   const TURN_MS = 45000;
 
@@ -913,6 +913,7 @@
     MP.pub = null; MP.myTiles = []; MP.names = {}; MP.chat = []; MP.auth = null;
     MP.deadline = 0; MP.myPicks = {}; MP.endExtra = null; MP.recorded = false;
     MP.joining = false; MP.pendingTile = null; MP.closed = false;
+    MP.missSince = 0; MP.hostGone = false;
     AIG.on = false;
   }
 
@@ -1111,10 +1112,9 @@
     if (g.phase === 'over') { a.status = 'over'; a.deadline = 0; }
     else setDeadline();
     hostBroadcast();
-    const e = g.log[g.log.length - 1];
-    if (e) {
-      const winnerName = e.winner ? a.seats[e.winner].nick : null;
-      chatSys(`라운드 ${e.round} — ` + (winnerName ? `${winnerName} 승리` : '무승부'));
+    if (r.entry) {
+      const winnerName = r.entry.winner ? a.seats[r.entry.winner].nick : null;
+      chatSys(`라운드 ${r.entry.round} — ` + (winnerName ? `${winnerName} 승리` : '무승부'));
       if (g.phase === 'over') onGameOverHost();
     }
   }
@@ -1870,16 +1870,13 @@
       const hostSid = MP.pub.sids.p1;
       if (!hostSid) return;
       const alive = list.some((p) => p.sid === hostSid);
-      if (!alive && MP.status === 'playing') {
-        MP.status = 'idle';
+      if (alive) { MP.missSince = 0; return; }
+      if (MP.status !== 'playing') return;
+      if (!MP.missSince) MP.missSince = Date.now();
+      /* 브로커가 잠깐 끊겼다 붙는 경우가 있어 8초 이상 사라졌을 때만 알린다 */
+      if (Date.now() - MP.missSince > 8000 && !MP.hostGone) {
+        MP.hostGone = true;
         notice('방장과 연결이 끊겨 경기가 중단되었습니다.', () => { leaveRoom(); go('scLobby'); });
-      }
-    }
-    if (MP.role === 'host' && MP.auth && MP.auth.seats.p2 && MP.auth.status === 'playing') {
-      const sid = MP.auth.seats.p2.sid;
-      const alive = list.some((p) => p.sid === sid);
-      if (!alive) {
-        chatSys('상대 연결이 끊겼습니다. 잠시 기다리면 다시 이어집니다.');
       }
     }
   }
