@@ -1372,6 +1372,17 @@
     return Math.max(0, Math.ceil((MP.deadline - Date.now()) / 1000));
   }
 
+  /** 1초마다 바뀌는 것만 갱신 — 타일 격자를 다시 그리지 않는다 */
+  function updateCountdown() {
+    if (screen !== 'scGame' || AIG.on) return;
+    const v = pubView();
+    if (!v || v.phase === 'over' || myTurnOf(v)) return;
+    const tl = $('#turnLine');
+    if (!tl) return;
+    const sec = v.remain ? directionCountdown() : 0;
+    tl.textContent = (MP.role === 'spec' ? '' : '상대가 고르는 중…') + (sec > 0 ? ` (${sec}초)` : '');
+  }
+
   /* ---------------------------------------------------------
      호스트 자동 진행 (턴 제한 시간)
      --------------------------------------------------------- */
@@ -1833,7 +1844,7 @@
     });
     setInterval(() => {
       hostTick();
-      if (screen === 'scGame' && !AIG.on) renderGame();
+      if (screen === 'scGame' && !AIG.on) updateCountdown();
     }, 1000);
     setInterval(() => {
       if (!Net.connected) return;
