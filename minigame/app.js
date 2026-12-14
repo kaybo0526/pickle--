@@ -876,12 +876,12 @@
     const res = e.winner === me ? 'w' : e.winner ? 'l' : 'd';
     const zc = mine === 0 && opp === 8;
     const scoreAfter = AIG.game.scores.p1;
+    const oppAfter = AIG.game.scores.p2;
     AIG.flash = {
       round: e.round,
       text: res === 'w' ? '승리 +1' : res === 'l' ? '패배' : '무승부',
       kind: res === 'w' ? 'win' : res === 'l' ? 'lose' : 'draw',
     };
-    renderGame();
     clearAITimers();
     runRoundFx({
       round: e.round,
@@ -892,7 +892,9 @@
       resultKind: res === 'w' ? 'win' : res === 'l' ? 'lose' : 'draw',
       zc,
       scoreEl: $('#plMeScore'), scoreFrom: scoreAfter - (res === 'w' ? 1 : 0), scoreTo: scoreAfter,
+      oppEl: $('#plOppScore'), oppFrom: oppAfter - (res === 'l' ? 1 : 0), oppTo: oppAfter,
     });
+    renderGame();
     afterFx(() => {
       AIG.busy = false;
       AIG.flash = null;
@@ -1066,7 +1068,7 @@
   /* ---------------------------------------------------------
      라운드 연출 — ① 양쪽 타일 색 공개(약 1초) ② 승패 발표
      --------------------------------------------------------- */
-  const FX = { key: '', timers: [], busy: false, until: 0, phase: '', scoreEl: null, scoreFrom: 0, scoreTo: null };
+  const FX = { key: '', timers: [], busy: false, until: 0, phase: '', scoreEl: null, oppEl: null, scoreFrom: 0, oppFrom: 0, scoreTo: null };
   /* 연출 시간 — 색 공개 뒤 약 1초를 두고 승패를 발표한다 */
   const FX_T = { reveal: 1000, result: 900 };
   const FX_REVEAL_MS = () => FX_T.reveal;
@@ -1078,6 +1080,7 @@
     FX.until = 0;
     FX.phase = '';
     FX.scoreEl = null;
+    FX.oppEl = null;
     const st = $('#fxStage');
     if (st) { st.hidden = true; st.innerHTML = ''; }
   }
@@ -1108,7 +1111,9 @@
     FX.busy = true;
     FX.phase = 'reveal';
     FX.scoreEl = cfg.scoreEl || null;
+    FX.oppEl = cfg.oppEl || null;
     FX.scoreFrom = cfg.scoreFrom != null ? cfg.scoreFrom : 0;
+    FX.oppFrom = cfg.oppFrom != null ? cfg.oppFrom : 0;
     FX.scoreTo = cfg.scoreTo != null ? cfg.scoreTo : null;
     const REVEAL = FX_REVEAL_MS();
     const RESULT = FX_RESULT_MS();
@@ -1169,6 +1174,9 @@
       sfx.clash();
       if (cfg.scoreEl && cfg.scoreTo != null) {
         countTo(cfg.scoreEl, cfg.scoreFrom != null ? cfg.scoreFrom : 0, cfg.scoreTo, 380);
+      }
+      if (cfg.oppEl && cfg.oppTo != null) {
+        countTo(cfg.oppEl, cfg.oppFrom != null ? cfg.oppFrom : 0, cfg.oppTo, 380);
       }
     }, REVEAL);
 
@@ -1239,6 +1247,8 @@
       zc: zcMine || zcOpp,
       scoreEl: $('#plMeScore'),
       scoreFrom: (sc[seat] | 0) - (res === 'w' ? 1 : 0), scoreTo: sc[seat] | 0,
+      oppEl: $('#plOppScore'),
+      oppFrom: (sc[BW.other(seat)] | 0) - (res === 'l' ? 1 : 0), oppTo: sc[BW.other(seat)] | 0,
     });
   }
 
@@ -2126,8 +2136,10 @@
     $('#plOppName').textContent = oppName;
     $('#plMeScore').textContent = v.scores[me] | 0;
     $('#plOppScore').textContent = v.scores[opp] | 0;
-    /* 색 공개 단계에서는 점수를 아직 올리지 않는다 — 승패는 1초 뒤에 발표 */
-    if (FX.busy && FX.phase === 'reveal' && FX.scoreEl) FX.scoreEl.textContent = String(FX.scoreFrom);
+    if (FX.busy && FX.phase === 'reveal') {
+      if (FX.scoreEl) FX.scoreEl.textContent = String(FX.scoreFrom);
+      if (FX.oppEl) FX.oppEl.textContent = String(FX.oppFrom);
+    }
     $('#plMeSub').textContent = `남은 타일 ${v.myTiles.length}`;
     $('#plOppSub').textContent = `남은 타일 ${AIG.on ? v.oppLeft : Math.max(0, 9 - (v.log ? v.log.length : 0))}`;
     const meLead = v.leadSeat === me;
