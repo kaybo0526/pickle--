@@ -25,7 +25,7 @@
      저장
      --------------------------------------------------------- */
   const WKEY = 'seotda.v3';
-  const DEF = { nick: '', chips: 20000, bank: 0, wins: 0, losses: 0, draws: 0, muted: false, mode: 2, aiCount: 2, usedCoupons: [], aiRoster: [], aiSent: 0, aiRating: 1000, aiHist: [], recentAi: [], stats: null };
+  const DEF = { nick: '', chips: 20000, bank: 0, wins: 0, losses: 0, draws: 0, muted: false, mode: 2, aiCount: 2, usedCoupons: [], aiRoster: [], aiSent: 0, aiRating: 1000, aiHist: [], recentAi: [], stats: null, tutoSeen: false, chatOpen: null };
   let W = loadWallet();
   if (!W.stats) W.stats = normStats(null, W);
   /* 전적의 기준은 stats — 예전 승·패 카운터는 통계와 같은 숫자로 맞춰 둔다 */
@@ -104,6 +104,8 @@
       aiHist: Array.isArray(s.aiHist) ? s.aiHist.filter((x) => x === 'w' || x === 'l' || x === 'd').slice(-10) : [],
       recentAi: Array.isArray(s.recentAi) ? s.recentAi.filter((x) => typeof x === 'string').slice(-8) : [],
       stats: normStats(s.stats, s),
+      tutoSeen: !!s.tutoSeen,
+      chatOpen: (s.chatOpen === true || s.chatOpen === false) ? s.chatOpen : null,
     };
   }
   function saveWallet() {
@@ -198,11 +200,13 @@
      --------------------------------------------------------- */
   const SCREENS = ['scNick', 'scHome', 'scLobby', 'scWait', 'scGame'];
   let screen = '';
+  let nickEditing = false;
   function go(name) {
     screen = name;
     /* 게임 화면에 새로 들어갈 때 이전 탁의 전적 중복 방지 표시를 초기화 */
     if (name === 'scGame') statHandDone = -1;
-    for (const id of SCREENS) {
+    if (name === 'scWait' || name === 'scGame') chatEnterRoom();
+    placeChatDock();    for (const id of SCREENS) {
       const el = document.getElementById(id);
       if (!el) continue;
       const on = id === name;
@@ -233,6 +237,7 @@
      닉네임 / 홈
      --------------------------------------------------------- */
   function goNick(edit) {
+    nickEditing = !!edit;
     go('scNick');
     const inp = $('#nickInput');
     inp.value = W.nick || '';
@@ -254,6 +259,7 @@
     saveWallet();
     Net.setNick(W.nick);
     goHome();
+    if (!nickEditing && !W.tutoSeen) setTimeout(() => openTuto(0), 400);
   }
 
   function goHome() {
@@ -1053,6 +1059,7 @@
     }
     const gh = $('#gHost');
     if (gh) gh.hidden = !isHost();
+    placeChatDock();
     $('#gSound').textContent = W.muted ? '🔇' : '🔊';
     const me = myPlayer();
     if (me) updateWallet(me.chips);
@@ -4291,6 +4298,7 @@
     T.dealer = -1;
     ROOM.status = 'playing';
     Net.sendRoom({ t: 'start', mode: ROOM.mode, roomId: ROOM.id });
+    chatSys('게임 시작!', true);
     syncRoom();
     startRoomHeartbeat();
     go('scGame');
@@ -4337,6 +4345,7 @@
       roomId: ROOM.id, by: ROOM.host,
     });
     ROOM.players = ROOM.players.filter((q) => q.id !== pid);
+    chatSys(reason === 'bankrupt' ? `${p.nick}님 파산 — 나감` : `${p.nick}님을 내보냈습니다`, true);
     const live = !!(T && T.phase !== 'result' && T.phase !== 'idle');
     if (T) {
       const tp = T.players.find((q) => q.id === pid);
@@ -4379,6 +4388,7 @@
     Net.sendDirect(sid, { t: 'kick', kind: 'spec', reason: 'host', roomId: ROOM.id, by: ROOM.host });
     ROOM.specs = ROOM.specs.filter((q) => q.id !== sid);
     logSys(`${s.nick} 관전 내보냄`);
+    chatSys(`관전 ${s.nick}님을 내보냈습니다`, true);
     syncRoom();
     renderWait();
   }
@@ -4398,6 +4408,7 @@
     payload.host = p.nick;
     Net.sendRoom({ t: 'host', to: pid, room: payload });
     Net.sendRoom({ t: 'notice', msg: `${p.nick}님이 새 방장이 되었습니다` });
+    chatSys(`${p.nick}님이 새 방장이 되었습니다`, true);
     ROOM.hostId = pid;
     ROOM.host = p.nick;
     VIEW.role = 'guest';
@@ -4521,6 +4532,10 @@
     ROOM.locked = false; ROOM.pwHash = '';
     pendingJoin = null; pendingSpec = null; pendingRoom = null;
     T = null; VIEW.role = null; VIEW.room = null;
+    /* 방을 떠나면 채팅도 비운다 — 메모리에 쌓인 남의 방 대화를 남기지 않는다 */
+    CHAT.msgs = []; CHAT.unread = 0; CHAT.sig = '';
+    renderChat();
+    renderChatFab();
   }
 
   /** 방 파괴 — 모두에게 알리고 retained 까지 지운 뒤 이동 */
@@ -4596,6 +4611,416 @@
       goHome();
     }
   }
+
+  /* =========================================================
+     채팅 — 방 채널(대기실·게임)로 참가자·관전자 모두에게
+     ========================================================= */
+  const CHAT = { msgs: [], open: false, unread: 0, lastAt: 0, sig: '', ready: false };
+  const CHAT_MAX = 60;
+  const CHAT_ROLE = { host: '방장', guest: '참가', spec: '관전', solo: '연습' };
+
+  const chatInRoom = () => !!ROOM.id && (VIEW.role === 'host' || VIEW.role === 'guest' || isSpec());
+
+  function myChatRole() {
+    if (VIEW.role === 'host') return 'host';
+    if (isSpec()) return 'spec';
+    if (VIEW.role === 'guest') return 'guest';
+    return 'solo';
+  }
+
+  function chatTime(ts) {
+    const d = new Date(ts || Date.now());
+    return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+  }
+
+  /** 화면에 한 줄 붙인다 (중복 id 는 무시) */
+  function pushChat(m) {
+    if (!m) return;
+    const text = String(m.text == null ? '' : m.text).replace(/\s+/g, ' ').trim().slice(0, 120);
+    if (!text) return;
+    const at = Number(m.at) || Date.now();
+    const id = String(m.id || ((m.sid || 'x') + '@' + at + ':' + text.slice(0, 6)));
+    if (CHAT.msgs.some((x) => x.id === id)) return;
+    CHAT.msgs.push({
+      id, sid: String(m.sid || ''), nick: String(m.nick || '익명').slice(0, 10),
+      role: (m.role === 'host' || m.role === 'spec' || m.role === 'solo') ? m.role : 'guest',
+      sys: !!m.sys, text, at,
+    });
+    if (CHAT.msgs.length > CHAT_MAX) CHAT.msgs = CHAT.msgs.slice(-CHAT_MAX);
+    CHAT.sig = '';
+    renderChat();
+    if (CHAT.open) scrollChat();
+    else { CHAT.unread++; renderChatFab(); }
+  }
+
+  /** 시스템 한 줄 — 멀티에서는 방장만 방에 뿌려 중복을 막는다 */
+  function chatSys(text, publish) {
+    const at = Date.now();
+    const msg = {
+      t: 'chat', id: 'sys-' + at + '-' + Math.random().toString(36).slice(2, 6),
+      sid: '', nick: '', role: 'guest', sys: true, text: String(text).slice(0, 120), at,
+    };
+    pushChat(msg);
+    if (publish && isHost() && ROOM.id) Net.sendRoom(msg);
+  }
+
+  /** 방에서 오는 채팅 — 아는 사람(참가자·관전자·방장)만 받는다 */
+  function acceptChat(msg) {
+    if (!msg || !msg.text) return;
+    if (msg.sys) { pushChat(msg); return; }
+    const sid = String(msg.sid || '');
+    if (!sid) return;
+    const known = sid === VIEW.myId || sid === Net.SID
+      || ROOM.players.some((p) => p.id === sid) || ROOM.specs.some((s) => s.id === sid);
+    if (!known) return;
+    pushChat(msg);
+  }
+
+  function sendChat(raw) {
+    const text = String(raw == null ? '' : raw).replace(/\s+/g, ' ').trim().slice(0, 120);
+    if (!text) return false;
+    const now = Date.now();
+    if (now - CHAT.lastAt < 450) { toast('너무 빨리 보냈습니다', true); return false; }
+    CHAT.lastAt = now;
+    const msg = { t: 'chat', id: Net.SID + '@' + now, sid: Net.SID, nick: W.nick || '익명', role: myChatRole(), text, at: now };
+    pushChat(msg);
+    if (chatInRoom()) Net.sendRoom(msg);
+    return true;
+  }
+
+  function renderChatFab() {
+    const b = $('#chatUnread');
+    if (!b) return;
+    b.hidden = !CHAT.unread;
+    b.textContent = CHAT.unread > 99 ? '99+' : String(CHAT.unread);
+  }
+
+  function scrollChat() {
+    const list = $('#chatList');
+    if (list) list.scrollTop = list.scrollHeight;
+  }
+
+  function renderChat() {
+    const list = $('#chatList');
+    if (!list) return;
+    const where = $('#chatWhere');
+    if (where) {
+      where.textContent = chatInRoom()
+        ? (ROOM.name || '방') + (isSpec() ? ' · 관전' : '')
+        : (VIEW.role === 'solo' ? '연습모드 · 나만 보임' : '대기');
+    }
+    const sig = CHAT.msgs.map((m) => m.id).join('|') + '|' + VIEW.myId;
+    if (CHAT.sig === sig) return;
+    CHAT.sig = sig;
+    list.innerHTML = CHAT.msgs.length ? CHAT.msgs.map((m) => (m.sys
+      ? `<div class="ch-sys">${escapeHTML(m.text)}</div>`
+      : `<div class="ch-row${m.sid === Net.SID ? ' me' : ''}">
+          <span class="ch-n">${escapeHTML(m.nick)}</span>
+          <span class="ch-r ${m.role}">${CHAT_ROLE[m.role] || '참가'}</span>
+          <span class="ch-t">${escapeHTML(m.text)}</span>
+          <span class="ch-at">${chatTime(m.at)}</span>
+        </div>`)).join('')
+      : '<div class="ch-sys">아직 대화가 없습니다. 먼저 인사해 보세요.</div>';
+  }
+
+  function setChatOpen(on, focus) {
+    CHAT.open = !!on;
+    if (W.chatOpen !== CHAT.open) { W.chatOpen = CHAT.open; saveWallet(); }
+    const dock = $('#chatDock');
+    if (dock) dock.dataset.open = CHAT.open ? '1' : '0';
+    const panel = $('#chatPanel');
+    if (panel) panel.classList.toggle('folded', !CHAT.open);
+    const fold = $('#chatFold');
+    if (fold) fold.textContent = CHAT.open ? '접기 ▾' : '펴기 ▴';
+    if (CHAT.open) {
+      CHAT.unread = 0;
+      renderChatFab();
+      CHAT.sig = '';
+      renderChat();
+      scrollChat();
+      if (focus && innerWidth >= 900) {
+        setTimeout(() => { const i = $('#chatInput'); if (i) i.focus(); }, 130);
+      }
+    }
+  }
+
+  /** 데스크톱은 오른쪽·대기실에 붙박이로(판을 가리지 않게), 휴대폰은 떠 있는 접이식으로 */
+  function mountChat() {
+    const panel = $('#chatPanel');
+    const dock = $('#chatDock');
+    if (!panel || !dock) return;
+    const wide = innerWidth >= 900;
+    const slot = !wide ? null
+      : (screen === 'scGame' ? $('#chatSlotGame') : screen === 'scWait' ? $('#chatSlotWait') : null);
+    if (slot) {
+      if (panel.parentElement !== slot) slot.appendChild(panel);
+      panel.classList.add('inline');
+    } else {
+      if (panel.parentElement !== dock) dock.appendChild(panel);
+      panel.classList.remove('inline');
+    }
+    panel.classList.toggle('folded', !CHAT.open);
+    dock.classList.toggle('inline-mode', !!slot);
+  }
+
+  /** 채팅창 기본 상태 — 데스크톱은 펼침, 휴대폰은 접어서 판을 가리지 않는다 */
+  function chatDefault() {
+    if (W.chatOpen === true || W.chatOpen === false) return W.chatOpen;
+    return innerWidth >= 900;
+  }
+  function chatEnterRoom() {
+    if (!CHAT.ready) { CHAT.ready = true; setChatOpen(chatDefault(), false); }
+    mountChat();
+    renderChat();
+  }
+
+  /** 채팅 도크를 아래 버튼 줄(베팅 버튼·대기실 발판) 바로 위에 앉힌다 */
+  function placeChatDock() {
+    let h = 0;
+    if (screen === 'scGame') {
+      const bar = $('#actionBar');
+      if (bar) h += Math.round(bar.getBoundingClientRect().height);
+      const lb = $('#leaveBar');
+      if (lb && !lb.hidden) h += Math.round(lb.getBoundingClientRect().height);
+    } else if (screen === 'scWait') {
+      const foot = document.querySelector('.wait-foot');
+      if (foot) h += Math.round(foot.getBoundingClientRect().height);
+    }
+    document.documentElement.style.setProperty('--chatgap', (h + 10) + 'px');
+  }
+
+  $('#chatFab').onclick = () => setChatOpen(true, true);
+  $('#chatFold').onclick = () => setChatOpen(false);
+  $('#chatForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const inp = $('#chatInput');
+    if (!inp) return;
+    if (sendChat(inp.value)) inp.value = '';
+  });
+
+  /* =========================================================
+     섯다 룰 튜토리얼 — 처음 온 사람만 자동으로, 홈에서 언제든
+     ========================================================= */
+  const TUTO = [
+    {
+      title: '한 판은 이렇게 흘러갑니다',
+      html: `
+        <div class="tuto-b">
+          <p class="tuto-lead">2~4명이 한 탁에 앉아 <b>족보</b>로 겨룹니다. 2장 패방과 3장 패방이 있습니다.</p>
+          <div class="tuto-flow">
+            <div class="tf"><i>2장 패방</i><b>패 2장 → 공개 카드 1장 선택(5초) → 베팅 1회 → 쇼다운</b></div>
+            <div class="tf"><i>3장 패방</i><b>패 2장 → 공개 카드 1장 선택 → 1차 베팅 → 세 번째 장 쪼기 → 2차 베팅 → 3장 중 쓸 2장 선택(5초) → 쇼다운</b></div>
+          </div>
+          <ul class="tuto-list">
+            <li><b>공개 카드</b> — 두 장 중 한 장만 먼저 보여 줍니다. 상대도 내 공개 카드를 봅니다.</li>
+            <li><b>쪼기</b> — 세 번째 장을 밀어서 까는 연출. 시간이 지나면 자동으로 까집니다.</li>
+            <li><b>선</b> — 첫 판은 무작위, 그 다음부터는 직전 판을 이긴 사람이 먼저 겁니다.</li>
+            <li><b>판돈</b> — 시작할 때 모두 같은 기준액을 내고 쌓입니다. 다이하면 그 판에서 빠지고, 한 명만 남으면 판돈을 가져갑니다(이때 패는 공개하지 않습니다).</li>
+          </ul>
+        </div>`,
+    },
+    {
+      title: '족보 — 강한 순서',
+      html: `
+        <div class="tuto-b">
+          <p class="tuto-lead">위로 갈수록 셉니다. 같은 끗이면 숫자가 큰 쪽이 이깁니다.</p>
+          <div class="tuto-ladder">
+            <div class="tl tl-top"><i>최강</i><b>광땡</b><span>38광땡 &gt; 18광땡 = 13광땡 (3·8광 / 1·8광 / 1·3광)</span></div>
+            <div class="tl"><i>땡</i><b>같은 월 두 장</b><span>장땡(10월) &gt; 9땡 &gt; … &gt; 1땡</span></div>
+            <div class="tl"><i>특수</i><b>알리 ~ 세륙</b><span>알리(1+2) · 독사(1+4) · 구삥(1+9) · 장삥(1+10) · 장사(4+10) · 세륙(4+6)</span></div>
+            <div class="tl"><i>끗</i><b>두 장 합의 끝자리</b><span>갑오(9끗) &gt; 8끗 &gt; … &gt; 1끗</span></div>
+            <div class="tl tl-bot"><i>약함</i><b>망통</b><span>합이 0 또는 10의 배수 — 가장 약합니다</span></div>
+          </div>
+          <p class="tuto-note">전체 순위표는 홈·게임 화면의 <b>족보표</b> 버튼에서 언제든 볼 수 있습니다.</p>
+        </div>`,
+    },
+    {
+      title: '특수패 — 조건이 맞으면 순위를 뛰어넘습니다',
+      html: `
+        <div class="tuto-b">
+          <div class="tuto-sp">
+            <div class="ts"><b>땡잡이</b><span class="ts-c">3월 + 7월</span><p>상대가 <b>1~9땡</b>이면 그 땡을 잡습니다. 상대가 땡이 아니면 낮은 패로 계산됩니다.</p></div>
+            <div class="ts"><b>암행어사</b><span class="ts-c">4월 + 7월</span><p>상대가 <b>광땡</b>이면 그 광땡을 잡습니다. 조건이 맞지 않으면 낮은 패로 계산됩니다.</p></div>
+            <div class="ts"><b>구사</b><span class="ts-c">4 + 9</span><p>내 패가 약할 때 판을 뒤집고 <b>판돈을 그대로 다음 판으로</b> 넘깁니다(재경기).</p></div>
+            <div class="ts"><b>멍텅구리 구사</b><span class="ts-c">4월 열끗 + 9월 열끗</span><p>구사의 강한 형태 — 뒤집을 수 있는 상대 패의 범위가 더 넓습니다.</p></div>
+          </div>
+          <p class="tuto-note">특수패는 카드 종류가 아니라 <b>월(숫자)</b>로 판정합니다.</p>
+        </div>`,
+    },
+    {
+      title: '베팅 용어',
+      html: `
+        <div class="tuto-b">
+          <ul class="tuto-list tight">
+            <li><b>체크</b> — 돈을 내지 않고 차례를 넘깁니다(앞사람도 안 냈을 때).</li>
+            <li><b>콜</b> — 앞사람이 낸 만큼 따라 냅니다.</li>
+            <li><b>삥</b> — 기준액만큼 올립니다.</li>
+            <li><b>따당</b> — 앞 베팅의 2배로 올립니다.</li>
+            <li><b>하프</b> — 판돈의 절반을 겁니다.</li>
+            <li><b>맥스</b> — 낼 수 있는 만큼 가장 크게 겁니다(남은 쩐 한도).</li>
+            <li><b>올인</b> — 가진 쩐을 전부 걸고, 쇼다운까지 남습니다.</li>
+            <li><b>다이</b> — 이번 판을 포기하고 빠집니다. 패는 공개되지 않습니다.</li>
+          </ul>
+          <p class="tuto-note">베팅은 10초 안에 정합니다. 시간이 지나면 자동으로 체크(또는 다이)됩니다.</p>
+        </div>`,
+    },
+  ];
+  let tutoStep = 0;
+
+  function openTuto(step) {
+    tutoStep = Math.max(0, Math.min(TUTO.length - 1, Number(step) || 0));
+    renderTuto();
+    openModal('modalTuto');
+    if (!W.tutoSeen) { W.tutoSeen = true; saveWallet(); }
+  }
+
+  function renderTuto() {
+    const body = $('#tutoBody');
+    if (!body) return;
+    const t = TUTO[tutoStep];
+    body.innerHTML = `<div class="tuto-head"><span class="tuto-step">${tutoStep + 1} / ${TUTO.length}</span><h3>${t.title}</h3></div>${t.html}`;
+    body.scrollTop = 0;
+    const dots = $('#tutoDots');
+    if (dots) dots.innerHTML = TUTO.map((_, i) => `<i class="${i === tutoStep ? 'on' : ''}"></i>`).join('');
+    const prev = $('#tutoPrev');
+    if (prev) prev.disabled = tutoStep === 0;
+    const next = $('#tutoNext');
+    if (next) next.textContent = tutoStep === TUTO.length - 1 ? '닫기' : '다음';
+  }
+  $('#tutoPrev').onclick = () => { if (tutoStep > 0) { tutoStep--; renderTuto(); } };
+  $('#tutoNext').onclick = () => {
+    if (tutoStep >= TUTO.length - 1) { closeModal('modalTuto'); return; }
+    tutoStep++;
+    renderTuto();
+  };
+  $('#tutoSkip').onclick = () => closeModal('modalTuto');
+  $('#tutoX').onclick = () => closeModal('modalTuto');
+
+  /* =========================================================
+     내 정보 저장 코드 — 닉네임·쩐·통장·쿠폰·전적을 한 줄로
+     ========================================================= */
+  function fnv1a(str) {
+    let h = 0x811c9dc5;
+    for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 0x01000193); }
+    return (h >>> 0).toString(36);
+  }
+  function b64enc(str) {
+    const bytes = new TextEncoder().encode(str);
+    let bin = '';
+    for (const b of bytes) bin += String.fromCharCode(b);
+    return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+  function b64dec(s) {
+    const t = String(s).replace(/-/g, '+').replace(/_/g, '/');
+    const pad = t + '='.repeat((4 - (t.length % 4)) % 4);
+    const bin = atob(pad);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return new TextDecoder().decode(bytes);
+  }
+
+  function packSave() {
+    const obj = {
+      v: 1, t: Date.now(),
+      n: W.nick || '', c: Math.round(W.chips), b: Math.round(bankVal()),
+      w: W.wins | 0, l: W.losses | 0, d: W.draws | 0,
+      uc: W.usedCoupons || [], st: statsOf(),
+      as: W.aiSent | 0, ar: W.aiRating | 0, ah: W.aiHist || [], ra: W.recentAi || [], ro: W.aiRoster || [],
+      mo: W.mode, ac: W.aiCount,
+    };
+    const bodyTxt = b64enc(JSON.stringify(obj));
+    return 'SD1-' + bodyTxt + '-' + fnv1a(bodyTxt);
+  }
+
+  /** 코드 검증 — 형식·체크섬·값 범위를 모두 통과해야 데이터를 돌려준다 */
+  function unpackSave(raw) {
+    const txt = String(raw || '').replace(/\s+/g, '');
+    if (!txt) return { err: '저장 코드를 붙여넣어 주세요.' };
+    const m = txt.match(/^SD1-([A-Za-z0-9_-]+)-([0-9a-z]{1,10})$/);
+    if (!m) return { err: '저장 코드 형식이 아닙니다. 코드를 빠뜨리지 말고 그대로 붙여넣어 주세요.' };
+    if (fnv1a(m[1]) !== m[2]) return { err: '코드가 손상되었습니다. 복사한 코드를 다시 확인해 주세요.' };
+    let obj = null;
+    try { obj = JSON.parse(b64dec(m[1])); } catch (e) { obj = null; }
+    if (!obj || typeof obj !== 'object') return { err: '코드를 읽을 수 없습니다.' };
+    if (obj.v !== 1) return { err: '이 버전에서는 읽을 수 없는 코드입니다.' };
+    const num = (v, def) => (Number.isFinite(Number(v)) ? Math.round(Number(v)) : (def || 0));
+    const nick = typeof obj.n === 'string' ? obj.n.trim().replace(/\s+/g, ' ') : '';
+    if (nick.length < 2) return { err: '닉네임이 담기지 않은 코드입니다.' };
+    const chips = Math.max(0, num(obj.c, DEF.chips));
+    const bank = Math.max(0, num(obj.b, 0));
+    if (chips > 1e15 || bank > 1e15) return { err: '금액이 비정상인 코드입니다.' };
+    return {
+      data: {
+        nick: nick.slice(0, 10),
+        chips, bank,
+        wins: Math.max(0, num(obj.w, 0)), losses: Math.max(0, num(obj.l, 0)), draws: Math.max(0, num(obj.d, 0)),
+        usedCoupons: Array.isArray(obj.uc) ? obj.uc.filter((c) => typeof c === 'string').slice(0, 50) : [],
+        stats: normStats(obj.st, { wins: num(obj.w, 0), losses: num(obj.l, 0), draws: num(obj.d, 0) }),
+        aiSent: Math.max(0, num(obj.as, 0)),
+        aiRating: Math.max(0, num(obj.ar, 1000)),
+        aiHist: Array.isArray(obj.ah) ? obj.ah.filter((x) => x === 'w' || x === 'l' || x === 'd').slice(-10) : [],
+        recentAi: Array.isArray(obj.ra) ? obj.ra.filter((x) => typeof x === 'string').slice(-8) : [],
+        aiRoster: Array.isArray(obj.ro) ? obj.ro.filter((r) => r && r.prof && typeof r.prof.name === 'string').slice(0, 8) : [],
+        mode: obj.mo === 3 ? 3 : 2,
+        aiCount: [1, 2, 3].includes(obj.ac) ? obj.ac : 2,
+      },
+    };
+  }
+
+  function setSaveMsg(text, bad) {
+    const el = $('#saveMsg');
+    if (!el) return;
+    el.textContent = text || '';
+    el.classList.toggle('bad', !!bad);
+  }
+
+  function openSaveCode() {
+    const out = $('#saveOut');
+    if (out) out.value = packSave();
+    const inp = $('#saveIn');
+    if (inp) inp.value = '';
+    setSaveMsg('');
+    openModal('modalSave');
+  }
+
+  async function copySaveCode() {
+    const out = $('#saveOut');
+    if (!out) return;
+    const code = out.value || packSave();
+    out.value = code;
+    try {
+      await navigator.clipboard.writeText(code);
+      setSaveMsg('저장 코드를 복사했습니다. 카톡·메모 등 안전한 곳에 보관하세요.');
+    } catch (e) {
+      out.focus();
+      out.select();
+      setSaveMsg('복사가 막혀 있습니다 — 코드가 선택되었으니 직접 복사(Ctrl+C)해 주세요.', true);
+    }
+  }
+
+  function importSaveCode() {
+    const inp = $('#saveIn');
+    const r = unpackSave(inp ? inp.value : '');
+    if (r.err) { setSaveMsg(r.err, true); return; }
+    const d = r.data;
+    W.nick = d.nick;
+    W.chips = d.chips;
+    W.bank = d.bank;
+    W.wins = d.wins; W.losses = d.losses; W.draws = d.draws;
+    W.usedCoupons = d.usedCoupons;
+    W.stats = d.stats;
+    W.aiSent = d.aiSent; W.aiRating = d.aiRating;
+    W.aiHist = d.aiHist; W.recentAi = d.recentAi; W.aiRoster = d.aiRoster;
+    W.mode = d.mode; W.aiCount = d.aiCount;
+    saveWallet();
+    Net.setNick(W.nick);
+    closeModal('modalSave');
+    goHome();
+    renderHome();
+    toast(`저장 코드를 불러왔습니다 — 손에 든 쩐 ${fmt(W.chips)} · 통장 ${fmt(W.bank)}`);
+  }
+  $('#saveCopy').onclick = copySaveCode;
+  $('#saveLoad').onclick = importSaveCode;
 
   /* ---------------------------------------------------------
      나가기 예약 — 판이 끝난 뒤 자동 퇴장
@@ -4691,6 +5116,7 @@
       return;
     }
     if (msg.t === 'notice') { if (!msg.to || msg.to === Net.SID) toast(msg.msg); return; }
+    if (msg.t === 'chat') { acceptChat(msg); return; }
     if (msg.t === 'closed') {
       if (!amIHost) roomClosedByHost(msg);
       return;
@@ -4811,6 +5237,7 @@
       }
       syncRoom();
       Net.sendRoom({ t: 'joined', to: from, roomId: ROOM.id, room: roomPayload() });
+      chatSys(`${nick}님 입장`, true);
       if (T && ROOM.status === 'playing') {
         const tp = T.players.find((p) => p.id === from);
         if (tp) Net.sendDirect(from, { t: 'hand', handNo: T.handNo, cards: tp.cards, sel: tp.sel, open: tp.open });
@@ -4844,6 +5271,7 @@
       ROOM.players = ROOM.players.filter((p) => p.id !== from || p.id === ROOM.hostId);
       syncRoom();
       logSys(`${nick} 관전 입장 (${ROOM.specs.length}/${SPEC_MAX})`);
+      chatSys(`${nick}님 관전 입장 (관전 ${ROOM.specs.length}/${SPEC_MAX})`, true);
       Net.sendRoom({ t: 'joined', to: from, as: 'spec', roomId: ROOM.id, room: roomPayload() });
       /* 진행 중인 판이면 지금 테이블 상태를 바로 보낸다 — 늦게 들어온 관전자도 판을 본다 */
       if (T) sync();
@@ -4855,6 +5283,7 @@
       if (s) {
         ROOM.specs = ROOM.specs.filter((q) => q.id !== msg.from);
         logSys(`${s.nick} 관전 나감`);
+        chatSys(`${s.nick}님 관전 나감`, true);
         syncRoom();
         renderWait();
       }
@@ -4864,6 +5293,7 @@
       const p = ROOM.players.find((q) => q.id === msg.from);
       if (p) {
         ROOM.players = ROOM.players.filter((q) => q.id !== msg.from);
+        chatSys(`${p.nick}님 나감`, true);
         if (T && T.phase !== 'result' && T.phase !== 'idle') {
           const tp = T.players.find((q) => q.id === msg.from);
           if (tp) { tp.folded = true; logSys(p.nick + '님이 나갔습니다 (다이 처리)'); }
@@ -5243,6 +5673,8 @@
     VIEW.myId = 'me';
     VIEW.room = null;
     const saved = (Array.isArray(W.aiRoster) ? W.aiRoster : []).filter((r) => r && r.prof && r.prof.name);
+    CHAT.msgs = []; CHAT.unread = 0; CHAT.sig = '';
+    renderChatFab();
     const kept = rosterEntries(W.aiCount);
     const aiMin = kept.length ? Math.min(...kept.map((r) => r.chips)) : 0;
     /* 내 쩐이 참여 AI보다 적거나 0원(최하위)이면 AI 명단을 초기화하고 새 판으로 */
@@ -5373,6 +5805,8 @@
     VIEW.myId = 'me';
     VIEW.room = null;
     RESERVE.on = false;
+    CHAT.msgs = []; CHAT.unread = 0; CHAT.sig = '';
+    renderChatFab();
     const me = newPlayer({ id: 'me', nick: W.nick || '나', chips: start, ready: true });
     /* 보스 자금 = 내가 들고 들어간 돈과 정확히 같은 금액 */
     const boss = newPlayer({ id: 'ai0', nick: prof.name, chips: start, isBot: true, prof, ready: true });
@@ -5608,6 +6042,8 @@
     $('#btnSound').onclick = () => { W.muted = !W.muted; saveWallet(); renderHome(); };
     $('#gSound').onclick = () => { W.muted = !W.muted; saveWallet(); renderGame(); };
     $('#btnRules').onclick = showRules;
+    $('#btnTuto').onclick = () => openTuto(0);
+    $('#btnSaveCode').onclick = openSaveCode;
     $('#gRules').onclick = showRules;
     $('#btnStats').onclick = openStats;
     $('#gStats').onclick = openStats;
@@ -5666,7 +6102,7 @@
     window.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') $$('.modal:not([hidden])').forEach((m) => { m.hidden = true; });
     });
-    window.addEventListener('resize', () => { if (T) { hudPlaceKey = ''; renderGame(); } if (screen === 'scHome') fitChips($('#homeChips')); });
+    window.addEventListener('resize', () => { if (T) { hudPlaceKey = ''; renderGame(); } if (screen === 'scHome') fitChips($('#homeChips')); placeChatDock(); });
     bindJjogi();
   }
 

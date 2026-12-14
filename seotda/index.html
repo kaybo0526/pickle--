@@ -7,7 +7,7 @@
 <title>섯다 · 멀티 대전</title>
 <meta name="description" content="링크만 열면 바로 함께 하는 실시간 멀티 섯다 — 2장 패방 · 3장 패방 · AI 연습">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2312240f'/%3E%3Ctext x='32' y='45' font-size='32' font-weight='900' text-anchor='middle' fill='%23e9c877' font-family='serif'%3E%E7%87%BB%3C/text%3E%3C/svg%3E">
-<link rel="stylesheet" href="styles.css?v=20261214b1">
+<link rel="stylesheet" href="styles.css?v=20261214b2">
 </head>
 <body>
 <div id="app">
@@ -46,6 +46,8 @@
         <button class="ghostbtn couponbtn" id="btnCouponBox" type="button">쿠폰함<i class="cp-dot" id="cpDot" aria-hidden="true"></i></button>
         <button class="ghostbtn statsbtn" id="btnStats" type="button">전적 <b id="homeStatRate">0%</b></button>
         <button class="ghostbtn" id="btnRules" type="button">족보표</button>
+        <button class="ghostbtn" id="btnTuto" type="button">게임 방법</button>
+        <button class="ghostbtn" id="btnSaveCode" type="button">저장 코드</button>
       </div>
     </header>
 
@@ -164,6 +166,7 @@
         </div>
         <div class="wsp-list" id="waitSpecList"></div>
       </section>
+      <div class="chatslot" id="chatSlotWait"></div>
       <div class="wait-foot">
         <p class="wait-tip" id="waitTip">모두 준비하면 방장이 시작할 수 있습니다.</p>
         <button class="btn ghost hostpanelbtn" id="btnHostPanel" type="button" hidden>방 관리</button>
@@ -304,6 +307,7 @@
           <div class="rp-head">승리 순위 <span>승수 › 승률 › 딴 돈</span></div>
           <div class="rp-list" id="rankList"></div>
         </section>
+        <div class="chatslot" id="chatSlotGame"></div>
       </aside>
     </div>
 
@@ -480,10 +484,74 @@
 
 <div class="toast" id="toast"></div>
 
-<script src="mqtt.min.js?v=20261214b1"></script>
-<script src="cards.js?v=20261214b1"></script>
-<script src="engine.js?v=20261214b1"></script>
-<script src="net.js?v=20261214b1"></script>
-<script src="app.js?v=20261214b1"></script>
+<!-- 채팅 (대기실·게임) -->
+<div class="chatdock" id="chatDock" data-open="0">
+  <button class="chatfab" id="chatFab" type="button" aria-label="채팅 열기">
+    💬<i class="chat-unread" id="chatUnread" hidden>0</i>
+  </button>
+  <section class="chatpanel" id="chatPanel" aria-label="채팅">
+    <header class="ch-head">
+      <b>채팅</b>
+      <span class="ch-where" id="chatWhere">방</span>
+      <button class="ch-fold" id="chatFold" type="button" aria-label="채팅 접기">접기 ▾</button>
+    </header>
+    <div class="ch-list" id="chatList"></div>
+    <form class="ch-form" id="chatForm" autocomplete="off">
+      <input id="chatInput" type="text" maxlength="120" placeholder="메시지 (최대 120자)" aria-label="채팅 메시지">
+      <button type="submit" aria-label="보내기">보내기</button>
+    </form>
+  </section>
+</div>
+
+<!-- 룰 튜토리얼 -->
+<div class="modal" id="modalTuto" hidden>
+  <div class="sheet wide tutosheet" role="dialog" aria-modal="true" aria-labelledby="tutoTitle">
+    <div class="sheet-head">
+      <h2 id="tutoTitle">섯다 처음이세요?</h2>
+      <span class="st-nick">3분 요약</span>
+      <button class="xbtn" id="tutoX" type="button" aria-label="닫기">✕</button>
+    </div>
+    <div class="sheet-body tuto-sheet-body" id="tutoBody"></div>
+    <div class="tuto-foot">
+      <div class="tuto-dots" id="tutoDots"></div>
+      <div class="rowbtns tuto-btns">
+        <button class="btn ghost" id="tutoSkip" type="button">건너뛰기</button>
+        <button class="btn ghost" id="tutoPrev" type="button">이전</button>
+        <button class="btn primary" id="tutoNext" type="button">다음</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 내 정보 저장 코드 -->
+<div class="modal" id="modalSave" hidden>
+  <div class="sheet saveheet" role="dialog" aria-modal="true" aria-labelledby="saveTitle">
+    <div class="sheet-head">
+      <h2 id="saveTitle">내 정보 저장 코드</h2>
+      <button class="xbtn" data-close="modalSave" type="button" aria-label="닫기">✕</button>
+    </div>
+    <div class="sheet-body">
+      <p class="save-note">닉네임 · 손에 든 쩐 · 통장 · 쿠폰 · 전적이 이 코드 하나에 담깁니다.<br>
+        다른 기기·브라우저에서 <b>불러오기</b>에 붙여넣으면 그대로 복원됩니다.</p>
+      <label class="field"><span>내 저장 코드</span>
+        <textarea id="saveOut" rows="3" readonly spellcheck="false"></textarea>
+      </label>
+      <div class="rowbtns"><button class="btn primary" id="saveCopy" type="button">코드 복사하기</button></div>
+      <div class="save-hr"></div>
+      <label class="field"><span>불러올 코드 붙여넣기</span>
+        <textarea id="saveIn" rows="3" placeholder="SD1-..." spellcheck="false"></textarea>
+      </label>
+      <p class="cp-msg" id="saveMsg" role="status"></p>
+      <div class="rowbtns"><button class="btn primary" id="saveLoad" type="button">불러오기</button></div>
+      <p class="save-warn">불러오면 이 기기의 현재 정보가 코드 내용으로 바뀝니다. 코드가 맞지 않거나 손상되면 아무것도 바뀌지 않습니다.</p>
+    </div>
+  </div>
+</div>
+
+<script src="mqtt.min.js?v=20261214b2"></script>
+<script src="cards.js?v=20261214b2"></script>
+<script src="engine.js?v=20261214b2"></script>
+<script src="net.js?v=20261214b2"></script>
+<script src="app.js?v=20261214b2"></script>
 </body>
 </html>

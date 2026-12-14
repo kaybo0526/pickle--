@@ -2252,3 +2252,138 @@ b,strong{font-weight:800}
   .wsp-note{display:none}
 }
 .gspec{font-size:11px;font-weight:900;color:#cfe2ff;background:rgba(160,200,255,.14);border:1px solid rgba(160,200,255,.28);border-radius:999px;padding:2px 8px;white-space:nowrap}
+
+/* =========================================================
+   채팅 (대기실·게임) — 접고 펴기, 판·베팅 버튼을 가리지 않게
+   ========================================================= */
+.chatdock{
+  position:fixed;left:16px;bottom:calc(var(--chatgap, 92px));z-index:70;
+  display:none;flex-direction:column;align-items:flex-start;gap:8px;pointer-events:none;
+}
+body[data-screen="scGame"] .chatdock,
+body[data-screen="scWait"] .chatdock{display:flex}
+.chatdock > *{pointer-events:auto}
+.chatfab{
+  position:relative;display:inline-flex;align-items:center;justify-content:center;
+  width:48px;height:48px;border-radius:50%;font-size:20px;line-height:1;
+  background:linear-gradient(160deg,rgba(24,58,42,.96),rgba(8,24,16,.96));
+  border:1px solid rgba(242,214,139,.4);box-shadow:0 10px 26px rgba(0,0,0,.5);
+}
+.chatfab:hover{border-color:rgba(242,214,139,.7)}
+.chat-unread{
+  position:absolute;top:-4px;right:-4px;min-width:18px;height:18px;border-radius:999px;
+  background:#e0533f;color:#fff;font-size:10px;font-weight:900;font-style:normal;
+  display:flex;align-items:center;justify-content:center;padding:0 4px;
+}
+.chat-unread[hidden]{display:none}
+.chatpanel{
+  display:none;flex-direction:column;width:min(330px,84vw);max-height:min(310px,38vh);
+  border-radius:14px;overflow:hidden;
+  background:linear-gradient(170deg,rgba(12,32,22,.97),rgba(5,16,11,.97));
+  border:1px solid rgba(255,255,255,.13);box-shadow:0 18px 44px rgba(0,0,0,.6);
+  backdrop-filter:blur(6px);
+}
+.chatdock[data-open="1"] .chatpanel{display:flex}
+.chatdock[data-open="1"] .chatfab{display:none}
+.ch-head{display:flex;align-items:center;gap:8px;padding:8px 10px;border-bottom:1px solid rgba(255,255,255,.08)}
+.ch-head b{font-size:12px;font-weight:900;color:#ffe9b8}
+.ch-where{font-size:10px;font-weight:800;color:#a9cbbb;background:rgba(255,255,255,.07);padding:2px 7px;border-radius:999px;max-width:60%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ch-fold{margin-left:auto;font-size:11px;font-weight:800;color:#cfe0d5;background:rgba(255,255,255,.07);border-radius:8px;padding:3px 8px}
+.ch-list{flex:1;min-height:64px;overflow:auto;padding:8px 10px;display:flex;flex-direction:column;gap:5px;scrollbar-width:thin}
+.ch-row{display:flex;align-items:baseline;gap:5px;flex-wrap:wrap;font-size:12px;line-height:1.35;color:#e6f0e9}
+.ch-row .ch-n{font-weight:900;color:#d8ecdf;max-width:30%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ch-row .ch-r{font-size:9px;font-weight:900;padding:1px 5px;border-radius:999px;background:rgba(255,255,255,.09);color:#b9d6c6}
+.ch-row .ch-r.host{background:rgba(242,214,139,.2);color:#ffe9b8}
+.ch-row .ch-r.spec{background:rgba(160,200,255,.18);color:#cfe2ff}
+.ch-row .ch-r.solo{background:rgba(140,220,180,.16);color:#a9f0c8}
+.ch-row .ch-t{flex:1;min-width:0;word-break:break-word}
+.ch-row .ch-at{font-size:9px;color:rgba(255,255,255,.32)}
+.ch-row.me .ch-n{color:#ffe9b8}
+.ch-row.me .ch-t{color:#fff6dd}
+.ch-sys{font-size:11px;color:#9fb8ab;line-height:1.4;padding:1px 0}
+.ch-form{display:flex;gap:6px;padding:7px 8px;border-top:1px solid rgba(255,255,255,.08)}
+.ch-form input{
+  flex:1;min-width:0;height:32px;border-radius:9px;padding:0 10px;font-size:12px;
+  background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);color:#eaf4ee;
+}
+.ch-form input:focus{outline:none;border-color:rgba(242,214,139,.5)}
+.ch-form button{
+  height:32px;padding:0 12px;border-radius:9px;font-size:12px;font-weight:900;
+  background:rgba(242,214,139,.18);border:1px solid rgba(242,214,139,.4);color:#ffe9b8;
+}
+@media (max-width:640px){
+  .chatdock{left:8px;right:8px;align-items:stretch}
+  .chatpanel{width:100%;max-height:34vh}
+  .chatfab{width:44px;height:44px;font-size:18px}
+}
+
+/* =========================================================
+   룰 튜토리얼
+   ========================================================= */
+.tutosheet .sheet-body{padding:0}
+.tuto-sheet-body{padding:16px 16px 6px !important;flex:1;min-height:0}
+.tuto-head{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+.tuto-step{font-size:10px;font-weight:900;color:#0a1f14;background:linear-gradient(160deg,#ffe9b8,#e9c877);border-radius:999px;padding:3px 9px}
+.tuto-head h3{font-size:16px;font-weight:900;color:#fff3d2;margin:0}
+.tuto-lead{font-size:13px;line-height:1.6;color:#d7e6db;margin:0 0 10px}
+.tuto-flow{display:flex;flex-direction:column;gap:8px;margin-bottom:12px}
+.tuto-flow .tf{display:flex;flex-direction:column;gap:3px;padding:10px 12px;border-radius:12px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.09)}
+.tuto-flow .tf i{font-style:normal;font-size:10px;font-weight:900;color:#ffe9b8;letter-spacing:.06em}
+.tuto-flow .tf b{font-size:12.5px;font-weight:700;line-height:1.55;color:#e6f0e9}
+.tuto-list{margin:0;padding-left:16px;display:flex;flex-direction:column;gap:6px}
+.tuto-list.tight{gap:5px}
+.tuto-list li{font-size:12.5px;line-height:1.6;color:#d7e6db}
+.tuto-list li b{color:#ffe9b8}
+.tuto-ladder{display:flex;flex-direction:column;gap:6px;margin-bottom:10px}
+.tuto-ladder .tl{display:grid;grid-template-columns:52px 1fr;grid-template-rows:auto auto;gap:1px 10px;padding:9px 11px;border-radius:11px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08)}
+.tuto-ladder .tl i{grid-row:1 / span 2;align-self:center;font-style:normal;font-size:10px;font-weight:900;color:#a9cbbb;text-align:center;background:rgba(255,255,255,.06);border-radius:999px;padding:4px 0}
+.tuto-ladder .tl b{font-size:13px;font-weight:900;color:#fff3d2}
+.tuto-ladder .tl span{font-size:11.5px;line-height:1.5;color:#c8dacf}
+.tuto-ladder .tl-top{border-color:rgba(242,214,139,.4);background:rgba(242,214,139,.1)}
+.tuto-ladder .tl-top i{background:rgba(242,214,139,.25);color:#ffe9b8}
+.tuto-ladder .tl-bot{opacity:.8}
+.tuto-sp{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px}
+.tuto-sp .ts{padding:10px 12px;border-radius:12px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.09)}
+.tuto-sp .ts b{font-size:13px;font-weight:900;color:#ffe9b8;display:block;margin-bottom:2px}
+.tuto-sp .ts .ts-c{font-size:10px;font-weight:800;color:#9fe8c4;background:rgba(140,220,180,.12);border-radius:999px;padding:1px 7px}
+.tuto-sp .ts p{font-size:11.5px;line-height:1.55;color:#cfdfd5;margin:6px 0 0}
+.tuto-note{font-size:11.5px;line-height:1.55;color:#9fb8ab;margin:8px 0 0;padding-top:8px;border-top:1px dashed rgba(255,255,255,.1)}
+.tuto-note b{color:#ffe9b8}
+.tuto-foot{display:flex;align-items:center;gap:10px;padding:10px 16px 14px;border-top:1px solid rgba(255,255,255,.08);flex-wrap:wrap}
+.tuto-dots{display:flex;gap:5px}
+.tuto-dots i{width:7px;height:7px;border-radius:999px;background:rgba(255,255,255,.2)}
+.tuto-dots i.on{background:linear-gradient(160deg,#ffe9b8,#e9c877);width:18px}
+.tuto-btns{margin-left:auto;margin-top:0}
+@media (max-width:640px){
+  .tuto-sp{grid-template-columns:1fr}
+  .tuto-head h3{font-size:15px}
+  .tuto-btns{width:100%;justify-content:space-between}
+  .tuto-btns .btn{padding:9px 12px}
+}
+
+/* =========================================================
+   내 정보 저장 코드
+   ========================================================= */
+.saveheet .sheet-body{display:flex;flex-direction:column;gap:2px}
+.save-note{font-size:12.5px;line-height:1.6;color:#c8dacf;margin:0 0 12px}
+.save-note b{color:#ffe9b8}
+.saveheet textarea{
+  width:100%;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;line-height:1.45;
+  border-radius:10px;padding:9px 10px;resize:vertical;
+  background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.14);color:#e6f0e9;word-break:break-all;
+}
+.saveheet textarea:focus{outline:none;border-color:rgba(242,214,139,.5)}
+.save-hr{height:1px;background:rgba(255,255,255,.1);margin:16px 0 14px}
+.save-warn{font-size:11px;line-height:1.55;color:#9fb8ab;margin:8px 0 0}
+.cp-msg.bad{color:#ff9a86}
+
+/* 채팅 붙박이 자리 (데스크톱) */
+.chatslot{display:flex;flex-direction:column;min-height:0}
+.gside > .chatslot{flex:0 0 auto}
+.wait-body > .chatslot{flex:0 0 auto}
+.chatpanel.inline{display:flex;width:100%;max-height:min(30vh,250px);border-radius:14px}
+.chatpanel.inline.folded{max-height:none}
+.chatpanel.inline.folded .ch-list,
+.chatpanel.inline.folded .ch-form{display:none}
+.chatpanel.inline .ch-list{min-height:52px}
+.chatdock.inline-mode{display:none !important}
