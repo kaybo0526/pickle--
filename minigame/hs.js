@@ -9,6 +9,8 @@
      생존자 중 칩이 가장 적은 사람의 칩 수(cap)를 넘을 수 없다
    · HIT(카드 1장 추가 · 전체 공개) / STAY 를 돌아가며, 모두 STAY 하거나
      추가 카드가 떨어질 때까지 반복
+   · HIT 으로 받는 추가 카드는 모두에게 앞면 공개된다 —
+     처음 고른 1장 + HIT 카드가 공개, 나머지 2장만 쇼다운까지 가려진다
    · 2차 베팅 → 쇼다운: 합이 한계 숫자를 넘으면 버스트(최하위),
      넘지 않은 사람 중 한계 숫자에 가장 가까운 사람 승리
      · 동률이면 카드 장수가 많은 쪽, 그것도 같으면 무승부(균등 분배,
@@ -62,6 +64,7 @@
       limit: null,
       deck: [],
       hands: {},                   /* seat → [카드] */
+      open: {},                    /* seat → [모두에게 공개된 카드] (고른 1장 + HIT 카드) */
       revIdx: {},                  /* 아직 공개 전 선택 */
       revealed: {},                /* seat → 공개한 카드 값 */
       stayed: {},
@@ -110,6 +113,7 @@
     g.baseBet = baseBetFor(g.round);
     g.deck = buildDeck();
     g.hands = {};
+    g.open = {};
     g.revIdx = {};
     g.revealed = {};
     g.stayed = {};
@@ -161,6 +165,7 @@
     const i = Math.max(0, Math.min(hand.length - 1, Number(idx) | 0));
     g.revIdx[seat] = i;
     g.revealed[seat] = hand[i];
+    g.open[seat] = [hand[i]];      /* 고른 1장은 모두에게 공개 */
     const al = aliveList(g);
     if (al.every((s) => g.revIdx[s] != null)) startBet(g, 1);
     return { ok: true, seat, card: hand[i] };
@@ -175,6 +180,7 @@
         const hand = g.hands[s] || [];
         g.revIdx[s] = Math.max(0, hand.length - 1);
         g.revealed[s] = hand[g.revIdx[s]];
+        g.open[s] = [hand[g.revIdx[s]]];
         any = true;
       }
     });
@@ -381,6 +387,9 @@
       }
       g.hands[seat].push(card);
       g.hs.hits[seat] = (g.hs.hits[seat] | 0) + 1;
+      /* HIT 으로 받은 카드도 모두에게 앞면 공개 */
+      if (!g.open[seat]) g.open[seat] = g.revealed[seat] != null ? [g.revealed[seat]] : [];
+      g.open[seat].push(card);
       g.log.push({ round: g.round, type: 'hit', seat, card });
       advanceAdd(g, seat);
       return { ok: true, card };
@@ -608,11 +617,12 @@
     const o = opts || {};
     const now = o.now || Date.now();
     const shown = g.phase === 'showdown' || g.phase === 'over';
-    const hands = {}, counts = {};
+    const hands = {}, counts = {}, open = {};
     g.order.forEach((s) => {
       const cards = g.hands[s] || [];
       counts[s] = cards.length;
       hands[s] = shown ? cards.slice() : null;
+      open[s] = shown ? cards.slice() : (g.open[s] || []).slice();
     });
     const rows = g.result && g.result.rows ? g.result.rows : null;
     return {
@@ -626,6 +636,8 @@
       deckLeft: g.deck.length,
       revealed: Object.assign({}, g.revealed),
       revealedIdx: Object.assign({}, g.revIdx),
+      open,
+      openCount: Object.keys(open).reduce((a, k) => { a[k] = open[k].length; return a; }, {}),
       hands, handCounts: counts,
       bet: g.bet ? {
         which: g.bet.which, level: g.bet.level,

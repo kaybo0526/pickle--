@@ -7,7 +7,7 @@
 <title>미니게임 · 흑과 백 · 십이장기 · 양면포커 · 다인전 · 히든 워드</title>
 <meta name="description" content="계정으로 전적을 쌓는 미니게임 — 1대1 흑과 백·십이장기·양면포커, 다인전 마이너스 경매 2·시드 포커·시간 경매·HIT, STAY·히든 워드, AI 연습. 링크만 열면 바로 시작.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%23f4efe2'/%3E%3Cpath d='M32 2a30 30 0 0 1 0 60z' fill='%23141719'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="styles.css?v=20261215a32">
+<link rel="stylesheet" href="styles.css?v=20261215a33">
 </head>
 <body>
 <div id="app">
@@ -71,7 +71,7 @@
         <button class="ghostbtn" id="btnSaveCode" type="button">저장 코드</button>
         <button class="ghostbtn" id="btnSettings" type="button">설정</button>
         <button class="ghostbtn statsbtn" id="btnStats" type="button">통계 <b id="homeRate">0%</b></button>
-        <button class="piecepill" id="homePieces" type="button" data-pieces title="피스 — 게임에서 유리하게 쓸 수 있습니다">🪙 <b>0</b></button>
+        <button class="piecepill" id="homePieces" type="button" data-pieces title="피스 — 다인전 1·2·3위 +4·+2·+1, 1대1 승리 +4 (AI 연습은 지급 없음)">🪙 <b>0</b></button>
         <button class="iconbtn" id="btnSound" type="button" aria-label="효과음">🔊</button>
         <a class="ghostbtn navlink" href="../seotda/">섯다</a>
       </div>
@@ -87,6 +87,11 @@
           <p>짧게 한 판, 머리로 겨루는 승부. <b>흑과 백</b> · <b>십이장기</b> · <b>양면포커</b> · <b>다인전 5게임</b>.</p>
         </div>
         <div class="hero-stats" id="heroStats"></div>
+        <div class="hero-wallet" id="heroWallet" data-pieces title="피스 — 실시간 사람 대전에서 법니다 (다인전 1·2·3위 +4·+2·+1, 1대1 승리 +4)">
+          <span class="hw-lab">보유 피스</span>
+          <span class="hw-val">🪙 <b>0</b><em>개</em></span>
+          <span class="hw-sub">다인전 1위 +4 · 1대1 승리 +4</span>
+        </div>
         <div class="hero-art" aria-hidden="true">
           <span class="ha-tile black">0</span>
           <span class="ha-tile white">7</span>
@@ -575,12 +580,12 @@
       </button>
       <button class="gamecard" id="cardTA" type="button">
         <span class="gc-art ta-art" aria-hidden="true">
-          <i class="ta-mini-clock"><b>120</b><em>초</em></i><i class="ta-mini-hand">✊</i>
+          <i class="ta-mini-clock"><b>100</b><em>초</em></i><i class="ta-mini-hand">✊</i>
         </span>
         <span class="gc-info">
           <b>시간 경매</b>
           <span class="gc-en">TIME AUCTION</span>
-          <p>3~8인. 각자 <b>120초</b>를 들고 8라운드. 버튼을 <b>누르고 버티는 만큼</b> 시간이 깎이고, 가장 많이 쓴 사람이 1점.</p>
+          <p>3~8인. 각자 <b>100초</b>를 들고 7라운드. 버튼을 <b>누르고 버티는 만큼</b> 시간이 깎이고, 가장 많이 쓴 사람이 1점. <b>마지막 1인도 손을 떼야</b> 낙찰.</p>
           <em>방 만들기 · 참가하기 ›</em>
         </span>
       </button>
@@ -820,7 +825,7 @@
           <div class="tatimebox" id="taTimeBox">
             <div class="taclock" id="taClock">
               <i class="tc-ring" id="taRing" aria-hidden="true"></i>
-              <div class="tc-in"><b id="taTimeNum">120.0</b><span id="taTimeLab">초 · 경과</span></div>
+              <div class="tc-in"><b id="taTimeNum">100.0</b><span id="taTimeLab">초 · 경과</span></div>
             </div>
           </div>
           <div class="tacapbar"><i id="taCapFill"></i><span id="taCapTx">라운드 시간</span></div>
@@ -837,7 +842,8 @@
           </button>
         </div>
         <div class="board-foot ta-foot">
-          <span><b>보유</b>각자 120초 · 8라운드</span>
+          <span><b>보유</b>각자 100초 · 7라운드</span>
+          <span><b>낙찰</b>마지막 1인도 손을 떼야 확정 · 라운드 제한 시간 없음</span>
           <span><b>비공개</b>내 남은 시간은 라운드 뒤 공개</span>
           <span><b>유찰</b>0.1초까지 같으면 아무도 못 받음</span>
           <span><b>승점</b>낙찰자 +1 · 동률이면 남은 시간</span>
@@ -1189,7 +1195,7 @@
     <div class="result-hero ta-res-hero" id="taResHero">
       <span class="rh-badge" id="taResBadge">1위</span>
       <b id="taResTitle">5점</b>
-      <span class="rh-sub" id="taResSub">3인 · 8라운드</span>
+      <span class="rh-sub" id="taResSub">3인 · 7라운드</span>
     </div>
     <div class="result-body" id="taResBody"></div>
     <div class="rowbtns">
@@ -1490,18 +1496,18 @@
 
 <div class="toast" id="toast"></div>
 
-<script src="mqtt.min.js?v=20261215a32"></script>
-<script src="mqtt-stub.js?v=20261215a32"></script>
-<script src="bw.js?v=20261215a32"></script>
-<script src="s12.js?v=20261215a32"></script>
-<script src="dp.js?v=20261215a32"></script>
-<script src="ma.js?v=20261215a32"></script>
-<script src="ta.js?v=20261215a32"></script>
-<script src="hs.js?v=20261215a32"></script>
-<script src="sp.js?v=20261215a32"></script>
-<script src="hw.js?v=20261215a32"></script>
-<script src="accounts.js?v=20261215a32"></script>
-<script src="net.js?v=20261215a32"></script>
-<script src="app.js?v=20261215a32"></script>
+<script src="mqtt.min.js?v=20261215a33"></script>
+<script src="mqtt-stub.js?v=20261215a33"></script>
+<script src="bw.js?v=20261215a33"></script>
+<script src="s12.js?v=20261215a33"></script>
+<script src="dp.js?v=20261215a33"></script>
+<script src="ma.js?v=20261215a33"></script>
+<script src="ta.js?v=20261215a33"></script>
+<script src="hs.js?v=20261215a33"></script>
+<script src="sp.js?v=20261215a33"></script>
+<script src="hw.js?v=20261215a33"></script>
+<script src="accounts.js?v=20261215a33"></script>
+<script src="net.js?v=20261215a33"></script>
+<script src="app.js?v=20261215a33"></script>
 </body>
 </html>

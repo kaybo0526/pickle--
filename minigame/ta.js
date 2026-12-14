@@ -1,24 +1,27 @@
 'use strict';
 /* =========================================================
    시간 경매 (Time Auction) — 규칙 엔진 + AI
-   · 각자 120초(2분)를 들고 시작, 총 8라운드 (축소 진행)
-   · 라운드 시작 시 모두 버튼을 누른 채 대기 → 3초 카운트다운
+   · 각자 100초를 들고 시작, 총 7라운드
+   · 라운드 시작 시 모두 버튼을 누른 채 대기 → 4초 카운트다운
      · 카운트다운 안에 손을 떼면 그 라운드는 포기
    · 카운트다운이 끝나면 보유 시간이 0.1초 단위로 차감되기 시작
-   · 버티다가 손을 떼면 그 순간 내 입찰이 확정 — 이번 라운드 재입찰 불가
+   · 라운드에 제한 시간은 없다 — 마지막 입찰자가 손을 뗄 때까지 계속 간다
+     · 혼자 남아도 그 사람이 손을 떼기 전에는 낙찰되지 않는다
+     · 버티다가 손을 떼면 그 순간 내 입찰이 확정 — 이번 라운드 재입찰 불가
    · 내 남은 시간은 진행 중에 보이지 않는다 (전광판에 경과 시간만)
      → 라운드가 끝나면 결과에서 내 잔여 시간을 확인
    · 누가 참여했는지도 공개되지 않는다 — 낙찰자만 공개
    · 가장 많이 쓴 시간이 0.1초 단위로 겹치면 그 라운드는 유찰 (아무도 못 받음)
-   · 8라운드 뒤 승점이 가장 높은 사람 우승 (동률이면 남은 시간이 많은 쪽)
+   · 7라운드 뒤 승점이 가장 높은 사람 우승 (동률이면 남은 시간이 많은 쪽)
    ========================================================= */
 (function (global) {
   const MIN_P = 3, MAX_P = 8;
-  const START_MS = 120000;      /* 보유 시간 120초 */
-  const ROUNDS = 8;             /* 총 라운드 */
+  const START_MS = 100000;      /* 보유 시간 100초 */
+  const ROUNDS = 7;             /* 총 라운드 */
   const INTRO_MS = 4000;        /* 준비 · 4초 카운트다운 */
-  const ROUND_CAP_MS = 16000;   /* 한 라운드 최대 길이 — 넘으면 자동 마감 */
-  const LATE_GRACE_MS = 3000;   /* 경매 시작 뒤 늦게 누를 수 있는 여유 */
+  /* 라운드 상한 없음 — 마지막 입찰자가 손을 뗄 때까지 계속된다 */
+  const ROUND_CAP_MS = 0;       /* (하위 호환용 · 0 = 상한 없음) */
+  const LATE_GRACE_MS = 3000;   /* 아무도 잡지 않았을 때 라운드를 닫는 여유 */
   const REVEAL_MS = 3200;       /* 라운드 결과 확인 여유 */
   const TIE_MS = 100;           /* 동일 시간 판정 단위 — 0.1초 */
   const AI_REACT_MS = 520;
@@ -97,7 +100,7 @@
     g.phase = 'auction';
     g.introUntil = 0;
     g.roundAt = t;
-    g.actUntil = t + ROUND_CAP_MS;
+    g.actUntil = 0;              /* 제한 시간 없음 */
     g.graceUntil = t + LATE_GRACE_MS;
     g.order.forEach((s) => {
       if (g.armed[s]) {
@@ -136,7 +139,6 @@
       g.holdStart[seat] = g.introUntil || t;   /* 카운트다운이 끝난 시각부터 차감 */
       return { ok: true, seat, at: t, armed: true };
     }
-    if (t >= g.actUntil) return { err: '이번 라운드 입찰이 끝났습니다.' };
     g.holding[seat] = true;
     g.armed[seat] = false;
     g.holdStart[seat] = t;
@@ -175,7 +177,6 @@
   function shouldEnd(g, now) {
     if (!g || g.phase !== 'auction') return false;
     const t = now || Date.now();
-    if (t >= g.actUntil) return true;
     const live = liveAll(g);
     if (!live.length) return true;
     if (live.every((s) => g.frozen[s])) return true;      /* 살아 있는 모두가 결정 끝 */
@@ -198,7 +199,7 @@
     if (shouldEnd(g, t)) {
       holders(g).forEach((s) => {
         if (g.armed[s]) return;
-        release(g, s, t >= g.actUntil ? g.actUntil : t, true);
+        release(g, s, t, true);
         changed = true;
       });
       resolve(g, t);
@@ -293,7 +294,8 @@
     const best = Math.max.apply(null, g.order.map((s) => g.points[s] | 0));
     const gap = best - myPts;
     const rnd = Math.random();
-    const ceil = Math.max(1200, Math.min(left, ROUND_CAP_MS - 900));
+    /* 라운드 상한이 없으므로 AI 목표는 자기 몫 안에서만 — 판이 늘어지지 않게 한다 */
+    const ceil = Math.max(1500, Math.min(left, Math.round(per * 2.2) + 1200));
 
     const urgent = roundsLeft <= 2 && gap > 0;
     if (lvl === 'easy') {
@@ -370,12 +372,13 @@
       myLeft: mine ? Math.max(0, (g.left[mine] | 0) - (g.holding[mine] && !g.armed[mine] ? liveSpent(g, mine, now) : 0)) : null,
       mySpent: mine ? liveSpent(g, mine, now) : null,
       myHolding: mine ? !!g.holding[mine] : false,
+      noCap: true,               /* 라운드 제한 시간 없음 */
       myArmed: mine ? !!g.armed[mine] : false,
       myFrozen: mine ? !!g.frozen[mine] : false,
       canPress: !!(mine && (g.phase === 'auction' || g.phase === 'intro')
         && !g.holding[mine] && !g.frozen[mine] && (g.left[mine] | 0) > 0),
       introMs: g.introUntil ? Math.max(0, g.introUntil - now) : 0,
-      capMs: g.actUntil ? Math.max(0, g.actUntil - now) : 0,
+      capMs: 0,
       nextMs: g.nextAt ? Math.max(0, g.nextAt - now) : 0,
       roundMs: g.phase === 'auction' ? Math.max(0, now - (g.roundAt || now)) : (reveal && g.result ? (g.result.best | 0) : 0),
       result: g.result ? {
