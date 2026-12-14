@@ -4668,7 +4668,7 @@
     MAR.auth = null; MAR.pub = null; MAR.seats = []; MAR.ready = {}; MAR.specs = new Map();
     MAR.status = 'idle'; MAR.joining = false; MAR.recorded = false; MAR.myHand = null;
     MAR.deadline = 0; MAR.lastSeatCount = 0;
-    MAR.myTime = null; MAR.taSkew = 0; MAR.lastTaPub = 0;
+    MAR.myTime = null; MAR.taSkew = 0; MAR.lastTaPub = 0; MAR.lastTaPriv = 0;
     MPREV.ma = null; MPREV.sp = null; MPREV.ta = null; MPREV.hs = null;
   }
   function mIsOn() { return !!(MAR.room || MAA.on || SPA.on || TAA.on || HSA.on); }
@@ -6725,6 +6725,10 @@
     if (now - (MAR.lastTaPub || 0) >= 170) {
       MAR.lastTaPub = now;
       mBroadcast();
+    }
+    /* 내 시간은 참가자별 개인 채널로 — 초당 3회면 게이지가 매끄럽다 */
+    if (now - (MAR.lastTaPriv || 0) >= 330) {
+      MAR.lastTaPriv = now;
       mSendTaTimes();
     }
   }
