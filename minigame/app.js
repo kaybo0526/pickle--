@@ -5439,8 +5439,10 @@
         const decided = v.decided && v.decided[sid];
         const stake = (bet.stakes && bet.stakes[sid]) | 0;
         let tag = '';
+        const shown = v.phase === 'showdown' || v.phase === 'over';
         if (folded) tag = '<span class="ss-tag fold">폴드</span>';
         else if (win) tag = '<span class="ss-tag win">승리</span>';
+        else if (shown) tag = '';
         else if (allin) tag = '<span class="ss-tag">올인</span>';
         else if (stake > 0) tag = `<span class="ss-tag call">베팅 ${stake}</span>`;
         else if (decided) tag = `<span class="ss-tag">${v.decided[sid] ? '결정 완료' : '결정 중'}</span>`;
