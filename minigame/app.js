@@ -1320,7 +1320,7 @@
           <span class="rv-cell">${tileChip(r.mine, true)}</span>
           <span class="rv-cell">${tileChip(r.opp, false)}</span>
           <span class="rv-res ${r.res}">${r.res === 'w' ? '승' : r.res === 'l' ? '패' : '무'}</span>
-          <span class="rv-note">${r.zc ? '0으로 8 잡기' : ''}</span>
+          <span class="rv-note">${r.zc ? '0으로 8 잡기' : (!r.zc && r.mine === 8 && r.opp === 0) ? '8이 0에 잡힘' : ''}</span>
         </div>`).join('')}
       </div>
       <p class="rv-note-line">복기는 경기가 끝난 뒤에만 열립니다. 게임 중에는 상대 숫자가 공개되지 않습니다.</p>`;
@@ -1891,6 +1891,10 @@
       closeModal('modalTgResult');
       go(MP.game === 's12' ? 'scTg' : 'scGame');
       if (MP.game === 's12') renderS12(); else renderGame();
+      /* 내 패를 못 받았을 수 있으니 상태를 한 번 더 달라고 한다 */
+      setTimeout(() => {
+        if (MP.role === 'guest' && MP.room) Net.sendRoom({ t: 'hello', from: Net.SID, nick: ACC ? ACC.nick : '' });
+      }, 350);
       return;
     }
     if (msg.t === 'closed') {
@@ -1936,6 +1940,14 @@
           else updateRematchLine();
         }, 80);
       }, 500);
+    }
+    if (st.status === 'playing' && MP.role === 'guest' && MP.game === 'bw' && !MP.myTiles.length) {
+      /* 내 패(비공개 타일)가 비어 있으면 방장에게 상태를 다시 청한다 */
+      const now = Date.now();
+      if (now - (MP.helloAt || 0) > 2500) {
+        MP.helloAt = now;
+        Net.sendRoom({ t: 'hello', from: Net.SID, nick: ACC ? ACC.nick : '' });
+      }
     }
     if (st.status === 'playing' && MP.role === 'guest' && screen !== 'scGame') { go('scGame'); }
     renderInRoom();
@@ -3010,6 +3022,14 @@
     setInterval(() => {
       hostTick();
       if (screen === 'scGame' && !AIG.on) updateCountdown();
+      /* 손님: 내 패나 공개 상태를 못 받아 멈춰 있으면 방장에게 다시 청한다 */
+      if (MP.role === 'guest' && MP.game === 'bw' && MP.status === 'playing' && !AIG.on && !MP.myTiles.length) {
+        const now = Date.now();
+        if (now - (MP.helloAt || 0) > 4000) {
+          MP.helloAt = now;
+          Net.sendRoom({ t: 'hello', from: Net.SID, nick: ACC ? ACC.nick : '' });
+        }
+      }
     }, 1000);
     setInterval(() => {
       if (!Net.connected) return;

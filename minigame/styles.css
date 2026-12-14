@@ -745,7 +745,8 @@ b,strong{font-weight:800}
 
 /* ---------- 라운드 연출 ---------- */
 .boardwrap{position:relative}
-.fxstage{position:absolute;inset:0;z-index:40;display:grid;place-items:center;pointer-events:none;overflow:hidden}
+.fxstage{position:fixed;inset:0;z-index:55;display:grid;place-items:center;pointer-events:none;overflow:hidden;
+  background:radial-gradient(circle at 50% 42%,rgba(3,14,9,.62),rgba(2,8,5,.88))}
 .fxflash{position:absolute;inset:0;opacity:0;background:radial-gradient(circle at 50% 45%,rgba(255,255,255,.45),transparent 62%)}
 .fxflash.on{animation:fxFlash .62s ease-out}
 .fxflash.on.win{background:radial-gradient(circle at 50% 45%,rgba(140,240,180,.5),transparent 62%)}
