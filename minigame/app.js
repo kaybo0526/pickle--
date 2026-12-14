@@ -5832,7 +5832,7 @@
       { lab: '반영된 타일', val: mine ? (mine.counted.join(' ') || '없음') : '', cls: '' },
       { lab: '상쇄된 타일', val: mine ? (mine.canceled.join(' ') || '없음') : '', cls: '' },
       { lab: '최장 연속 상쇄', val: mine ? `${mine.longest}연속` : '', cls: mine && mine.longest >= 3 ? 'good' : '' },
-      { lab: '최근 10판 1위', val: `${PROF.ma.wins}회 · 평균 ${maAvgScore()}점`, cls: '' },
+      { lab: '통산 1위 · 평균 점수', val: `${PROF.ma.wins}회 · ${maAvgScore()}점`, cls: '' },
     ];
     const secret = (v.over.excluded || [])[0];
     $('#maResBody').innerHTML = `<div class="secret-reveal">
