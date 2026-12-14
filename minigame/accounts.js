@@ -161,8 +161,8 @@
       const cur = readSession();
       return Object.values(d.accounts)
         .filter((a) => a && typeof a.id === 'string')
-        .map((a) => ({ id: a.id, nick: a.nick, created: a.created | 0, seen: a.seen | 0, current: a.id === cur }))
-        .sort((a, b) => (b.seen | 0) - (a.seen | 0));
+        .map((a) => ({ id: a.id, nick: a.nick, created: Number(a.created) || 0, seen: Number(a.seen) || 0, current: a.id === cur }))
+        .sort((a, b) => (Number(b.seen) || 0) - (Number(a.seen) || 0));
     }
     function get(id) {
       if (!id) return null;
@@ -271,7 +271,7 @@
         return { err: '같은 닉네임의 계정이 이미 있습니다(비밀번호가 다름).' };
       }
       const id = 'a' + Date.now().toString(36) + rid(4);
-      const acc = { id, nick: v.nick, salt: String(obj.s), hash: String(obj.h), created: obj.c | 0 || Date.now(), seen: Date.now() };
+      const acc = { id, nick: v.nick, salt: String(obj.s), hash: String(obj.h), created: Number(obj.c) || Date.now(), seen: Date.now() };
       d.accounts[id] = acc;
       d.current = id;
       write(d);
