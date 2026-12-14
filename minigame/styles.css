@@ -701,3 +701,21 @@ b,strong{font-weight:800}
   .tile .t-col{display:none}
   .pl .pl-sub{font-size:10px}
 }
+
+/* 큰 화면에서는 여백을 살려 카드와 글자를 조금 키운다 */
+@media (min-width:1100px) and (min-height:760px){
+  .hero{padding:34px 30px}
+  .hero-copy h1{font-size:40px}
+  .hero-copy p{font-size:15px}
+  .hs{min-width:96px;padding:12px 16px}
+  .hs b{font-size:21px}
+  .modecard{min-height:216px;padding:22px 22px 20px}
+  .modecard b{font-size:30px}
+  .modecard small{font-size:13.5px}
+  .modecard em{font-size:12.5px;padding:5px 11px}
+  .mc-art i{width:32px;height:42px}
+  .home-foot-note{padding:20px 22px 18px}
+  .hfn-head b{font-size:15px}
+  .hfn-recent .hf-line{padding:11px 13px}
+  .hfn-rules{font-size:12.5px}
+}
