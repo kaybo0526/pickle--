@@ -26,7 +26,8 @@
      --------------------------------------------------------- */
   const WKEY_LEGACY = 'seotda.v3';
   const MIG_KEY = 'seotda.migrated.v1';
-  const Store = window.AccountKit.store({ accountsKey: 'seotda.accounts.v1', sessionKey: 'seotda.session.v1', minPw: 4 });
+  /* 미니게임(/minigame/)과 같은 계정 저장소 — 한쪽에서 로그인하면 다른 쪽도 자동 로그인 */
+  const Store = window.AccountKit.openShared({ minPw: 4 });
   let ACC = null;
   let WKEY = WKEY_LEGACY;
   const DEF = { nick: '', chips: 20000, bank: 0, wins: 0, losses: 0, draws: 0, muted: false, mode: 2, aiCount: 2, usedCoupons: [], aiRoster: [], aiSent: 0, aiRating: 1000, aiHist: [], recentAi: [], stats: null, tutoSeen: false, chatOpen: null };

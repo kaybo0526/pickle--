@@ -4,6 +4,10 @@
    · 정적 사이트라 서버 없이 localStorage 에 계정을 만든다
    · 비밀번호는 계정마다 다른 salt + SHA-256 해시로만 저장한다
    · 자동 로그인(세션) · 로그아웃 · 계정 전환 지원
+   · 섯다(/seotda/)와 미니게임(/minigame/)이 같은 origin 이므로
+     하나의 계정 저장소(pickle.accounts.v1)를 함께 쓴다.
+     예전에 따로 만든 계정(seotda.accounts.v1 · minigame.accounts.v1)은
+     첫 로드 때 잃지 않고 공용 계정으로 합친다(닉네임 기준).
    ========================================================= */
 (function (global) {
   /* ---------------- SHA-256 (WebCrypto 우선, 없으면 순수 JS) ---------------- */
@@ -130,31 +134,231 @@
     return { data: obj };
   }
 
+  /* ---------------- localStorage 도우미 ---------------- */
+  function rawGet(k) {
+    try { return localStorage.getItem(k); } catch (e) { return null; }
+  }
+  function rawSet(k, v) {
+    try { localStorage.setItem(k, v); } catch (e) { /* ignore */ }
+  }
+  function rawDel(k) {
+    try { localStorage.removeItem(k); } catch (e) { /* ignore */ }
+  }
+  function readJSON(k) {
+    try {
+      const v = JSON.parse(localStorage.getItem(k) || 'null');
+      return v && typeof v === 'object' ? v : null;
+    } catch (e) { return null; }
+  }
+  function writeJSON(k, v) {
+    try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* ignore */ }
+  }
+
+  /* ---------------- 공용(섯다 ↔ 미니게임) 계정 저장소 ---------------- */
+  const SHARED = {
+    accountsKey: 'pickle.accounts.v1',
+    sessionKey: 'pickle.session.v1',
+    markKey: 'pickle.migrated.v1',
+    backupKey: 'pickle.backup.v1',
+  };
+  /* 예전에 앱별로 따로 쓰던 계정·데이터 — 첫 로드 때 한 번만 합친다 */
+  const LEGACY_APPS = [
+    { app: 'seotda', accountsKey: 'seotda.accounts.v1', sessionKey: 'seotda.session.v1', walletPrefix: 'seotda.v3.' },
+    { app: 'minigame', accountsKey: 'minigame.accounts.v1', sessionKey: 'minigame.session.v1', profilesKey: 'minigame.profiles.v1' },
+  ];
+
+  function blankStore() { return { ver: 1, current: null, accounts: {} }; }
+
+  function sanitizeStore(d) {
+    if (!d || typeof d !== 'object' || !d.accounts || typeof d.accounts !== 'object') return blankStore();
+    d.ver = 1;
+    if (typeof d.current !== 'string') d.current = null;
+    return d;
+  }
+
+  function findInStore(d, nick) {
+    const key = nickKey(nick);
+    for (const a of Object.values(d.accounts || {})) {
+      if (a && nickKey(a.nick) === key) return a;
+    }
+    return null;
+  }
+
+  /** 프로필 두 벌을 하나로 — 숫자는 더하고 최근 경기는 합친다 */
+  function mergeProfile(a, b) {
+    const num = (v) => (Number.isFinite(Number(v)) ? Math.round(Number(v)) : 0);
+    if (!a || typeof a !== 'object') return b || null;
+    if (!b || typeof b !== 'object') return a;
+    const out = JSON.parse(JSON.stringify(a));
+    const sumKeys = ['played', 'wins', 'losses', 'draws', 'rounds', 'roundWins', 'streak', 'bestStreak',
+      'early5', 'zeroCatch', 'zeroCaught', 'bestScore'];
+    const sumAll = (src) => {
+      for (const k of sumKeys) if (src[k] != null) out[k] = num(out[k]) + num(src[k]);
+    };
+    sumAll(b);
+    out.bestStreak = Math.max(num(a.bestStreak), num(b.bestStreak));
+    out.bestScore = Math.max(num(a.bestScore), num(b.bestScore));
+    out.streak = num(b.lastAt) > num(a.lastAt) ? num(b.streak) : num(a.streak);
+    for (const m of ['duel', 'ai']) {
+      const sa = (a[m] || {}), sb = (b[m] || {});
+      out[m] = {
+        played: num(sa.played) + num(sb.played), wins: num(sa.wins) + num(sb.wins),
+        losses: num(sa.losses) + num(sb.losses), draws: num(sa.draws) + num(sb.draws),
+      };
+    }
+    for (const c of ['black', 'white']) {
+      const sa = ((a.byColor || {})[c] || {}), sb = ((b.byColor || {})[c] || {});
+      out.byColor = out.byColor || {};
+      out.byColor[c] = { rounds: num(sa.rounds) + num(sb.rounds), wins: num(sa.wins) + num(sb.wins) };
+    }
+    if (b.tg && typeof b.tg === 'object') {
+      const ta = (a.tg || {}), tb = b.tg;
+      out.tg = out.tg || {};
+      for (const k of ['played', 'wins', 'losses', 'draws', 'tryWins', 'captureWins', 'tryLost', 'captureLost']) {
+        out.tg[k] = num(ta[k]) + num(tb[k]);
+      }
+      for (const k of ['vsAI', 'vsDuel']) {
+        const sa = (ta[k] || {}), sb = (tb[k] || {});
+        out.tg[k] = {
+          played: num(sa.played) + num(sb.played), wins: num(sa.wins) + num(sb.wins),
+          losses: num(sa.losses) + num(sb.losses), draws: num(sa.draws) + num(sb.draws),
+        };
+      }
+      out.tg.recent = [].concat(Array.isArray(ta.recent) ? ta.recent : [], Array.isArray(tb.recent) ? tb.recent : [])
+        .slice(0, 20);
+    }
+    const ra = Array.isArray(a.recent) ? a.recent : [];
+    const rb = Array.isArray(b.recent) ? b.recent : [];
+    out.recent = ra.concat(rb).sort((x, y) => num(y.at) - num(x.at)).slice(0, 20);
+    out.tutoSeen = !!(a.tutoSeen || b.tutoSeen);
+    out.tgTutoSeen = !!(a.tgTutoSeen || b.tgTutoSeen);
+    out.since = Math.min(num(a.since) || Date.now(), num(b.since) || Date.now());
+    out.lastAt = Math.max(num(a.lastAt), num(b.lastAt));
+    return out;
+  }
+
+  /** 계정 id 가 바뀐 만큼 앱 데이터(미니게임 프로필 · 섯다 지갑)도 옮긴다 */
+  function remapAppData(idMap, changed) {
+    if (!changed.length) return { profiles: false, wallets: 0 };
+    let profiles = false, wallets = 0;
+    const profs = readJSON('minigame.profiles.v1');
+    if (profs) {
+      for (const oldId of changed) {
+        if (!profs[oldId]) continue;
+        const newId = idMap[oldId];
+        profs[newId] = mergeProfile(profs[newId], profs[oldId]);
+        delete profs[oldId];
+        profiles = true;
+      }
+      if (profiles) writeJSON('minigame.profiles.v1', profs);
+    }
+    for (const oldId of changed) {
+      const from = 'seotda.v3.' + oldId, to = 'seotda.v3.' + idMap[oldId];
+      const src = rawGet(from);
+      if (src == null) continue;
+      if (rawGet(to) == null) {
+        rawSet(to, src);
+        rawDel(from);
+        wallets += 1;
+      }
+    }
+    return { profiles, wallets };
+  }
+
+  /**
+   * 섯다·미니게임 계정을 하나로 합친다(최초 1회).
+   * 되돌릴 수 있게 합치기 전 원본은 pickle.backup.v1 에 그대로 남긴다.
+   */
+  function migrateShared() {
+    const prev = readJSON(SHARED.markKey);
+    if (prev && prev.ver >= 1) return prev;
+
+    const d = sanitizeStore(readJSON(SHARED.accountsKey));
+    /* 원본 백업 — 첫 합치기 직전 상태 그대로 */
+    if (!readJSON(SHARED.backupKey)) {
+      const backup = { ver: 1, at: Date.now(), items: {} };
+      const keys = [SHARED.accountsKey, SHARED.sessionKey, 'minigame.profiles.v1'];
+      for (const app of LEGACY_APPS) keys.push(app.accountsKey, app.sessionKey);
+      const legacy = readJSON('seotda.accounts.v1');
+      if (legacy && legacy.accounts) {
+        for (const a of Object.values(legacy.accounts)) if (a && a.id) keys.push('seotda.v3.' + a.id);
+      }
+      keys.push('seotda.v3');
+      const seen = new Set();
+      for (const k of keys) {
+        if (!k || seen.has(k)) continue;
+        seen.add(k);
+        const v = rawGet(k);
+        if (v != null) backup.items[k] = v;
+      }
+      writeJSON(SHARED.backupKey, backup);
+    }
+
+    const idMap = {};
+    const merged = [];
+    let pick = null;
+    for (const app of LEGACY_APPS) {
+      const st = sanitizeStore(readJSON(app.accountsKey));
+      const has = Object.keys(st.accounts).length > 0;
+      if (!has) continue;
+      const sess = rawGet(app.sessionKey);
+      for (const acc of Object.values(st.accounts)) {
+        if (!acc || typeof acc.id !== 'string' || typeof acc.nick !== 'string') continue;
+        const existing = findInStore(d, acc.nick);
+        if (!existing) {
+          d.accounts[acc.id] = Object.assign({}, acc, { seen: Number(acc.seen) || 0 });
+          idMap[acc.id] = acc.id;
+        } else if (existing.id !== acc.id) {
+          idMap[acc.id] = existing.id;
+          if (existing.hash !== acc.hash) {
+            existing.alts = Array.isArray(existing.alts) ? existing.alts : [];
+            const alt = { s: String(acc.salt || ''), h: String(acc.hash || '') };
+            if (alt.s && alt.h && !existing.alts.some((x) => x && x.h === alt.h)) existing.alts.push(alt);
+          }
+          existing.seen = Math.max(Number(existing.seen) || 0, Number(acc.seen) || 0, Number(acc.created) || 0);
+          merged.push({ app: app.app, nick: existing.nick, from: acc.id, into: existing.id, alt: existing.hash !== acc.hash });
+        } else {
+          idMap[acc.id] = existing.id;
+        }
+        const mapped = idMap[acc.id];
+        if (sess && sess === acc.id) {
+          const seen = Number(acc.seen) || Number(acc.created) || 0;
+          if (!pick || seen > pick.seen) pick = { id: mapped, seen };
+        }
+      }
+    }
+    const changed = Object.keys(idMap).filter((k) => idMap[k] !== k);
+    const moved = remapAppData(idMap, changed);
+
+    if (!d.current || !d.accounts[d.current]) d.current = pick ? pick.id : null;
+    writeJSON(SHARED.accountsKey, d);
+    if (d.current) rawSet(SHARED.sessionKey, d.current);
+    else rawDel(SHARED.sessionKey);
+
+    const mark = {
+      ver: 1, at: Date.now(), idMap, merged,
+      moved, accounts: Object.keys(d.accounts).length,
+    };
+    writeJSON(SHARED.markKey, mark);
+    return mark;
+  }
+
   /* ---------------- 계정 저장소 ---------------- */
   function store(opts) {
     const accountsKey = opts.accountsKey;
     const sessionKey = opts.sessionKey;
     const minPw = opts.minPw || 4;
 
-    function blank() { return { ver: 1, current: null, accounts: {} }; }
     function read() {
-      let d = null;
-      try { d = JSON.parse(localStorage.getItem(accountsKey) || 'null'); } catch (e) { d = null; }
-      if (!d || typeof d !== 'object' || !d.accounts || typeof d.accounts !== 'object') return blank();
-      d.ver = 1;
-      return d;
+      return sanitizeStore(readJSON(accountsKey));
     }
     function write(d) {
       try { localStorage.setItem(accountsKey, JSON.stringify(d)); } catch (e) { /* ignore */ }
     }
-    function readSession() {
-      try { return localStorage.getItem(sessionKey) || null; } catch (e) { return null; }
-    }
+    function readSession() { return rawGet(sessionKey) || null; }
     function writeSession(id) {
-      try {
-        if (id) localStorage.setItem(sessionKey, id);
-        else localStorage.removeItem(sessionKey);
-      } catch (e) { /* ignore */ }
+      if (id) rawSet(sessionKey, id);
+      else rawDel(sessionKey);
     }
     function list() {
       const d = read();
@@ -172,16 +376,10 @@
     function current() {
       const id = readSession();
       if (!id) return null;
-      const a = get(id);
-      return a || null;
+      return get(id) || null;
     }
     function findNick(nick) {
-      const key = nickKey(nick);
-      const d = read();
-      for (const a of Object.values(d.accounts)) {
-        if (a && nickKey(a.nick) === key) return a;
-      }
-      return null;
+      return findInStore(read(), nick);
     }
     function validateNick(raw) {
       const nick = normNick(raw);
@@ -212,7 +410,7 @@
       const pw = String(rawPw == null ? '' : rawPw);
       if (pw.length < minPw) return { err: '비밀번호는 ' + minPw + '자 이상으로 해 주세요.' };
       const d = read();
-      if (findNick(v.nick)) return { err: '이미 같은 닉네임의 계정이 있습니다. 로그인해 주세요.' };
+      if (findInStore(d, v.nick)) return { err: '이미 같은 닉네임의 계정이 있습니다. 로그인해 주세요.' };
       const id = 'a' + Date.now().toString(36) + rid(4);
       const salt = rid(16);
       const hash = await hashPw(pw, salt);
@@ -224,14 +422,20 @@
       return { ok: true, account: acc };
     }
 
-    /** 로그인 — 닉네임 + 비밀번호 확인 */
+    /** 로그인 — 닉네임 + 비밀번호 확인 (합쳐진 계정은 예전 비밀번호도 받는다) */
     async function login(rawNick, rawPw) {
       const nick = normNick(rawNick);
       if (!nick) return { err: '닉네임을 입력해 주세요.' };
       const acc = findNick(nick);
       if (!acc) return { err: '그 닉네임의 계정이 없습니다. 새 계정으로 만들어 주세요.' };
-      const hash = await hashPw(String(rawPw == null ? '' : rawPw), acc.salt);
-      if (hash !== acc.hash) return { err: '비밀번호가 맞지 않습니다.' };
+      const pw = String(rawPw == null ? '' : rawPw);
+      let ok = (await hashPw(pw, acc.salt)) === acc.hash;
+      if (!ok) {
+        for (const alt of (Array.isArray(acc.alts) ? acc.alts : [])) {
+          if (alt && alt.s && alt.h && (await hashPw(pw, alt.s)) === alt.h) { ok = true; break; }
+        }
+      }
+      if (!ok) return { err: '비밀번호가 맞지 않습니다.' };
       touch(acc);
       return { ok: true, account: acc };
     }
@@ -249,7 +453,7 @@
       const d = read();
       const a = d.accounts[id];
       if (!a) return { err: '계정을 찾을 수 없습니다.' };
-      const dup = findNick(v.nick);
+      const dup = findInStore(d, v.nick);
       if (dup && dup.id !== id) return { err: '이미 같은 닉네임의 계정이 있습니다.' };
       a.nick = v.nick;
       write(d);
@@ -262,7 +466,7 @@
       if (v.err) return { err: '코드에 닉네임이 없습니다.' };
       if (!obj.s || !obj.h) return { err: '계정 정보가 담기지 않은 코드입니다.' };
       const d = read();
-      const dup = findNick(v.nick);
+      const dup = findInStore(d, v.nick);
       if (dup) {
         if (dup.hash === obj.h && dup.salt === obj.s) {
           touch(dup);
@@ -282,5 +486,19 @@
     return { list, get, current, findNick, create, login, logout, rename, adopt, validateNick, hashPw, touch, keys: { accountsKey, sessionKey } };
   }
 
-  global.AccountKit = { store, sha256Hex, sha256HexJS, b64enc, b64dec, fnv1a, pack, unpack, rid, normNick };
+  /** 섯다·미니게임이 함께 쓰는 계정 저장소 — 처음 열 때 예전 계정을 합쳐 둔다 */
+  function openShared(opts) {
+    const o = opts || {};
+    let migration = null;
+    try { migration = migrateShared(); } catch (e) { migration = { ver: 1, err: String(e && e.message || e) }; }
+    const s = store({ accountsKey: SHARED.accountsKey, sessionKey: SHARED.sessionKey, minPw: o.minPw || 4 });
+    s.migration = migration;
+    s.shared = SHARED;
+    return s;
+  }
+
+  global.AccountKit = {
+    store, openShared, migrateShared, SHARED, mergeProfile,
+    sha256Hex, sha256HexJS, b64enc, b64dec, fnv1a, pack, unpack, rid, normNick,
+  };
 })(typeof window !== 'undefined' ? window : globalThis);

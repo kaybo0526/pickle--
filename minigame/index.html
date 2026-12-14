@@ -4,10 +4,10 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0a0f0d">
-<title>미니게임 · 흑과 백</title>
-<meta name="description" content="계정으로 전적을 쌓는 미니게임 — 1대1 실시간 흑과 백, AI 연습. 링크만 열면 바로 시작.">
+<title>미니게임 · 흑과 백 · 십이장기</title>
+<meta name="description" content="계정으로 전적을 쌓는 미니게임 — 1대1 실시간 흑과 백·십이장기, AI 연습. 링크만 열면 바로 시작.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%23f4efe2'/%3E%3Cpath d='M32 2a30 30 0 0 1 0 60z' fill='%23141719'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="styles.css?v=20261214a6">
+<link rel="stylesheet" href="styles.css?v=20261214a7">
 </head>
 <body>
 <div id="app">
@@ -48,7 +48,8 @@
         </div>
       </div>
 
-      <p class="acct-note">계정은 <b>이 브라우저에만</b> 저장되고, 비밀번호는 <b>SHA-256 해시</b>로만 남습니다.<br>
+      <p class="acct-note">계정은 <b>섯다와 함께 쓰는 공용 계정</b>입니다. 한쪽에서 만들면 다른 쪽도 자동 로그인됩니다.<br>
+        계정은 <b>이 브라우저에만</b> 저장되고, 비밀번호는 <b>SHA-256 해시</b>로만 남습니다.<br>
         다른 기기로 옮기려면 로그인 뒤 <b>저장 코드</b>를 내보내세요.</p>
       <div class="acct-links">
         <button class="linkbtn" id="acctRestore" type="button">저장 코드로 계정 복원</button>
@@ -70,6 +71,7 @@
         <button class="ghostbtn" id="btnSaveCode" type="button">저장 코드</button>
         <button class="ghostbtn statsbtn" id="btnStats" type="button">통계 <b id="homeRate">0%</b></button>
         <button class="iconbtn" id="btnSound" type="button" aria-label="효과음">🔊</button>
+        <a class="ghostbtn navlink" href="../seotda/">섯다</a>
       </div>
       <button class="acct-pill" id="btnAccount" type="button">
         <i aria-hidden="true">👤</i><b id="homeNick">—</b><span>▾</span>
@@ -80,7 +82,7 @@
       <section class="hero">
         <div class="hero-copy">
           <h1>미니게임</h1>
-          <p>짧게 한 판, 머리로 겨루는 승부. <b>흑과 백</b>으로 시작합니다.</p>
+          <p>짧게 한 판, 머리로 겨루는 승부. <b>흑과 백</b>과 <b>십이장기</b>로 시작합니다.</p>
         </div>
         <div class="hero-stats" id="heroStats"></div>
         <div class="hero-art" aria-hidden="true">
@@ -114,12 +116,29 @@
         </button>
       </section>
 
-      <section class="home-foot-note">
+      <section class="home-foot-note tg-strip">
         <div class="hfn-grid">
+          <div class="hfn-card tg-new">
+            <div class="hfn-head"><b>새 게임 · 십이장기</b><span>3×4 보드</span></div>
+            <ul class="hfn-rules">
+              <li><i class="lg tg"></i>왕 · 장 · 상 · 자 하나씩, 한 칸씩 움직입니다</li>
+              <li>자가 상대 끝줄에 닿으면 <b>후</b>로 승격</li>
+              <li>상대 <b>왕 포획</b> 또는 <b>트라이</b>로 승리</li>
+            </ul>
+            <div class="hfn-actions">
+              <button class="ghostbtn" data-go="tgai" type="button">십이장기 AI 연습</button>
+              <button class="ghostbtn" data-go="tgduel" type="button">1대1 방 만들기</button>
+            </div>
+          </div>
           <div class="hfn-card">
             <div class="hfn-head"><b>최근 경기</b><span id="recentNote"></span></div>
             <div class="hfn-recent" id="homeRecent"></div>
           </div>
+        </div>
+      </section>
+
+      <section class="home-foot-note">
+        <div class="hfn-grid">
           <div class="hfn-card rules">
             <div class="hfn-head"><b>흑과 백 한눈에</b><span>30초 요약</span></div>
             <ul class="hfn-rules">
@@ -129,6 +148,16 @@
               <li>5승 선점 또는 9라운드 승점 우위</li>
             </ul>
             <div class="hfn-actions"><button class="ghostbtn" id="btnGuide2" type="button">게임 방법 보기</button></div>
+          </div>
+          <div class="hfn-card rules">
+            <div class="hfn-head"><b>십이장기 한눈에</b><span>새 게임</span></div>
+            <ul class="hfn-rules">
+              <li><i class="lg tg"></i>왕(8방향) · 장(상하좌우) · 상(대각선) · 자(앞으로)</li>
+              <li>잡은 말은 <b>포로</b>로 빈 칸에 내려놓기</li>
+              <li>상대 끝줄에서 한 턴 버티면 <b>트라이 승리</b></li>
+              <li>상대 왕을 잡아도 바로 승리</li>
+            </ul>
+            <div class="hfn-actions"><button class="ghostbtn" id="btnTgGuide2" type="button">십이장기 방법 보기</button></div>
           </div>
         </div>
         <p class="hfn-note">돈·쿠폰 없이 전적만 쌓는 게임장입니다. 계정마다 전적이 따로 저장됩니다.</p>
@@ -155,6 +184,17 @@
           <em>방 만들기 · 참가하기 ›</em>
         </span>
       </button>
+      <button class="gamecard" id="cardS12" type="button">
+        <span class="gc-art tg-art" aria-hidden="true">
+          <i class="gc-piece p1">왕</i><i class="gc-vs">VS</i><i class="gc-piece p2">왕</i>
+        </span>
+        <span class="gc-info">
+          <b>십이장기</b>
+          <span class="gc-en">TWELVE JANGGI</span>
+          <p>3×4 보드, 말 4개. 왕을 잡거나 상대 본진 끝줄에서 한 턴을 버티면(<b>트라이</b>) 승리합니다.</p>
+          <em>방 만들기 · 참가하기 ›</em>
+        </span>
+      </button>
       <div class="gamecard locked" aria-disabled="true">
         <span class="gc-art soon" aria-hidden="true">＋</span>
         <span class="gc-info">
@@ -165,7 +205,6 @@
       </div>
     </div>
   </section>
-
   <!-- ================= 로비 (방 만들기 · 목록) ================= -->
   <section class="screen sc-lobby" id="scLobby" hidden>
     <header class="bar">
@@ -297,6 +336,7 @@
             <span><b>승리</b>5승 선점 또는 9라운드 승점</span>
           </div>
         </div>
+        <div class="fxstage" id="fxStage" hidden></div>
       </div>
 
       <aside class="gside">
@@ -317,6 +357,58 @@
 
     <div class="resultcard" id="resultCard" hidden></div>
   </section>
+
+  <!-- ================= 십이장기 ================= -->
+  <section class="screen sc-tg" id="scTg" hidden>
+    <header class="gbar">
+      <div class="gbar-left">
+        <span class="groom" id="tgRoom">십이장기</span>
+        <span class="gmode" id="tgMode">십이장기 · AI</span>
+        <span class="gspec" id="tgSpec" hidden>👀 0</span>
+      </div>
+      <div class="gbar-mid"><span class="ground" id="tgRound">十二將棋</span></div>
+      <div class="gbar-right">
+        <button class="ghostbtn" id="tgGuide" type="button">게임 방법</button>
+        <button class="iconbtn" id="tgSound" type="button" aria-label="효과음">🔊</button>
+        <button class="ghostbtn leavebtn" id="tgLeave" type="button">나가기</button>
+      </div>
+    </header>
+
+    <div class="tgmain">
+      <div class="tgboardwrap">
+        <div class="tgplayers">
+          <div class="pl opp"><span class="pl-nm" id="tgOppName">상대</span><span class="pl-sub" id="tgOppCap">포로 없음</span></div>
+          <div class="pl me"><span class="pl-nm" id="tgMeName">나</span><span class="pl-sub" id="tgMeCap">포로 없음</span></div>
+        </div>
+        <div class="tgturn" id="tgTurn">내 차례</div>
+        <div class="tgboard" id="tgBoard"></div>
+        <div class="tgtray" id="tgTray"></div>
+        <div class="tgstatus" id="tgStatus"></div>
+        <div class="board-foot tg-foot">
+          <span><b>이동</b>한 칸씩 · 왕 8방향 / 장 4방향 / 상 대각선</span>
+          <span><b>포로</b>잡은 말을 빈 칸에 내려놓기</span>
+          <span><b>승리</b>왕 포획 또는 트라이</span>
+        </div>
+      </div>
+
+      <aside class="gside">
+        <section class="logpanel">
+          <div class="lp-head"><span>수 기록</span><em id="tgNote">최근 24수</em></div>
+          <div class="lp-list" id="tgLog"></div>
+        </section>
+        <section class="chatbox side" id="chatTg">
+          <div class="chb-head"><b>채팅</b><span id="chatTgWhere">방</span></div>
+          <div class="chb-list" id="chatListTg"></div>
+          <form class="chb-form" data-chat="tg" autocomplete="off">
+            <input type="text" maxlength="120" placeholder="메시지" aria-label="채팅 메시지">
+            <button type="submit">보내기</button>
+          </form>
+        </section>
+      </aside>
+    </div>
+
+    <div class="resultcard" id="tgResult" hidden></div>
+  </section>
 </div>
 
 <!-- ================= 게임 결과 ================= -->
@@ -329,6 +421,7 @@
     </div>
     <div class="result-body" id="resultBody"></div>
     <div class="rowbtns">
+      <button class="btn ghost" id="resultReview" type="button" hidden>복기 보기</button>
       <button class="btn ghost" id="resultHome" type="button">홈으로</button>
       <button class="btn primary" id="resultAgain" type="button">다시 하기</button>
     </div>
@@ -343,6 +436,7 @@
       <span class="st-nick" id="statsNick"></span>
       <button class="xbtn" data-close="modalStats" type="button" aria-label="닫기">✕</button>
     </div>
+    <div class="stats-tabs" id="statsTabs"></div>
     <div class="sheet-body" id="statsBody"></div>
   </div>
 </div>
@@ -477,13 +571,85 @@
   </div>
 </div>
 
+<!-- ================= 십이장기 게임 결과 ================= -->
+<div class="modal" id="modalTgResult" hidden>
+  <div class="sheet result-sheet" role="dialog" aria-modal="true" aria-labelledby="tgResTitle">
+    <div class="result-hero tg-res-hero" id="tgResHero">
+      <span class="rh-badge" id="tgResBadge">승리</span>
+      <b id="tgResTitle">트라이 성공</b>
+      <span class="rh-sub" id="tgResSub">12수</span>
+    </div>
+    <div class="result-body" id="tgResBody"></div>
+    <div class="rowbtns">
+      <button class="btn ghost" id="tgResReview" type="button">복기 보기</button>
+      <button class="btn ghost" id="tgResHome" type="button">홈으로</button>
+      <button class="btn primary" id="tgResAgain" type="button">다시 하기</button>
+    </div>
+  </div>
+</div>
+
+<!-- ================= 복기(리뷰) ================= -->
+<div class="modal" id="modalReview" hidden>
+  <div class="sheet wide" role="dialog" aria-modal="true" aria-labelledby="reviewTitle">
+    <div class="sheet-head">
+      <h2 id="reviewTitle">복기</h2>
+      <button class="xbtn" data-close="modalReview" type="button" aria-label="닫기">✕</button>
+    </div>
+    <div class="review-head" id="reviewHead"></div>
+    <div class="sheet-body" id="reviewBody"></div>
+  </div>
+</div>
+
+<!-- ================= 십이장기 튜토리얼 ================= -->
+<div class="modal" id="modalTgTuto" hidden>
+  <div class="sheet wide tutosheet" role="dialog" aria-modal="true" aria-labelledby="tgTutoTitle">
+    <div class="sheet-head">
+      <h2 id="tgTutoTitle">십이장기, 이렇게 합니다</h2>
+      <span class="st-nick" id="tgTutoStep">1 / 4</span>
+      <button class="xbtn" id="tgTutoX" type="button" aria-label="닫기">✕</button>
+    </div>
+    <div class="sheet-body tuto-body" id="tgTutoBody"></div>
+    <div class="tuto-foot">
+      <div class="tuto-dots" id="tgTutoDots"></div>
+      <div class="rowbtns">
+        <button class="btn ghost" id="tgTutoSkip" type="button">건너뛰기</button>
+        <button class="btn ghost" id="tgTutoPrev" type="button">이전</button>
+        <button class="btn primary" id="tgTutoNext" type="button">다음</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ================= 십이장기 게임 방법 ================= -->
+<div class="modal" id="modalTgGuide" hidden>
+  <div class="sheet wide" role="dialog" aria-modal="true" aria-labelledby="tgGuideTitle">
+    <div class="sheet-head">
+      <h2 id="tgGuideTitle">십이장기 게임 방법</h2>
+      <button class="xbtn" data-close="modalTgGuide" type="button" aria-label="닫기">✕</button>
+    </div>
+    <div class="sheet-body" id="tgGuideBody"></div>
+  </div>
+</div>
+
+<!-- ================= 십이장기 AI 설정 ================= -->
+<div class="modal" id="modalTgAI" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="tgAiTitle">
+    <div class="sheet-head">
+      <h2 id="tgAiTitle">십이장기 AI 연습</h2>
+      <button class="xbtn" data-close="modalTgAI" type="button" aria-label="닫기">✕</button>
+    </div>
+    <div class="sheet-body" id="tgAiBody"></div>
+  </div>
+</div>
+
 <div class="toast" id="toast"></div>
 
-<script src="mqtt.min.js?v=20261214a6"></script>
-<script src="mqtt-stub.js?v=20261214a6"></script>
-<script src="bw.js?v=20261214a6"></script>
-<script src="accounts.js?v=20261214a6"></script>
-<script src="net.js?v=20261214a6"></script>
-<script src="app.js?v=20261214a6"></script>
+<script src="mqtt.min.js?v=20261214a7"></script>
+<script src="mqtt-stub.js?v=20261214a7"></script>
+<script src="bw.js?v=20261214a7"></script>
+<script src="s12.js?v=20261214a7"></script>
+<script src="accounts.js?v=20261214a7"></script>
+<script src="net.js?v=20261214a7"></script>
+<script src="app.js?v=20261214a7"></script>
 </body>
 </html>
