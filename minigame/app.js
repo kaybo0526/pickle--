@@ -8048,6 +8048,7 @@
       })),
     });
     t.recent = t.recent.slice(0, 10);
+    if (mine.rank === 1) grantPiece(2, '시간 경매 1위');
     TA_LAST_REC = t.recent[0];
     saveProfile();
     if (screen === 'scHome') renderHome();
@@ -8091,6 +8092,7 @@
       })),
     });
     t.recent = t.recent.slice(0, 10);
+    if (mine.rank === 1) grantPiece(2, 'HIT, STAY 1위');
     HS_LAST_REC = t.recent[0];
     saveProfile();
     if (screen === 'scHome') renderHome();
@@ -8520,6 +8522,7 @@
       log: (v.log || []).map((e) => ({ r: e.round, t: e.tile, w: e.seat, c: e.chip })),
     });
     t.recent = t.recent.slice(0, 10);
+    if (mine.rank === 1) grantPiece(2, '마이너스 경매 2 1위');
     MA_LAST_REC = t.recent[0];
     saveProfile();
     if (screen === 'scHome') renderHome();
@@ -8561,6 +8564,7 @@
       rounds, names: Object.assign({}, v.names),
     });
     t.recent = t.recent.slice(0, 10);
+    if (mine.rank === 1) grantPiece(2, '시드 포커 1위');
     SP_LAST_REC = t.recent[0];
     saveProfile();
     if (screen === 'scHome') renderHome();
