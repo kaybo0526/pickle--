@@ -4690,9 +4690,12 @@
 
   function renderChatFab() {
     const b = $('#chatUnread');
-    if (!b) return;
-    b.hidden = !CHAT.unread;
-    b.textContent = CHAT.unread > 99 ? '99+' : String(CHAT.unread);
+    if (b) {
+      b.hidden = !CHAT.unread;
+      b.textContent = CHAT.unread > 99 ? '99+' : String(CHAT.unread);
+    }
+    const fold = $('#chatFold');
+    if (fold && !CHAT.open) fold.textContent = CHAT.unread ? `펴기 ▴ · ${CHAT.unread}` : '펴기 ▴';
   }
 
   function scrollChat() {
@@ -4790,7 +4793,7 @@
   }
 
   $('#chatFab').onclick = () => setChatOpen(true, true);
-  $('#chatFold').onclick = () => setChatOpen(false);
+  $('#chatFold').onclick = () => setChatOpen(!CHAT.open);
   $('#chatForm').addEventListener('submit', (e) => {
     e.preventDefault();
     const inp = $('#chatInput');
