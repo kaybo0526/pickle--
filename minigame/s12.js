@@ -18,7 +18,10 @@
   /* p1 = 아래(내 진영 2·3행) / p2 = 위(상대 진영 0·1행) */
   const HOME_ROW = { p1: 3, p2: 0 };
   const GOAL_ROW = { p1: 0, p2: 3 };   /* 상대 진영 끝줄 = 트라이·승격 줄 */
-  const NAME = { king: '왕', jang: '장', sang: '상', ja: '자', hu: '후' };
+  /* 화면에는 한자를 쓴다 — 王 · 將 · 相 · 子 · 侯 */
+  const HANJA = { king: '王', jang: '將', sang: '相', ja: '子', hu: '侯' };
+  const KR = { king: '왕', jang: '장', sang: '상', ja: '자', hu: '후' };
+  const NAME = HANJA;   /* 기존 호출부 호환 — 표기는 한자 */
   const ORDER = ['king', 'hu', 'jang', 'sang', 'ja'];
   const VALUE = { king: 1200, hu: 62, jang: 45, sang: 38, ja: 22 };
 
@@ -331,7 +334,7 @@
   }
 
   global.S12 = {
-    W, H, N, rowOf, colOf, idx, inBoard, other, HOME_ROW, GOAL_ROW, NAME, ORDER, VALUE,
+    W, H, N, rowOf, colOf, idx, inBoard, other, HOME_ROW, GOAL_ROW, NAME, HANJA, KR, ORDER, VALUE,
     dirsFor, createGame, cloneState, findKing, movesOfPiece, legalMoves, isAttacked, inGoalRow,
     applyMove, describeOver, evaluate, pickMove,
   };

@@ -10,11 +10,11 @@
    · 양면베팅: 2배로 걸고 내 두 숫자가 모두 상대 면의 숫자보다
      커야 승리(같으면 패배). 성공하면 상대 칩 10개 보너스.
    · 같은 숫자면 무승부 — 팟은 다음 판 승자에게 이월
-   · 칩 30개 시작, 한쪽이 0이 되거나 10라운드 종료 시 칩 우위 승리
+   · 칩 50개씩(총 100칩) 시작, 라운드 제한 없이 한쪽이 0칩(파산)이 될 때까지
+   · 덱 20장을 다 쓰면 새 덱으로 다시 섞어 이어서 진행
    ========================================================= */
 (function (global) {
-  const MAX_ROUND = 10;
-  const START_CHIPS = 30;
+  const START_CHIPS = 50;
   const ANTE = 1;
   const MAX_RAISES = 3;
   const DOUBLE_BONUS = 10;
@@ -57,6 +57,7 @@
       pot: 0,
       carry: 0,
       deck: buildDeck(),
+      shuffles: 0,
       card: { p1: null, p2: null },
       decl: { p1: null, p2: null },
       pick: { p1: null, p2: null },
@@ -100,7 +101,8 @@
 
   function startRound(g) {
     if (!g || g.over) return;
-    if (g.deck.length < 2) g.deck = buildDeck();
+    /* 20장 덱을 다 쓰면 새 덱으로 다시 섞는다 — 라운드는 파산까지 계속된다 */
+    if (g.deck.length < 2) { g.deck = buildDeck(); g.shuffles = (g.shuffles | 0) + 1; }
     resetRound(g);
     g.card = { p1: g.deck.pop(), p2: g.deck.pop() };
     g.pot += payAnte(g, 'p1') + payAnte(g, 'p2');
@@ -352,12 +354,6 @@
         winner: g.stacks.p1 <= 0 && g.stacks.p2 <= 0 ? 'draw' : (g.stacks.p1 <= 0 ? 'p2' : 'p1'),
         reason: 'broke', stacks: { p1: g.stacks.p1, p2: g.stacks.p2 },
       };
-    } else if (g.round >= MAX_ROUND) {
-      g.phase = 'over';
-      g.over = {
-        winner: g.stacks.p1 === g.stacks.p2 ? 'draw' : (g.stacks.p1 > g.stacks.p2 ? 'p1' : 'p2'),
-        reason: 'rounds', stacks: { p1: g.stacks.p1, p2: g.stacks.p2 },
-      };
     }
     return entry;
   }
@@ -427,13 +423,16 @@
       picked: { p1: !!g.pick.p1, p2: !!g.pick.p2 },
       result: pubEntry(g.result),
       over: g.over,
-      log: g.log.map(pubEntry),
+      /* 화면에는 최근 40판만 — 파산까지 길게 이어지는 판에서 기록이 무한정 커지지 않게 */
+      log: g.log.slice(-40).map(pubEntry),
       /* 경기가 끝난 뒤에만 전체 카드를 담는다(복기용) */
-      review: g.over ? g.log.map((e) => ({
+      review: g.over ? g.log.slice(-40).map((e) => ({
         round: e.round, lead: e.lead, cards: e.cards, decl: e.decl, stake: e.stake,
         pot: e.pot, bonus: e.bonus, winner: e.winner, draw: e.draw, reason: e.reason, dbl: e.dbl,
         stacks: e.stacks,
       })) : null,
+      deckLeft: g.deck.length,
+      shuffles: g.shuffles | 0,
       remain: g.actUntil ? Math.max(0, g.actUntil - Date.now()) : 0,
       nextIn: g.nextAt ? Math.max(0, g.nextAt - Date.now()) : 0,
     };
@@ -474,7 +473,6 @@
   function reasonText(over) {
     if (!over) return '경기 종료';
     if (over.reason === 'broke') return '상대 칩 0 — 파산승';
-    if (over.reason === 'rounds') return `${MAX_ROUND}라운드 종료 · 칩 우위`;
     return '경기 종료';
   }
 
@@ -628,7 +626,7 @@
   }
 
   global.DP = {
-    MAX_ROUND, START_CHIPS, ANTE, MAX_RAISES, DOUBLE_BONUS, TURN_MS, SIDES,
+    START_CHIPS, ANTE, MAX_RAISES, DOUBLE_BONUS, TURN_MS, SIDES,
     other, sideName, sideShort, backsFor, cardNum, buildDeck,
     createGame, startRound, nextRound, act, autoAction, resolve, maxUnit, toCall, canAct, potTotal,
     publicView, viewFor, describeEntry, reasonText, createAI, reviewOf,

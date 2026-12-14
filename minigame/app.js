@@ -808,7 +808,7 @@
     const GAMES = [
       { k: 'bw', t: '흑과 백', d: '타일 9장 · 최대 9라운드' },
       { k: 's12', t: '십이장기', d: '3×4 보드 · 왕을 노려라' },
-      { k: 'dp', t: '양면포커', d: '칩 30개 · 앞뒤 면 심리전' },
+      { k: 'dp', t: '양면포커', d: '칩 50개 · 앞뒤 면 심리전' },
     ];
     const START_LABEL = { bw: '흑과 백 시작', s12: '십이장기 시작', dp: '양면포커 시작' };
     const renderLevels = () => {
@@ -2163,14 +2163,14 @@
     if (rules) {
       rules.innerHTML = MP.game === 's12'
         ? `<b>십이장기</b>
-          <span>3×4 보드 · 왕 · 장 · 상 · 자 하나씩, 한 칸씩 이동</span>
-          <span>자가 상대 끝줄에 닿으면 <b>후</b> · 잡은 말은 <b>포로</b>로 내려놓기</span>
-          <span>상대 <b>왕 포획</b> 또는 <b>트라이</b>(끝줄에서 한 턴 버티기)로 승리</span>`
+          <span>3×4 보드 · <b>王 · 將 · 相 · 子</b> 하나씩, 한 칸씩 이동 · 말의 화살표가 가는 길</span>
+          <span><b>子</b>가 상대 끝줄에 닿으면 <b>侯</b> · 잡은 말은 <b>포로</b>로 내려놓기</span>
+          <span>상대 <b>王 포획</b> 또는 <b>트라이</b>(끝줄에서 한 턴 버티기)로 승리</span>`
         : MP.game === 'dp'
         ? `<b>양면포커</b>
           <span>앞면은 서로 공개 · <b>뒷면은 나만</b> 봄 · 카드 20장</span>
           <span>앤티 1칩 → 면(앞/뒤/양면)을 정해 베팅 · <b>콜하면 공개</b>, 높은 숫자 승리</span>
-          <span><b>양면베팅</b>은 2배 · 두 숫자 모두 높아야 성공(+10칩) · 칩 30개, 10라운드</span>`
+          <span><b>양면베팅</b>은 2배 · 두 숫자 모두 높아야 성공(+10칩) · 칩 50개, 파산까지</span>`
         : `<b>흑과 백</b>
           <span>0~8 타일 9장 · 짝수 흑 5장 / 홀수 백 4장</span>
           <span>선이 비공개로 1장 → 후는 <b>색만</b> 보고 1장 · 숫자는 공개되지 않습니다</span>
@@ -2486,7 +2486,18 @@
       const seat = v.seat;
       if (typeof sfx.dpResult === 'function') sfx.dpResult(r, seat);
       renderDp();
+      /* 팟이 승자 쪽으로 쓸려 가는 액션 */
+      dpSweepPot(v);
     }, 2100));
+  }
+
+  let dpSeenShuffles = 0;
+  function dpCheckShuffle(v) {
+    const sh = (v && v.shuffles) | 0;
+    if (sh > dpSeenShuffles) {
+      dpSeenShuffles = sh;
+      toast('덱 20장을 모두 사용했습니다 · 새 덱으로 다시 섞습니다');
+    }
   }
 
   function dpMySeat() {
@@ -2561,16 +2572,129 @@
     const o = opts || {};
     const backKnown = card && card.back != null && o.showBack !== false;
     const my = !!o.mine;
+    const f = card ? card.front : null;
+    const b = card ? card.back : null;
     return `<div class="dpc ${my ? 'me-card' : 'opp-card'}">
       <div class="half front">
-        <span class="dpc-lab">${my ? '앞면 · 상대도 봄' : '앞면 · 공개'}</span>
-        <b class="dpc-num">${card ? card.front : '·'}</b>
+        <span class="dpc-lab">앞면 · 공개</span>
+        <span class="dpc-corner tl">${f == null ? '·' : f}</span>
+        <b class="dpc-num">${f == null ? '·' : f}</b>
+        <span class="dpc-corner br">${f == null ? '·' : f}</span>
       </div>
       <div class="half back ${backKnown ? 'known' : 'hidden'}${o.flip && backKnown ? ' flip' : ''}">
-        <span class="dpc-lab">${my ? '뒷면 · 나만 봄' : (backKnown ? '뒷면 · 공개됨' : '뒷면 · 비공개')}</span>
-        <b class="dpc-num">${backKnown ? card.back : '?'}</b>
+        <span class="dpc-lab">${my ? '뒷면 · 나만 봄' : (backKnown ? '뒷면 · 공개' : '뒷면 · 비공개')}</span>
+        <b class="dpc-num">${backKnown ? b : '?'}</b>
       </div>
     </div>`;
+  }
+
+  /* ---- 칩 그래픽 · 이동 연출 ---- */
+  /* 칩 수만큼 쌓이는 토큰 스택 — 색은 액면(25 금 / 5 적 / 1 상아)을 흉내낸다 */
+  function dpChipStackHtml(n) {
+    const v = Math.max(0, Math.round(Number(n) || 0));
+    if (v <= 0) return '<i class="c-ivory" style="bottom:0;opacity:.28"></i>';
+    const count = Math.max(1, Math.min(7, Math.ceil(Math.sqrt(v))));
+    const palette = ['c-ivory', 'c-red', 'c-gold'];
+    const out = [];
+    for (let k = 0; k < count; k++) {
+      const cls = v >= 25 ? palette[(k + 2) % 3] : v >= 8 ? palette[(k + 1) % 3] : 'c-ivory';
+      out.push(`<i class="${cls}" style="bottom:${k * 2.6}px"></i>`);
+    }
+    return out.join('');
+  }
+
+  const DPFX2 = { prev: null };
+  function dpAnchor(sel) { return $(sel); }
+  function dpFlyChips(fromEl, toEl, count, kind) {
+    const layer = $('#dpFxLayer');
+    if (!layer || !fromEl || !toEl) return;
+    const a = fromEl.getBoundingClientRect();
+    const b = toEl.getBoundingClientRect();
+    if (!a.width || !b.width) return;
+    const n = Math.max(1, Math.min(6, Math.round(count)));
+    const kinds = kind ? [kind] : ['c-gold', 'c-red', 'c-ivory'];
+    for (let i = 0; i < n; i++) {
+      const el = document.createElement('i');
+      el.className = 'flychip ' + kinds[i % kinds.length];
+      const sx = a.left + a.width / 2 - 10;
+      const sy = a.top + a.height / 2 - 10;
+      el.style.left = sx + 'px';
+      el.style.top = sy + 'px';
+      layer.appendChild(el);
+      const dx = (b.left + b.width / 2 - 10) - sx;
+      const dy = (b.top + b.height / 2 - 10) - sy;
+      const lift = 26 + Math.min(40, Math.abs(dx) * 0.22);
+      const anim = el.animate([
+        { transform: 'translate(0,0) scale(.86)', opacity: 0.2, offset: 0 },
+        { transform: 'translate(0,0) scale(1)', opacity: 1, offset: 0.12 },
+        { transform: `translate(${dx * 0.55}px, ${dy * 0.55 - lift}px) scale(1.05)`, opacity: 1, offset: 0.58 },
+        { transform: `translate(${dx}px, ${dy}px) scale(.94)`, opacity: 0.95, offset: 1 },
+      ], { duration: 460 + i * 30, delay: i * 42, easing: 'cubic-bezier(.3,.75,.3,1)', fill: 'forwards' });
+      const drop = () => { el.remove(); };
+      anim.onfinish = drop;
+      setTimeout(drop, 1400);
+    }
+  }
+  function dpChipFloat(targetEl, text, cls) {
+    const layer = $('#dpFxLayer');
+    if (!layer || !targetEl || !text) return;
+    const r = targetEl.getBoundingClientRect();
+    const el = document.createElement('span');
+    el.className = 'chipfloat' + (cls ? ' ' + cls : '');
+    el.textContent = text;
+    el.style.left = (r.left + r.width / 2) + 'px';
+    el.style.top = (r.top - 4) + 'px';
+    el.style.transform = 'translate(-50%,-100%)';
+    layer.appendChild(el);
+    const anim = el.animate([
+      { transform: 'translate(-50%,-100%)', opacity: 0 },
+      { transform: 'translate(-50%,-150%)', opacity: 1, offset: 0.35 },
+      { transform: 'translate(-50%,-260%)', opacity: 0 },
+    ], { duration: 1200, easing: 'ease-out', fill: 'forwards' });
+    anim.onfinish = () => el.remove();
+    setTimeout(() => el.remove(), 1600);
+  }
+
+  /* 베팅으로 팟에 칩이 날아가는 액션 — 스테이크 증가분을 본다 */
+  function dpWatchChips(v) {
+    const p = DPFX2.prev;
+    const st = (v && v.stake) || {};
+    const seat = v && v.seat;
+    if (!seat) { DPFX2.prev = null; return; }
+    if (p && p.round === v.round && (v.phase === 'act' || v.phase === 'pick')) {
+      const mineSel = '#dpSeatMe .dps-chips';
+      const oppSel = '#dpSeatOpp .dps-chips';
+      [['p1', seat === 'p1' ? mineSel : oppSel], ['p2', seat === 'p2' ? mineSel : oppSel]].forEach(([sid, sel]) => {
+        const was = (p.stake && p.stake[sid]) || 0;
+        const now = st[sid] || 0;
+        if (now > was) dpFlyChips($(sel), $('#dpPotBox'), Math.min(5, Math.max(1, now - was)));
+      });
+    }
+    DPFX2.prev = { round: v.round, stake: { p1: st.p1 || 0, p2: st.p2 || 0 }, phase: v.phase };
+  }
+
+  /* 라운드 결산 — 이기면 팟이 내 쪽으로, 지면 상대 쪽으로 쓸려 간다 */
+  function dpSweepPot(v) {
+    const r = v && v.result;
+    if (!r) return;
+    const seat = v.seat || 'p1';
+    const potBox = $('#dpPotBox');
+    const meChips = $('#dpSeatMe .dps-chips') || $('#dpSeatMe');
+    const oppChips = $('#dpSeatOpp .dps-chips') || $('#dpSeatOpp');
+    if (r.draw) { dpChipFloat(potBox, '이월', ''); return; }
+    const iWon = r.winner === seat;
+    const target = iWon ? meChips : oppChips;
+    dpFlyChips(potBox, target, Math.min(6, Math.max(2, Math.ceil(Math.sqrt((r.pot || 1) + 1)))));
+    const won = (r.pot | 0) + (r.carryBefore | 0);
+    if (won > 0 && iWon) dpChipFloat(target, '+' + won);
+    if (won > 0 && !iWon) dpChipFloat(oppChips, '+' + won);
+    if (r.bonus) {
+      const loserEl = iWon ? oppChips : meChips;
+      setTimeout(() => {
+        dpFlyChips(loserEl, target, Math.min(6, Math.max(1, Math.round(r.bonus / 2))));
+        dpChipFloat(target, '+' + r.bonus + ' 보너스');
+      }, 520);
+    }
   }
 
   function dpDeclText(decl) {
@@ -2610,16 +2734,28 @@
     $('#dpMode').textContent = DPA.on ? ('양면포커 · AI ' + LEVEL_NAME[DPA.level]) : (spec ? '양면포커 · 관전' : '양면포커 · 1대1');
     const sp = $('#dpSpec');
     if (sp) { sp.hidden = !(v.specs > 0); if (v.specs > 0) sp.textContent = '👀 ' + v.specs; }
-    $('#dpRound').textContent = v.over ? '경기 종료' : `라운드 ${v.round || 1} / ${DPE.MAX_ROUND}`;
+    $('#dpRound').textContent = v.over ? '경기 종료' : `라운드 ${v.round || 1}`;
+    const deckEl = $('#dpDeck');
+    if (deckEl) {
+      const left = v.deckLeft == null ? 20 : v.deckLeft;
+      const sh = v.shuffles | 0;
+      deckEl.textContent = sh > 0 ? `덱 ${left}장 · 재셔플 ${sh}` : `덱 ${left}장`;
+      deckEl.classList.toggle('low', left <= 4);
+    }
+    if (typeof dpCheckShuffle === 'function') dpCheckShuffle(v);
     $('#dpMeName').textContent = (names[viewSeat] || (DPA.on ? '나' : '플레이어 1')) + (seat ? ' (나)' : '');
     $('#dpOppName').textContent = names[oppSeat] || (DPA.on ? 'AI' : '상대');
     const stacksShow = (DPFX.active && DPFX.stage < 2 && v.result && v.result.stacksBefore) ? v.result.stacksBefore : (v.stacks || {});
-    $('#dpMeChips').textContent = stacksShow[viewSeat] | 0;
-    $('#dpOppChips').textContent = stacksShow[oppSeat] | 0;
+    const myStack = stacksShow[viewSeat] | 0;
+    const oppStack = stacksShow[oppSeat] | 0;
+    $('#dpMeChips').textContent = myStack;
+    $('#dpOppChips').textContent = oppStack;
+    if ($('#dpMeStack')) $('#dpMeStack').innerHTML = dpChipStackHtml(myStack);
+    if ($('#dpOppStack')) $('#dpOppStack').innerHTML = dpChipStackHtml(oppStack);
     const stMe = (v.stake && v.stake[viewSeat]) | 0;
     const stOpp = (v.stake && v.stake[oppSeat]) | 0;
-    $('#dpMeStake').textContent = stMe ? `이번 판 ${stMe}칩` : '';
-    $('#dpOppStake').textContent = stOpp ? `이번 판 ${stOpp}칩` : '';
+    $('#dpMeStake').innerHTML = stMe ? `이번 판 <b>${stMe}</b>` : '';
+    $('#dpOppStake').innerHTML = stOpp ? `이번 판 <b>${stOpp}</b>` : '';
     const potLive = (v.pot | 0) + (v.carry | 0);
     const potShow = (v.phase === 'showdown' || v.phase === 'over') && v.result ? (v.result.pot | 0) : potLive;
     const potEl = $('#dpPotNum');
@@ -2632,7 +2768,9 @@
         potEl.classList.add('bump');
       }
     }
-    $('#dpCarry').textContent = (v.carry | 0) ? `이월 ${v.carry}칩 포함` : (v.phase === 'showdown' && v.result && v.result.carryBefore ? `이월 ${v.result.carryBefore}칩 포함` : '이월 없음');
+    if ($('#dpPotStack')) $('#dpPotStack').innerHTML = dpChipStackHtml(potShow);
+    $('#dpCarry').textContent = (v.carry | 0) ? `이월 ${v.carry} 포함` : (v.phase === 'showdown' && v.result && v.result.carryBefore ? `이월 ${v.result.carryBefore} 포함` : '이월 없음');
+    dpWatchChips(v);
 
     const myCard = v.myCard;
     const oppCard = v.cards ? v.cards[oppSeat] : null;
@@ -2667,12 +2805,14 @@
         bn.innerHTML = '상대의 뒷면을 공개합니다…';
       } else if (DPFX.active && DPFX.stage < 2) {
         bn.className = 'dpbanner';
-        bn.innerHTML = r && r.dbl ? '양면베팅 — <b>두 숫자 모두</b> 높아야 성공!</b>' : '숫자 공개 — 승패를 가립니다…';
+        if (r && r.reason === 'fold') bn.innerHTML = r.winner === viewSeat ? '상대가 포기했습니다…' : '포기 — 판을 정리합니다…';
+        else bn.innerHTML = r && r.dbl ? '양면베팅 — <b>두 숫자 모두</b> 높아야 성공!' : '숫자 공개 — 승패를 가립니다…';
       } else if (r) {
         const res = r.draw ? 'draw' : r.winner === viewSeat ? 'win' : 'lose';
         const label = DPE.describeEntry(r, viewSeat);
         bn.className = 'dpbanner ' + res + (r.dbl ? ' dbl' : '');
-        const cards = r.cards ? ` · 내 ${r.cards[viewSeat] ? r.cards[viewSeat].front + '/' + r.cards[viewSeat].back : '?'} vs 상대 ${r.cards[oppSeat] ? r.cards[oppSeat].front + '/' + r.cards[oppSeat].back : '?'}` : '';
+        const face = (c) => (c ? (c.back == null ? String(c.front) : c.front + '/' + c.back) : '?');
+        const cards = r.cards ? ` · 내 ${face(r.cards[viewSeat])} vs 상대 ${face(r.cards[oppSeat])}` : '';
         bn.innerHTML = `${esc(label)}${r.bonus ? ` · 보너스 <b>+${r.bonus}</b>` : ''} <span class="dim" style="font-weight:700;font-size:11.5px">${esc(cards)}</span>`;
       }
     } else {
@@ -2824,10 +2964,12 @@
     if (oppDecl && oppDecl.side === 'front') {
       html = html.replace('상대도 아는 숫자', '상대도 아는 숫자');
     }
+    const quick = [1, 2, 3, 5].filter((n) => n <= Math.max(1, cap));
     html += `<div class="dpa-row"><span class="dpa-lab">칩</span>
       <div class="dpamt"><button type="button" data-dp-amt="-1">−</button><b>${amount}</b><button type="button" data-dp-amt="1">+</button><em>${sel === 'double' ? '×2 = ' + amount * 2 : '칩'}</em></div>
+      ${quick.map((n) => `<button class="dpact ghost" data-dp-quick="${n}" type="button" style="min-width:0;padding:8px 10px">${n}</button>`).join('')}
       <button class="dpact ghost" data-dp-max="1" type="button" style="min-width:0;padding:8px 11px">최대</button>
-      <span class="dpa-lab">한도 ${cap}칩</span>
+      <span class="dpa-lab">한도 <b>${cap}</b></span>
     </div>`;
     const calls = [];
     if (!facing) {
@@ -2866,6 +3008,16 @@
     });
     const mx = box.querySelector('[data-dp-max]');
     if (mx) mx.onclick = () => { DPSEL.amount = Math.max(1, cap); sfx.tap(); renderDp(); };
+    box.querySelectorAll('[data-dp-quick]').forEach((b) => {
+      b.onclick = () => {
+        const n = Number(b.dataset.dpQuick) || 1;
+        let lo = 1;
+        if (facing) lo = Math.min(v.level + 1, Math.max(1, cap));
+        DPSEL.amount = clamp(Math.max(lo, n), lo, Math.max(1, cap));
+        sfx.tap();
+        renderDp();
+      };
+    });
     const byId = (id) => box.querySelector(id);
     if (byId('#dpCheck')) byId('#dpCheck').onclick = () => dpSubmit({ type: 'check' });
     if (byId('#dpFold')) byId('#dpFold').onclick = () => {
@@ -2914,6 +3066,7 @@
     DPA.game = DPE.createGame(Math.random() < 0.5 ? 'p1' : 'p2');
     DPA.ai = DPE.createAI(DPA.level);
     DPA.recorded = false; DPA.ended = false;
+    dpSeenShuffles = 0;
     DPSEL.side = null; DPSEL.amount = 1;
     dpFxClear();
     MP.pub = null;
@@ -3019,7 +3172,7 @@
     else if (res === 'l') t.streak = 0;
     t.recent.unshift({
       m: mode, r: res, s: `${myChips}-${oppChips}`, at: Date.now(),
-      why: DPE.reasonText(v.over), rev: rows.slice(0, DPE.MAX_ROUND),
+      why: DPE.reasonText(v.over), rev: rows.slice(-40),
     });
     t.recent = t.recent.slice(0, 10);
     saveProfile();
@@ -3166,7 +3319,7 @@
     },
     {
       h: '앤티 1칩, 그리고 면 선택',
-      body: `<div class="dp-tuto-note"><span>칩 <b>30개</b>로 시작</span><span>판마다 앤티 <b>1칩</b></span><span>선은 판마다 번갈아</span></div>
+      body: `<div class="dp-tuto-note"><span>칩 <b>50개</b>로 시작</span><span>판마다 앤티 <b>1칩</b></span><span>선은 판마다 번갈아</span></div>
         <h3>어느 면에 걸지 먼저 정합니다</h3>
         <p>판마다 두 사람이 앤티 <b>1칩</b>을 냅니다. <b>선</b>부터 앞면·뒷면·양면 중 어느 면에 걸지 정하고 칩을 벌입니다.<br>
         한번 고른 면은 그 판이 끝날 때까지 바꿀 수 없습니다. 상대는 내가 고른 면을 보고 응수합니다.</p>`,
@@ -3187,10 +3340,10 @@
         상대가 양면베팅에 포기해도 <b>10칩</b>을 줘야 합니다.</p>`,
     },
     {
-      h: '30칩이 전부, 10라운드',
-      body: `<div class="dp-tuto-note"><span>칩 <b>0</b> → 파산</span><span>최대 <b>10라운드</b></span><span>남은 칩이 많으면 승리</span></div>
+      h: '50칩, 파산까지',
+      body: `<div class="dp-tuto-note"><span>칩 <b>0</b> → 파산</span><span>라운드 제한 <b>없음</b></span><span>덱 20장 · 다 쓰면 재셔플</span></div>
         <h3>오래 살아남는 쪽이 이깁니다</h3>
-        <p>한쪽 칩이 <b>0</b>이 되면 즉시 종료(파산승). 아니면 <b>10라운드</b>까지 하고 남은 칩이 많은 쪽이 승리합니다.<br>
+        <p>한쪽 칩이 <b>0</b>이 될 때까지 계속합니다(파산승). <b>라운드 제한은 없습니다.</b><br>
         앞면으로 뒷면을 추리하고, 가끔은 블러프도 섞어 보세요. 끝나면 <b>복기</b>에서 라운드별 카드와 선택을 되짚을 수 있습니다.</p>`,
     },
   ];
@@ -3224,10 +3377,10 @@
     <ul class="tuto-list">
       <li><i>1</i><span><b>카드 20장</b> — 앞면 1~10이 각 2장, 뒷면 1~10이 각 2장. 한 카드의 앞·뒷면은 숫자도 홀짝도 다릅니다.</span></li>
       <li><i>2</i><span><b>시야</b> — 두 사람의 앞면은 서로 공개, 뒷면은 카드 주인만 봅니다. 상대 뒷면은 <b>콜해서 공개될 때까지</b> 알 수 없습니다.</span></li>
-      <li><i>3</i><span><b>칩 30개 · 앤티 1칩</b> — 판마다 앤티를 내고, 선(판마다 번갈아)부터 <b>앞면·뒷면·양면</b> 중 면을 정해 베팅합니다. 고른 면은 그 판 동안 바꿀 수 없습니다.</span></li>
+      <li><i>3</i><span><b>칩 50개 · 앤티 1칩</b> — 판마다 앤티를 내고, 선(판마다 번갈아)부터 <b>앞면·뒷면·양면</b> 중 면을 정해 베팅합니다. 고른 면은 그 판 동안 바꿀 수 없습니다.</span></li>
       <li><i>4</i><span><b>콜 = 즉시 공개</b> — 고른 면의 숫자가 높은 쪽이 팟 획득. <b>레이즈</b>는 공개 없이 계속, <b>포기</b>는 상대 승. 같은 숫자면 <b>무승부</b>로 팟이 다음 판 승자에게 이월됩니다.</span></li>
       <li><i>5</i><span><b>양면베팅</b> — 칩을 <b>2배</b>로 걸고 내 앞·뒷면 <b>모두</b>가 상대 면의 숫자보다 높아야 승리(같으면 패). 성공하면 상대 칩 <b>10개</b> 보너스. 상대가 양면베팅에 포기해도 10칩을 줍니다.</span></li>
-      <li><i>6</i><span><b>종료</b> — 한쪽 칩이 <b>0</b>이면 파산승, 아니면 <b>10라운드</b> 종료 시 칩이 많은 쪽이 승리. 앤티만 남아 더 걸 수 없으면 각자 <b>큰 면</b>으로 자동 공개합니다.</span></li>
+      <li><i>6</i><span><b>종료</b> — 한쪽 칩이 <b>0</b>이 되면 파산승. <b>라운드 제한은 없습니다.</b> 덱 20장을 다 쓰면 새 덱으로 다시 섞어 이어갑니다. 앤티만 남아 더 걸 수 없으면 각자 <b>큰 면</b>으로 자동 공개합니다.</span></li>
       <li><i>7</i><span><b>복기</b> — 경기 뒤 라운드별 내/상대 카드, 고른 면, 베팅, 승패를 모두 확인할 수 있습니다.</span></li>
     </ul>`;
   function openDpGuide() {
@@ -3359,32 +3512,33 @@
   const TG_TUTO = [
     {
       h: '3×4 보드, 말 4개',
-      body: `<div class="tg-tuto-art"><span class="ttp king">왕</span><span class="ttp jang">장</span><span class="ttp sang">상</span><span class="ttp ja">자</span></div>
+      body: `<div class="tg-tuto-art">${tgArt(["king","jang","sang","ja"])}</div>
         <h3>판은 3×4, 서로 말 4개</h3>
-        <p>아래 두 줄이 내 진영, 위 두 줄이 상대 진영입니다. 내 말은 <b>왕 · 장 · 상 · 자</b> 하나씩입니다.<br>
-        뒤줄(내 본진)에 <b>상 · 왕 · 장</b>, 그 앞줄 가운데에 <b>자</b>를 놓고 시작합니다.</p>`,
+        <p>아래 두 줄이 내 진영, 위 두 줄이 상대 진영입니다. 내 말은 <b>王(왕) · 將(장) · 相(상) · 子(자)</b> 하나씩입니다.<br>
+        뒤줄(내 본진)에 <b>相 · 王 · 將</b>, 그 앞줄 가운데에 <b>子</b>를 놓고 시작합니다.</p>`,
     },
     {
       h: '말마다 가는 길이 다릅니다',
-      body: `<div class="tg-tuto-art"><span class="ttp king">왕</span><span class="ttp jang">장</span><span class="ttp sang">상</span><span class="ttp ja">자</span></div>
-        <h3>한 칸씩만 움직입니다</h3>
-        <p><b>왕</b>은 8방향 1칸, <b>장</b>은 상하좌우 1칸, <b>상</b>은 대각선 1칸, <b>자</b>는 앞으로 1칸입니다.<br>
-        자가 상대 본진 맨 끝줄에 도착하면 <b>후</b>로 승격합니다. 후는 뒤 대각선만 빼고 6방향으로 움직입니다.</p>`,
+      body: `<div class="tg-tuto-art">${tgArt(["king","jang","sang","ja"])}</div>
+        <h3>한 칸씩, 화살표가 가는 길입니다</h3>
+        <p><b>王</b>은 8방향 1칸, <b>將</b>은 상하좌우 1칸, <b>相</b>은 대각선 1칸, <b>子</b>는 앞으로 1칸입니다.<br>
+        말 가장자리의 <b>작은 화살표</b>가 그 말이 갈 수 있는 방향을 가리킵니다. 상대 말은 화살표도 상대 쪽을 향합니다.<br>
+        子가 상대 본진 맨 끝줄에 도착하면 <b>侯(후)</b>로 승격합니다. 侯는 뒤 대각선만 빼고 6방향입니다.</p>`,
     },
     {
       h: '잡은 말은 포로로 씁니다',
-      body: `<div class="tg-tuto-art"><span class="ttp hu">후</span><span class="ttp ja cap">자</span></div>
+      body: `<div class="tg-tuto-art">${tgArt(["hu","ja"])}</div>
         <h3>잡은 말은 내 말처럼</h3>
-        <p>상대 말을 잡으면 그 말을 <b>포로</b>로 가져옵니다(후는 자로 돌아갑니다).<br>
-        내 턴에 말을 옮기는 대신, 포로를 <b>빈 칸에 내려놓을 수</b> 있습니다.<br>
+        <p>상대 말을 잡으면 그 말을 <b>포로</b>로 가져옵니다(侯는 子로 돌아갑니다).<br>
+        판 <b>오른쪽 포로 칸</b>에서 말을 누르면 놓을 수 있는 빈 칸이 표시됩니다.<br>
         단, <b>상대 본진 맨 끝줄 3칸에는 바로 내려놓을 수 없습니다.</b></p>`,
     },
     {
       h: '이기는 두 가지 길 · 트라이',
-      body: `<div class="tg-tuto-art"><span class="ttp king">왕</span><span class="ttp try">트라이</span></div>
+      body: `<div class="tg-tuto-art"><span class="ttp king">王</span><span class="ttp try">트라이</span></div>
         <h3>왕을 잡거나, 왕으로 버티거나</h3>
-        <p>① 상대 <b>왕을 잡으면</b> 바로 승리.<br>
-        ② 내 <b>왕이 상대 본진 맨 끝줄</b>에 들어가 <b>상대 응수 한 번</b>을 버티면 <b>트라이 승리</b>입니다.<br>
+        <p>① 상대 <b>王을 잡으면</b> 바로 승리.<br>
+        ② 내 <b>王이 상대 본진 맨 끝줄</b>에 들어가 <b>상대 응수 한 번</b>을 버티면 <b>트라이 승리</b>입니다.<br>
         끝줄에 올라간 왕을 상대가 잡지 못하면 그 순간 내 승리입니다.</p>`,
     },
   ];
@@ -3413,15 +3567,15 @@
     if (cb) cb();
   }
   const TG_GUIDE_HTML = `
-    <div class="tuto-hero tg-hero"><span class="ttp king">왕</span><span class="ttp jang">장</span><span class="ttp sang">상</span><span class="ttp ja">자</span><span class="ttp hu">후</span></div>
+    <div class="tuto-hero tg-hero">${tgArt(["king","jang","sang","ja","hu"])}</div>
     <h3>십이장기 한눈에</h3>
     <ul class="tuto-list">
-      <li><i>1</i><span>판은 <b>3×4</b>(12칸). 아래 두 줄이 내 진영, 위 두 줄이 상대 진영입니다. 말은 <b>왕 · 장 · 상 · 자</b> 하나씩.</span></li>
-      <li><i>2</i><span><b>왕</b> 8방향 1칸 · <b>장</b> 상하좌우 1칸 · <b>상</b> 대각선 1칸 · <b>자</b> 앞 1칸. 모두 한 칸씩만 갑니다.</span></li>
-      <li><i>3</i><span><b>승격</b> — 자가 상대 본진 맨 끝줄에 도착하면 <b>후</b>가 됩니다. 후는 뒤 대각선 2방향을 뺀 <b>6방향</b> 1칸.</span></li>
-      <li><i>4</i><span><b>포로</b> — 잡은 상대 말(후는 자로 환원)은 내 턴에 <b>빈 칸에 내려놓기</b>로 쓸 수 있습니다. 상대 본진 맨 끝줄 <b>3칸에는 놓지 못합니다.</b></span></li>
-      <li><i>5</i><span><b>승리 ①</b> 상대 <b>왕 포획</b>.</span></li>
-      <li><i>6</i><span><b>승리 ② 트라이</b> — 내 왕이 상대 본진 맨 끝줄에 들어가 <b>상대 응수 한 번</b>을 버티면 승리. 끝줄의 왕을 잡지 못하면 그 순간 내 승리입니다.</span></li>
+      <li><i>1</i><span>판은 <b>3×4</b>(12칸). 아래 두 줄이 내 진영, 위 두 줄이 상대 진영입니다. 말은 <b>王(왕) · 將(장) · 相(상) · 子(자)</b> 하나씩.</span></li>
+      <li><i>2</i><span><b>王</b> 8방향 1칸 · <b>將</b> 상하좌우 1칸 · <b>相</b> 대각선 1칸 · <b>子</b> 앞 1칸. 말 가장자리의 <b>화살표</b>가 그 말이 갈 수 있는 방향입니다.</span></li>
+      <li><i>3</i><span><b>승격</b> — 子가 상대 본진 맨 끝줄에 도착하면 <b>侯(후)</b>가 됩니다. 侯는 뒤 대각선 2방향을 뺀 <b>6방향</b> 1칸.</span></li>
+      <li><i>4</i><span><b>포로</b> — 잡은 상대 말(侯는 子로 환원)은 판 <b>오른쪽 포로 칸</b>에 쌓이고, 내 턴에 <b>빈 칸에 내려놓기</b>로 쓸 수 있습니다. 상대 본진 맨 끝줄 <b>3칸에는 놓지 못합니다.</b></span></li>
+      <li><i>5</i><span><b>승리 ①</b> 상대 <b>王 포획</b>.</span></li>
+      <li><i>6</i><span><b>승리 ② 트라이</b> — 내 王이 상대 본진 맨 끝줄에 들어가 <b>상대 응수 한 번</b>을 버티면 승리. 끝줄의 왕을 잡지 못하면 그 순간 내 승리입니다.</span></li>
       <li><i>7</i><span>둘 수 있는 수가 하나도 없으면 패배입니다. 체크(왕이 공격받는 상태)는 금지가 아니라 경고이며, 체크를 걸면 표시됩니다.</span></li>
     </ul>`;
   function openTgGuide() {
@@ -3594,6 +3748,42 @@
   }
 
   /* ---- 보드 렌더 ---- */
+  /* 말의 이동 방향을 8방향 마커 이름으로 — 화면 기준(내 진영이 아래)으로 뒤집는다 */
+  /* 튜토리얼용 말 그림 — 이동 방향 화살표까지 */
+  function tgArt(pieces) {
+    return (pieces || []).map((p) => `<span class="ttp ${p}"><b class="tg-hz">${esc(S12.HANJA[p] || '?')}</b>${tgDirsHtml(p, 'p1', 'p1')}</span>`).join('');
+  }
+  function tgDirKey(dr, dc) {
+    if (dr < 0) return dc === 0 ? 'n' : (dc > 0 ? 'ne' : 'nw');
+    if (dr > 0) return dc === 0 ? 's' : (dc > 0 ? 'se' : 'sw');
+    return dc > 0 ? 'e' : 'w';
+  }
+  function tgDirNames(piece, owner, viewer) {
+    const flip = viewer === 'p2' ? -1 : 1;
+    return S12.dirsFor(piece, owner)
+      .map(([dr, dc]) => tgDirKey(flip * dr, flip * dc))
+      .filter(Boolean);
+  }
+  function tgDirsHtml(piece, owner, viewer) {
+    const dirs = tgDirNames(piece, owner, viewer);
+    return dirs.length
+      ? `<span class="tg-dirs" aria-hidden="true">${dirs.map((d) => `<i class="d-${d}"></i>`).join('')}</span>`
+      : '';
+  }
+  /* 포로 패널 — 3열 격자, 빈 칸은 점선 슬롯 */
+  function tgPoroHtml(list, owner, viewer, sel, clickable) {
+    const n = Math.max(6, Math.ceil(list.length / 3) * 3);
+    let out = '';
+    for (let k = 0; k < n; k++) {
+      const p = list[k];
+      if (!p) { out += '<span class="poro-cell" aria-hidden="true"></span>'; continue; }
+      const mine = owner === viewer;
+      out += `<button type="button" class="poro-cell filled ${mine ? 'mine' : 'foe'}${sel === p ? ' on' : ''}"
+        data-drop="${esc(p)}" data-k="${k}" aria-label="포로 ${esc(S12.HANJA[p] || '')}"${clickable ? '' : ' tabindex="-1"'}>
+        <b class="tg-hz">${esc(S12.HANJA[p] || '?')}</b>${tgDirsHtml(p, owner, viewer)}</button>`;
+    }
+    return out;
+  }
   function renderS12() {
     if (screen !== 'scTg') return;
     if (!TGA.on && MP.role === 'host') MP.pub = hostPub();
@@ -3626,6 +3816,7 @@
       const i = seat === 'p2' ? S12.N - 1 - disp : disp;
       const cell = v.board[i];
       const cls = ['tgcell'];
+      cls.push(Math.floor(disp / 3) <= 1 ? 'zone-opp' : 'zone-me');
       if (cell) cls.push(cell.o === seat ? 'mine' : 'foe', 'p-' + cell.p);
       if (S12.rowOf(i) === S12.GOAL_ROW[seat]) cls.push('goal');
       if (TGSEL.from === i) cls.push('sel');
@@ -3633,20 +3824,22 @@
       if (moves.some((m) => m.to === i && m.capture)) cls.push('can-cap');
       if (v.last && (v.last.to === i)) cls.push('last');
       cells.push(`<button type="button" class="${cls.join(' ')}" data-cell="${i}" aria-label="${sqName(i)}">
-        ${cell ? `<span class="tgp">${esc(S12.NAME[cell.p] || '?')}</span>` : '<span class="tgdot"></span>'}
+        ${cell
+          ? `<span class="tgp"><b class="tg-hz">${esc(S12.HANJA[cell.p] || '?')}</b>${tgDirsHtml(cell.p, cell.o, seat)}</span>`
+          : '<span class="tgdot"></span>'}
       </button>`);
     }
     boardEl.innerHTML = cells.join('');
+    boardEl.classList.toggle('over', !!v.over);
     boardEl.querySelectorAll('[data-cell]').forEach((b) => { b.onclick = () => tgCellClick(Number(b.dataset.cell)); });
 
-    /* 포로 */
+    /* 포로 — 판 오른쪽 큰 패널 */
     const pool = (v.captured && v.captured[seat]) ? v.captured[seat] : [];
-    const tray = $('#tgTray');
-    if (tray) {
-      tray.innerHTML = `<span class="tray-lab">포로 ${pool.length}</span>` + (pool.length
-        ? pool.map((p, k) => `<button type="button" class="traypiece ${p} ${TGSEL.drop === p ? 'on' : ''}" data-drop="${p}" data-k="${k}">${esc(S12.NAME[p] || '?')}</button>`).join('')
-        : '<span class="tray-empty">잡은 말이 없습니다</span>');
-      tray.querySelectorAll('[data-drop]').forEach((b) => {
+    const oppPool = (v.captured && v.captured[opp]) ? v.captured[opp] : [];
+    const mineTray = $('#tgTrayMine');
+    if (mineTray) {
+      mineTray.innerHTML = tgPoroHtml(pool, seat, seat, TGSEL.drop, myTurn);
+      mineTray.querySelectorAll('[data-drop]').forEach((b) => {
         b.onclick = () => {
           if (!myTurn) return;
           TGSEL.drop = TGSEL.drop === b.dataset.drop ? null : b.dataset.drop;
@@ -3656,11 +3849,19 @@
         };
       });
     }
-    const oppPool = (v.captured && v.captured[opp]) ? v.captured[opp] : [];
-    $('#tgOppCap').textContent = oppPool.length ? '포로 ' + oppPool.map((p) => S12.NAME[p] || '?').join('·') : '포로 없음';
-    $('#tgMeCap').textContent = pool.length ? '포로 ' + pool.map((p) => S12.NAME[p] || '?').join('·') : '포로 없음';
+    const oppTray = $('#tgTrayOpp');
+    if (oppTray) oppTray.innerHTML = tgPoroHtml(oppPool, opp, seat, null, false);
+    const hanja = (p) => S12.HANJA[p] || '?';
+    if ($('#tgOppCapN')) $('#tgOppCapN').textContent = String(oppPool.length);
+    if ($('#tgMeCapN')) $('#tgMeCapN').textContent = String(pool.length);
+    $('#tgOppCap').textContent = oppPool.length ? '포로 ' + oppPool.map(hanja).join('·') : '포로 없음';
+    $('#tgMeCap').textContent = pool.length ? '포로 ' + pool.map(hanja).join('·') : '포로 없음';
 
     /* 차례 · 안내 */
+    const seatOpp = $('#tgSeatOpp');
+    const seatMe = $('#tgSeatMe');
+    if (seatOpp) seatOpp.classList.toggle('turn', !v.over && v.turn === opp);
+    if (seatMe) seatMe.classList.toggle('turn', !v.over && v.turn === seat);
     const tl = $('#tgTurn');
     if (v.over) {
       tl.textContent = '경기 종료 — ' + S12.describeOver(v.over);
@@ -3669,7 +3870,7 @@
       tl.textContent = 'AI가 생각 중…';
       tl.className = 'tgturn wait';
     } else if (v.turn === seat) {
-      tl.textContent = TGSEL.drop ? `포로 ${S12.NAME[TGSEL.drop]}을 놓을 칸을 고르세요` : '내 차례 — 말을 고르세요';
+      tl.textContent = TGSEL.drop ? `포로 ${S12.HANJA[TGSEL.drop]} — 놓을 칸을 고르세요` : '내 차례 — 말을 고르세요';
       tl.className = 'tgturn me';
     } else {
       tl.textContent = '상대 차례';
@@ -3692,8 +3893,8 @@
     if (lp) {
       lp.innerHTML = log.length ? log.slice(-24).reverse().map((e) => `<div class="lp-row tg-lp">
         <span class="lr-r">${e.n}</span>
-        <span class="lr-mid">${e.seat === 'p1' ? 'P1' : 'P2'} ${esc(S12.NAME[e.piece] || '')} ${e.type === 'drop' ? esc(sqName(e.to)) + '에' : esc(sqName(e.from)) + '→' + esc(sqName(e.to))}
-          ${e.capture ? `· <b class="cap">${esc(S12.NAME[e.capture] || '')} 포획</b>` : ''}${e.promoted ? ' · <b class="cap">승격</b>' : ''}</span>
+        <span class="lr-mid"><span class="tg-mv-p">${esc(S12.HANJA[e.piece] || '')}</span><span class="tg-mv-seat">${e.seat === 'p1' ? 'P1' : 'P2'}</span> ${e.type === 'drop' ? esc(sqName(e.to)) + '에' : esc(sqName(e.from)) + '→' + esc(sqName(e.to))}
+          ${e.capture ? `· <b class="cap">${esc(S12.HANJA[e.capture] || '')} 포획</b>` : ''}${e.promoted ? ' · <b class="cap">승격</b>' : ''}</span>
       </div>`).join('') : '<div class="lp-empty">아직 둔 수가 없습니다.</div>';
     }
 
@@ -4163,7 +4364,7 @@
     get aig() { return AIG; },
     get tga() { return TGA; },
     get dpa() { return DPA; },
-    dp: DPE, dpView, dpSubmit, openDpGuide, openDpTuto, startDpAI, recordDp,
+    dp: DPE, dpView, dpSubmit, openDpGuide, openDpTuto, startDpAI, recordDp, showDpResult,
     get net() { return Net; },
     get lobbyGame() { return LOBBY_GAME; },
     setLobbyGame(g) { LOBBY_GAME = g === 's12' ? 's12' : g === 'dp' ? 'dp' : 'bw'; },

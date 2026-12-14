@@ -7,7 +7,7 @@
 <title>미니게임 · 흑과 백 · 십이장기 · 양면포커</title>
 <meta name="description" content="계정으로 전적을 쌓는 미니게임 — 1대1 실시간 흑과 백·십이장기·양면포커, AI 연습. 링크만 열면 바로 시작.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%23f4efe2'/%3E%3Cpath d='M32 2a30 30 0 0 1 0 60z' fill='%23141719'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="styles.css?v=20261214a15">
+<link rel="stylesheet" href="styles.css?v=20261214a16">
 </head>
 <body>
 <div id="app">
@@ -121,8 +121,8 @@
           <div class="hfn-card tg-new">
             <div class="hfn-head"><b>새 게임 · 십이장기</b><span>3×4 보드</span></div>
             <ul class="hfn-rules">
-              <li><i class="lg tg"></i>왕 · 장 · 상 · 자 하나씩, 한 칸씩 움직입니다</li>
-              <li>자가 상대 끝줄에 닿으면 <b>후</b>로 승격</li>
+              <li><i class="lg tg"></i><em>王 · 將 · 相 · 子</em> 하나씩, 한 칸씩 움직입니다</li>
+              <li><em>子</em>가 상대 끝줄에 닿으면 <b>侯</b>로 승격</li>
               <li>상대 <b>왕 포획</b> 또는 <b>트라이</b>로 승리</li>
             </ul>
             <div class="hfn-actions">
@@ -131,7 +131,7 @@
             </div>
           </div>
           <div class="hfn-card dp-new">
-            <div class="hfn-head"><b>새 게임 · 양면포커</b><span>칩 30개</span></div>
+            <div class="hfn-head"><b>새 게임 · 양면포커</b><span>칩 50개</span></div>
             <ul class="hfn-rules">
               <li><i class="lg dp"></i>앞면은 서로 보고, <b>뒷면은 나만</b> 봅니다</li>
               <li>면을 고르고 베팅 → <b>콜하면 공개</b>, 높은 숫자 승리</li>
@@ -164,7 +164,7 @@
           <div class="hfn-card rules">
             <div class="hfn-head"><b>십이장기 한눈에</b><span>새 게임</span></div>
             <ul class="hfn-rules">
-              <li><i class="lg tg"></i>왕(8방향) · 장(상하좌우) · 상(대각선) · 자(앞으로)</li>
+              <li><i class="lg tg"></i><em>王</em>(8방향) · <em>將</em>(상하좌우) · <em>相</em>(대각선) · <em>子</em>(앞으로)</li>
               <li>잡은 말은 <b>포로</b>로 빈 칸에 내려놓기</li>
               <li>상대 끝줄에서 한 턴 버티면 <b>트라이 승리</b></li>
               <li>상대 왕을 잡아도 바로 승리</li>
@@ -198,7 +198,7 @@
       </button>
       <button class="gamecard" id="cardS12" type="button">
         <span class="gc-art tg-art" aria-hidden="true">
-          <i class="gc-piece p1">왕</i><i class="gc-vs">VS</i><i class="gc-piece p2">왕</i>
+          <i class="gc-piece p1">王</i><i class="gc-vs">VS</i><i class="gc-piece p2">王</i>
         </span>
         <span class="gc-info">
           <b>십이장기</b>
@@ -389,7 +389,7 @@
         <span class="gmode" id="dpMode">AI · 보통</span>
         <span class="gspec" id="dpSpec" hidden>👀 0</span>
       </div>
-      <div class="gbar-mid"><span class="ground" id="dpRound">라운드 1 / 10</span></div>
+      <div class="gbar-mid"><span class="ground" id="dpRound">라운드 1</span><span class="deckpill" id="dpDeck">덱 20장</span></div>
       <div class="gbar-right">
         <button class="ghostbtn" id="dpGuide" type="button">게임 방법</button>
         <button class="iconbtn" id="dpSound" type="button" aria-label="효과음">🔊</button>
@@ -399,47 +399,50 @@
 
     <div class="dpmain">
       <div class="dpwrap">
-        <div class="dpseats">
-          <div class="dppl opp">
-            <span class="dppl-nm" id="dpOppName">상대</span>
-            <span class="dppl-chips"><i>◍</i><b id="dpOppChips">30</b><em>칩</em></span>
-            <span class="dppl-stake" id="dpOppStake"></span>
+        <div class="dptable">
+          <div class="dpseats">
+            <div class="dpseat opp" id="dpSeatOpp">
+              <span class="dps-nm" id="dpOppName">상대</span>
+              <span class="dps-chips"><span class="chipstack" id="dpOppStack"></span><b id="dpOppChips">30</b><em>CHIPS</em></span>
+              <span class="dps-stake" id="dpOppStake"></span>
+            </div>
+            <div class="dppot" id="dpPotBox">
+              <span class="dppot-lab">POT</span>
+              <span class="chipstack" id="dpPotStack"></span>
+              <b id="dpPotNum">0</b>
+              <span class="dppot-carry" id="dpCarry">이월 없음</span>
+            </div>
+            <div class="dpseat me" id="dpSeatMe">
+              <span class="dps-nm" id="dpMeName">나</span>
+              <span class="dps-chips"><span class="chipstack" id="dpMeStack"></span><b id="dpMeChips">30</b><em>CHIPS</em></span>
+              <span class="dps-stake" id="dpMeStake"></span>
+            </div>
           </div>
-          <div class="dppot">
-            <span class="dppot-lab">POT</span>
-            <b id="dpPotNum">0</b>
-            <span class="dppot-carry" id="dpCarry">이월 없음</span>
-          </div>
-          <div class="dppl me">
-            <span class="dppl-nm" id="dpMeName">나</span>
-            <span class="dppl-chips"><i>◍</i><b id="dpMeChips">30</b><em>칩</em></span>
-            <span class="dppl-stake" id="dpMeStake"></span>
-          </div>
-        </div>
 
-        <div class="dpfelt">
-          <div class="dpcol">
-            <div class="dpcards" id="dpOppCards"></div>
-            <span class="dpdecl" id="dpOppDecl">면 선택 전</span>
+          <div class="dpfelt">
+            <div class="dpcol">
+              <div class="dpcards" id="dpOppCards"></div>
+              <span class="dpdecl" id="dpOppDecl">면 선택 전</span>
+            </div>
+            <div class="dpvs">
+              <b id="dpVsTx">VS</b>
+              <em id="dpTurn">게임을 준비하는 중…</em>
+            </div>
+            <div class="dpcol">
+              <div class="dpcards" id="dpMyCards"></div>
+              <span class="dpdecl" id="dpMyDecl">면 선택 전</span>
+            </div>
           </div>
-          <div class="dpvs">
-            <b id="dpVsTx">VS</b>
-            <em id="dpTurn">게임을 준비하는 중…</em>
-          </div>
-          <div class="dpcol">
-            <div class="dpcards" id="dpMyCards"></div>
-            <span class="dpdecl" id="dpMyDecl">면 선택 전</span>
-          </div>
-        </div>
 
-        <div class="dpbanner" id="dpBanner" hidden></div>
-        <div class="dpactions" id="dpActions"></div>
+          <div class="dpbanner" id="dpBanner" hidden></div>
+          <div class="dpactions" id="dpActions"></div>
 
-        <div class="board-foot dp-foot">
-          <span><b>시야</b>내 앞·뒷면 모두 / 상대는 <b style="background:none;border:0;padding:0;color:#f2e7c8">내 앞면만</b></span>
-          <span><b>콜</b>고른 면 숫자 공개 · 높은 쪽 승리</span>
-          <span><b>양면</b>2배 베팅 · 두 숫자 모두 높아야</span>
-          <span><b>무승부</b>팟은 다음 판 승자에게</span>
+          <div class="board-foot dp-foot">
+            <span><b>시야</b>내 앞·뒷면 모두 / 상대는 <b>내 앞면만</b></span>
+            <span><b>콜</b>고른 면 숫자 공개 · 높은 쪽 승리</span>
+            <span><b>양면</b>2배 베팅 · 두 숫자 모두 높아야</span>
+            <span><b>무승부</b>팟은 다음 판 승자에게</span>
+          </div>
         </div>
       </div>
 
@@ -457,6 +460,7 @@
           </form>
         </section>
       </aside>
+      <div class="dpfx" id="dpFxLayer" aria-hidden="true"></div>
     </div>
 
     <div class="resultcard" id="dpResult" hidden></div>
@@ -479,20 +483,40 @@
     </header>
 
     <div class="tgmain">
-      <div class="tgboardwrap">
-        <div class="tgplayers">
-          <div class="pl opp"><span class="pl-nm" id="tgOppName">상대</span><span class="pl-sub" id="tgOppCap">포로 없음</span></div>
-          <div class="pl me"><span class="pl-nm" id="tgMeName">나</span><span class="pl-sub" id="tgMeCap">포로 없음</span></div>
+      <div class="tgstage">
+        <div class="tgboard-col">
+          <div class="tgseat opp" id="tgSeatOpp">
+            <i class="tgseat-dot" aria-hidden="true"></i>
+            <b id="tgOppName">상대</b>
+            <span class="tgseat-cap" id="tgOppCap">포로 없음</span>
+          </div>
+          <div class="tglabel"><span>상대 본진</span><i>끝줄 · 트라이</i></div>
+          <div class="tgboard" id="tgBoard"></div>
+          <div class="tgturn" id="tgTurn">내 차례</div>
+          <div class="tgstatus" id="tgStatus"></div>
+          <div class="tgseat me" id="tgSeatMe">
+            <i class="tgseat-dot" aria-hidden="true"></i>
+            <b id="tgMeName">나</b>
+            <span class="tgseat-cap" id="tgMeCap">포로 없음</span>
+          </div>
+          <div class="board-foot tg-foot">
+            <span><b>이동</b>한 칸씩 · 王 8방향 / 將 4방향 / 相 대각선</span>
+            <span><b>포로</b>잡은 말을 빈 칸에 내려놓기</span>
+            <span><b>승리</b>왕 포획 또는 트라이</span>
+          </div>
         </div>
-        <div class="tgturn" id="tgTurn">내 차례</div>
-        <div class="tgboard" id="tgBoard"></div>
-        <div class="tgtray" id="tgTray"></div>
-        <div class="tgstatus" id="tgStatus"></div>
-        <div class="board-foot tg-foot">
-          <span><b>이동</b>한 칸씩 · 왕 8방향 / 장 4방향 / 상 대각선</span>
-          <span><b>포로</b>잡은 말을 빈 칸에 내려놓기</span>
-          <span><b>승리</b>왕 포획 또는 트라이</span>
-        </div>
+
+        <aside class="tgporo">
+          <section class="poro-panel opp">
+            <header><span>상대 포로</span><b id="tgOppCapN">0</b></header>
+            <div class="poro-grid opp" id="tgTrayOpp"></div>
+          </section>
+          <section class="poro-panel mine">
+            <header><span>내 포로</span><b id="tgMeCapN">0</b></header>
+            <div class="poro-grid" id="tgTrayMine"></div>
+            <p class="poro-tip">잡은 말을 누르면 놓을 수 있는 칸이 표시됩니다.</p>
+          </section>
+        </aside>
       </div>
 
       <aside class="gside">
@@ -698,7 +722,7 @@
     <div class="result-hero dp-res-hero" id="dpResHero">
       <span class="rh-badge" id="dpResBadge">승리</span>
       <b id="dpResTitle">32 : 28</b>
-      <span class="rh-sub" id="dpResSub">10라운드 종료</span>
+      <span class="rh-sub" id="dpResSub">파산승</span>
     </div>
     <div class="result-body" id="dpResBody"></div>
     <div class="rowbtns">
@@ -796,13 +820,13 @@
 
 <div class="toast" id="toast"></div>
 
-<script src="mqtt.min.js?v=20261214a15"></script>
-<script src="mqtt-stub.js?v=20261214a15"></script>
-<script src="bw.js?v=20261214a15"></script>
-<script src="s12.js?v=20261214a15"></script>
-<script src="dp.js?v=20261214a15"></script>
-<script src="accounts.js?v=20261214a15"></script>
-<script src="net.js?v=20261214a15"></script>
-<script src="app.js?v=20261214a15"></script>
+<script src="mqtt.min.js?v=20261214a16"></script>
+<script src="mqtt-stub.js?v=20261214a16"></script>
+<script src="bw.js?v=20261214a16"></script>
+<script src="s12.js?v=20261214a16"></script>
+<script src="dp.js?v=20261214a16"></script>
+<script src="accounts.js?v=20261214a16"></script>
+<script src="net.js?v=20261214a16"></script>
+<script src="app.js?v=20261214a16"></script>
 </body>
 </html>
