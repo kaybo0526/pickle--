@@ -1927,7 +1927,7 @@
         if (a.status === 'playing') { a.status = 'over'; a.deadline = 0; }
         hostBroadcast();
         publishRegistry();
-        if (a.status === 'over') { closeModal('modalResult'); go('scWait'); renderWait(); }
+        if (a.status === 'over') { closeModal('modalResult'); closeModal('modalTgResult'); closeModal('modalDpResult'); go('scWait'); renderWait(); }
       } else if (a.specs.has(sid)) {
         a.specs.delete(sid);
         hostBroadcast();
@@ -3260,7 +3260,7 @@
         <span class="dp-rv-cards">${myChip(r.opp)}</span>
         <span class="rv-pick">나 <b>${pick(r.mySide)}</b><br>상대 ${pick(r.oppSide)}</span>
         <span class="rv-pot">${r.pot | 0}${r.bonus ? ` <em style="font-style:normal;color:#c9a8ff">+${r.bonus}</em>` : ''}</span>
-        <span class="rv-res ${r.res === 'w' ? 'win' : r.res === 'l' ? 'lose' : 'draw'}">${r.res === 'w' ? '승' : r.res === 'l' ? '패' : '무'}${r.dblWin ? ' · 양면' : ''}</span>
+        <span class="rv-res ${r.res === 'w' ? 'win' : r.res === 'l' ? 'lose' : 'draw'}">${r.res === 'w' ? '승' : r.res === 'l' ? '패' : '무'}${(r.dblWin || r.dbl === 'win') ? ' · 양면' : ''}</span>
       </div>`).join('')}
     </div>`;
   }
