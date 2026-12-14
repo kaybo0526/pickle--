@@ -770,14 +770,14 @@ b,strong{font-weight:800}
 .fxtile .fxn{font-size:30px}
 .fxvs{font-size:12px;font-weight:900;color:var(--gold);opacity:.85}
 .fxlabel{
-  position:absolute;bottom:14%;padding:6px 12px;border-radius:999px;font-size:12px;font-weight:700;
+  position:absolute;top:calc(50% + 96px);padding:6px 12px;border-radius:999px;font-size:12px;font-weight:700;
   background:rgba(4,16,11,.82);border:1px solid rgba(242,214,139,.22);color:#dceade;
   animation:fxFade .3s ease both .18s;
 }
 .fxlabel b{color:var(--gold)}
 @keyframes fxFade{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 .fxbanner{
-  position:absolute;top:44%;left:0;right:0;text-align:center;font-size:clamp(24px,7vw,40px);font-weight:900;
+  position:absolute;top:calc(50% - 132px);left:0;right:0;text-align:center;font-size:clamp(24px,7vw,40px);font-weight:900;
   letter-spacing:-.02em;animation:fxBanner .34s cubic-bezier(.2,.8,.3,1.4) both;
 }
 .fxbanner.win{color:#8ef0b8;text-shadow:0 0 30px rgba(80,220,140,.55),0 3px 10px rgba(0,0,0,.6)}
@@ -786,7 +786,7 @@ b,strong{font-weight:800}
 .fxbanner.zero{color:#ffe9a8;text-shadow:0 0 34px rgba(255,214,110,.85),0 3px 10px rgba(0,0,0,.7)}
 @keyframes fxBanner{0%{opacity:0;transform:scale(.6)}60%{opacity:1;transform:scale(1.08)}100%{transform:scale(1)}}
 .fxzero{
-  position:absolute;top:calc(44% + 46px);left:0;right:0;text-align:center;font-size:13px;font-weight:900;
+  position:absolute;top:calc(50% + 60px);left:0;right:0;text-align:center;font-size:13px;font-weight:900;
   color:#ffd76e;letter-spacing:.02em;animation:fxFade .3s ease both .1s;
 }
 /* 점수 카운트 */

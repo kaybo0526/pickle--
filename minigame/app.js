@@ -221,6 +221,7 @@
     if (name === 'scWait') renderWait();
     if (name === 'scHome') renderHome();
     if (name === 'scTg') renderS12();
+    else { const tb = $('#tgBoard'); if (tb) tb.innerHTML = ''; }
     window.scrollTo && window.scrollTo(0, 0);
   }
   function toast(msg, bad) {
