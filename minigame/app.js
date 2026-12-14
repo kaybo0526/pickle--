@@ -2566,7 +2566,7 @@
         <span class="dpc-lab">${my ? '앞면 · 상대도 봄' : '앞면 · 공개'}</span>
         <b class="dpc-num">${card ? card.front : '·'}</b>
       </div>
-      <div class="half back ${backKnown ? 'revealed' : 'hidden'}">
+      <div class="half back ${backKnown ? 'known' : 'hidden'}${o.flip && backKnown ? ' flip' : ''}">
         <span class="dpc-lab">${my ? '뒷면 · 나만 봄' : (backKnown ? '뒷면 · 공개됨' : '뒷면 · 비공개')}</span>
         <b class="dpc-num">${backKnown ? card.back : '?'}</b>
       </div>
@@ -2636,8 +2636,9 @@
 
     const myCard = v.myCard;
     const oppCard = v.cards ? v.cards[oppSeat] : null;
+    const flipNow = DPFX.active && DPFX.stage === 1;
     $('#dpMyCards').innerHTML = dpCardHtml(myCard, { mine: true, showBack: true });
-    $('#dpOppCards').innerHTML = dpCardHtml(oppCard, { mine: false, showBack: revealed });
+    $('#dpOppCards').innerHTML = dpCardHtml(oppCard, { mine: false, showBack: revealed, flip: flipNow });
 
     $('#dpMyDecl').textContent = spec ? '관전' : dpDeclText(v.decl && v.decl[viewSeat]);
     $('#dpMyDecl').className = spec ? 'dpdecl' : dpDeclClass(v.decl && v.decl[viewSeat]);

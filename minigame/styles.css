@@ -958,7 +958,7 @@ b,strong{font-weight:800}
 .dpc .dpc-lab{font-size:8.5px;font-weight:900;letter-spacing:.02em;opacity:.72;line-height:1.15;text-align:center;padding:0 2px}
 .dpc .dpc-num{font-size:clamp(26px,5vw,38px);font-weight:900;line-height:1}
 .dpc .half.hidden .dpc-num{color:#7d9b8a}
-.dpc .half.revealed{animation:dpFlip .5s ease}
+.dpc .half.flip{animation:dpFlip .5s ease}
 .dpc.me-card{border-color:rgba(110,230,170,.4)}
 .dpc.me-card .half.front{box-shadow:inset 0 -2px 0 rgba(201,162,74,.35)}
 .dpc.opp-card .half.back.hidden{opacity:.9}
