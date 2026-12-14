@@ -2836,7 +2836,7 @@
         const g = b.dataset.go;
         if (g === 'duel') { go('scDuel'); ensureNet(); }
         else if (g === 'multi') openModal('modalMulti');
-        else if (g === 'ai') openAIModal();
+        else if (g === 'ai') { if (PROF) { PROF.aiGame = 'bw'; saveProfile(); } openAIModal(); }
         else if (g === 'tgduel') { LOBBY_GAME = 's12'; go('scLobby'); ensureNet(); }
         else if (g === 'tgai') { if (PROF) { PROF.aiGame = 's12'; saveProfile(); } openAIModal(); }
       };
