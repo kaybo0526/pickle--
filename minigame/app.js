@@ -85,9 +85,22 @@
     tgCheck: () => { [740, 990, 740].forEach((f, i) => tone(f, 0.12, 'square', 0.03, null, i * 0.09)); },
     tgTry: () => { [392, 523, 659, 784].forEach((f, i) => tone(f, 0.26, 'triangle', 0.045, null, i * 0.1)); },
     tgWin: () => { [523, 659, 784, 1047, 1319].forEach((f, i) => tone(f, 0.28, 'triangle', 0.05, null, i * 0.08)); },
+    /* 양면포커 */
+    dpDeal: () => { tone(520, 0.07, 'triangle', 0.03, 420); tone(780, 0.06, 'sine', 0.02, null, 0.07); },
+    dpChip: () => { tone(1040, 0.05, 'square', 0.02); tone(1560, 0.04, 'triangle', 0.012, null, 0.04); },
+    dpFold: () => { tone(330, 0.14, 'sine', 0.03, 180); },
+    dpFlip: () => { tone(300, 0.1, 'square', 0.03, 640); tone(920, 0.08, 'triangle', 0.02, null, 0.09); },
+    dpSuspense: () => { tone(180, 0.8, 'sine', 0.022, 340); tone(270, 0.6, 'triangle', 0.012, 520, 0.08); },
+    dpDouble: () => { [660, 880, 1100, 1480, 1760].forEach((f, i) => tone(f, 0.22, 'triangle', 0.045, null, i * 0.07)); },
+    dpResult: (e, seat) => {
+      if (!e) return;
+      if (e.draw) { tone(440, 0.2, 'sine', 0.03); return; }
+      if (e.winner === seat) { [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.2, 'triangle', 0.04, null, i * 0.07)); }
+      else { [392, 330, 262].forEach((f, i) => tone(f, 0.2, 'sine', 0.035, null, i * 0.09)); }
+    },
   };
   function updateSoundBtn() {
-    for (const id of ['#btnSound', '#gSound', '#tgSound']) {
+    for (const id of ['#btnSound', '#gSound', '#tgSound', '#dpSound']) {
       const el = $(id);
       if (el) { el.textContent = PREF.muted ? '🔇' : '🔊'; el.classList.toggle('off', PREF.muted); }
     }
@@ -109,7 +122,14 @@
       byColor: { black: { rounds: 0, wins: 0 }, white: { rounds: 0, wins: 0 } },
       streak: 0, bestStreak: 0, early5: 0, zeroCatch: 0, zeroCaught: 0, bestScore: 0,
       recent: [], since: Date.now(), lastAt: 0, tutoSeen: false, aiLevel: 'normal',
-      aiGame: 'bw', tgTutoSeen: false,
+      aiGame: 'bw', tgTutoSeen: false, dpTutoSeen: false,
+      dp: {
+        played: 0, wins: 0, losses: 0, draws: 0,
+        vsAI: { played: 0, wins: 0, losses: 0, draws: 0 },
+        vsDuel: { played: 0, wins: 0, losses: 0, draws: 0 },
+        doubleTry: 0, doubleWin: 0, bestChips: 0,
+        recent: [], streak: 0, bestStreak: 0, aiLevel: 'normal',
+      },
       tg: {
         played: 0, wins: 0, losses: 0, draws: 0,
         tryWins: 0, captureWins: 0, tryLost: 0, captureLost: 0,
@@ -138,8 +158,36 @@
     p.nick = typeof raw.nick === 'string' ? raw.nick.slice(0, 10) : '';
     p.tutoSeen = !!raw.tutoSeen;
     p.aiLevel = ['easy', 'normal', 'hard'].includes(raw.aiLevel) ? raw.aiLevel : 'normal';
-    p.aiGame = raw.aiGame === 's12' ? 's12' : 'bw';
+    p.aiGame = raw.aiGame === 's12' ? 's12' : raw.aiGame === 'dp' ? 'dp' : 'bw';
     p.tgTutoSeen = !!raw.tgTutoSeen;
+    p.dpTutoSeen = !!raw.dpTutoSeen;
+    /* 양면포커 전적 */
+    const dp = raw.dp && typeof raw.dp === 'object' ? raw.dp : {};
+    for (const k of ['played', 'wins', 'losses', 'draws', 'doubleTry', 'doubleWin', 'bestChips', 'streak', 'bestStreak']) {
+      p.dp[k] = num(dp[k]);
+    }
+    for (const k of ['vsAI', 'vsDuel']) {
+      const src = dp[k] || {};
+      p.dp[k] = { played: num(src.played), wins: num(src.wins), losses: num(src.losses), draws: num(src.draws) };
+    }
+    p.dp.aiLevel = ['easy', 'normal', 'hard'].includes(dp.aiLevel) ? dp.aiLevel : 'normal';
+    p.dp.recent = Array.isArray(dp.recent) ? dp.recent
+      .filter((r) => r && ['w', 'l', 'd'].includes(r.r) && ['duel', 'ai'].includes(r.m))
+      .slice(0, 10)
+      .map((r) => ({
+        m: r.m, r: r.r, s: String(r.s || '').slice(0, 12), at: num(r.at),
+        why: typeof r.why === 'string' ? r.why.slice(0, 30) : '',
+        rev: Array.isArray(r.rev) ? r.rev.slice(0, 10).map((x) => ({
+          rd: num(x && x.rd),
+          my: x && x.my ? { front: num(x.my.front) % 11, back: num(x.my.back) % 11 } : null,
+          opp: x && x.opp ? { front: num(x.opp.front) % 11, back: num(x.opp.back) % 11 } : null,
+          mySide: ['front', 'back', 'double'].includes(x && x.mySide) ? x.mySide : null,
+          oppSide: ['front', 'back', 'double'].includes(x && x.oppSide) ? x.oppSide : null,
+          pot: num(x && x.pot), bonus: num(x && x.bonus),
+          res: ['w', 'l', 'd'].includes(x && x.res) ? x.res : 'd',
+          dbl: x && x.dbl === 'win' ? 'win' : x && x.dbl === 'lose' ? 'lose' : null,
+        })) : [],
+      })) : [];
     /* 십이장기 전적 */
     const tg = raw.tg && typeof raw.tg === 'object' ? raw.tg : {};
     for (const k of ['played', 'wins', 'losses', 'draws', 'tryWins', 'captureWins', 'tryLost', 'captureLost', 'streak', 'bestStreak']) {
@@ -205,7 +253,7 @@
   /* ---------------------------------------------------------
      화면 전환
      --------------------------------------------------------- */
-  const SCREENS = ['scAccount', 'scHome', 'scDuel', 'scLobby', 'scWait', 'scGame', 'scTg'];
+  const SCREENS = ['scAccount', 'scHome', 'scDuel', 'scLobby', 'scWait', 'scGame', 'scTg', 'scDp'];
   let screen = '';
   function go(name) {
     screen = name;
@@ -222,6 +270,7 @@
     if (name === 'scHome') renderHome();
     if (name === 'scTg') renderS12();
     else { const tb = $('#tgBoard'); if (tb) tb.innerHTML = ''; }
+    if (name === 'scDp') renderDp();
     window.scrollTo && window.scrollTo(0, 0);
   }
   function toast(msg, bad) {
@@ -496,12 +545,13 @@
     const tabs = $('#statsTabs');
     if (tabs) {
       tabs.innerHTML = `<button type="button" data-stat="bw" class="${statTab === 'bw' ? 'on' : ''}">흑과 백</button>
-        <button type="button" data-stat="s12" class="${statTab === 's12' ? 'on' : ''}">십이장기</button>`;
+        <button type="button" data-stat="s12" class="${statTab === 's12' ? 'on' : ''}">십이장기</button>
+        <button type="button" data-stat="dp" class="${statTab === 'dp' ? 'on' : ''}">양면포커</button>`;
       tabs.querySelectorAll('[data-stat]').forEach((b) => {
         b.onclick = () => { statTab = b.dataset.stat; openStats(statTab); };
       });
     }
-    $('#statsBody').innerHTML = statTab === 's12' ? statBlocksTG() : statBlocksBW();
+    $('#statsBody').innerHTML = statTab === 's12' ? statBlocksTG() : statTab === 'dp' ? statBlocksDP() : statBlocksBW();
     bindStatReviews();
     openModal('modalStats');
   }
@@ -520,6 +570,17 @@
         const r = (PROF.tg.recent || [])[Number(b.dataset.tgreview)];
         if (!r) return;
         openReviewGame(r, 's12');
+      };
+    });
+    body.querySelectorAll('[data-dpreview]').forEach((b) => {
+      b.onclick = () => {
+        const r = (PROF.dp.recent || [])[Number(b.dataset.dpreview)];
+        if (!r || !Array.isArray(r.rev)) return;
+        openDpReview(r.rev, {
+          result: r.r === 'w' ? 'win' : r.r === 'l' ? 'lose' : 'draw',
+          title: r.r === 'w' ? '승리' : r.r === 'l' ? '패배' : '무승부',
+          sub: `${r.m === 'duel' ? '1대1' : 'AI 연습'} · ${r.s}칩 · ${fmtAt(r.at)}`,
+        });
       };
     });
   }
@@ -724,22 +785,35 @@
 
   function openAIModal() {
     if (!ACC) return showAccountScreen();
-    const cur = PROF.aiLevel || 'normal';
-    const tgCur = PROF.tg.aiLevel || 'normal';
-    let game = PROF.aiGame === 's12' ? 's12' : 'bw';
-    const info = [
-      { k: 'easy', ic: '🌱', t: '쉬움', d: '무작위에 가깝게 둡니다. 처음 익히기 좋습니다.' },
-      { k: 'normal', ic: '🎯', t: '보통', d: '상대 패를 추론해 최선의 한 장을 냅니다.' },
-      { k: 'hard', ic: '🔥', t: '어려움', d: '추론에 더해 큰 타일을 아끼고 0으로 8 잡기를 노립니다.' },
+    let game = ['bw', 's12', 'dp'].includes(PROF.aiGame) ? PROF.aiGame : 'bw';
+    const INFO = {
+      bw: [
+        { k: 'easy', ic: '🌱', t: '쉬움', d: '무작위에 가깝게 둡니다. 처음 익히기 좋습니다.' },
+        { k: 'normal', ic: '🎯', t: '보통', d: '상대 패를 추론해 최선의 한 장을 냅니다.' },
+        { k: 'hard', ic: '🔥', t: '어려움', d: '추론에 더해 큰 타일을 아끼고 0으로 8 잡기를 노립니다.' },
+      ],
+      s12: [
+        { k: 'easy', ic: '🌱', t: '쉬움', d: '가끔 수를 흘려둡니다. 규칙을 익히기 좋습니다.' },
+        { k: 'normal', ic: '🎯', t: '보통', d: '두 수 앞을 보고 왕과 포로를 활용합니다.' },
+        { k: 'hard', ic: '🔥', t: '어려움', d: '네 수 앞까지 읽고 트라이·포획을 노립니다.' },
+      ],
+      dp: [
+        { k: 'easy', ic: '🌱', t: '쉬움', d: '면 선택과 베팅이 무작위에 가깝습니다. 규칙 익히기 좋습니다.' },
+        { k: 'normal', ic: '🎯', t: '보통', d: '상대 앞면으로 뒷면을 추론해 면과 베팅을 고릅니다.' },
+        { k: 'hard', ic: '🔥', t: '어려움', d: '공개된 카드를 세고 블러프·양면베팅 타이밍까지 노립니다.' },
+      ],
+    };
+    const levelOf = (g) => (g === 's12' ? (PROF.tg.aiLevel || 'normal') : g === 'dp' ? (PROF.dp.aiLevel || 'normal') : (PROF.aiLevel || 'normal'));
+    const setLevel = (g, v) => { if (g === 's12') PROF.tg.aiLevel = v; else if (g === 'dp') PROF.dp.aiLevel = v; else PROF.aiLevel = v; saveProfile(); };
+    const GAMES = [
+      { k: 'bw', t: '흑과 백', d: '타일 9장 · 최대 9라운드' },
+      { k: 's12', t: '십이장기', d: '3×4 보드 · 왕을 노려라' },
+      { k: 'dp', t: '양면포커', d: '칩 30개 · 앞뒤 면 심리전' },
     ];
-    const infoTg = [
-      { k: 'easy', ic: '🌱', t: '쉬움', d: '가끔 수를 흘려둡니다. 규칙을 익히기 좋습니다.' },
-      { k: 'normal', ic: '🎯', t: '보통', d: '두 수 앞을 보고 왕과 포로를 활용합니다.' },
-      { k: 'hard', ic: '🔥', t: '어려움', d: '네 수 앞까지 읽고 트라이·포획을 노립니다.' },
-    ];
+    const START_LABEL = { bw: '흑과 백 시작', s12: '십이장기 시작', dp: '양면포커 시작' };
     const renderLevels = () => {
-      const list = game === 's12' ? infoTg : info;
-      const sel = game === 's12' ? tgCur : cur;
+      const list = INFO[game];
+      const sel = levelOf(game);
       return `<div class="ai-levels">${list.map((x) => `<button class="ai-level ${x.k === sel ? 'on' : ''}" data-level="${x.k}" type="button">
           <span class="al-ic">${x.ic}</span>
           <span class="al-tx"><b>${x.t}</b><span>${x.d}</span></span>
@@ -750,20 +824,18 @@
       $('#aiBody').innerHTML = `
         <p style="margin:0 0 8px;font-size:12.5px;color:#95a99c">${esc(ACC.nick)}님 · 게임과 난이도를 고르면 바로 시작합니다. 선공은 무작위로 정해집니다.</p>
         <div class="ai-games">
-          <button type="button" class="aig ${game === 'bw' ? 'on' : ''}" data-aig="bw"><b>흑과 백</b><span>타일 9장 · 최대 9라운드</span></button>
-          <button type="button" class="aig ${game === 's12' ? 'on' : ''}" data-aig="s12"><b>십이장기</b><span>3×4 보드 · 왕을 노려라</span></button>
+          ${GAMES.map((g) => `<button type="button" class="aig ${game === g.k ? 'on' : ''}" data-aig="${g.k}"><b>${g.t}</b><span>${g.d}</span></button>`).join('')}
         </div>
         ${renderLevels()}
         <div class="rowbtns" style="border:0;padding:10px 0 0">
-          <button class="btn primary big" id="aiStart" type="button">${game === 's12' ? '십이장기 시작' : '흑과 백 시작'}</button>
+          <button class="btn primary big" id="aiStart" type="button">${START_LABEL[game]}</button>
         </div>`;
       $$('#aiBody [data-aig]').forEach((b) => {
         b.onclick = () => { game = b.dataset.aig; PROF.aiGame = game; saveProfile(); sfx.tap(); paint(); };
       });
       $$('#aiBody .ai-level').forEach((b) => {
         b.onclick = () => {
-          if (game === 's12') PROF.tg.aiLevel = b.dataset.level; else PROF.aiLevel = b.dataset.level;
-          saveProfile();
+          setLevel(game, b.dataset.level);
           $$('#aiBody .ai-level').forEach((x) => {
             x.classList.toggle('on', x === b);
             x.querySelector('.al-check').textContent = x === b ? '✓' : '';
@@ -774,6 +846,7 @@
       $('#aiStart').onclick = () => {
         closeModal('modalAI');
         if (game === 's12') startTgAI(PROF.tg.aiLevel);
+        else if (game === 'dp') startDpAI(PROF.dp.aiLevel);
         else startAIGame(PROF.aiLevel);
       };
     };
@@ -1414,9 +1487,9 @@
   /* ---------------------------------------------------------
      1대1 — 상태
      --------------------------------------------------------- */
-  /* 1대1 로비에서 고른 게임 — 'bw' 흑과 백 / 's12' 십이장기 */
+  /* 1대1 로비에서 고른 게임 — 'bw' 흑과 백 / 's12' 십이장기 / 'dp' 양면포커 */
   let LOBBY_GAME = 'bw';
-  function gameName(g) { return g === 's12' ? '십이장기' : '흑과 백'; }
+  function gameName(g) { return g === 's12' ? '십이장기' : g === 'dp' ? '양면포커' : '흑과 백'; }
   const MP = {
     role: null, seat: null, room: null, pw: '', status: 'idle', pub: null, game: 'bw',
     myTiles: [], names: {}, chat: [], auth: null, hb: null, deadline: 0,
@@ -1433,6 +1506,7 @@
     MP.deadline = 0; MP.myPicks = {}; MP.endExtra = null; MP.recorded = false;
     MP.joining = false; MP.pendingTile = null; MP.closed = false;
     MP.missSince = 0; MP.hostGone = false;
+    MP.dpCard = null; MP.dpPending = 0; MP.dpDeadline = 0; MP.dpRound = 0;
     AIG.on = false;
   }
   const TURN_MS = 45000;
@@ -1489,7 +1563,7 @@
     if (!ok) { toast('서버 연결에 실패했습니다. 잠시 후 다시 시도해 주세요.', true); return; }
     leaveRoom(true);
     resetMP();
-    MP.game = room && room.mode === 's12' ? 's12' : LOBBY_GAME;
+    MP.game = room && ['bw', 's12', 'dp'].includes(room.mode) ? room.mode : LOBBY_GAME;
     MP.role = role === 'spec' ? 'spec' : 'guest';
     MP.room = { id: room.id, name: room.name, pw: pw || '' };
     MP.joining = true;
@@ -1520,10 +1594,15 @@
       Net.leaveRoom();
     }
     if (AIG.on) { AIG.on = false; clearAITimers(); }
+    if (DPA.on) { DPA.on = false; dpClearTimers(); }
+    dpFxClear();
+    MP.dpCard = null; MP.dpPending = 0; MP.dpDeadline = 0; MP.dpRound = 0;
+    if (MP.dpRecTimer) { clearTimeout(MP.dpRecTimer); MP.dpRecTimer = null; }
     if (TGA.on) { TGA.on = false; if (TGA.timer) { clearTimeout(TGA.timer); TGA.timer = null; } }
     resetMP();
     closeModal('modalResult');
     closeModal('modalTgResult');
+    closeModal('modalDpResult');
     if (!silent) {
       if (role === 'host' || role === 'spec') go('scLobby');
       else if (role === 'guest') go('scLobby');
@@ -1535,6 +1614,7 @@
     const a = MP.auth;
     if (!a) return null;
     if (MP.game === 's12') return hostPubTg();
+    if (MP.game === 'dp') return hostPubDp();
     const g = a.game;
     const st = {
       status: a.status,
@@ -1563,7 +1643,9 @@
 
   function hostSendPriv() {
     const a = MP.auth;
-    if (!a || !a.game) return;
+    if (!a) return;
+    if (MP.game === 'dp') return hostSendDpPriv();
+    if (!a.game) return;
     const g = a.game;
     const last = g.log.length ? g.log[g.log.length - 1] : null;
     for (const seat of ['p1', 'p2']) {
@@ -1620,6 +1702,7 @@
     const a = MP.auth;
     if (MP.role !== 'host' || !a) return;
     if (MP.game === 's12') return hostTgStart();
+    if (MP.game === 'dp') return hostDpStart();
     if (!a.seats.p2) { toast('아직 상대가 없습니다. 친구에게 주소를 보내세요.', true); return; }
     if (!a.ready.p2) { toast('상대가 아직 준비하지 않았습니다.', true); return; }
     clearDeadline();
@@ -1744,13 +1827,13 @@
       : '<div class="chb-sys">아직 대화가 없습니다.</div>';
     if (renderChat._sig !== html) {
       renderChat._sig = html;
-      for (const id of ['#chatListWait', '#chatListGame', '#chatListTg']) {
+      for (const id of ['#chatListWait', '#chatListGame', '#chatListTg', '#chatListDp']) {
         const el = $(id);
         if (el) { el.innerHTML = html; el.scrollTop = el.scrollHeight; }
       }
     }
     const where = MP.room ? (MP.room.name + (MP.role === 'spec' ? ' · 관전' : '')) : '';
-    for (const id of ['#chatWaitWhere', '#chatGameWhere', '#chatTgWhere']) {
+    for (const id of ['#chatWaitWhere', '#chatGameWhere', '#chatTgWhere', '#chatDpWhere']) {
       const el = $(id);
       if (el) el.textContent = where;
     }
@@ -1820,6 +1903,12 @@
       hostTgMove('p2', msg.mv);
       return;
     }
+    if (msg.t === 'dpa') {
+      if (!a.seats.p2 || a.seats.p2.sid !== String(msg.from || '')) return;
+      if (MP.game !== 'dp' || !a.dp || a.status !== 'playing') return;
+      hostDpAct('p2', msg.act);
+      return;
+    }
     if (msg.t === 'again') {
       if (!a.seats.p2 || a.seats.p2.sid !== String(msg.from || '')) return;
       a.rematch.p2 = true;
@@ -1884,18 +1973,28 @@
     }
     if (msg.t === 'begin') {
       MP.recorded = false; MP.myPicks = {}; MP.endExtra = null; MP.myTiles = []; MP.pendingTile = null;
-      MP.game = msg.g === 's12' ? 's12' : 'bw';
+      MP.dpCard = null; MP.dpPending = 0;
+      MP.game = msg.g === 's12' ? 's12' : msg.g === 'dp' ? 'dp' : 'bw';
       TGSEL.from = -1; TGSEL.drop = null;
+      DPSEL.side = null; DPSEL.amount = 1;
+      dpFxClear();
       FX.key = '';
       fxClear();
       closeModal('modalResult');
       closeModal('modalTgResult');
-      go(MP.game === 's12' ? 'scTg' : 'scGame');
-      if (MP.game === 's12') renderS12(); else renderGame();
+      closeModal('modalDpResult');
+      go(MP.game === 's12' ? 'scTg' : MP.game === 'dp' ? 'scDp' : 'scGame');
+      if (MP.game === 's12') renderS12(); else if (MP.game === 'dp') renderDp(); else renderGame();
       /* 내 패를 못 받았을 수 있으니 상태를 한 번 더 달라고 한다 */
       setTimeout(() => {
         if (MP.role === 'guest' && MP.room) Net.sendRoom({ t: 'hello', from: Net.SID, nick: ACC ? ACC.nick : '' });
       }, 350);
+      return;
+    }
+    if (msg.t === 'dppriv') {
+      if (msg.seat && msg.seat !== MP.seat) return;
+      MP.dpCard = msg.card ? { front: msg.card.front, back: msg.card.back } : null;
+      if (screen === 'scDp') renderDp();
       return;
     }
     if (msg.t === 'closed') {
@@ -1913,6 +2012,28 @@
     if (MP.seat === 'p2' && st.names && st.names.p1) MP.names.p1 = st.names.p1;
     if (MP.seat === 'p1' && st.names) MP.names = { p1: st.names.p1, p2: st.names.p2 };
     MP.status = st.status;
+    if (MP.game === 'dp') {
+      const dp = st.dp || {};
+      MP.dpPending = 0;
+      if (dp.remain) MP.dpDeadline = Date.now() + (dp.remain | 0);
+      if (MP.dpRound !== dp.round) {
+        MP.dpRound = dp.round;
+        DPSEL.side = null; DPSEL.amount = 1;
+        if (dp.phase === 'act' || dp.phase === 'pick') dpFxClear();
+      }
+      if (st.status === 'playing' && MP.role !== 'host' && screen !== 'scDp') go('scDp');
+      renderInRoom();
+      if (dp.over && MP.role !== 'spec' && !MP.recorded && !MP.dpRecTimer) {
+        MP.dpRecTimer = setTimeout(() => {
+          MP.dpRecTimer = null;
+          if (MP.recorded || !MP.pub || !MP.pub.dp || !MP.pub.dp.over) return;
+          MP.recorded = true;
+          recordDp('duel', dpView(), MP.seat);
+          showDpResult(dpView());
+        }, 3100);
+      }
+      return;
+    }
     if (MP.game === 's12') {
       if (st.status === 'playing' && MP.role !== 'host' && screen !== 'scTg') go('scTg');
       if (st.status === 'over' && st.tg && st.tg.over && MP.role !== 'spec' && !MP.recorded) {
@@ -1974,6 +2095,31 @@
      호스트 자동 진행 (턴 제한 시간)
      --------------------------------------------------------- */
   function hostTick() {
+    if (MP.game === 'dp') {
+      const a = MP.auth;
+      const g = a && a.dp;
+      if (MP.role !== 'host' || !a || !g || a.status !== 'playing') return;
+      if (g.phase === 'act' && g.actUntil && Date.now() > g.actUntil) {
+        const seat = g.actor;
+        const act = DPE.autoAction(g, seat);
+        if (act) {
+          const nick = a.seats[seat] ? a.seats[seat].nick : '상대';
+          hostDpAct(seat, act);
+          chatSys(`${nick}님 시간 초과 — 자동으로 ${act.type === 'fold' ? '포기' : act.type === 'check' ? '체크' : act.type === 'call' ? '콜' : '선택'}했습니다.`);
+        }
+      } else if (g.phase === 'pick' && g.actUntil && Date.now() > g.actUntil) {
+        const seat = !g.pick.p1 ? 'p1' : 'p2';
+        const act = DPE.autoAction(g, seat);
+        if (act) hostDpAct(seat, act);
+      } else if (g.phase === 'showdown' && g.nextAt && Date.now() > g.nextAt) {
+        if (DPE.nextRound(g)) {
+          DPSEL.side = null; DPSEL.amount = 1;
+          dpFxClear();
+          hostBroadcast();
+        }
+      }
+      return;
+    }
     if (MP.game !== 'bw') return;
     if (MP.role !== 'host' || !MP.auth || MP.auth.status !== 'playing' || !MP.auth.game) return;
     const a = MP.auth;
@@ -1996,6 +2142,7 @@
     if (screen === 'scWait') renderWait();
     if (screen === 'scGame') renderGame();
     if (screen === 'scTg') renderS12();
+    if (screen === 'scDp') renderDp();
     if (screen === 'scLobby') renderLobby();
   }
 
@@ -2019,6 +2166,11 @@
           <span>3×4 보드 · 왕 · 장 · 상 · 자 하나씩, 한 칸씩 이동</span>
           <span>자가 상대 끝줄에 닿으면 <b>후</b> · 잡은 말은 <b>포로</b>로 내려놓기</span>
           <span>상대 <b>왕 포획</b> 또는 <b>트라이</b>(끝줄에서 한 턴 버티기)로 승리</span>`
+        : MP.game === 'dp'
+        ? `<b>양면포커</b>
+          <span>앞면은 서로 공개 · <b>뒷면은 나만</b> 봄 · 카드 20장</span>
+          <span>앤티 1칩 → 면(앞/뒤/양면)을 정해 베팅 · <b>콜하면 공개</b>, 높은 숫자 승리</span>
+          <span><b>양면베팅</b>은 2배 · 두 숫자 모두 높아야 성공(+10칩) · 칩 30개, 10라운드</span>`
         : `<b>흑과 백</b>
           <span>0~8 타일 9장 · 짝수 흑 5장 / 홀수 백 4장</span>
           <span>선이 비공개로 1장 → 후는 <b>색만</b> 보고 1장 · 숫자는 공개되지 않습니다</span>
@@ -2060,6 +2212,12 @@
       $('#waitTip').textContent = ready[MP.seat] ? '방장이 시작하기를 기다리는 중입니다.' : '준비를 누르면 방장이 시작할 수 있습니다.';
     }
     if (MP.joining && !MP.seat) $('#waitTip').textContent = '방에 참가하는 중…';
+    /* 양면포커 첫 플레이 — 대기실에서 규칙을 한 번 보여 준다 */
+    if (MP.game === 'dp' && PROF && !PROF.dpTutoSeen && MP.seat && !MP.joining && $('#modalDpTuto').hidden) {
+      setTimeout(() => {
+        if (screen === 'scWait' && PROF && !PROF.dpTutoSeen && $('#modalDpTuto').hidden) openDpTuto(0);
+      }, 450);
+    }
     renderChat();
   }
 
@@ -2287,6 +2445,873 @@
       Net.sendDirect(hostSid, { t: 'pick', from: Net.SID, seat: MP.seat, tile, round: v.round });
       setTimeout(() => { if (MP.pendingTile) { MP.pendingTile = null; renderGame(); } }, 2500);
     }
+  }
+
+  /* =========================================================
+     양면포커 (Double-Sided Poker) — AI 연습 · 1대1
+     ========================================================= */
+  const DPE = window.DP;
+  const DPA = { on: false, level: 'normal', game: null, ai: null, recorded: false, ended: false, timer: null, moveAt: 0 };
+  const DPSEL = { side: null, amount: 1 };
+  const DPFX = { round: 0, stage: 0, timers: [], active: false };
+  const DP_LEVEL_INFO = [
+    { k: 'easy', ic: '🌱', t: '쉬움', d: '면 선택과 베팅이 무작위에 가깝습니다. 규칙 익히기 좋습니다.' },
+    { k: 'normal', ic: '🎯', t: '보통', d: '상대 앞면으로 뒷면을 추론해 면과 베팅을 고릅니다.' },
+    { k: 'hard', ic: '🔥', t: '어려움', d: '공개된 카드를 세고 블러프·양면베팅 타이밍까지 노립니다.' },
+  ];
+
+  function dpClearTimers() {
+    if (DPA.timer) { clearTimeout(DPA.timer); DPA.timer = null; }
+  }
+  function dpFxClear() {
+    DPFX.timers.forEach((t) => clearTimeout(t));
+    DPFX.timers = [];
+    DPFX.round = 0; DPFX.stage = 0; DPFX.active = false;
+  }
+  function dpFxStart(v) {
+    if (!v || !v.result || DPFX.round === v.round) return;
+    dpFxClear();
+    DPFX.round = v.round;
+    DPFX.active = true;
+    DPFX.stage = 0;
+    if (typeof sfx.dpSuspense === 'function') sfx.dpSuspense();
+    DPFX.timers.push(setTimeout(() => {
+      DPFX.stage = 1;
+      if (typeof sfx.dpFlip === 'function') sfx.dpFlip();
+      renderDp();
+    }, 950));
+    DPFX.timers.push(setTimeout(() => {
+      DPFX.stage = 2;
+      const r = v.result;
+      const seat = v.seat;
+      if (typeof sfx.dpResult === 'function') sfx.dpResult(r, seat);
+      renderDp();
+    }, 2100));
+  }
+
+  function dpMySeat() {
+    if (DPA.on) return 'p1';
+    if (MP.role === 'spec' || !MP.seat) return null;
+    return MP.seat;
+  }
+
+  function dpMyCardFor(seat) {
+    if (!seat) return null;
+    if (DPA.on) {
+      const g = DPA.game;
+      return g && g.card.p1 ? { front: g.card.p1.front, back: g.card.p1.back } : null;
+    }
+    if (seat === 'p1' && MP.role === 'host') {
+      const g = MP.auth && MP.auth.dp;
+      return g && g.card.p1 ? { front: g.card.p1.front, back: g.card.p1.back } : null;
+    }
+    return MP.dpCard || null;
+  }
+
+  function dpView() {
+    if (DPA.on) {
+      const g = DPA.game;
+      if (!g) return { phase: 'wait', names: {}, cards: {}, stacks: { p1: 30, p2: 30 }, seat: 'p1', myCard: null };
+      const v = DPE.viewFor(g, 'p1');
+      v.names = { p1: ACC ? ACC.nick : '나', p2: 'AI · ' + LEVEL_NAME[DPA.level] };
+      v.status = g.over ? 'over' : 'playing';
+      v.specs = 0;
+      return v;
+    }
+    const st = MP.pub || {};
+    const p = st.dp || null;
+    const seat = dpMySeat();
+    const base = p || {
+      phase: st.status === 'over' ? 'over' : 'wait', round: 1, lead: 'p1', actor: null,
+      level: 0, pot: 0, carry: 0, total: 0, stacks: { p1: 30, p2: 30 }, cards: {},
+      decl: { p1: null, p2: null }, stake: { p1: 0, p2: 0 }, checked: {}, picked: {},
+      result: null, over: null, log: [], remain: 0,
+    };
+    const v = Object.assign({}, base);
+    v.names = st.names || {};
+    v.status = st.status || base.phase;
+    v.specs = st.specs | 0;
+    v.seat = seat;
+    v.myCard = dpMyCardFor(seat);
+    return v;
+  }
+
+  function dpToCallOf(v, seat) {
+    if (!v || !v.level || !seat) return 0;
+    const d = v.decl && v.decl[seat];
+    const mult = d && d.side === 'double' ? 2 : 1;
+    return Math.max(0, v.level * mult - ((v.stake && v.stake[seat]) || 0));
+  }
+  function dpMaxOf(v, seat, side) {
+    if (!v || !seat) return 0;
+    const mult = side === 'double' ? 2 : 1;
+    const mine = Math.floor((((v.stacks && v.stacks[seat]) || 0) + ((v.stake && v.stake[seat]) || 0)) / mult);
+    const opp = (v.stacks && v.stacks[DPE.other(seat)]) || 0;
+    return Math.max(0, Math.min(mine, (v.level || 0) + opp));
+  }
+  function dpNum(v, seat, side) {
+    const c = v.cards && v.cards[seat];
+    if (!c || !side) return null;
+    if (side === 'front') return c.front;
+    if (side === 'back') return c.back;
+    return null;
+  }
+
+  function dpCardHtml(card, opts) {
+    const o = opts || {};
+    const backKnown = card && card.back != null && o.showBack !== false;
+    const my = !!o.mine;
+    return `<div class="dpc ${my ? 'me-card' : 'opp-card'}">
+      <div class="half front">
+        <span class="dpc-lab">${my ? '앞면 · 상대도 봄' : '앞면 · 공개'}</span>
+        <b class="dpc-num">${card ? card.front : '·'}</b>
+      </div>
+      <div class="half back ${backKnown ? 'revealed' : 'hidden'}">
+        <span class="dpc-lab">${my ? '뒷면 · 나만 봄' : (backKnown ? '뒷면 · 공개됨' : '뒷면 · 비공개')}</span>
+        <b class="dpc-num">${backKnown ? card.back : '?'}</b>
+      </div>
+    </div>`;
+  }
+
+  function dpDeclText(decl) {
+    if (!decl) return '면 선택 전';
+    if (decl.side === 'double') return `양면 · ${decl.amount}칩 ×2`;
+    return `${DPE.sideName(decl.side)} · ${decl.amount}칩`;
+  }
+  function dpDeclClass(decl) {
+    if (!decl) return 'dpdecl';
+    return 'dpdecl on' + (decl.side === 'double' ? ' dbl' : '');
+  }
+
+  function dpSfxAction(a, entry) {
+    if (entry) {
+      if (entry.reason === 'double-win') { if (sfx.dpDouble) sfx.dpDouble(); return; }
+      if (entry.reason === 'double-lose') { if (sfx.bad) sfx.bad(); return; }
+      if (entry.reason === 'fold') { if (sfx.dpFold) sfx.dpFold(); return; }
+    }
+    if (!a) return;
+    if (a.type === 'bet' || a.type === 'raise' || a.type === 'call' || a.type === 'allin') { if (sfx.dpChip) sfx.dpChip(); }
+    else if (sfx.tap) sfx.tap();
+  }
+
+  /* ---- 화면 렌더 ---- */
+  function renderDp() {
+    if (screen !== 'scDp') return;
+    const v = dpView();
+    if (v.phase === 'showdown' || v.phase === 'over') dpFxStart(v);
+    const seat = v.seat || null;
+    const viewSeat = seat || 'p1';
+    const oppSeat = DPE.other(viewSeat);
+    const names = v.names || {};
+    const spec = !seat;
+    const revealed = (v.phase === 'showdown' || v.phase === 'over') && (!DPFX.active || DPFX.stage >= 1);
+
+    $('#dpRoom').textContent = DPA.on ? 'AI 연습' : (MP.room ? MP.room.name : '양면포커');
+    $('#dpMode').textContent = DPA.on ? ('양면포커 · AI ' + LEVEL_NAME[DPA.level]) : (spec ? '양면포커 · 관전' : '양면포커 · 1대1');
+    const sp = $('#dpSpec');
+    if (sp) { sp.hidden = !(v.specs > 0); if (v.specs > 0) sp.textContent = '👀 ' + v.specs; }
+    $('#dpRound').textContent = v.over ? '경기 종료' : `라운드 ${v.round || 1} / ${DPE.MAX_ROUND}`;
+    $('#dpMeName').textContent = (names[viewSeat] || (DPA.on ? '나' : '플레이어 1')) + (seat ? ' (나)' : '');
+    $('#dpOppName').textContent = names[oppSeat] || (DPA.on ? 'AI' : '상대');
+    const stacksShow = (DPFX.active && DPFX.stage < 2 && v.result && v.result.stacksBefore) ? v.result.stacksBefore : (v.stacks || {});
+    $('#dpMeChips').textContent = stacksShow[viewSeat] | 0;
+    $('#dpOppChips').textContent = stacksShow[oppSeat] | 0;
+    const stMe = (v.stake && v.stake[viewSeat]) | 0;
+    const stOpp = (v.stake && v.stake[oppSeat]) | 0;
+    $('#dpMeStake').textContent = stMe ? `이번 판 ${stMe}칩` : '';
+    $('#dpOppStake').textContent = stOpp ? `이번 판 ${stOpp}칩` : '';
+    const potLive = (v.pot | 0) + (v.carry | 0);
+    const potShow = (v.phase === 'showdown' || v.phase === 'over') && v.result ? (v.result.pot | 0) : potLive;
+    const potEl = $('#dpPotNum');
+    if (potEl) {
+      const changed = potEl.textContent !== String(potShow);
+      potEl.textContent = potShow;
+      if (changed) {
+        potEl.classList.remove('bump');
+        void potEl.offsetWidth;
+        potEl.classList.add('bump');
+      }
+    }
+    $('#dpCarry').textContent = (v.carry | 0) ? `이월 ${v.carry}칩 포함` : (v.phase === 'showdown' && v.result && v.result.carryBefore ? `이월 ${v.result.carryBefore}칩 포함` : '이월 없음');
+
+    const myCard = v.myCard;
+    const oppCard = v.cards ? v.cards[oppSeat] : null;
+    $('#dpMyCards').innerHTML = dpCardHtml(myCard, { mine: true, showBack: true });
+    $('#dpOppCards').innerHTML = dpCardHtml(oppCard, { mine: false, showBack: revealed });
+
+    $('#dpMyDecl').textContent = spec ? '관전' : dpDeclText(v.decl && v.decl[viewSeat]);
+    $('#dpMyDecl').className = spec ? 'dpdecl' : dpDeclClass(v.decl && v.decl[viewSeat]);
+    const oppDecl = v.decl && v.decl[oppSeat];
+    $('#dpOppDecl').textContent = oppDecl ? dpDeclText(oppDecl) : '면 선택 전';
+    $('#dpOppDecl').className = dpDeclClass(oppDecl);
+
+    /* 차례 안내 */
+    const tl = $('#dpTurn');
+    const myTurn = !spec && (v.phase === 'act' ? v.actor === viewSeat : v.phase === 'pick' ? !(v.picked && v.picked[viewSeat]) : false);
+    if (v.phase === 'over') tl.textContent = '경기 종료';
+    else if (v.phase === 'showdown') tl.textContent = DPFX.active && DPFX.stage < 2 ? '쇼다운…' : '라운드 결과';
+    else if (v.phase === 'pick') tl.textContent = spec ? '면 선택 중 · 관전' : (v.picked && v.picked[viewSeat] ? '상대 선택 기다리는 중' : '공개할 면을 고르세요');
+    else if (!v.cards || !v.cards[viewSeat]) tl.textContent = '카드 배분 중…';
+    else if (spec) tl.textContent = (v.actor === 'p1' ? (names.p1 || 'P1') : (names.p2 || 'P2')) + '님 차례 · 관전';
+    else if (myTurn) tl.textContent = v.level > 0 ? '내 차례 — 콜 · 레이즈 · 포기' : '내 차례 — 면을 고르고 베팅';
+    else tl.textContent = '상대가 고르는 중…';
+
+    /* 배너 */
+    const bn = $('#dpBanner');
+    if (v.phase === 'showdown' || v.phase === 'over') {
+      bn.hidden = false;
+      const r = v.result;
+      if (DPFX.active && DPFX.stage < 1) {
+        bn.className = 'dpbanner';
+        bn.innerHTML = '상대의 뒷면을 공개합니다…';
+      } else if (DPFX.active && DPFX.stage < 2) {
+        bn.className = 'dpbanner';
+        bn.innerHTML = r && r.dbl ? '양면베팅 — <b>두 숫자 모두</b> 높아야 성공!</b>' : '숫자 공개 — 승패를 가립니다…';
+      } else if (r) {
+        const res = r.draw ? 'draw' : r.winner === viewSeat ? 'win' : 'lose';
+        const label = DPE.describeEntry(r, viewSeat);
+        bn.className = 'dpbanner ' + res + (r.dbl ? ' dbl' : '');
+        const cards = r.cards ? ` · 내 ${r.cards[viewSeat] ? r.cards[viewSeat].front + '/' + r.cards[viewSeat].back : '?'} vs 상대 ${r.cards[oppSeat] ? r.cards[oppSeat].front + '/' + r.cards[oppSeat].back : '?'}` : '';
+        bn.innerHTML = `${esc(label)}${r.bonus ? ` · 보너스 <b>+${r.bonus}</b>` : ''} <span class="dim" style="font-weight:700;font-size:11.5px">${esc(cards)}</span>`;
+      }
+    } else {
+      bn.hidden = true;
+    }
+
+    /* 액션 */
+    const box = $('#dpActions');
+    const pending = MP.dpPending && Date.now() - MP.dpPending < 1600;
+    if (v.phase !== 'act' && v.phase !== 'pick') {
+      if (v.phase === 'over') {
+        box.innerHTML = `<div class="dpwait">경기가 끝났습니다 · ${esc(DPE.reasonText(v.over))}</div>`;
+      } else if (v.phase === 'showdown') {
+        const wait = DPA.on ? '다음 라운드를 준비합니다…' : (MP.role === 'host' ? '다음 라운드를 준비합니다…' : '방장이 다음 라운드를 준비합니다…');
+        box.innerHTML = `<div class="dpwait">${DPFX.active && DPFX.stage < 2 ? '결과를 확인하는 중…' : wait}</div>`;
+      } else {
+        box.innerHTML = '<div class="dpwait">게임을 준비하는 중…</div>';
+      }
+    } else if (spec) {
+      box.innerHTML = '<div class="dpwait">관전 중입니다 · 앞면과 공개된 결과만 보입니다.</div>';
+    } else if (v.phase === 'pick') {
+      if (v.picked && v.picked[viewSeat]) {
+        box.innerHTML = '<div class="dpwait">면을 골랐습니다 · 상대의 선택을 기다리는 중…</div>';
+      } else {
+        const f = myCard ? myCard.front : '?';
+        const b = myCard ? myCard.back : '?';
+        const sel = DPSEL.side || (myCard && myCard.front >= myCard.back ? 'front' : 'back');
+        box.innerHTML = `<div class="dpa-row"><span class="dpa-lab">공개할 면</span>
+          <button class="dpside ${sel === 'front' ? 'on' : ''}" data-dp-pick="front" type="button"><b>앞면 ${f}</b><span>서로 보는 면</span></button>
+          <button class="dpside ${sel === 'back' ? 'on' : ''}" data-dp-pick="back" type="button"><b>뒷면 ${b}</b><span>나만 보는 면</span></button>
+        </div>
+        <div class="dpa-row"><button class="dpact primary" id="dpPickGo" type="button">이 면으로 공개</button></div>`;
+        box.querySelectorAll('[data-dp-pick]').forEach((b) => {
+          b.onclick = () => { DPSEL.side = b.dataset.dpPick; sfx.tap(); renderDp(); };
+        });
+        $('#dpPickGo').onclick = () => {
+          const side = DPSEL.side || (myCard && myCard.front >= myCard.back ? 'front' : 'back');
+          dpSubmit({ type: 'pick', side });
+        };
+      }
+    } else if (v.actor !== viewSeat) {
+      box.innerHTML = `<div class="dpwait">${pending ? '보내는 중…' : '상대가 고르는 중…'}</div>`;
+    } else if (pending) {
+      box.innerHTML = '<div class="dpwait">보내는 중…</div>';
+    } else {
+      dpRenderActions(v, viewSeat, myCard, box);
+    }
+
+    /* 기록 */
+    const log = v.log || [];
+    const lp = $('#dpLog');
+    if (lp) {
+      lp.innerHTML = log.length ? log.slice().reverse().map((e) => {
+        const mask = DPFX.active && DPFX.stage < 2 && e.round === DPFX.round;
+        if (mask) {
+          return `<div class="lp-row dp-lp"><span class="lr-r">${e.round}R</span>
+            <span class="lr-mid"><span>카드 공개 중…</span></span><span class="lr-res">…</span></div>`;
+        }
+        const mine = e.cards ? e.cards[viewSeat] : null;
+        const foe = e.cards ? e.cards[oppSeat] : null;
+        const res = e.draw ? 'draw' : e.winner === viewSeat ? 'win' : 'lose';
+        const label = spec ? (e.draw ? '무승부' : (e.winner === 'p1' ? names.p1 || 'P1' : names.p2 || 'P2') + ' 승') : DPE.describeEntry(e, viewSeat);
+        const showB = e.rev;
+        const chip = (c, cls) => (c ? `<span class="dpl-mini ${cls}">${c.front}${showB && c.back != null ? '/' + c.back : '/?'}</span>` : '');
+        const sel = e.decl ? `나 ${e.decl[viewSeat] ? DPE.sideName(e.decl[viewSeat].side) : '-'} · 상대 ${e.decl[oppSeat] ? DPE.sideName(e.decl[oppSeat].side) : '-'}` : '';
+        return `<div class="lp-row dp-lp">
+          <span class="lr-r">${e.round}R</span>
+          <span class="lr-mid"><span class="dpl-cards">${chip(mine, 'front')}${chip(foe, 'back')}</span>
+            <span>${esc(sel)}${e.bonus ? ' · 보너스 ' + e.bonus : ''}</span></span>
+          <span class="lr-res ${res}">${esc(label)}</span>
+        </div>`;
+      }).join('') : '<div class="lp-empty">아직 진행된 라운드가 없습니다.</div>';
+    }
+
+    /* 보드 위 결과 카드 */
+    const rc = $('#dpResult');
+    if (rc) {
+      if (v.over && (!DPFX.active || DPFX.stage >= 2)) {
+        rc.hidden = false;
+        const iWon = v.over.winner === viewSeat;
+        const draw = v.over.winner === 'draw';
+        rc.innerHTML = `<div class="rc-box"><span class="rc-badge">${draw ? '무승부' : spec ? '경기 종료' : iWon ? '승리' : '패배'}</span>
+          <b class="rc-score">${(v.over.stacks && v.over.stacks[viewSeat]) | 0} : ${(v.over.stacks && v.over.stacks[oppSeat]) | 0}</b>
+          <span class="rc-sub">${esc(DPE.reasonText(v.over))}</span></div>`;
+      } else rc.hidden = true;
+    }
+    renderChat();
+  }
+
+  /* 1초마다 상대 차례 남은 시간만 갱신 */
+  function tickDpTurn() {
+    if (screen !== 'scDp' || DPA.on) return;
+    const v = dpView();
+    if (!v || v.phase !== 'act' || !v.actor) return;
+    if (!v.seat || v.actor === v.seat) return;
+    const el = $('#dpTurn');
+    if (!el) return;
+    const sec = MP.dpDeadline ? Math.max(0, Math.ceil((MP.dpDeadline - Date.now()) / 1000)) : 0;
+    el.textContent = '상대가 고르는 중…' + (sec ? ` (${sec}초)` : '');
+  }
+
+  function dpRenderActions(v, seat, card, box) {
+    const opp = DPE.other(seat);
+    const facing = v.level > 0;
+    const myDecl = v.decl && v.decl[seat];
+    const oppDecl = v.decl && v.decl[opp];
+    const oppDouble = !!(oppDecl && oppDecl.side === 'double');
+    const maxS = dpMaxOf(v, seat, 'front');
+    const maxD = dpMaxOf(v, seat, 'double');
+    const call = dpToCallOf(v, seat);
+    const canDoubleBet = !oppDouble && maxD >= 1 && !myDecl;
+    const lockSide = myDecl ? myDecl.side : null;
+    const sideOk = (s) => {
+      if (lockSide) return s === lockSide;
+      if (s === 'double') return canDoubleBet;
+      return true;
+    };
+    let sel = DPSEL.side;
+    if (!sel || !sideOk(sel)) {
+      /* 기본값 — 내 카드에서 승률이 높아 보이는 면 */
+      sel = lockSide || (card && card.front >= card.back ? 'front' : 'back');
+      if (!lockSide && facing && oppDecl && oppDecl.side === 'front' && card) {
+        sel = DPE.cardNum(card, 'back') > v.cards[opp].front ? 'back' : 'front';
+      }
+      DPSEL.side = sel;
+    }
+    const cap = sel === 'double' ? maxD : maxS;
+    let amount = clamp(DPSEL.amount | 0 || 1, 1, Math.max(1, cap));
+    if (facing) amount = clamp(amount, Math.min(v.level + 1, Math.max(1, cap)), Math.max(1, cap));
+    DPSEL.amount = amount;
+
+    const sideBtn = (s, label, sub, dis) => `<button class="dpside ${sel === s ? 'on' : ''} ${s === 'double' ? 'dbl' : ''}" data-dp-side="${s}" type="button" ${dis ? 'disabled' : ''}><b>${label}</b><span>${sub}</span></button>`;
+    const faceTxt = card ? `앞 ${card.front} · 뒤 ${card.back}` : '';
+    const oppInfo = oppDecl
+      ? (oppDecl.side === 'front'
+        ? `상대는 <b>앞면 ${v.cards[opp].front}</b>에 걸었습니다 — 숫자가 공개돼 있습니다`
+        : oppDecl.side === 'back'
+          ? `상대는 <b>뒷면</b>에 걸었습니다 — 숫자는 아직 모릅니다`
+          : `상대가 <b>양면베팅</b>! 내 숫자가 상대 두 숫자 중 하나보다 크거나 같으면 이깁니다`)
+      : '';
+
+    let html = '';
+    if (facing) html += `<div class="dpa-row"><span class="dpa-lab">${oppInfo}</span></div>`;
+    html += `<div class="dpa-row"><span class="dpa-lab">면</span>
+      ${sideBtn('front', `앞면 ${card ? card.front : '?'}`, '상대도 아는 숫자', !!lockSide && lockSide !== 'front')}
+      ${sideBtn('back', `뒷면 ${card ? card.back : '?'}`, '나만 아는 숫자', !!lockSide && lockSide !== 'back')}
+      ${sideBtn('double', '양면 2배', canDoubleBet ? '두 숫자 모두' : lockSide ? '이미 면 선택' : '지금은 불가', !canDoubleBet)}
+    </div>`;
+    if (oppDecl && oppDecl.side === 'front') {
+      html = html.replace('상대도 아는 숫자', '상대도 아는 숫자');
+    }
+    html += `<div class="dpa-row"><span class="dpa-lab">칩</span>
+      <div class="dpamt"><button type="button" data-dp-amt="-1">−</button><b>${amount}</b><button type="button" data-dp-amt="1">+</button><em>${sel === 'double' ? '×2 = ' + amount * 2 : '칩'}</em></div>
+      <button class="dpact ghost" data-dp-max="1" type="button" style="min-width:0;padding:8px 11px">최대</button>
+      <span class="dpa-lab">한도 ${cap}칩</span>
+    </div>`;
+    const calls = [];
+    if (!facing) {
+      calls.push(`<button class="dpact ghost" id="dpCheck" type="button">체크</button>`);
+      calls.push(`<button class="dpact ${sel === 'double' ? 'dbl' : 'primary'}" id="dpBet" type="button">${sel === 'double' ? `양면 베팅 ${amount} (${amount * 2}칩)` : `베팅 ${amount}`}</button>`);
+      calls.push(`<button class="dpact fold" id="dpFold" type="button">포기</button>`);
+    } else {
+      const callLbl = call > 0 ? `콜 ${call}` : '콜 (0)';
+      calls.push(`<button class="dpact primary" id="dpCall" type="button">${callLbl}</button>`);
+      const canRaise = (v.raises | 0) < DPE.MAX_RAISES && cap > v.level;
+      calls.push(`<button class="dpact ${sel === 'double' ? 'dbl' : 'ghost'}" id="dpRaise" type="button" ${canRaise ? '' : 'disabled'}>레이즈 ${amount}</button>`);
+      calls.push(`<button class="dpact fold" id="dpFold" type="button">포기</button>`);
+    }
+    html += `<div class="dpa-row">${calls.join('')}</div><div class="dpa-row"><span class="dpa-lab">${esc(faceTxt)} · 레이즈 ${v.raises | 0}/${DPE.MAX_RAISES}</span></div>`;
+    box.innerHTML = html;
+
+    box.querySelectorAll('[data-dp-side]').forEach((b) => {
+      b.onclick = () => {
+        if (b.disabled) return;
+        DPSEL.side = b.dataset.dpSide;
+        const c2 = DPSEL.side === 'double' ? dpMaxOf(v, seat, 'double') : dpMaxOf(v, seat, 'front');
+        DPSEL.amount = clamp(DPSEL.amount, 1, Math.max(1, c2));
+        sfx.tap();
+        renderDp();
+      };
+    });
+    box.querySelectorAll('[data-dp-amt]').forEach((b) => {
+      b.onclick = () => {
+        const dir = Number(b.dataset.dpAmt);
+        let lo = 1;
+        if (facing) lo = Math.min(v.level + 1, Math.max(1, cap));
+        DPSEL.amount = clamp(amount + dir, lo, Math.max(1, cap));
+        sfx.tap();
+        renderDp();
+      };
+    });
+    const mx = box.querySelector('[data-dp-max]');
+    if (mx) mx.onclick = () => { DPSEL.amount = Math.max(1, cap); sfx.tap(); renderDp(); };
+    const byId = (id) => box.querySelector(id);
+    if (byId('#dpCheck')) byId('#dpCheck').onclick = () => dpSubmit({ type: 'check' });
+    if (byId('#dpFold')) byId('#dpFold').onclick = () => {
+      if (facing && oppDouble) notice('양면베팅에 포기하면 칩 10개를 더 줍니다. 그래도 포기할까요?', () => dpSubmit({ type: 'fold' }));
+      else dpSubmit({ type: 'fold' });
+    };
+    if (byId('#dpBet')) byId('#dpBet').onclick = () => dpSubmit({ type: 'bet', side: sel, amount });
+    if (byId('#dpCall')) byId('#dpCall').onclick = () => dpSubmit({ type: 'call', side: sel === 'double' ? undefined : sel });
+    if (byId('#dpRaise')) byId('#dpRaise').onclick = () => dpSubmit({ type: 'raise', side: sel, amount });
+  }
+
+  /* ---- 액션 전송 ---- */
+  function dpSubmit(act) {
+    DPSEL.side = null;
+    DPSEL.amount = 1;
+    if (DPA.on) {
+      const g = DPA.game;
+      if (!g) return;
+      const r = DPE.act(g, 'p1', act);
+      if (r.err) { toast(r.err, true); renderDp(); return; }
+      dpSfxAction(act, r.entry);
+      renderDp();
+      kickDpAI();
+      return;
+    }
+    if (MP.role === 'spec') return;
+    if (MP.role === 'host') { hostDpAct('p1', act); return; }
+    if (MP.role === 'guest') {
+      if (MP.dpPending && Date.now() - MP.dpPending < 1500) return;
+      const hostSid = (MP.pub && MP.pub.sids && MP.pub.sids.p1) || '';
+      Net.sendDirect(hostSid, { t: 'dpa', from: Net.SID, act });
+      MP.dpPending = Date.now();
+      sfx.tap();
+      renderDp();
+    }
+  }
+
+  /* ---- AI 연습 ---- */
+  function startDpAI(level) {
+    if (!ACC) return showAccountScreen();
+    leaveRoom(true);
+    dpClearTimers();
+    AIG.on = false;
+    DPA.on = true;
+    DPA.level = level || PROF.dp.aiLevel || 'normal';
+    DPA.game = DPE.createGame(Math.random() < 0.5 ? 'p1' : 'p2');
+    DPA.ai = DPE.createAI(DPA.level);
+    DPA.recorded = false; DPA.ended = false;
+    DPSEL.side = null; DPSEL.amount = 1;
+    dpFxClear();
+    MP.pub = null;
+    DPE.startRound(DPA.game);
+    go('scDp');
+    renderDp();
+    if (!PROF.dpTutoSeen) {
+      openDpTuto(0, () => { PROF.dpTutoSeen = true; saveProfile(); kickDpAI(); });
+    } else {
+      kickDpAI();
+    }
+  }
+
+  function kickDpAI() {
+    const g = DPA.game;
+    if (!g || DPA.ended) return;
+    renderDp();
+    if (g.over) return finishDpAI();
+    if (g.phase === 'showdown') {
+      dpClearTimers();
+      DPA.timer = setTimeout(() => {
+        if (!DPA.on || !DPA.game) return;
+        if (DPE.nextRound(DPA.game)) {
+          DPSEL.side = null; DPSEL.amount = 1;
+          dpFxClear();
+          renderDp();
+          kickDpAI();
+        }
+      }, 4000);
+      return;
+    }
+    if (g.phase === 'pick') {
+      if (!g.pick.p2) {
+        dpClearTimers();
+        DPA.timer = setTimeout(() => {
+          if (!DPA.on || !DPA.game || DPA.game.phase !== 'pick' || DPA.game.pick.p2) return;
+          const a = DPA.ai.act(DPA.game, 'p2');
+          const r = DPE.act(DPA.game, 'p2', a);
+          if (r.ok) { sfx.dpFlip && sfx.dpFlip(); renderDp(); kickDpAI(); }
+        }, 800);
+      }
+      return;
+    }
+    if (g.actor === 'p2') {
+      dpClearTimers();
+      DPA.timer = setTimeout(() => {
+        const g2 = DPA.game;
+        if (!DPA.on || !g2 || g2.phase !== 'act' || g2.actor !== 'p2') return;
+        const a = DPA.ai.act(g2, 'p2');
+        const r = DPE.act(g2, 'p2', a);
+        if (r.err) {
+          const fb = DPE.autoAction(g2, 'p2');
+          if (fb) DPE.act(g2, 'p2', fb);
+        } else dpSfxAction(a, r.entry);
+        renderDp();
+        kickDpAI();
+      }, 820);
+    }
+  }
+
+  function finishDpAI() {
+    const g = DPA.game;
+    if (!g || !g.over || DPA.ended) return;
+    DPA.ended = true;
+    renderDp();
+    if (!DPA.recorded) {
+      DPA.recorded = true;
+      recordDp('ai', dpView(), 'p1');
+    }
+    setTimeout(() => {
+      if (DPA.on && DPA.game && DPA.game.over) showDpResult(dpView());
+    }, 2400);
+  }
+
+  /* ---- 전적 ---- */
+  function recordDp(mode, v, seat) {
+    if (!PROF || !v || !v.over || !seat) return;
+    const t = PROF.dp;
+    const opp = DPE.other(seat);
+    const res = v.over.winner === seat ? 'w' : v.over.winner === 'draw' ? 'd' : 'l';
+    const key = res === 'w' ? 'wins' : res === 'l' ? 'losses' : 'draws';
+    t.played += 1; t[key] += 1;
+    const part = mode === 'duel' ? t.vsDuel : t.vsAI;
+    part.played += 1;
+    if (res === 'w') part.wins += 1; else if (res === 'l') part.losses += 1; else part.draws += 1;
+    const rows = (v.review || []).map((e) => ({
+      rd: e.round,
+      my: e.cards[seat], opp: e.cards[opp],
+      mySide: e.decl[seat] ? e.decl[seat].side : null,
+      oppSide: e.decl[opp] ? e.decl[opp].side : null,
+      pot: e.pot, bonus: e.bonus,
+      res: e.draw ? 'd' : e.winner === seat ? 'w' : 'l',
+      dbl: e.dbl && e.dbl.seat === seat ? (e.dbl.ok ? 'win' : 'lose') : null,
+    }));
+    rows.forEach((r) => {
+      if (r.mySide === 'double') t.doubleTry += 1;
+      if (r.dbl === 'win') t.doubleWin += 1;
+    });
+    const myChips = (v.over.stacks && v.over.stacks[seat]) | 0;
+    const oppChips = (v.over.stacks && v.over.stacks[opp]) | 0;
+    t.bestChips = Math.max(t.bestChips || 0, myChips, DPE.START_CHIPS);
+    if (res === 'w') { t.streak += 1; t.bestStreak = Math.max(t.bestStreak, t.streak); }
+    else if (res === 'l') t.streak = 0;
+    t.recent.unshift({
+      m: mode, r: res, s: `${myChips}-${oppChips}`, at: Date.now(),
+      why: DPE.reasonText(v.over), rev: rows.slice(0, DPE.MAX_ROUND),
+    });
+    t.recent = t.recent.slice(0, 10);
+    saveProfile();
+    if (screen === 'scHome') renderHome();
+  }
+
+  /* ---- 결과 ---- */
+  function showDpResult(v) {
+    if (!v || !v.over) return;
+    if (MP.role === 'spec' && !DPA.on) return;
+    const seat = v.seat || 'p1';
+    const opp = DPE.other(seat);
+    const iWon = v.over.winner === seat;
+    const draw = v.over.winner === 'draw';
+    const badge = $('#dpResBadge');
+    if (badge) {
+      badge.textContent = draw ? '무승부' : iWon ? '승리' : '패배';
+      badge.className = 'rh-badge ' + (iWon ? 'win' : draw ? 'draw' : 'lose');
+    }
+    $('#dpResTitle').textContent = `${(v.over.stacks && v.over.stacks[seat]) | 0} : ${(v.over.stacks && v.over.stacks[opp]) | 0}`;
+    $('#dpResSub').textContent = DPE.reasonText(v.over);
+    const t = PROF.dp;
+    const rev = v.review || [];
+    const myDoubleWin = rev.filter((e) => e.dbl && e.dbl.seat === seat && e.dbl.ok).length;
+    const myDoubleTry = rev.filter((e) => e.decl[seat] && e.decl[seat].side === 'double').length;
+    const lines = [
+      { lab: '최종 칩', val: `${(v.over.stacks && v.over.stacks[seat]) | 0}칩`, cls: iWon ? 'good' : '' },
+      { lab: '라운드', val: `${rev.length}라운드 · ${rev.filter((e) => !e.draw && e.winner === seat).length}승`, cls: '' },
+      { lab: '양면베팅', val: `${myDoubleTry}회 시도 · ${myDoubleWin}회 성공`, cls: myDoubleWin ? 'good' : '' },
+      { lab: '양면포커 전적', val: `${t.wins}승 ${t.draws}무 ${t.losses}패`, cls: '' },
+      { lab: '승률', val: dpRateOf(t) + '%', cls: '' },
+      { lab: '현재 연승', val: t.streak + '연승', cls: t.streak ? 'good' : '' },
+    ];
+    $('#dpResBody').innerHTML = lines.map((l) => `<div class="rb-line ${l.cls}"><span>${l.lab}</span><b>${l.val}</b></div>`).join('')
+      + (!DPA.on && MP.role !== 'spec' ? '<div class="rb-line" id="dpRematchLine"><span>다시 하기</span><b id="dpRematchVal">…</b></div>' : '');
+    const rv = $('#dpResReview');
+    if (rv) rv.hidden = !rev.length;
+    openModal('modalDpResult');
+    updateDpRematchLine();
+  }
+  function updateDpRematchLine() {
+    const el = $('#dpRematchVal');
+    if (!el || !MP.pub) return;
+    const r = MP.pub.rematch || {};
+    const me = MP.seat === 'p2' ? 'p2' : 'p1';
+    el.textContent = `${r[me] ? '나 ✓' : '나 ·'} / 상대 ${r[DPE.other(me)] ? '✓' : '…'}`;
+  }
+
+  /* ---- 1대1 (방장 권위) ---- */
+  function hostPubDp() {
+    const a = MP.auth;
+    if (!a) return null;
+    return {
+      status: a.status,
+      dp: a.dp ? DPE.publicView(a.dp) : null,
+      names: { p1: a.seats.p1 ? a.seats.p1.nick : '', p2: a.seats.p2 ? a.seats.p2.nick : '' },
+      sids: { p1: a.seats.p1 ? a.seats.p1.sid : '', p2: a.seats.p2 ? a.seats.p2.sid : '' },
+      ready: { p1: !!a.ready.p1, p2: !!a.ready.p2 },
+      specs: a.specs.size,
+      rematch: { p1: !!a.rematch.p1, p2: !!a.rematch.p2 },
+      seatCount: (a.seats.p1 ? 1 : 0) + (a.seats.p2 ? 1 : 0),
+      remain: 0,
+    };
+  }
+  function hostSendDpPriv() {
+    const a = MP.auth;
+    if (!a || !a.dp) return;
+    for (const seat of ['p1', 'p2']) {
+      const s = a.seats[seat];
+      if (!s) continue;
+      const c = a.dp.card[seat];
+      const payload = { t: 'dppriv', seat, round: a.dp.round, card: c ? { front: c.front, back: c.back } : null };
+      if (s.sid === Net.SID) {
+        /* 방장 자신 — 로컬 상태를 그대로 쓴다 */
+      } else {
+        Net.sendDirect(s.sid, payload);
+      }
+    }
+  }
+  function hostDpStart() {
+    const a = MP.auth;
+    if (MP.role !== 'host' || !a) return;
+    if (!a.seats.p2) { toast('아직 상대가 없습니다. 친구에게 주소를 보내세요.', true); return; }
+    if (!a.ready.p2) { toast('상대가 아직 준비하지 않았습니다.', true); return; }
+    a.dp = DPE.createGame(Math.random() < 0.5 ? 'p1' : 'p2');
+    a.status = 'playing';
+    a.rematch = { p1: false, p2: false };
+    MP.recorded = false; MP.dpPending = 0; MP.dpCard = null;
+    MP.seat = 'p1';
+    DPSEL.side = null; DPSEL.amount = 1;
+    dpFxClear();
+    DPE.startRound(a.dp);
+    Net.sendRoom({ t: 'begin', g: 'dp' });
+    hostBroadcast();
+    go('scDp');
+    renderDp();
+    chatSys('양면포커를 시작합니다. 선: ' + (a.dp.lead === 'p1' ? a.seats.p1.nick : (a.seats.p2 ? a.seats.p2.nick : 'P2')));
+  }
+  function hostDpAct(seat, act) {
+    const a = MP.auth;
+    if (!a || !a.dp || a.status !== 'playing') return;
+    if (!DPE.canAct(a.dp, seat)) return;
+    const r = DPE.act(a.dp, seat, act);
+    if (r.err) { if (seat === MP.seat) toast(r.err, true); return; }
+    dpSfxAction(act, r.entry);
+    DPSEL.side = null;
+    if (a.dp.over) a.status = 'over';
+    hostBroadcast();
+    if (r.entry) {
+      const nick = a.seats[seat] ? a.seats[seat].nick : 'P' + seat.slice(1);
+      const result = DPE.describeEntry(r.entry, seat);
+      chatSys(`${nick} — ${dpActionLabel(act)} · ${result}`);
+    }
+    if (a.dp.over) {
+      publishRegistry();
+      if (!MP.recorded) { MP.recorded = true; recordDp('duel', dpView(), 'p1'); }
+      setTimeout(() => {
+        if (!MP.auth || !MP.auth.dp || !MP.auth.dp.over) return;
+        hostBroadcast();
+        showDpResult(dpView());
+      }, 3300);
+    }
+  }
+  function dpActionLabel(a) {
+    if (!a) return '';
+    if (a.type === 'check') return '체크';
+    if (a.type === 'fold') return '포기';
+    if (a.type === 'call') return '콜';
+    if (a.type === 'bet') return `${DPE.sideName(a.side)} 베팅 ${a.amount}`;
+    if (a.type === 'raise') return `${DPE.sideName(a.side)} 레이즈 ${a.amount}`;
+    if (a.type === 'allin') return '올인';
+    if (a.type === 'pick') return '면 선택';
+    return a.type;
+  }
+
+  /* ---- 튜토리얼 · 게임 방법 ---- */
+  const DP_TUTO = [
+    {
+      h: '양면 카드 한 장',
+      body: `<div class="dp-tuto-cards">${dpCardHtml({ front: 4, back: 9 }, { mine: true })}${dpCardHtml({ front: 7, back: null }, { mine: false, showBack: false })}</div>
+        <h3>앞면은 모두, 뒷면은 나만</h3>
+        <p>카드 앞면은 <b>1~10</b>, 뒷면도 <b>1~10</b>이지만 서로 다른 숫자이고 홀짝도 다릅니다.<br>
+        두 사람의 <b>앞면은 서로 공개</b>되고, <b>뒷면은 카드 주인만</b> 봅니다. 상대 뒷면은 숫자를 알 수 없습니다.</p>`,
+    },
+    {
+      h: '앤티 1칩, 그리고 면 선택',
+      body: `<div class="dp-tuto-note"><span>칩 <b>30개</b>로 시작</span><span>판마다 앤티 <b>1칩</b></span><span>선은 판마다 번갈아</span></div>
+        <h3>어느 면에 걸지 먼저 정합니다</h3>
+        <p>판마다 두 사람이 앤티 <b>1칩</b>을 냅니다. <b>선</b>부터 앞면·뒷면·양면 중 어느 면에 걸지 정하고 칩을 벌입니다.<br>
+        한번 고른 면은 그 판이 끝날 때까지 바꿀 수 없습니다. 상대는 내가 고른 면을 보고 응수합니다.</p>`,
+    },
+    {
+      h: '콜하면 바로 공개',
+      body: `<div class="dp-tuto-note"><span>콜 → <b>즉시 공개</b></span><span>레이즈 → 계속</span><span>포기 → 상대 승</span></div>
+        <h3>고른 면의 숫자로 승부</h3>
+        <p>상대가 건 칩과 <b>같은 수를 콜</b>하면 그 즉시 두 사람의 고른 면 숫자를 공개해 <b>높은 쪽이 팟</b>을 가져갑니다.<br>
+        더 크게 <b>레이즈</b>하면 공개하지 않고 계속하고, <b>포기</b>하면 상대가 팟을 가져갑니다. 같은 숫자면 무승부 — 팟은 다음 판 승자에게 넘어갑니다.</p>`,
+    },
+    {
+      h: '양면베팅은 2배, 두 숫자 모두',
+      body: `<div class="dp-tuto-note"><span><b>2배</b>로 베팅</span><span>두 숫자 <b>모두</b> 높아야</span><span>성공 시 <b>+10칩</b></span></div>
+        <h3>한 번에 크게, 대신 위험하게</h3>
+        <p>내 앞면과 뒷면 <b>모두</b>가 상대가 고른 면의 숫자보다 높다고 자신 있다면 <b>양면베팅</b>을 할 수 있습니다.<br>
+        칩을 <b>2배</b>로 걸고, 성공하면 팟에 더해 상대 칩 <b>10개</b>를 가져옵니다. 한 면이라도 같거나 낮으면 <b>패배</b>합니다.
+        상대가 양면베팅에 포기해도 <b>10칩</b>을 줘야 합니다.</p>`,
+    },
+    {
+      h: '30칩이 전부, 10라운드',
+      body: `<div class="dp-tuto-note"><span>칩 <b>0</b> → 파산</span><span>최대 <b>10라운드</b></span><span>남은 칩이 많으면 승리</span></div>
+        <h3>오래 살아남는 쪽이 이깁니다</h3>
+        <p>한쪽 칩이 <b>0</b>이 되면 즉시 종료(파산승). 아니면 <b>10라운드</b>까지 하고 남은 칩이 많은 쪽이 승리합니다.<br>
+        앞면으로 뒷면을 추리하고, 가끔은 블러프도 섞어 보세요. 끝나면 <b>복기</b>에서 라운드별 카드와 선택을 되짚을 수 있습니다.</p>`,
+    },
+  ];
+  let dpTutoStep = 0;
+  let dpTutoAfter = null;
+  function openDpTuto(step, after) {
+    dpTutoStep = clamp(step | 0, 0, DP_TUTO.length - 1);
+    dpTutoAfter = typeof after === 'function' ? after : null;
+    renderDpTuto();
+    openModal('modalDpTuto');
+  }
+  function renderDpTuto() {
+    const st = DP_TUTO[dpTutoStep];
+    $('#dpTutoBody').innerHTML = st.body;
+    $('#dpTutoStep').textContent = (dpTutoStep + 1) + ' / ' + DP_TUTO.length;
+    $('#dpTutoDots').innerHTML = DP_TUTO.map((_, i) => `<i class="${i === dpTutoStep ? 'on' : ''}"></i>`).join('');
+    $('#dpTutoPrev').disabled = dpTutoStep === 0;
+    $('#dpTutoNext').textContent = dpTutoStep === DP_TUTO.length - 1 ? '시작하기' : '다음';
+  }
+  function endDpTuto() {
+    closeModal('modalDpTuto');
+    if (PROF && !PROF.dpTutoSeen) { PROF.dpTutoSeen = true; saveProfile(); }
+    sfx.tap();
+    const cb = dpTutoAfter;
+    dpTutoAfter = null;
+    if (cb) cb();
+  }
+  const DP_GUIDE_HTML = `
+    <div class="dp-tuto-cards">${dpCardHtml({ front: 4, back: 9 }, { mine: true })}${dpCardHtml({ front: 7, back: 2 }, { mine: false, showBack: true })}</div>
+    <h3>양면포커 한눈에</h3>
+    <ul class="tuto-list">
+      <li><i>1</i><span><b>카드 20장</b> — 앞면 1~10이 각 2장, 뒷면 1~10이 각 2장. 한 카드의 앞·뒷면은 숫자도 홀짝도 다릅니다.</span></li>
+      <li><i>2</i><span><b>시야</b> — 두 사람의 앞면은 서로 공개, 뒷면은 카드 주인만 봅니다. 상대 뒷면은 <b>콜해서 공개될 때까지</b> 알 수 없습니다.</span></li>
+      <li><i>3</i><span><b>칩 30개 · 앤티 1칩</b> — 판마다 앤티를 내고, 선(판마다 번갈아)부터 <b>앞면·뒷면·양면</b> 중 면을 정해 베팅합니다. 고른 면은 그 판 동안 바꿀 수 없습니다.</span></li>
+      <li><i>4</i><span><b>콜 = 즉시 공개</b> — 고른 면의 숫자가 높은 쪽이 팟 획득. <b>레이즈</b>는 공개 없이 계속, <b>포기</b>는 상대 승. 같은 숫자면 <b>무승부</b>로 팟이 다음 판 승자에게 이월됩니다.</span></li>
+      <li><i>5</i><span><b>양면베팅</b> — 칩을 <b>2배</b>로 걸고 내 앞·뒷면 <b>모두</b>가 상대 면의 숫자보다 높아야 승리(같으면 패). 성공하면 상대 칩 <b>10개</b> 보너스. 상대가 양면베팅에 포기해도 10칩을 줍니다.</span></li>
+      <li><i>6</i><span><b>종료</b> — 한쪽 칩이 <b>0</b>이면 파산승, 아니면 <b>10라운드</b> 종료 시 칩이 많은 쪽이 승리. 앤티만 남아 더 걸 수 없으면 각자 <b>큰 면</b>으로 자동 공개합니다.</span></li>
+      <li><i>7</i><span><b>복기</b> — 경기 뒤 라운드별 내/상대 카드, 고른 면, 베팅, 승패를 모두 확인할 수 있습니다.</span></li>
+    </ul>`;
+  function openDpGuide() {
+    $('#dpGuideBody').innerHTML = DP_GUIDE_HTML;
+    openModal('modalDpGuide');
+  }
+
+  /* ---- 복기 ---- */
+  function dpReviewRowsFromView(v, seat) {
+    const opp = DPE.other(seat);
+    return (v.review || []).map((e) => ({
+      rd: e.round,
+      my: e.cards[seat], opp: e.cards[opp],
+      mySide: e.decl[seat] ? e.decl[seat].side : null,
+      oppSide: e.decl[opp] ? e.decl[opp].side : null,
+      pot: e.pot, bonus: e.bonus,
+      res: e.draw ? 'd' : e.winner === seat ? 'w' : 'l',
+      dblWin: e.dbl && e.dbl.seat === seat && e.dbl.ok,
+    }));
+  }
+  function dpReviewHtml(rows) {
+    if (!rows || !rows.length) return '<div class="st-empty">복기할 라운드가 없습니다.</div>';
+    const myChip = (c, side) => (c ? `<span class="dp-rv-card"><u>${c.front}</u><s>${c.back == null ? '?' : c.back}</s></span>` : '-');
+    const pick = (s) => (s ? DPE.sideName(s) : '-');
+    return `<div class="dp-rv">
+      <div class="dp-rv-head"><span>라운드</span><span>내 카드 앞/뒤</span><span>상대 카드 앞/뒤</span><span>선택</span><span>팟</span><span>결과</span></div>
+      ${rows.map((r) => `<div class="dp-rv-row">
+        <span class="rv-rd">${r.rd}R</span>
+        <span class="dp-rv-cards">${myChip(r.my)}</span>
+        <span class="dp-rv-cards">${myChip(r.opp)}</span>
+        <span class="rv-pick">나 <b>${pick(r.mySide)}</b><br>상대 ${pick(r.oppSide)}</span>
+        <span class="rv-pot">${r.pot | 0}${r.bonus ? ` <em style="font-style:normal;color:#c9a8ff">+${r.bonus}</em>` : ''}</span>
+        <span class="rv-res ${r.res === 'w' ? 'win' : r.res === 'l' ? 'lose' : 'draw'}">${r.res === 'w' ? '승' : r.res === 'l' ? '패' : '무'}${r.dblWin ? ' · 양면' : ''}</span>
+      </div>`).join('')}
+    </div>`;
+  }
+  function openDpReview(rows, meta) {
+    $('#reviewTitle').textContent = '양면포커 복기';
+    $('#reviewHead').innerHTML = meta ? `<span class="rv-badge ${meta.result}">${esc(meta.title || '')}</span><span class="rv-sub">${esc(meta.sub || '')}</span>` : '';
+    $('#reviewBody').innerHTML = dpReviewHtml(rows);
+    openModal('modalReview');
+  }
+
+  function dpRateOf(part) { return part.played ? Math.round((part.wins / part.played) * 100) : 0; }
+  function statBlocksDP() {
+    const t = PROF.dp;
+    const rate = dpRateOf(t);
+    const rows = [];
+    rows.push(`<div class="st-hero">
+      <div class="st-cell"><span>총 판수</span><b>${t.played}</b></div>
+      <div class="st-cell"><span>승리</span><b>${t.wins}</b></div>
+      <div class="st-cell"><span>무승부</span><b>${t.draws}</b></div>
+      <div class="st-cell"><span>패배</span><b>${t.losses}</b></div>
+    </div>`);
+    rows.push(`<div class="st-block"><h3>승률 <em>양면포커</em></h3>
+      <div class="st-rows">
+        <div class="st-row"><span class="sr-lab">전체 승률</span><span class="sr-bar"><i style="width:${rate}%"></i></span><span class="sr-val">${rate}%</span></div>
+        <div class="st-row"><span class="sr-lab">1대1 승률</span><span class="sr-bar alt"><i style="width:${dpRateOf(t.vsDuel)}%"></i></span><span class="sr-val">${dpRateOf(t.vsDuel)}% (${t.vsDuel.wins}-${t.vsDuel.losses})</span></div>
+        <div class="st-row"><span class="sr-lab">AI 승률</span><span class="sr-bar alt"><i style="width:${dpRateOf(t.vsAI)}%"></i></span><span class="sr-val">${dpRateOf(t.vsAI)}% (${t.vsAI.wins}-${t.vsAI.losses})</span></div>
+      </div></div>`);
+    rows.push(`<div class="st-block"><h3>양면베팅 · 칩 <em>2배 베팅의 성과</em></h3>
+      <div class="st-hero">
+        <div class="st-cell"><span>양면베팅 시도</span><b>${t.doubleTry}</b></div>
+        <div class="st-cell"><span>양면베팅 성공</span><b>${t.doubleWin}</b></div>
+        <div class="st-cell"><span>최대 보유 칩</span><b>${t.bestChips}</b></div>
+        <div class="st-cell"><span>성공률</span><b>${t.doubleTry ? Math.round((t.doubleWin / t.doubleTry) * 100) : 0}%</b></div>
+      </div></div>`);
+    rows.push(`<div class="st-block"><h3>연승 <em>무승부는 끊기지 않습니다</em></h3>
+      <div class="st-hero">
+        <div class="st-cell"><span>현재 연승</span><b>${t.streak}</b></div>
+        <div class="st-cell"><span>최고 연승</span><b>${t.bestStreak}</b></div>
+        <div class="st-cell"><span>1대1 판수</span><b>${t.vsDuel.played}</b></div>
+        <div class="st-cell"><span>AI 판수</span><b>${t.vsAI.played}</b></div>
+      </div></div>`);
+    const rec = (t.recent || []).slice(0, 8);
+    rows.push(`<div class="st-block"><h3>최근 경기 <em>${rec.length ? '최근 ' + rec.length + '판 · 복기 가능' : ''}</em></h3>
+      <div class="st-recent">${rec.length ? rec.map((r, i) => `<div class="sr-line">
+        <span class="srl-res ${r.r}">${r.r === 'w' ? '승' : r.r === 'l' ? '패' : '무'}</span>
+        <span class="srl-mode">${r.m === 'duel' ? '1대1' : 'AI'}</span>
+        <span class="srl-score">${esc(r.s)}칩</span>
+        <span class="srl-at">${r.why ? esc(r.why) + ' · ' : ''}${fmtAt(r.at)}</span>
+        ${Array.isArray(r.rev) && r.rev.length ? `<button class="srl-rev" type="button" data-dpreview="${i}">복기</button>` : ''}
+      </div>`).join('') : '<div class="st-empty">아직 양면포커 기록이 없습니다. 한 판 해 보세요.</div>'}</div></div>`);
+    rows.push(`<p class="st-note">양면포커 전적은 다른 게임과 따로 쌓입니다. 홈의 <b>AI 연습 · 1대1</b>에서 양면포커를 고르세요.</p>`);
+    return rows.join('');
   }
 
   /* =========================================================
@@ -2839,12 +3864,15 @@
         else if (g === 'ai') { if (PROF) { PROF.aiGame = 'bw'; saveProfile(); } openAIModal(); }
         else if (g === 'tgduel') { LOBBY_GAME = 's12'; go('scLobby'); ensureNet(); }
         else if (g === 'tgai') { if (PROF) { PROF.aiGame = 's12'; saveProfile(); } openAIModal(); }
+        else if (g === 'dpduel') { LOBBY_GAME = 'dp'; go('scLobby'); ensureNet(); }
+        else if (g === 'dpai') { if (PROF) { PROF.aiGame = 'dp'; saveProfile(); } openAIModal(); }
       };
     });
     $('#multiDuel').onclick = () => { closeModal('modalMulti'); go('scDuel'); ensureNet(); };
     $('#duelBack').onclick = () => go('scHome');
     $('#cardBW').onclick = () => { sfx.tap(); LOBBY_GAME = 'bw'; go('scLobby'); };
     if ($('#cardS12')) $('#cardS12').onclick = () => { sfx.tap(); LOBBY_GAME = 's12'; go('scLobby'); };
+    if ($('#cardDP')) $('#cardDP').onclick = () => { sfx.tap(); LOBBY_GAME = 'dp'; go('scLobby'); };
     /* ---- 십이장기 화면 ---- */
     if ($('#tgLeave')) {
       $('#tgLeave').onclick = () => {
@@ -2887,6 +3915,53 @@
       const v = tgView();
       openS12Review({ m: TGA.on ? 'ai' : 'duel', s: (v.ply || 0) + '수', at: Date.now(), why: v.over ? S12.describeOver(v.over) : '', g: (v.log || []).slice(-80) });
     };
+    /* ---- 양면포커 화면 ---- */
+    if ($('#dpLeave')) {
+      $('#dpLeave').onclick = () => {
+        if (DPA.on) { DPA.on = false; dpClearTimers(); closeModal('modalDpResult'); go('scHome'); return; }
+        notice('방에서 나가면 이번 경기가 끝납니다.', () => { leaveRoom(); go('scLobby'); });
+      };
+    }
+    if ($('#dpGuide')) $('#dpGuide').onclick = openDpGuide;
+    if ($('#dpSound')) $('#dpSound').onclick = () => { PREF.muted = !PREF.muted; savePref(); updateSoundBtn(); };
+    if ($('#dpTutoX')) $('#dpTutoX').onclick = () => endDpTuto();
+    if ($('#dpTutoSkip')) $('#dpTutoSkip').onclick = () => endDpTuto();
+    if ($('#dpTutoPrev')) $('#dpTutoPrev').onclick = () => { dpTutoStep = Math.max(0, dpTutoStep - 1); renderDpTuto(); };
+    if ($('#dpTutoNext')) $('#dpTutoNext').onclick = () => {
+      if (dpTutoStep >= DP_TUTO.length - 1) endDpTuto();
+      else { dpTutoStep += 1; renderDpTuto(); }
+    };
+    if ($('#dpResHome')) $('#dpResHome').onclick = () => {
+      closeModal('modalDpResult');
+      if (DPA.on) { DPA.on = false; dpClearTimers(); go('scHome'); return; }
+      leaveRoom(); go('scLobby');
+    };
+    if ($('#dpResAgain')) $('#dpResAgain').onclick = () => {
+      closeModal('modalDpResult');
+      if (DPA.on) { DPA.on = false; dpClearTimers(); startDpAI(PROF.dp.aiLevel); return; }
+      if (MP.role === 'host') {
+        MP.auth.rematch.p1 = true;
+        const both = MP.auth.rematch.p1 && MP.auth.rematch.p2;
+        hostBroadcast();
+        if (both) { hostDpStart(); return; }
+        toast('상대의 응답을 기다리는 중입니다.');
+        go('scWait'); renderWait();
+      } else if (MP.role === 'guest') {
+        Net.sendRoom({ t: 'again', from: Net.SID });
+        toast('다시 하기 신청을 보냈습니다.');
+        go('scWait'); renderWait();
+      }
+    };
+    if ($('#dpResReview')) $('#dpResReview').onclick = () => {
+      const v = dpView();
+      if (!v || !v.over) return;
+      const seat = v.seat || 'p1';
+      openDpReview(dpReviewRowsFromView(v, seat), {
+        result: v.over.winner === seat ? 'win' : v.over.winner === 'draw' ? 'draw' : 'lose',
+        title: v.over.winner === seat ? '승리' : v.over.winner === 'draw' ? '무승부' : '패배',
+        sub: `${DPE.reasonText(v.over)} · ${(v.over.stacks && v.over.stacks[seat]) | 0} : ${(v.over.stacks && v.over.stacks[DPE.other(seat)]) | 0}`,
+      });
+    };
     if ($('#resultReview')) $('#resultReview').onclick = () => {
       if (!resultCtx || !resultCtx.rounds) return;
       openReview(resultCtx.rounds, {
@@ -2922,7 +3997,7 @@
     $('#btnGuide').onclick = openGuide;
     $('#btnGuide2').onclick = openGuide;
     if ($('#btnTgGuide2')) $('#btnTgGuide2').onclick = openTgGuide;
-    $('#btnWaitGuide').onclick = openGuide;
+    $('#btnWaitGuide').onclick = () => (MP.game === 'dp' ? openDpGuide() : openGuide());
     $('#gGuide').onclick = openGuide;
     $('#btnSaveCode').onclick = openSaveCode;
     $('#btnAccount').onclick = openAccountModal;
@@ -3023,6 +4098,7 @@
     setInterval(() => {
       hostTick();
       if (screen === 'scGame' && !AIG.on) updateCountdown();
+      if (screen === 'scDp' && !DPA.on) tickDpTurn();
       /* 손님: 내 패나 공개 상태를 못 받아 멈춰 있으면 방장에게 다시 청한다 */
       if (MP.role === 'guest' && MP.game === 'bw' && MP.status === 'playing' && !AIG.on && !MP.myTiles.length) {
         const now = Date.now();
@@ -3085,9 +4161,11 @@
     get mp() { return MP; },
     get aig() { return AIG; },
     get tga() { return TGA; },
+    get dpa() { return DPA; },
+    dp: DPE, dpView, dpSubmit, openDpGuide, openDpTuto, startDpAI, recordDp,
     get net() { return Net; },
     get lobbyGame() { return LOBBY_GAME; },
-    setLobbyGame(g) { LOBBY_GAME = g === 's12' ? 's12' : 'bw'; },
+    setLobbyGame(g) { LOBBY_GAME = g === 's12' ? 's12' : g === 'dp' ? 'dp' : 'bw'; },
     s12: S12,
     store: Store, migration: Store.migration,
     go, startAIGame, playTile, openStats, openGuide, openTuto,

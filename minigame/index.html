@@ -4,10 +4,10 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0a0f0d">
-<title>미니게임 · 흑과 백 · 십이장기</title>
-<meta name="description" content="계정으로 전적을 쌓는 미니게임 — 1대1 실시간 흑과 백·십이장기, AI 연습. 링크만 열면 바로 시작.">
+<title>미니게임 · 흑과 백 · 십이장기 · 양면포커</title>
+<meta name="description" content="계정으로 전적을 쌓는 미니게임 — 1대1 실시간 흑과 백·십이장기·양면포커, AI 연습. 링크만 열면 바로 시작.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%23f4efe2'/%3E%3Cpath d='M32 2a30 30 0 0 1 0 60z' fill='%23141719'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="styles.css?v=20261214a12">
+<link rel="stylesheet" href="styles.css?v=20261214a13">
 </head>
 <body>
 <div id="app">
@@ -82,7 +82,7 @@
       <section class="hero">
         <div class="hero-copy">
           <h1>미니게임</h1>
-          <p>짧게 한 판, 머리로 겨루는 승부. <b>흑과 백</b>과 <b>십이장기</b>로 시작합니다.</p>
+          <p>짧게 한 판, 머리로 겨루는 승부. <b>흑과 백</b> · <b>십이장기</b> · <b>양면포커</b>.</p>
         </div>
         <div class="hero-stats" id="heroStats"></div>
         <div class="hero-art" aria-hidden="true">
@@ -98,7 +98,7 @@
           <span class="mc-art" aria-hidden="true"><i class="mc-b"></i><i class="mc-w"></i></span>
           <b>1대1</b>
           <small>친구와 방을 만들어 한 판</small>
-          <em>흑과 백</em>
+          <em>흑과 백 · 십이장기 · 양면포커</em>
         </button>
         <button class="modecard m-multi" data-go="multi" type="button">
           <span class="mc-tag dim">다인전</span>
@@ -112,7 +112,7 @@
           <span class="mc-art" aria-hidden="true"><i class="mc-b"></i><i class="mc-w"></i><i class="mc-b"></i></span>
           <b>AI 연습</b>
           <small>난이도를 골라 바로 연습</small>
-          <em>흑과 백</em>
+          <em>3가지 게임</em>
         </button>
       </section>
 
@@ -128,6 +128,18 @@
             <div class="hfn-actions">
               <button class="ghostbtn" data-go="tgai" type="button">십이장기 AI 연습</button>
               <button class="ghostbtn" data-go="tgduel" type="button">1대1 방 만들기</button>
+            </div>
+          </div>
+          <div class="hfn-card dp-new">
+            <div class="hfn-head"><b>새 게임 · 양면포커</b><span>칩 30개</span></div>
+            <ul class="hfn-rules">
+              <li><i class="lg dp"></i>앞면은 서로 보고, <b>뒷면은 나만</b> 봅니다</li>
+              <li>면을 고르고 베팅 → <b>콜하면 공개</b>, 높은 숫자 승리</li>
+              <li><b>양면베팅</b>은 2배로 걸고 두 숫자 모두 높아야 성공</li>
+            </ul>
+            <div class="hfn-actions">
+              <button class="ghostbtn" data-go="dpai" type="button">양면포커 AI 연습</button>
+              <button class="ghostbtn" data-go="dpduel" type="button">1대1 방 만들기</button>
             </div>
           </div>
           <div class="hfn-card">
@@ -192,6 +204,17 @@
           <b>십이장기</b>
           <span class="gc-en">TWELVE JANGGI</span>
           <p>3×4 보드, 말 4개. 왕을 잡거나 상대 본진 끝줄에서 한 턴을 버티면(<b>트라이</b>) 승리합니다.</p>
+          <em>방 만들기 · 참가하기 ›</em>
+        </span>
+      </button>
+      <button class="gamecard" id="cardDP" type="button">
+        <span class="gc-art dp-art" aria-hidden="true">
+          <i class="gc-dpc"><u>4</u><s>9</s></i><i class="gc-vs">VS</i><i class="gc-dpc dim"><u>7</u><s>?</s></i>
+        </span>
+        <span class="gc-info">
+          <b>양면포커</b>
+          <span class="gc-en">DOUBLE-SIDED POKER</span>
+          <p>앞면은 공개, 뒷면은 나만. 면을 골라 베팅하고 <b>콜하면 공개</b> — <b>양면베팅</b>은 두 숫자 모두 이겨야 2배 보너스.</p>
           <em>방 만들기 · 참가하기 ›</em>
         </span>
       </button>
@@ -356,6 +379,87 @@
     </div>
 
     <div class="resultcard" id="resultCard" hidden></div>
+  </section>
+
+  <!-- ================= 양면포커 ================= -->
+  <section class="screen sc-dp" id="scDp" hidden>
+    <header class="gbar">
+      <div class="gbar-left">
+        <span class="groom" id="dpRoom">양면포커</span>
+        <span class="gmode" id="dpMode">AI · 보통</span>
+        <span class="gspec" id="dpSpec" hidden>👀 0</span>
+      </div>
+      <div class="gbar-mid"><span class="ground" id="dpRound">라운드 1 / 10</span></div>
+      <div class="gbar-right">
+        <button class="ghostbtn" id="dpGuide" type="button">게임 방법</button>
+        <button class="iconbtn" id="dpSound" type="button" aria-label="효과음">🔊</button>
+        <button class="ghostbtn leavebtn" id="dpLeave" type="button">나가기</button>
+      </div>
+    </header>
+
+    <div class="dpmain">
+      <div class="dpwrap">
+        <div class="dpseats">
+          <div class="dppl opp">
+            <span class="dppl-nm" id="dpOppName">상대</span>
+            <span class="dppl-chips"><i>◍</i><b id="dpOppChips">30</b><em>칩</em></span>
+            <span class="dppl-stake" id="dpOppStake"></span>
+          </div>
+          <div class="dppot">
+            <span class="dppot-lab">POT</span>
+            <b id="dpPotNum">0</b>
+            <span class="dppot-carry" id="dpCarry">이월 없음</span>
+          </div>
+          <div class="dppl me">
+            <span class="dppl-nm" id="dpMeName">나</span>
+            <span class="dppl-chips"><i>◍</i><b id="dpMeChips">30</b><em>칩</em></span>
+            <span class="dppl-stake" id="dpMeStake"></span>
+          </div>
+        </div>
+
+        <div class="dpfelt">
+          <div class="dpcol">
+            <div class="dpcards" id="dpOppCards"></div>
+            <span class="dpdecl" id="dpOppDecl">면 선택 전</span>
+          </div>
+          <div class="dpvs">
+            <b id="dpVsTx">VS</b>
+            <em id="dpTurn">게임을 준비하는 중…</em>
+          </div>
+          <div class="dpcol">
+            <div class="dpcards" id="dpMyCards"></div>
+            <span class="dpdecl" id="dpMyDecl">면 선택 전</span>
+          </div>
+        </div>
+
+        <div class="dpbanner" id="dpBanner" hidden></div>
+        <div class="dpactions" id="dpActions"></div>
+
+        <div class="board-foot dp-foot">
+          <span><b>시야</b>내 앞·뒷면 모두 / 상대는 <b style="background:none;border:0;padding:0;color:#f2e7c8">내 앞면만</b></span>
+          <span><b>콜</b>고른 면 숫자 공개 · 높은 쪽 승리</span>
+          <span><b>양면</b>2배 베팅 · 두 숫자 모두 높아야</span>
+          <span><b>무승부</b>팟은 다음 판 승자에게</span>
+        </div>
+      </div>
+
+      <aside class="gside">
+        <section class="logpanel">
+          <div class="lp-head"><span>라운드 기록</span><em id="dpNote">콜한 판만 공개</em></div>
+          <div class="lp-list" id="dpLog"></div>
+        </section>
+        <section class="chatbox side" id="chatDp">
+          <div class="chb-head"><b>채팅</b><span id="chatDpWhere">방</span></div>
+          <div class="chb-list" id="chatListDp"></div>
+          <form class="chb-form" data-chat="dp" autocomplete="off">
+            <input type="text" maxlength="120" placeholder="메시지" aria-label="채팅 메시지">
+            <button type="submit">보내기</button>
+          </form>
+        </section>
+      </aside>
+    </div>
+
+    <div class="resultcard" id="dpResult" hidden></div>
   </section>
 
   <!-- ================= 십이장기 ================= -->
@@ -588,6 +692,54 @@
   </div>
 </div>
 
+<!-- ================= 양면포커 게임 결과 ================= -->
+<div class="modal" id="modalDpResult" hidden>
+  <div class="sheet result-sheet" role="dialog" aria-modal="true" aria-labelledby="dpResTitle">
+    <div class="result-hero dp-res-hero" id="dpResHero">
+      <span class="rh-badge" id="dpResBadge">승리</span>
+      <b id="dpResTitle">32 : 28</b>
+      <span class="rh-sub" id="dpResSub">10라운드 종료</span>
+    </div>
+    <div class="result-body" id="dpResBody"></div>
+    <div class="rowbtns">
+      <button class="btn ghost" id="dpResReview" type="button">복기 보기</button>
+      <button class="btn ghost" id="dpResHome" type="button">홈으로</button>
+      <button class="btn primary" id="dpResAgain" type="button">다시 하기</button>
+    </div>
+  </div>
+</div>
+
+<!-- ================= 양면포커 튜토리얼 ================= -->
+<div class="modal" id="modalDpTuto" hidden>
+  <div class="sheet wide tutosheet" role="dialog" aria-modal="true" aria-labelledby="dpTutoTitle">
+    <div class="sheet-head">
+      <h2 id="dpTutoTitle">양면포커, 이렇게 합니다</h2>
+      <span class="st-nick" id="dpTutoStep">1 / 5</span>
+      <button class="xbtn" id="dpTutoX" type="button" aria-label="닫기">✕</button>
+    </div>
+    <div class="sheet-body tuto-body" id="dpTutoBody"></div>
+    <div class="tuto-foot">
+      <div class="tuto-dots" id="dpTutoDots"></div>
+      <div class="rowbtns">
+        <button class="btn ghost" id="dpTutoSkip" type="button">건너뛰기</button>
+        <button class="btn ghost" id="dpTutoPrev" type="button">이전</button>
+        <button class="btn primary" id="dpTutoNext" type="button">다음</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ================= 양면포커 게임 방법 ================= -->
+<div class="modal" id="modalDpGuide" hidden>
+  <div class="sheet wide" role="dialog" aria-modal="true" aria-labelledby="dpGuideTitle">
+    <div class="sheet-head">
+      <h2 id="dpGuideTitle">양면포커 게임 방법</h2>
+      <button class="xbtn" data-close="modalDpGuide" type="button" aria-label="닫기">✕</button>
+    </div>
+    <div class="sheet-body" id="dpGuideBody"></div>
+  </div>
+</div>
+
 <!-- ================= 복기(리뷰) ================= -->
 <div class="modal" id="modalReview" hidden>
   <div class="sheet wide" role="dialog" aria-modal="true" aria-labelledby="reviewTitle">
@@ -644,12 +796,13 @@
 
 <div class="toast" id="toast"></div>
 
-<script src="mqtt.min.js?v=20261214a12"></script>
-<script src="mqtt-stub.js?v=20261214a12"></script>
-<script src="bw.js?v=20261214a12"></script>
-<script src="s12.js?v=20261214a12"></script>
-<script src="accounts.js?v=20261214a12"></script>
-<script src="net.js?v=20261214a12"></script>
-<script src="app.js?v=20261214a12"></script>
+<script src="mqtt.min.js?v=20261214a13"></script>
+<script src="mqtt-stub.js?v=20261214a13"></script>
+<script src="bw.js?v=20261214a13"></script>
+<script src="s12.js?v=20261214a13"></script>
+<script src="dp.js?v=20261214a13"></script>
+<script src="accounts.js?v=20261214a13"></script>
+<script src="net.js?v=20261214a13"></script>
+<script src="app.js?v=20261214a13"></script>
 </body>
 </html>
