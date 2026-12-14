@@ -2044,14 +2044,14 @@
       : '<div class="chb-sys">아직 대화가 없습니다.</div>';
     if (renderChat._sig !== html) {
       renderChat._sig = html;
-      for (const id of ['#chatListWait', '#chatListGame', '#chatListTg', '#chatListDp', '#chatListMWait', '#chatListMa', '#chatListSp']) {
+      for (const id of ['#chatListWait', '#chatListGame', '#chatListTg', '#chatListDp', '#chatListMWait', '#chatListMa', '#chatListSp', '#chatListTa', '#chatListHs']) {
         const el = $(id);
         if (el) { el.innerHTML = html; el.scrollTop = el.scrollHeight; }
       }
     }
     const roomNow = MP.room || MAR.room;
     const where = roomNow ? (roomNow.name + ((MP.role === 'spec' || MAR.spec) ? ' · 관전' : '')) : '';
-    for (const id of ['#chatWaitWhere', '#chatGameWhere', '#chatTgWhere', '#chatDpWhere', '#chatMWaitWhere', '#chatMaWhere', '#chatSpWhere']) {
+    for (const id of ['#chatWaitWhere', '#chatGameWhere', '#chatTgWhere', '#chatDpWhere', '#chatMWaitWhere', '#chatMaWhere', '#chatSpWhere', '#chatTaWhere', '#chatHsWhere']) {
       const el = $(id);
       if (el) el.textContent = where;
     }
