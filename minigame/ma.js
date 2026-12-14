@@ -233,37 +233,34 @@
     const lvl = level || 'normal';
     if (!canAct(g, seat)) return null;
     const chips = g.chips[seat] | 0;
-    if (chips <= 0) return { type: 'take' };
+    if (chips <= 0) return { type: 'take' };   /* 칩이 없으면 낙찰만 가능 */
     const tile = g.tile;
-    const cost = -marginal(g, seat, tile);   /* 이 타일을 가져갈 때 잃는 점수 */
-    const gain = g.pot;                      /* 경매장에 쌓인 칩 */
-    const value = gain - cost;
-    const left = g.deck.length;              /* 남은 경매 수(지금 타일 제외) */
-    const myHand = g.hands[seat];
-    const near = myHand.some((t) => Math.abs(t - tile) === 1);
+    const cost = -marginal(g, seat, tile);     /* 이 타일을 가져갈 때 잃는 점수 */
+    const gain = g.pot;                        /* 경매장에 쌓인 칩 */
+    const diff = cost - gain;
+    const left = g.deck.length;
+    const near = g.hands[seat].some((t) => Math.abs(t - tile) === 1);
     const rnd = Math.random();
 
     if (lvl === 'easy') {
-      if (value > 2 && rnd < 0.7) return { type: 'take' };
-      if (value > 0 && rnd < 0.35) return { type: 'take' };
+      if (diff <= 2) return { type: 'take' };
+      if (diff <= 9 && rnd < 0.32) return { type: 'take' };
       return { type: 'pass' };
     }
     if (lvl === 'hard') {
-      /* 칩을 오래 쥐는 것이 곧 점수 — 경매장이 커지고 손실이 작을 때만 낙찰 */
-      const chipThin = chips <= 2;
-      if (left <= 3 && value >= -2) return { type: 'take' };
-      if (near && cost <= 1 && rnd < 0.75) return { type: 'take' };
-      if (value >= 1) return { type: 'take' };
-      if (chipThin && value >= -3) return { type: 'take' };
-      if (cost >= 12 && rnd < 0.12) return { type: 'take' };
+      if (left <= 2) return diff <= 5 ? { type: 'take' } : { type: 'pass' };
+      if (near && diff <= 2) return { type: 'take' };
+      if (diff <= 2) return { type: 'take' };
+      if (chips <= 1 && diff <= 8) return { type: 'take' };
+      if (diff <= 4 && rnd < 0.5) return { type: 'take' };
       return { type: 'pass' };
     }
-    /* 보통 */
-    if (left <= 2 && value >= -3) return { type: 'take' };
-    if (near && cost <= 1) return { type: 'take' };
-    if (value >= 2) return { type: 'take' };
-    if (chips <= 1 && value >= -6) return { type: 'take' };
-    if (value >= 0 && rnd < 0.45) return { type: 'take' };
+    /* 보통 — 패스의 1점과 낙찰의 손실을 견준다 */
+    if (left <= 2 && diff <= 6) return { type: 'take' };
+    if (near && diff <= 3) return { type: 'take' };
+    if (diff <= 4) return { type: 'take' };
+    if (chips <= 1 && diff <= 10) return { type: 'take' };
+    if (diff <= 7 && rnd < 0.3) return { type: 'take' };
     return { type: 'pass' };
   }
 
