@@ -6266,6 +6266,8 @@
     return `<span class="hscard ${val < 0 ? 'neg' : ''} ${cls || ''}">${val < 0 ? val : val}</span>`;
   }
   function hsCardBack(cls) { return `<span class="hscard back ${cls || ''}">?</span>`; }
+  /** 좌석 카드가 많아도 한 줄에 6장까지만 그린다 */
+  function seatCardCap(n) { return n > 6 ? 6 : n; }
 
   function renderHs() {
     if (screen !== 'scHs') return;
@@ -6308,11 +6310,16 @@
           const freshRound = prev && prev.round !== v.round;
           let cardsHtml = '';
           if (out) cardsHtml = `<span class="hss-tag">탈락</span>`;
-          else if (cards) cardsHtml = cards.map((c, i) => hsCard(c, (freshRound ? 'deal ' : '') + (grew && i === cards.length - 1 ? 'pop' : ''))).join('');
+          else if (cards) {
+            const showN = Math.min(cards.length, seatCardCap(cards.length));
+            cardsHtml = cards.slice(0, showN).map((c, i) => hsCard(c, (freshRound ? 'deal ' : '') + (grew && i === cards.length - 1 ? 'pop' : ''))).join('');
+            if (cards.length > showN) cardsHtml += `<span class="hss-tag">+${cards.length - showN}</span>`;
+          }
           else {
             const hiddenN = Math.max(0, cnt - (rev == null ? 0 : 1));
             if (rev != null) cardsHtml += hsCard(rev, 'up');
-            for (let i = 0; i < Math.min(hiddenN, 6); i++) cardsHtml += hsCardBack();
+            for (let i = 0; i < Math.min(hiddenN, 4); i++) cardsHtml += hsCardBack();
+            if (hiddenN > 4) cardsHtml += `<span class="hss-tag">+${hiddenN - 4}</span>`;
           }
           const stake = (v.bet && v.bet.stakes && v.bet.stakes[sid]) | 0;
           const tags = [];
@@ -6374,18 +6381,20 @@
       const myRow = v.result && v.result.rows ? v.result.rows.find((r) => r.seat === seat) : null;
       if (v.phase === 'reveal' && !v.spec) {
         if (myRev == null) {
-          meBox.innerHTML = `<span class="hm-lab">내 카드</span><div class="hm-hand">${mine.map((c, i) => `<button class="hscard big pick ${c < 0 ? 'neg' : ''}" type="button" data-rev="${i}" aria-label="${c} 공개">${c}</button>`).join('')}</div>
+          meBox.innerHTML = `<span class="hm-lab">내 카드</span><div class="hm-hand">${mine.slice(0, 9).map((c, i) => `<button class="hscard big pick ${c < 0 ? 'neg' : ''}" type="button" data-rev="${i}" aria-label="${c} 공개">${c}</button>`).join('')}</div>
             <span class="hm-tip">공개할 카드 1장을 고르세요</span>`;
           meBox.querySelectorAll('[data-rev]').forEach((b) => {
             b.onclick = () => { sfx.tap(); hsSubmit({ type: 'reveal', idx: Number(b.dataset.rev) }); };
           });
         } else {
-          meBox.innerHTML = `<span class="hm-lab">내 카드</span><div class="hm-hand">${mine.map((c, i) => hsCard(c, 'big' + (i === myRev ? ' up' : ''))).join('')}</div>
+          meBox.innerHTML = `<span class="hm-lab">내 카드</span><div class="hm-hand">${mine.slice(0, 9).map((c, i) => hsCard(c, 'big' + (i === myRev ? ' up' : ''))).join('')}
+            ${mine.length > 9 ? `<span class="hscard big more">+${mine.length - 9}</span>` : ''}</div>
             <span class="hm-tip">공개 완료 · 다른 사람을 기다립니다</span>`;
         }
       } else if (mine.length && !v.spec) {
         const sum = mine.reduce((a, b) => a + b, 0);
-        meBox.innerHTML = `<span class="hm-lab">내 카드</span><div class="hm-hand">${mine.map((c) => hsCard(c, 'big')).join('')}</div>
+        meBox.innerHTML = `<span class="hm-lab">내 카드</span><div class="hm-hand">${mine.slice(0, 9).map((c) => hsCard(c, 'big')).join('')}
+          ${mine.length > 9 ? `<span class="hscard big more">+${mine.length - 9}</span>` : ''}</div>
           <span class="hm-sum">합 ${sum}${v.limit != null ? ` / 한계 ${v.limit}` : ''}${myRow && myRow.bust ? ' · 초과' : ''}</span>`;
       } else {
         meBox.innerHTML = '';
