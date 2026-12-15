@@ -2884,3 +2884,91 @@ body[data-screen='scHome'] .toast{bottom:118px}
 @media (max-width:640px){ body[data-screen='scHome'] .toast{bottom:150px} }
 .home-body{height:clamp(300px,54vh,440px)}
 @media (max-width:1080px){ .home-body{height:auto} }
+
+/* =========================================================
+   a39 — 보스 자금 배율 · 업적 장식(테두리) · 방 초대
+   ========================================================= */
+
+/* 보스전 단계 — 입장료 / 보스 자금 두 칸 */
+.bs-money{font-size:11.5px;font-weight:900;color:#ffc7a6;text-align:right;white-space:nowrap}
+.bs-money small{display:block;font-size:8px;font-weight:800;color:var(--dim)}
+.bs-mult{
+  display:inline-block;font-style:normal;font-size:8.5px;font-weight:900;line-height:1.35;
+  color:#2a0d05;background:linear-gradient(160deg,#ffd27a,#ff9a5c);
+  padding:0 6px;border-radius:999px;margin-left:3px;white-space:nowrap;vertical-align:1px;
+}
+@media (max-width:470px){
+  .bs-fee,.bs-money{font-size:10.5px}
+  .bs-money small{font-size:7.5px}
+  .bs-mult{font-size:7.5px;padding:0 5px}
+}
+
+/* 프로필 테두리 — 업적으로 여는 장식 (좌석·랭킹·꾸미기 공통) */
+.f1{box-shadow:inset 0 0 0 2px #c08a55}
+.f2{box-shadow:inset 0 0 0 2px #c9d3de}
+.f3{box-shadow:inset 0 0 0 2px #e9c05f}
+.f4{box-shadow:inset 0 0 0 2px #a17ce8}
+.f5{box-shadow:inset 0 0 0 2px #e0553f,0 0 8px rgba(224,85,63,.4)}
+.f6{box-shadow:inset 0 0 0 2px #ffffff9c;background:conic-gradient(from 210deg,#ff8ab5,#ffd36e,#8ff0b6,#7ec8ff,#c9a2ff,#ff8ab5)}
+.f7{box-shadow:inset 0 0 0 2px #5fe0b0,0 0 9px rgba(95,224,176,.45);background:radial-gradient(circle at 32% 26%,#123f31,#07120f)}
+.f8{box-shadow:inset 0 0 0 2px #8d99a3,0 0 0 3px rgba(20,30,26,.75)}
+
+/* 방 초대 — 어느 화면에서든 뜨는 초대 배너 */
+.invitebar{
+  position:fixed;left:50%;bottom:76px;transform:translateX(-50%);
+  z-index:120;display:flex;align-items:center;gap:10px;flex-wrap:wrap;
+  width:min(430px,calc(100vw - 20px));padding:10px 12px;border-radius:14px;
+  background:linear-gradient(120deg,rgba(242,214,139,.2),rgba(10,28,20,.97) 55%);
+  border:1px solid rgba(242,214,139,.5);color:#ffe9b8;
+  box-shadow:0 14px 34px rgba(0,0,0,.55);
+}
+.invitebar[hidden]{display:none}
+.invitebar.done{border-color:rgba(110,235,170,.55);background:linear-gradient(120deg,rgba(80,220,150,.2),rgba(10,28,20,.97) 55%);color:#c6ffe1}
+.iv-txt{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1 1 180px}
+.iv-txt b{font-size:12.5px;font-weight:900;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.iv-txt span{font-size:10.5px;font-weight:700;color:#a9c4b6;line-height:1.4}
+.iv-btns{display:flex;gap:6px;flex:0 0 auto;margin-left:auto}
+.iv-btns button{
+  border:0;border-radius:999px;padding:8px 13px;font-size:11.5px;font-weight:900;cursor:pointer;
+}
+.iv-go{background:linear-gradient(160deg,#8ff0b6,#3fbe80);color:#04240f}
+.iv-no{background:rgba(255,255,255,.1);color:#d7e6dd;border:1px solid rgba(255,255,255,.18)}
+.iv-no:hover{background:rgba(255,255,255,.18)}
+body[data-screen='scHome'] .invitebar{bottom:178px}
+
+/* 친구 초대 목록 */
+.inv-room{
+  display:flex;align-items:center;gap:9px;padding:10px 12px;border-radius:12px;margin-bottom:8px;
+  background:rgba(242,214,139,.1);border:1px solid rgba(242,214,139,.34);
+}
+.inv-room .ir-ico{font-size:17px}
+.inv-room .ir-txt{display:flex;flex-direction:column;gap:1px;min-width:0}
+.inv-room .ir-txt b{font-size:12.5px;font-weight:900;color:#ffe9b8;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.inv-room .ir-txt span{font-size:10px;font-weight:700;color:#9dbcb0}
+.inv-row{
+  display:flex;align-items:center;gap:9px;padding:8px 10px;border-radius:11px;margin-bottom:5px;
+  background:rgba(255,255,255,.045);border:1px solid rgba(255,255,255,.09);
+}
+.inv-row .rk-av{width:28px;height:28px;font-size:16px;border-radius:9px}
+.inv-who{display:flex;flex-direction:column;gap:1px;min-width:0;flex:1}
+.inv-who b{font-size:12px;font-weight:900;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.inv-who i{font-style:normal;font-size:9.5px;font-weight:800;color:#8aa79b}
+.inv-who i.on{color:#8ff0b6}
+.inv-send{
+  flex:0 0 auto;border:0;border-radius:999px;padding:7px 13px;font-size:11px;font-weight:900;cursor:pointer;
+  background:linear-gradient(160deg,#ffd27a,#e5a24a);color:#2a0d05;
+}
+.inv-send:disabled{background:rgba(255,255,255,.1);color:#7c978a;cursor:not-allowed}
+.inv-send.sent{background:rgba(80,220,150,.18);color:#c6ffe1}
+
+/* 초대 배너가 떠 있는 동안에는 토스트가 배너를 가리지 않게 위로 */
+body.has-invite .toast{bottom:258px}
+body[data-screen='scHome'].has-invite .toast{bottom:258px}
+
+/* 게임 상단바가 좁은 화면에서 넘치지 않게 — 초대는 아이콘만, 버튼 여백을 줄인다 */
+@media (max-width:470px){
+  #gInvite{width:28px;min-width:28px;padding:0;font-size:0;display:inline-flex;align-items:center;justify-content:center}
+  #gInvite::before{content:'👥';font-size:12px;line-height:1}
+  .gbar-right .ghostbtn{padding:0 6px;font-size:10.5px}
+  .gbar-right{gap:4px}
+}

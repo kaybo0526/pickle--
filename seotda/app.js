@@ -30,14 +30,22 @@
   const Store = window.AccountKit.openShared({ minPw: 4 });
   let ACC = null;
   let WKEY = WKEY_LEGACY;
-  const DEF = { nick: '', chips: 20000, bank: 0, wins: 0, losses: 0, draws: 0, muted: false, mode: 2, aiCount: 2, usedCoupons: [], aiRoster: [], aiSent: 0, aiRating: 1000, aiHist: [], recentAi: [], stats: null, tutoSeen: false, chatOpen: null,
-    cos: { av: 'a0', fr: 'f0', ti: '' }, achAt: {}, prog: { boss: [], rescue: false, rescueAt: 0 },
+  /* 보스전 단계 수 — normProg 가 BOSS_STAGES 보다 먼저 돌기 때문에 숫자만 먼저 둔다 */
+  const BOSS_MAX_LV = 6;
+  const DEF = { nick: '', chips: 20000, bank: 0, cap0: 20000, wins: 0, losses: 0, draws: 0, muted: false, mode: 2, aiCount: 2, usedCoupons: [], aiRoster: [], aiSent: 0, aiRating: 1000, aiHist: [], recentAi: [], stats: null, tutoSeen: false, chatOpen: null,
+    cos: { av: 'a0', fr: 'f0', ti: '' }, achAt: {}, prog: { boss: [], rescue: false, rescueAt: 0, ver: 2 },
     day: { d: '', a: 0 }, friends: [], frIn: [], frOut: [] };
   let W = loadWallet();
   /* 전적의 기준은 stats — 예전 승·패 카운터는 통계와 같은 숫자로 맞춰 둔다 */
   function applyWalletState() {
     if (!W.stats) W.stats = normStats(null, W);
     W.wins = W.stats.wins; W.losses = W.stats.losses; W.draws = W.stats.draws;
+    /* 기준 자본이 없는 지갑(예전 버전·새 계정) — 지금 가진 자산에서 출발한다.
+       금액을 순위표에 쓰지 않고 배율만 쓰기 위한 분모다. */
+    if (!Number.isFinite(Number(W.cap0)) || Number(W.cap0) <= 0) {
+      W.cap0 = Math.max(20000, Math.max(0, Math.round(W.chips)) + Math.max(0, Math.round(Number(W.bank) || 0)));
+      try { saveWallet(); } catch (e) { /* ignore */ }
+    }
   }
   applyWalletState();
 
@@ -120,10 +128,15 @@
   }
   function normProg(raw) {
     const p = raw && typeof raw === 'object' ? raw : {};
-    const boss = Array.isArray(p.boss)
-      ? [...new Set(p.boss.map((n) => Number(n)).filter((n) => n >= 1 && n <= 5))].sort((a, b) => a - b)
-      : [];
-    return { boss, rescue: !!p.rescue, rescueAt: Number(p.rescueAt) || 0 };
+    /* 예전 단계표(a38)는 5단계가 곧 100만 쩐 최종 보스였다.
+       새 단계표는 4단계 40만 · 5단계 70만 · 6단계 100만이므로
+       단계표를 모르는 예전 저장(ver 없음)의 5 는 6 으로 옮겨 기록을 보존한다 */
+    const legacy = !p.ver;
+    let levels = Array.isArray(p.boss) ? p.boss.map((n) => Number(n)) : [];
+    levels = levels.filter((n) => n >= 1 && n <= BOSS_MAX_LV + (legacy ? 1 : 0));
+    if (legacy) levels = levels.map((n) => (n === 5 ? 6 : n));
+    const boss = [...new Set(levels.filter((n) => n >= 1 && n <= BOSS_MAX_LV))].sort((a, b) => a - b);
+    return { boss, rescue: !!p.rescue, rescueAt: Number(p.rescueAt) || 0, ver: 2 };
   }
   function normDay(raw) {
     const d = raw && typeof raw === 'object' ? raw : {};
@@ -138,6 +151,8 @@
       nick: typeof s.nick === 'string' ? s.nick : '',
       chips: Number.isFinite(s.chips) ? s.chips : DEF.chips,
       bank: Number.isFinite(s.bank) ? Math.max(0, Math.round(s.bank)) : 0,
+      /* 계정 기준 자본 — 전체 순위 배율의 분모. 없으면(예전 저장) 지금 자산으로 잡는다 */
+      cap0: Number.isFinite(s.cap0) && s.cap0 > 0 ? Math.round(s.cap0) : null,
       wins: s.wins | 0, losses: s.losses | 0, draws: s.draws | 0,
       muted: !!s.muted,
       mode: s.mode === 3 ? 3 : 2,
@@ -977,6 +992,8 @@
     }
     W.usedCoupons.push(code);
     W.chips += c.chips;
+    /* 쿠폰으로 늘어난 몫은 플레이 성과가 아니다 — 기준 자본에 넣어 배율이 부풀지 않게 한다 */
+    if (c.chips > 0) W.cap0 = Math.max(1, Math.round(Number(W.cap0) || 0)) + c.chips;
     saveWallet();
     if (inp) inp.value = '';
     renderHome();
@@ -1688,6 +1705,8 @@
     }
     const gh = $('#gHost');
     if (gh) gh.hidden = !isHost();
+    const gi = $('#gInvite');
+    if (gi) gi.hidden = !inRoomNow();
     placeChatDock();
     $('#gSound').textContent = W.muted ? '🔇' : '🔊';
     setNetPill($('#gNet'), Net.status);
@@ -2084,6 +2103,8 @@
 
   /* =========================================================
      a38 — 오늘 기준 자산 · 랭킹 · 꾸미기 · 업적 · 친구
+     a39 — 업적 30종 · 보스 6단계(40만 1.5배 / 70만·100만 2배) · 방 친구 초대
+           · 순위는 금액 대신 배율(오늘 = 손 쩐 / 오늘 첫 손 쩐, 전체 = 손+통장 / 계정 기준 자본)
      ========================================================= */
 
   /* ---- 오늘 기준 자산 (그날 첫 기록) ---- */
@@ -2093,19 +2114,20 @@
     return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
   }
   function myAssets() { return Math.max(0, Math.round(W.chips)) + bankVal(); }
+  /** 오늘 기준금 — 오늘 첫 기록 때 '손에 들고 있던 쩐'. 오늘 순위는 이 금액 대비 배율/상승률 */
   function dayBase() {
     const k = dayKey();
     if (!W.day || W.day.d !== k) {
-      W.day = { d: k, a: myAssets() };
+      W.day = { d: k, a: Math.max(0, Math.round(W.chips)) };
       saveWallet();
     }
     return W.day;
   }
   function todayProfit() {
     const d = dayBase();
-    const total = myAssets();
+    const total = Math.max(0, Math.round(W.chips));
     const base = Math.max(0, Math.round(Number(d.a) || 0));
-    return { pct: base > 0 ? ((total - base) / base) * 100 : null, total, base };
+    return { pct: base > 0 ? ((total - base) / base) * 100 : null, total, base, mult: base > 0 ? total / base : null };
   }
   function fmtPct(pct) {
     if (pct == null || !Number.isFinite(pct)) return '—';
@@ -2117,14 +2139,38 @@
     return (total / base).toFixed(2) + '배';
   }
 
-  /* ---- 보스 단계 진행 ---- */
+  /* ---- 보스 단계 진행 ----
+     mult = 보스가 들고 나오는 자금 배율. 입장료의 1배 / 1.5배 / 2배. */
   const BOSS_STAGES = [
-    { lv: 1, fee: 20000, label: '첫 관문', skill: 0.86, note: '기본기를 갖춘 문지기' },
-    { lv: 2, fee: 50000, label: '중간 문턱', skill: 0.92, note: '베팅 심리가 들어온 상대' },
-    { lv: 3, fee: 150000, label: '고수', skill: 0.96, note: '공개패 위협을 읽는 고수' },
-    { lv: 4, fee: 400000, label: '타짜', skill: 0.99, note: '거의 최고 실력의 타짜' },
-    { lv: 5, fee: 1000000, label: '최종 보스', skill: 1, note: '실력 1.00 · 최종 보스' },
+    { lv: 1, fee: 20000, mult: 1, label: '첫 관문', skill: 0.86, note: '기본기를 갖춘 문지기' },
+    { lv: 2, fee: 50000, mult: 1, label: '중간 문턱', skill: 0.92, note: '베팅 심리가 들어온 상대' },
+    { lv: 3, fee: 150000, mult: 1, label: '고수', skill: 0.96, note: '공개패 위협을 읽는 고수' },
+    { lv: 4, fee: 400000, mult: 1.5, label: '타짜', skill: 0.99, note: '거의 최고 실력의 타짜' },
+    { lv: 5, fee: 700000, mult: 2, label: '괴수', skill: 1, note: '단두대의 괴수' },
+    { lv: 6, fee: 1000000, mult: 2, label: '최종 보스', skill: 1, note: '최종 보스 · 여기까지 오면 끝' },
   ];
+  /** 보스가 들고 앉는 쩐 — 입장료 × 배율 */
+  function bossChipsOf(stage) {
+    const fee = Math.max(0, Math.round(Number(stage && stage.fee) || 0));
+    const mult = Math.max(1, Number(stage && stage.mult) || 1);
+    return Math.round((fee * mult) / 100) * 100;
+  }
+  /** 배율 배지 글자 — 1배는 표시하지 않는다 */
+  function bossMultTag(mult) {
+    const m = Number(mult) || 1;
+    if (m <= 1) return '';
+    return (Number.isInteger(m) ? String(m) : m.toFixed(1)) + '배';
+  }
+  /** 카드용 짧은 금액 — 20,000 → 2만 · 1,400,000 → 140만 */
+  function fmtShort(n) {
+    const v = Math.max(0, Math.round(Number(n) || 0));
+    if (v >= 100000000) return String(Math.round(v / 100000000)) + '억';
+    if (v >= 10000) {
+      const man = v / 10000;
+      return (Number.isInteger(man) ? String(man) : man.toFixed(1)) + '만';
+    }
+    return fmt(v);
+  }
   function progOf() { if (!W.prog) W.prog = normProg(null); return W.prog; }
   function bossCleared() { return progOf().boss; }
   function bossBestStage() { const b = bossCleared(); return b.length ? Math.max(...b) : 0; }
@@ -2141,6 +2187,10 @@
     { id: 'a5', e: '🃏', name: '광대', req: 'gwang38' },
     { id: 'a6', e: '🔥', name: '불꽃', req: 'streak5' },
     { id: 'a7', e: '👑', name: '왕관', req: 'bossAll' },
+    { id: 'a8', e: '🦁', name: '사자', req: 'win30' },
+    { id: 'a9', e: '💀', name: '해골', req: 'streak7' },
+    { id: 'a10', e: '👽', name: '외계인', req: 'play100' },
+    { id: 'a11', e: '🎩', name: '신사', req: 'rich10m' },
   ];
   const FRAMES = [
     { id: 'f0', name: '기본', free: true },
@@ -2150,6 +2200,8 @@
     { id: 'f4', name: '보랏빛', req: 'gusa' },
     { id: 'f5', name: '핏빛', req: 'boss4' },
     { id: 'f6', name: '무지개', req: 'bossAll' },
+    { id: 'f7', name: '용비늘', req: 'boss5' },
+    { id: 'f8', name: '무쇠', req: 'play50' },
   ];
   const TITLES = [
     { id: '', name: '없음', free: true },
@@ -2160,7 +2212,17 @@
     { id: 't5', name: '보스 헌터', req: 'boss3' },
     { id: 't6', name: '정상', req: 'bossAll' },
     { id: 't7', name: '살아난 자', req: 'rescue' },
+    { id: 't8', name: '열 번의 승리', req: 'win10' },
+    { id: 't9', name: '족보 장인', req: 'mid10' },
+    { id: 't10', name: '큰손', req: 'bigwin' },
+    { id: 't11', name: '판을 뒤집은 자', req: 'gusawin' },
+    { id: 't12', name: '멋쟁이', req: 'dressup' },
+    { id: 't13', name: '최종 격파자', req: 'boss6' },
+    { id: 't14', name: '첫 관문', req: 'boss1' },
   ];
+
+  /* 중간 특수 족보 — 알리·독사·구붥·장붥·장사·세륙 */
+  const MID_HANDS = ['알리', '독사', '구붥', '장붥', '장사', '세륙'];
 
   /* ---- 업적 ---- */
   function achVal(id) {
@@ -2169,42 +2231,70 @@
     const bn = st.byName || {};
     switch (id) {
       case 'win1': return st.wins;
-      case 'play10': case 'play50': return st.played;
-      case 'streak3': case 'streak5': return st.bestStreak;
+      case 'play10': case 'play50': case 'play100': return st.played;
+      case 'win10': case 'win30': return st.wins;
+      case 'streak3': case 'streak5': case 'streak7': return st.bestStreak;
       case 'gwang38': return bn['38광땡'] || 0;
+      case 'gwang18': return (bn['13광땡'] || 0) + (bn['18광땡'] || 0);
       case 'ttaeng': return bn['장땡'] || 0;
+      case 'mid10': return MID_HANDS.reduce((s, n) => s + (bn[n] || 0), 0);
       case 'jabi': return sp.jabiWin || 0;
       case 'amhaeng': return sp.amhaengWin || 0;
       case 'gusa': return sp.gusa || 0;
+      case 'gusawin': return sp.gusaWin || 0;
       case 'foldwin': return st.byFoldWins || 0;
+      case 'bigwin': return st.maxWin || 0;
       case 'rich1m': return myAssets() >= 1000000 ? 1 : 0;
-      case 'boss1': case 'boss2': case 'boss3': case 'boss4': case 'boss5':
+      case 'rich10m': return myAssets() >= 10000000 ? 1 : 0;
+      case 'dressup': return dressupDone() ? 1 : 0;
+      case 'boss1': case 'boss2': case 'boss3': case 'boss4': case 'boss5': case 'boss6':
         return bossCleared().indexOf(Number(id.slice(4))) >= 0 ? 1 : 0;
       case 'bossAll': return bossCleared().length >= BOSS_STAGES.length ? 1 : 0;
       case 'rescue': return progOf().rescue ? 1 : 0;
       default: return 0;
     }
   }
+  /* 업적으로 연 장식(자유 해금이 아닌 것)을 하나라도 장착했는가 */
+  function dressupDone() {
+    const c = cosOf();
+    const items = [
+      AVATARS.find((a) => a.id === c.av),
+      FRAMES.find((f) => f.id === c.fr),
+      TITLES.find((t) => t.id === c.ti),
+    ];
+    return items.some((it) => !!(it && it.req && !it.free));
+  }
   const ACH = [
     { id: 'win1', ic: '🥇', name: '첫 승리', desc: '한 판을 이깁니다', goal: 1, reward: '칭호 「첫 승」 · 아바타 호랑이' },
     { id: 'play10', ic: '🎴', name: '10판 플레이', desc: '모든 모드 합쳐 10판', goal: 10, reward: '테두리 청동 · 아바타 여우' },
-    { id: 'play50', ic: '🎯', name: '50판 플레이', desc: '모든 모드 합쳐 50판', goal: 50, reward: '명예의 전당' },
+    { id: 'play50', ic: '🎯', name: '50판 플레이', desc: '모든 모드 합쳐 50판', goal: 50, reward: '테두리 무쇠' },
+    { id: 'play100', ic: '🏅', name: '100판 플레이', desc: '모든 모드 합쳐 100판', goal: 100, reward: '아바타 외계인' },
+    { id: 'win10', ic: '✌️', name: '10승', desc: '누적 10승', goal: 10, reward: '칭호 「열 번의 승리」' },
+    { id: 'win30', ic: '🏆', name: '30승', desc: '누적 30승', goal: 30, reward: '아바타 사자' },
     { id: 'streak3', ic: '⚡', name: '3연승', desc: '3판 연속 승리', goal: 3, reward: '테두리 황금 · 아바타 악마' },
     { id: 'streak5', ic: '🔥', name: '5연승', desc: '5판 연속 승리', goal: 5, reward: '칭호 「연승의 화신」 · 아바타 불꽃' },
+    { id: 'streak7', ic: '🚀', name: '7연승', desc: '7판 연속 승리', goal: 7, reward: '아바타 해골' },
     { id: 'gwang38', ic: '🌟', name: '38광땡 승리', desc: '38광땡으로 한 판 승리', goal: 1, reward: '아바타 광대 · 칭호 「광땡 사냥꾼」' },
+    { id: 'gwang18', ic: '💫', name: '1·3 · 1·8 광땡 승리', desc: '13광땡이나 18광땡으로 한 판 승리', goal: 1, reward: '기록 장식' },
     { id: 'ttaeng', ic: '💎', name: '장땡 승리', desc: '장땡으로 한 판 승리', goal: 1, reward: '테두리 은빛' },
+    { id: 'mid10', ic: '🃏', name: '특수 족보 10승', desc: '알리·독사·구붥·장붥·장사·세륙으로 10승', goal: 10, reward: '칭호 「족보 장인」' },
     { id: 'jabi', ic: '🪝', name: '땡잡이 적중', desc: '땡잡이로 땡을 잡아 이깁니다', goal: 1, reward: '기록 장식' },
     { id: 'amhaeng', ic: '🕵️', name: '암행어사 적중', desc: '암행어사로 광땡을 잡아 이깁니다', goal: 1, reward: '기록 장식' },
     { id: 'gusa', ic: '🔄', name: '구사 뒤집기', desc: '구사로 판을 재경기로 넘깁니다', goal: 1, reward: '테두리 보랏빛 · 칭호 「구사 명인」' },
+    { id: 'gusawin', ic: '♻️', name: '재경기 승리', desc: '구사·멍텅구리 구사로 엎은 판을 이깁니다', goal: 1, reward: '칭호 「판을 뒤집은 자」' },
     { id: 'foldwin', ic: '🤝', name: '기권승 5회', desc: '모두 다이해서 이기는 판 5번', goal: 5, reward: '기록 장식' },
+    { id: 'bigwin', ic: '💥', name: '한 판 대박', desc: '한 판에 500,000쩐 넘게 땁니다', goal: 500000, reward: '칭호 「큰손」' },
     { id: 'rich1m', ic: '💰', name: '100만 쩐', desc: '손+통장 합쳐 100만 쩐', goal: 1, reward: '기록 장식' },
-    { id: 'boss1', ic: '①', name: '1단계 보스 클리어', desc: '입장료 20,000쩐 · 첫 관문', goal: 1, reward: '아바타 용 준비' },
+    { id: 'rich10m', ic: '🏦', name: '1,000만 쩐', desc: '손+통장 합쳐 1,000만 쩐', goal: 1, reward: '아바타 신사' },
+    { id: 'boss1', ic: '①', name: '1단계 보스 클리어', desc: '입장료 20,000쩐 · 첫 관문', goal: 1, reward: '칭호 「첫 관문」' },
     { id: 'boss2', ic: '②', name: '2단계 보스 클리어', desc: '입장료 50,000쩐', goal: 1, reward: '아바타 용' },
     { id: 'boss3', ic: '③', name: '3단계 보스 클리어', desc: '입장료 150,000쩐', goal: 1, reward: '칭호 「보스 헌터」' },
-    { id: 'boss4', ic: '④', name: '4단계 보스 클리어', desc: '입장료 400,000쩐', goal: 1, reward: '테두리 핏빛' },
-    { id: 'boss5', ic: '⑤', name: '5단계 최종 보스 클리어', desc: '입장료 1,000,000쩐', goal: 1, reward: '최종 보스 격파 기록' },
-    { id: 'bossAll', ic: '🏆', name: '보스 올클리어', desc: '1~5단계 보스를 모두 격파', goal: 1, reward: '아바타 왕관 · 테두리 무지개 · 칭호 「정상」' },
-    { id: 'rescue', ic: '🪂', name: '최종 문턱 구제', desc: '5단계 보스에게 한 번 넘어지면 열립니다', goal: 1, reward: '칭호 「살아난 자」 · 100만 쩐 지급' },
+    { id: 'boss4', ic: '④', name: '4단계 보스 클리어', desc: '입장료 400,000쩐 · 보스 자금 1.5배', goal: 1, reward: '테두리 핏빛' },
+    { id: 'boss5', ic: '⑤', name: '5단계 보스 클리어', desc: '입장료 700,000쩐 · 보스 자금 2배', goal: 1, reward: '테두리 용비늘' },
+    { id: 'boss6', ic: '⑥', name: '6단계 최종 보스 클리어', desc: '입장료 1,000,000쩐 · 보스 자금 2배', goal: 1, reward: '칭호 「최종 격파자」' },
+    { id: 'bossAll', ic: '🏆', name: '보스 올클리어', desc: '1~6단계 보스를 모두 격파', goal: 1, reward: '아바타 왕관 · 테두리 무지개 · 칭호 「정상」' },
+    { id: 'rescue', ic: '🪂', name: '최종 문턱 구제', desc: '6단계 보스에게 한 번 넘어지면 열립니다', goal: 1, reward: '칭호 「살아난 자」 · 100만 쩐 지급' },
+    { id: 'dressup', ic: '🎩', name: '꾸미기 장착', desc: '업적으로 연 아바타·테두리·칭호를 장착', goal: 1, reward: '칭호 「멋쟁이」' },
   ];
   function achList() {
     return ACH.map((a) => {
@@ -2266,21 +2356,61 @@
     return cosInfo(null);
   }
 
-  /* ---- 리더보드(랭킹) ---- */
+  /* ---- 리더보드(랭킹) ----
+     전체 순위는 금액을 싣지 않는다 — 계정 기준 자본(시작 자본 + 쿠폰·충전·구제금) 대비 배율로만 줄을 세운다.
+     남의 기록에는 배율(mult)과 오늘 손익 퍼센트(dpct)만 나가고, 보유 쩐은 어느 화면에도 드러나지 않는다. */
   let rkTab = 'today';
+  /** 계정 기준 자본 — 처음 만든 자본(20,000) + 플레이 밖에서 늘어난 몫(쿠폰·충전·구제) */
+  function capBase() {
+    const v = Math.round(Number(Wcap()) || 0);
+    return v > 0 ? v : 20000;
+  }
+  const Wcap = () => (W ? W.cap0 : 0);
+  /** 자본 배율 — 손+통장 ÷ 기준 자본 */
+  function capMult(total) {
+    const base = capBase();
+    const t = Math.max(0, Math.round(Number(total) || 0));
+    return base > 0 ? t / base : 0;
+  }
+  /** 배율 표기 — 1.85배 · 250배 · 2,400배 */
+  function fmtMultBadge(mult) {
+    const m = Number(mult);
+    if (!Number.isFinite(m) || m <= 0) return '—';
+    if (m >= 100) return fmt(Math.round(m)) + '배';
+    return (Math.abs(m - Math.round(m)) < 0.005 && m < 10 ? String(Math.round(m)) : m.toFixed(2)) + '배';
+  }
+  /** 상승률 표기 — 큰 수는 천%·만% 로 줄여 칸을 넘지 않게 */
+  function fmtPctShort(pct) {
+    const p = Number(pct);
+    if (!Number.isFinite(p)) return '—';
+    const a = Math.abs(p);
+    const s = p > 0 ? '+' : p < 0 ? '-' : '';
+    if (a >= 100000) return s + fmt(Math.round(a / 10000)) + '만%';
+    if (a >= 10000) return s + fmt(Math.round(a / 1000)) + '천%';
+    return s + a.toFixed(1) + '%';
+  }
+
   function recFromWallet(id, nick, w) {
     const st = w && w.stats && typeof w.stats === 'object' ? w.stats : {};
     const bn = st.byName && typeof st.byName === 'object' ? st.byName : {};
     const sp = st.special && typeof st.special === 'object' ? st.special : {};
     const prog = w && w.prog && typeof w.prog === 'object' ? w.prog : {};
-    const bossArr = Array.isArray(prog.boss) ? prog.boss.filter((n) => Number(n) >= 1 && Number(n) <= 5) : [];
+    const bossArr = Array.isArray(prog.boss) ? prog.boss.filter((n) => Number(n) >= 1 && Number(n) <= BOSS_MAX_LV) : [];
     const day = w && w.day && typeof w.day === 'object' ? w.day : {};
     const cos = w && w.cos && typeof w.cos === 'object' ? w.cos : {};
     const chips = Math.max(0, Math.round(Number(w && w.chips) || 0));
     const bank = Math.max(0, Math.round(Number(w && w.bank) || 0));
+    const cap0 = Math.max(1, Math.round(Number(w && w.cap0) || 20000));
+    const total = chips + bank;
+    const base = Math.max(0, Math.round(Number(day.a) || 0));
+    const sameDay = !day.d || day.d === dayKey();
     return {
-      id, nick, chips, bank, total: chips + bank,
-      base: Math.max(0, Math.round(Number(day.a) || 0)), day: String(day.d || ''),
+      id, nick, chips, bank, total,
+      base, day: String(day.d || ''),
+      cap0, mult: total / cap0,
+      /* 오늘 순위 — 오늘 첫 기록 때 손에 들고 있던 쩐 대비 */
+      dpct: base > 0 && sameDay ? ((chips - base) / base) * 100 : null,
+      dmult: base > 0 && sameDay ? chips / base : null,
       av: cos.av || 'a0', fr: cos.fr || 'f0', ti: cos.ti || '',
       title: titleName(cos.ti || ''),
       played: Math.max(0, Math.round(Number(st.played) || 0)),
@@ -2302,10 +2432,16 @@
     const st = statsOf();
     const c = cosOf();
     const d = dayBase();
+    const total = myAssets();
+    const base = Math.max(0, Math.round(d.a || 0));
+    const hand = Math.max(0, Math.round(W.chips));
+    /* 공개 기록에는 금액을 넣지 않는다 — 배율과 퍼센트만 */
     return {
       nick: W.nick || '',
-      chips: Math.max(0, Math.round(W.chips)), bank: bankVal(), total: myAssets(),
-      base: Math.max(0, Math.round(d.a || 0)), day: d.d,
+      mult: Math.round(capMult(total) * 100) / 100,
+      dpct: base > 0 ? Math.round(((hand - base) / base) * 1000) / 10 : null,
+      dmult: base > 0 ? Math.round((hand / base) * 100) / 100 : null,
+      day: d.d,
       av: c.av, fr: c.fr, ti: c.ti, title: titleName(c.ti),
       played: st.played, wins: st.wins, losses: st.losses, draws: st.draws,
       bestStreak: st.bestStreak, maxWin: st.maxWin,
@@ -2353,21 +2489,41 @@
     list.forEach((r) => {
       r.online = r._src === 'me' ? true : online.has(String(r.nick).trim().toLowerCase());
       r.mine = r._src === 'me';
+      r.sameDay = !r.day || r.day === k;
       const base = Number(r.base) || 0;
       const total = Number(r.total) || 0;
-      r.sameDay = !r.day || r.day === k;
-      r.pct = base > 0 && r.sameDay ? ((total - base) / base) * 100 : null;
-      r.abs = total - base;
+      if (r._src === 'me' || r._src === 'local') {
+        /* 내 기기 기록 — 금액을 알고 있으니 배율·퍼센트를 직접 계산한다 */
+        r.mult = capMult(total);
+        r.dmult = base > 0 ? (Number(r.chips) || 0) / base : null;
+        r.pct = base > 0 && r.sameDay ? (((Number(r.chips) || 0) - base) / base) * 100 : null;
+        r.abs = (Number(r.chips) || 0) - base;
+      } else {
+        /* 남의 기록 — 서버에 올라온 배율·퍼센트만 쓴다(금액은 받지 않는다) */
+        const m = Number(r.mult);
+        r.mult = Number.isFinite(m) && m > 0 ? m : null;
+        const dm = Number(r.dmult);
+        r.dmult = r.sameDay && Number.isFinite(dm) && r.dmult != null ? dm : null;
+        const dp = Number(r.dpct);
+        r.pct = r.sameDay && Number.isFinite(dp) && r.dpct != null ? dp : null;
+        r.abs = 0;
+      }
     });
     if (rkTab === 'today') {
       list.sort((a, b) => {
-        if (a.pct == null && b.pct == null) return (b.abs || 0) - (a.abs || 0);
+        if (a.pct == null && b.pct == null) return (b.mult || 0) - (a.mult || 0);
         if (a.pct == null) return 1;
         if (b.pct == null) return -1;
         return b.pct - a.pct;
       });
     } else {
-      list.sort((a, b) => (Number(b.total) || 0) - (Number(a.total) || 0));
+      /* 전체 순위 — 금액이 아니라 자본 배율 순 */
+      list.sort((a, b) => {
+        if (a.mult == null && b.mult == null) return String(a.nick).localeCompare(String(b.nick), 'ko');
+        if (a.mult == null) return 1;
+        if (b.mult == null) return -1;
+        return b.mult - a.mult;
+      });
     }
     return list;
   }
@@ -2376,14 +2532,18 @@
     if (!ul) return;
     const rows = rankRows();
     const colEl = $('#rkColVal');
-    if (colEl) colEl.textContent = rkTab === 'today' ? '오늘 손익' : '총 자산';
+    if (colEl) colEl.textContent = rkTab === 'today' ? '오늘 손익' : '자본 배율';
     const sub = $('#rkSub');
-    if (sub) sub.textContent = `${rows.length}명 집계 · ${rkTab === 'today' ? '오늘 첫 기록 대비' : '손+통장'}`;
+    if (sub) {
+      sub.textContent = rkTab === 'today'
+        ? `${rows.length}명 집계 · 오늘 첫 손 쩐 대비 (금액 비공개)`
+        : `${rows.length}명 집계 · 손+통장 배율 · 금액 비공개`;
+    }
     ul.innerHTML = rows.slice(0, 40).map((r, i) => {
       const info = cosInfo({ av: r.av, fr: r.fr, ti: r.ti });
       const val = rkTab === 'today'
-        ? `<b class="${r.pct > 0 ? 'up' : r.pct < 0 ? 'down' : ''}">${fmtPct(r.pct)}</b><small>${r.base ? fmtMult(Number(r.total) || 0, Number(r.base) || 0) : '신규'}</small>`
-        : `<b>${fmt(Number(r.total) || 0)}</b><small>쩐</small>`;
+        ? `<b class="${r.pct > 0 ? 'up' : r.pct < 0 ? 'down' : ''}">${fmtPct(r.pct)}</b><small>${r.dmult ? fmtMultBadge(r.dmult) : '신규'}</small>`
+        : `<b class="${r.mult && r.mult > 1 ? 'up' : r.mult && r.mult < 1 ? 'down' : ''}">${fmtMultBadge(r.mult)}</b><small>${r.mult ? fmtPctShort((r.mult - 1) * 100) : '기록 없음'}</small>`;
       return `<li class="rk-row${r.mine ? ' me' : ''}" data-id="${escapeHTML(String(r.id || ''))}" data-nick="${escapeHTML(r.nick)}" tabindex="0" role="button">
         <span class="rk-no">${i + 1}</span>
         <span class="rk-who">
@@ -2403,7 +2563,7 @@
   }
 
   /* ---- 남의(또는 내) 계정 통계 ---- */
-  function userStatsHTML(r) {
+  function userStatsHTML(r, mine) {
     const info = cosInfo({ av: r.av, fr: r.fr, ti: r.ti });
     const played = Number(r.played) || 0;
     const wins = Number(r.wins) || 0;
@@ -2411,10 +2571,17 @@
     const rate = wins + losses ? Math.round((wins / (wins + losses)) * 100) : 0;
     const total = Number(r.total) || 0;
     const base = Number(r.base) || 0;
-    const pct = r.pct != null ? r.pct : (base > 0 ? ((total - base) / base) * 100 : null);
+    const mult = Number(r.mult) || (mine ? capMult(total) : 0);
+    const hand = Number.isFinite(Number(r.chips)) ? Math.max(0, Math.round(Number(r.chips))) : total;
+    const pct = r.pct != null ? r.pct
+      : (base > 0 ? ((hand - base) / base) * 100 : (r.dpct != null ? Number(r.dpct) : null));
     const bossN = Number(r.bossCleared) || 0;
-    const bossTxt = bossN >= BOSS_STAGES.length ? '올클리어' : `${bossN}/5`;
+    const bossTxt = bossN >= BOSS_STAGES.length ? '올클리어' : `${bossN}/${BOSS_STAGES.length}`;
     const cell = (label, value, sub, cls) => `<div class="ucell"><span>${escapeHTML(label)}</span><b class="${cls || ''}">${value}</b>${sub ? `<i>${escapeHTML(sub)}</i>` : ''}</div>`;
+    /* 내 화면에서만 내 보유 쩐을 본다 — 남의 기록은 금액 없이 배율로만 */
+    const moneyCell = mine
+      ? cell('내 자산', fmt(total), '손+통장 · 쩐')
+      : cell('자본 배율', fmtMultBadge(mult), '계정 기준 자본 대비');
     return `
       <div class="uhero">
         <span class="rk-av ${info.frameCls}">${info.emoji}</span>
@@ -2427,8 +2594,8 @@
       <div class="ugrid">
         ${cell('총 판수', fmt(played) + '판')}
         ${cell('승률', rate + '%', `${fmt(wins)}승 ${fmt(losses)}패`)}
-        ${cell('총 자산', fmt(total), '손+통장 · 쩐')}
-        ${cell('오늘 손익', fmtPct(pct), base ? `기준 ${fmt(base)}쩐` : '기준 없음', pct > 0 ? 'up' : pct < 0 ? 'down' : '')}
+        ${moneyCell}
+        ${cell('오늘 손익', fmtPct(pct), mine && base ? `기준 ${fmt(base)}쩐` : '금액 비공개', pct > 0 ? 'up' : pct < 0 ? 'down' : '')}
         ${cell('최대 단일 수익', fmt(Math.max(0, Number(r.maxWin) || 0)), '한 판 최고')}
         ${cell('최다 연승', fmt(Number(r.bestStreak) || 0) + '연승')}
       </div>
@@ -2441,14 +2608,19 @@
         ${cell('구사 뒤집기', fmt(Number(r.gusa) || 0) + '회')}
         ${cell('보스전 클리어', bossTxt)}
       </div>
-      <p class="unote">통계는 그 계정이 자기 기기에서 만든 기록을 서버에 남긴 값입니다. 접속하지 않은 계정도 마지막으로 남긴 기록으로 순위에 오릅니다.</p>`;
+      <p class="unote">통계는 그 계정이 자기 기기에서 만든 기록을 서버에 남긴 값입니다. 접속하지 않은 계정도 마지막으로 남긴 기록으로 순위에 오릅니다${mine ? '' : '. 보유 쩐 금액은 순위표에도 여기에도 공개하지 않습니다'}.</p>`;
   }
   function openUserStats(rec) {
     if (!rec) return;
     const nick = rec.nick || '? ';
     const mine = !!(W.nick && String(rec.nick).trim().toLowerCase() === String(W.nick).trim().toLowerCase());
-    const full = mine ? Object.assign(recFromWallet(ACC ? ACC.id : 'me', W.nick, W), rec) : rec;
-    $('#userBody').innerHTML = userStatsHTML(full) +
+    const found = mine ? null : rankRows().find((r) =>
+      (rec.id && String(r.id) === String(rec.id))
+      || String(r.nick || '').trim().toLowerCase() === String(rec.nick || '').trim().toLowerCase());
+    const full = mine
+      ? Object.assign(recFromWallet(ACC ? ACC.id : 'me', W.nick, W), rec)
+      : Object.assign({}, found || {}, rec);
+    $('#userBody').innerHTML = userStatsHTML(full, mine) +
       `<div class="rowbtns">
         ${mine ? '<button class="btn primary" id="userMyStats" type="button">내 전적 자세히</button>' : `<button class="btn primary" id="userAddFr" type="button">친구 추가</button>`}
         <button class="btn ghost" data-close="modalUser" type="button">닫기</button>
@@ -2518,13 +2690,15 @@
     renderHome();
     toast('친구에서 뺐습니다');
   }
-  /** 친구 요청 수신 */
+  /** 친구 요청·초대 수신 */
   function onFriendMsg(msg) {
     if (!msg || !msg.t || !ACC) return;
     const from = { id: String(msg.fromId || (msg.from && msg.from.id) || ''), nick: String(msg.nick || (msg.from && msg.from.nick) || '').slice(0, 10) };
     if (!from.id || !from.nick) return;
     if (msg.to && msg.to !== ACC.id) return;
     if (from.id === ACC.id) return;
+    /* 방 초대 — 친구 요청과 같은 주소(fr 토픽)로 온다 */
+    if (msg.t === 'inv') { receiveInvite(Object.assign({}, msg, { nick: from.nick, fromId: from.id })); return; }
     if (msg.t === 'req') {
       if (isFriend(from.id, from.nick)) {
         Net.sendFriend(from.id, { t: 'acc', from: { id: ACC.id, nick: W.nick }, to: from.id, nick: W.nick, at: Date.now() });
@@ -2641,6 +2815,314 @@
     if (!room) { toast('그 친구가 지금 방에 없습니다', true); return; }
     if (room.locked) { askPassword(room, 'join'); return; }
     requestJoin(room, '');
+  }
+
+  /* ---------------------------------------------------------
+     방 초대 — 방 안에서 친구를 부르고, 게임 중이면 이번 판이 끝난 뒤 이동
+     · 초대는 친구 계정 주소(fr 토픽)로 한 번만 간다(보관하지 않음)
+     · 비번방은 초대권 토큰을 방장이 한 번만 받아 두어, 수락하면 비번을 다시 묻지 않는다
+     --------------------------------------------------------- */
+  const INVITE_TTL = 15 * 60 * 1000;   /* 초대권 수명 */
+  const INVITE = {
+    in: null,        /* 지금 받은 초대 — 배너로 수락/거절 */
+    accepted: null,  /* 수락했지만 아직 옮겨 가지 못한 초대(게임 중) */
+    sent: {},        /* 보낸 초대 { 계정id: 시각 } */
+    waiting: null,   /* 방장이 초대권을 등록하기를 기다리는 중 */
+  };
+  const inRoomNow = () => !!(ROOM.id && (VIEW.role === 'host' || VIEW.role === 'guest' || isSpec()));
+  /** 지금 판이 돌아가는 중인가 — 끝나야 방을 떠날 수 있다 */
+  function inviteBusy() {
+    if (!T || G.stop) return false;
+    if (screen !== 'scGame') return false;
+    return !!(T.phase && T.phase !== 'result' && T.phase !== 'idle');
+  }
+  function inviteOnline(nick) {
+    const n = String(nick || '').toLowerCase();
+    return !!n && presenceCache.some((p) => String(p.nick || '').toLowerCase() === n);
+  }
+
+  /* ---- 초대 배너 ---- */
+  function renderInviteBar() {
+    const bar = $('#inviteBar');
+    if (!bar) return;
+    const acc = INVITE.accepted;
+    const inv = INVITE.in;
+    const show = !!(acc || inv);
+    bar.hidden = !show;
+    bar.classList.toggle('done', !!acc);
+    document.body.classList.toggle('has-invite', show);
+    if (!show) return;
+    const t = $('#ivTitle'), s = $('#ivSub');
+    const goBtn = $('#ivAccept'), noBtn = $('#ivReject'), cnBtn = $('#ivCancel');
+    if (acc) {
+      if (t) t.textContent = '초대 수락됨 · 이번 판이 끝나면 이동';
+      if (s) s.textContent = `'${acc.roomName}' · ${acc.mode}장 · 이번 판을 마치면 자동으로 옮겨 갑니다`;
+      if (goBtn) goBtn.hidden = true;
+      if (noBtn) noBtn.hidden = true;
+      if (cnBtn) cnBtn.hidden = false;
+      return;
+    }
+    const live = inv.status === 'playing';
+    if (t) t.textContent = `${inv.fromNick}님의 초대`;
+    if (s) {
+      s.textContent = `'${inv.roomName}' · ${inv.mode}장 · ${inv.count}/${inv.max}명`
+        + (inv.locked ? ' · 비번 자동 통과' : '')
+        + (live ? ' · 진행 중(다음 판 합류)' : '');
+    }
+    if (goBtn) goBtn.hidden = false;
+    if (noBtn) noBtn.hidden = false;
+    if (cnBtn) cnBtn.hidden = true;
+  }
+
+  /** 초대 수신 — 메인·로비·게임 어디서든 배너로 띄운다 */
+  function receiveInvite(msg) {
+    const roomId = String(msg.roomId || '');
+    if (!roomId) return;
+    const fromId = String(msg.fromId || '');
+    if (ACC && fromId === ACC.id) return;
+    const inv = {
+      token: String(msg.inv || ''), roomId,
+      roomName: String(msg.roomName || '').slice(0, 16) || '친구의 방',
+      host: String(msg.host || '').slice(0, 10), hostId: String(msg.hostId || ''),
+      mode: Number(msg.mode) === 3 ? 3 : 2,
+      locked: !!msg.locked, max: clamp(Number(msg.max) || 4, 2, 5),
+      count: Math.max(0, Number(msg.count) || 0),
+      status: msg.status === 'playing' ? 'playing' : 'waiting',
+      fromId, fromNick: String(msg.nick || '').slice(0, 10) || '친구',
+      at: Number(msg.at) || Date.now(),
+    };
+    if (ROOM.id === inv.roomId) { toast('이미 그 방에 있습니다'); return; }
+    if (INVITE.accepted && INVITE.accepted.roomId === inv.roomId) return;
+    if (INVITE.in && INVITE.in.roomId === inv.roomId && Date.now() - INVITE.in.at < 4000) return;
+    INVITE.in = inv;
+    renderInviteBar();
+    toast(`${inv.fromNick}님의 초대 — '${inv.roomName}'`);
+    if (!W.muted) sfx.ding();
+  }
+
+  function rejectInvite() {
+    if (!INVITE.in) return;
+    INVITE.in = null;
+    renderInviteBar();
+    toast('초대를 거절했습니다');
+  }
+
+  function acceptInvite() {
+    const inv = INVITE.in;
+    if (!inv) return;
+    INVITE.in = null;
+    if (!ACC) { renderInviteBar(); toast('계정으로 로그인해야 초대를 받을 수 있습니다', true); return; }
+    /* 게임 중 — 지금 판을 끝내고 옮겨 간다 */
+    if (inviteBusy()) {
+      INVITE.accepted = inv;
+      RESERVE.on = false;
+      renderReserve();
+      renderInviteBar();
+      toast('초대 수락됨 · 이번 판이 끝나면 해당 방으로 이동합니다');
+      if (!W.muted) sfx.ding();
+      return;
+    }
+    renderInviteBar();
+    goToInvite(inv);
+  }
+
+  function cancelAcceptedInvite() {
+    if (!INVITE.accepted) return;
+    INVITE.accepted = null;
+    renderInviteBar();
+    toast('초대 예약을 취소했습니다 — 이 방에 그대로 있습니다');
+  }
+
+  /** 지금 자리를 정리하고 초대받은 방으로 옮긴다 */
+  function goToInvite(inv) {
+    if (!inv || !inv.roomId) return;
+    INVITE.accepted = null;
+    INVITE.in = null;
+    renderInviteBar();
+    if (VIEW.role === 'solo') {
+      persistAiRoster();
+      G.stop = true;
+      if (G.nextTimer) clearTimeout(G.nextTimer);
+      if (G.nextIv) clearInterval(G.nextIv);
+      clearTimer();
+      hideResultCard();
+      const me = myPlayer();
+      if (me) W.chips = Math.max(0, Math.round(me.chips));
+      T = null; VIEW.role = null; VIEW.room = null;
+      saveWallet();
+    } else if (ROOM.id) {
+      leaveRoomForInvite();
+    }
+    openLobby(inv.mode);
+    setTimeout(() => joinInvitedRoom(inv), 80);
+  }
+
+  /** 초대 때문에 방을 떠난다 — 방장이면 남은 사람에게 넘기고, 혼자면 방을 지운다 */
+  function leaveRoomForInvite() {
+    if (isHost()) {
+      const id = ROOM.id;
+      const others = ROOM.players.filter((p) => p.id !== ROOM.hostId);
+      if (id && others.length) {
+        const next = others[0];
+        const payload = roomPayload();
+        payload.hostId = next.id;
+        payload.host = next.nick;
+        payload.status = 'waiting';
+        payload.players = payload.players.map((p) => Object.assign({}, p, { ready: p.id === next.id }));
+        ROOM.status = 'waiting';
+        ROOM.players.forEach((p) => { p.ready = p.id === next.id; });
+        Net.sendRoom({ t: 'host', to: next.id, room: payload });
+        Net.sendRoom({ t: 'notice', msg: `${next.nick}님이 새 방장이 되었습니다` });
+        Net.sendRoom({ t: 'toWait', reason: 'host-left' });
+        chatSys(`${next.nick}님이 새 방장이 되었습니다`, true);
+      } else if (id) {
+        Net.sendRoom({ t: 'closed', reason: 'host-left', roomId: id, by: ROOM.host });
+        Net.clearRegistry(id);
+      }
+      Net.leaveRoom();
+      resetRoomState();
+      return;
+    }
+    if (isSpec()) {
+      if (ROOM.id) Net.sendRoom({ t: 'leaveSpec', from: Net.SID });
+      Net.leaveRoom();
+      resetRoomState();
+      return;
+    }
+    if (VIEW.role === 'guest') {
+      const me = T && T.players.find((p) => p.id === VIEW.myId);
+      if (me) { W.chips = Math.max(0, Math.round(me.chips)); saveWallet(); }
+      Net.sendRoom({ t: 'leave', from: Net.SID });
+      Net.leaveRoom();
+      resetRoomState();
+    }
+  }
+
+  /** 초대받은 방으로 참가 — 초대권(inv)을 함께 보내 비번방도 한 번에 통과 */
+  function joinInvitedRoom(inv) {
+    if (!inv || !inv.roomId) return;
+    if (!Net.connected) {
+      Net.connect();
+      toast('실시간 연결을 기다리는 중입니다 — 잠시 뒤 초대를 다시 수락해 주세요', true);
+      return;
+    }
+    const room = {
+      id: inv.roomId, name: inv.roomName, mode: inv.mode, locked: inv.locked,
+      max: inv.max, count: inv.count, host: inv.host, hostId: inv.hostId,
+      status: inv.status, specAllow: true,
+    };
+    requestJoin(room, '', inv.token);
+    toast(inv.status === 'playing'
+      ? `${inv.roomName} 방 — 이번 판을 관전하고 다음 판부터 참가합니다…`
+      : `${inv.roomName} 방으로 들어가는 중…`);
+  }
+
+  /* ---- 초대 보내기 ---- */
+  function roomInvitePayload(token) {
+    return {
+      t: 'inv', inv: token,
+      roomId: ROOM.id, roomName: ROOM.name, host: ROOM.host, hostId: ROOM.hostId,
+      mode: ROOM.mode, locked: !!ROOM.locked, max: ROOM.max,
+      count: ROOM.players.length, status: ROOM.status === 'playing' ? 'playing' : 'waiting',
+    };
+  }
+  /** 방장이 초대권을 받아 두면 비번방도 초대만으로 들어올 수 있다 */
+  function flushInvite() {
+    const w = INVITE.waiting;
+    if (!w) return;
+    INVITE.waiting = null;
+    if (!w.rec || !w.rec.id) return;
+    const ok = Net.sendFriend(w.rec.id, Object.assign(roomInvitePayload(w.token), { nick: W.nick, at: Date.now() }));
+    if (!ok) toast('초대를 보내지 못했습니다 — 실시간 연결을 확인해 주세요', true);
+  }
+  function sendInviteTo(rec) {
+    if (!rec || !rec.id) return;
+    if (!ACC) { toast('계정으로 로그인해야 친구를 초대할 수 있습니다', true); return; }
+    if (!inRoomNow()) { toast('방에 들어가야 친구를 초대할 수 있습니다', true); return; }
+    if (!Net.connected) { toast('실시간 연결을 기다리는 중입니다', true); Net.connect(); return; }
+    if (ROOM.players.some((p) => p.id === rec.id) || ROOM.specs.some((s) => s.id === rec.id)) {
+      toast(`${rec.nick}님은 이미 이 방에 있습니다`);
+      return;
+    }
+    const token = 'iv' + Net.rid(8);
+    /* 방장(방 주인)이 초대권을 먼저 받아 두게 한 뒤 친구에게 보낸다 */
+    Net.sendRoom({ t: 'invAsk', from: Net.SID, token, nick: W.nick, at: Date.now() });
+    /* 방장 자신이면 바로 등록하고 보낸다(브로커가 자기 메시지를 안 돌려주는 경우 대비) */
+    if (isHost()) registerInviteToken(token);
+    INVITE.sent[rec.id] = Date.now();
+    INVITE.waiting = { token, rec, at: Date.now() };
+    /* 방장 자신이면 바로, 아니면 방장 확인(invReady)을 0.6초까지 기다린다 */
+    if (isHost()) flushInvite();
+    else setTimeout(flushInvite, 600);
+    toast(`${rec.nick}님에게 초대를 보냈습니다`);
+    if (!W.muted) sfx.ding();
+    if ($('#modalInvite') && !$('#modalInvite').hidden) renderInviteSheet();
+  }
+
+  /** 방장이 받아 둔 초대권 — 비번방도 초대만으로 들어올 수 있게 (한 번 쓰면 사라진다) */
+  function registerInviteToken(token) {
+    if (!token) return;
+    if (!Array.isArray(ROOM.invTokens)) ROOM.invTokens = [];
+    ROOM.invTokens = ROOM.invTokens.filter((t) => t && Date.now() - t.at < INVITE_TTL);
+    if (!ROOM.invTokens.some((t) => t.token === token)) {
+      ROOM.invTokens.push({ token, at: Date.now() });
+    }
+    if (ROOM.invTokens.length > 24) ROOM.invTokens = ROOM.invTokens.slice(-24);
+  }
+  function inviteTokenOk(token) {
+    const t = String(token || '');
+    if (!t || !Array.isArray(ROOM.invTokens)) return false;
+    return ROOM.invTokens.some((x) => x && x.token === t && Date.now() - x.at < INVITE_TTL);
+  }
+  function consumeInviteToken(token) {
+    const t = String(token || '');
+    if (!t || !Array.isArray(ROOM.invTokens)) return;
+    ROOM.invTokens = ROOM.invTokens.filter((x) => x && x.token !== t);
+  }
+
+  /* ---- 초대 화면(친구 고르기) ---- */
+  function renderInviteSheet() {
+    const body = $('#inviteBody');
+    if (!body) return;
+    const sub = $('#invSub');
+    if (sub) sub.textContent = inRoomNow() ? `${ROOM.name || '방'} · ${ROOM.mode}장 · ${ROOM.players.length}/${ROOM.max}명` : '방으로 부르기';
+    if (!inRoomNow()) {
+      body.innerHTML = '<p class="host-note">방에 들어가야 친구를 초대할 수 있습니다. 온라인에서 방을 만들거나 참가해 주세요.</p>';
+      return;
+    }
+    if (!ACC) {
+      body.innerHTML = '<p class="host-note">계정으로 로그인해야 친구를 초대할 수 있습니다.</p>';
+      return;
+    }
+    const friends = frListOf('friends');
+    const inHere = (id) => ROOM.players.some((p) => p.id === id) || ROOM.specs.some((s) => s.id === id);
+    const rows = friends.map((f) => {
+      const info = cosOfNick(f.nick);
+      const on = inviteOnline(f.nick);
+      const here = inHere(f.id);
+      const sentAt = INVITE.sent[f.id] || 0;
+      const sent = sentAt && Date.now() - sentAt < 15000;
+      const label = here ? '같은 방' : sent ? '다시 초대' : '초대';
+      return `<div class="inv-row">
+        <span class="rk-av ${info.frameCls}">${info.emoji}</span>
+        <span class="inv-who"><b>${escapeHTML(f.nick)}</b><i class="${on ? 'on' : ''}">${on ? '● 접속 중' : '○ 오프라인 — 접속하면 받습니다'}</i></span>
+        <button class="inv-send${sent && !here ? ' sent' : ''}" type="button" data-inv="${escapeHTML(f.id)}" data-nick="${escapeHTML(f.nick)}" ${here ? 'disabled' : ''}>${label}</button>
+      </div>`;
+    }).join('');
+    body.innerHTML = `
+      <div class="inv-room">
+        <span class="ir-ico">📨</span>
+        <span class="ir-txt"><b>${escapeHTML(ROOM.name || '방')}</b>
+          <span>${ROOM.mode}장 · ${ROOM.players.length}/${ROOM.max}명${ROOM.locked ? ' · 비밀번호 방' : ''} · 지금 ${ROOM.status === 'playing' ? '게임 중' : '대기 중'}</span></span>
+      </div>
+      <p class="cos-hint">친구가 <b>수락</b>하면 이 방으로 들어옵니다. 비밀번호 방은 다시 묻지 않고 들어옵니다.<br>
+        친구가 게임 중이면 <b>이번 판이 끝난 뒤</b> 자동으로 이 방으로 옮겨 옵니다.</p>
+      ${friends.length ? rows : '<p class="fr-empty">아직 친구가 없습니다 — 홈의 「친구」에서 닉네임으로 먼저 추가해 주세요.</p>'}
+      <div class="rowbtns"><button class="btn ghost" data-close="modalInvite" type="button">닫기</button></div>`;
+  }
+  function openInviteSheet() {
+    renderInviteSheet();
+    openModal('modalInvite');
   }
 
   /* ---- 실시간 접속자 ---- */
@@ -2781,6 +3263,8 @@
     renderCos();
     renderHome();
     publishLb(true);
+    /* 꾸미기 장착 업적은 장착한 순간 바로 알린다 */
+    try { announceAchievements(); } catch (e) { /* ignore */ }
   }
   function openCos() {
     renderCos();
@@ -2808,7 +3292,7 @@
     const el = $('#homeBossProg');
     if (!el) return;
     const n = bossCleared().length;
-    el.innerHTML = n >= BOSS_STAGES.length ? '올클리어 🏆' : `${Math.min(5, n + 1)}단계 도전 가능`;
+    el.innerHTML = n >= BOSS_STAGES.length ? '올클리어 🏆' : `${Math.min(BOSS_STAGES.length, n + 1)}단계 도전 가능`;
     const rc = $('#homeRoomCount');
     if (rc) {
       const alive = (Net.roomList ? Net.roomList() : []).filter((r) => r && r.id !== ROOM.id);
@@ -4937,6 +5421,15 @@
       syncPlayersToRoom();
       syncRoom();
     }
+    /* 초대 수락 — 이번 판이 끝난 직후 초대받은 방으로 옮겨 간다 (나가기 예약보다 먼저) */
+    if (INVITE.accepted && !G.stop && T) {
+      if (G.nextTimer) clearTimeout(G.nextTimer);
+      if (G.nextIv) clearInterval(G.nextIv);
+      clearTimer('next');
+      await sleep(1400);
+      if (INVITE.accepted) goToInvite(INVITE.accepted);
+      return;
+    }
     /* 나가기 예약 — 승패·정산이 끝난 직후, 다음 판이 시작되기 전에 퇴장한다 */
     if (RESERVE.on && !G.stop && T) {
       if (G.nextTimer) clearTimeout(G.nextTimer);
@@ -4974,6 +5467,8 @@
     if (G.nextTimer) clearTimeout(G.nextTimer);
     if (G.nextIv) clearInterval(G.nextIv);
     clearTimer('next');
+    /* 초대를 수락해 둔 상태면 다음 판 대신 초대받은 방으로 간다 */
+    if (INVITE.accepted) { goToInvite(INVITE.accepted); return; }
     /* '다음 판'을 직접 누르면 나가기 예약은 취소된다 */
     if (RESERVE.on) { RESERVE.on = false; renderReserve(); }
     startNextHand();
@@ -5251,6 +5746,7 @@
             handNo: s.handNo,
           });
           if (RESERVE.on) scheduleGuestReserveLeave();
+          if (INVITE.accepted) scheduleGuestInviteMove();
         }
       }
     } else {
@@ -5275,6 +5771,8 @@
     /* queue — 진행 중인 방에 들어온 중도 참가자. 이번 판이 끝나면 자동으로 자리에 앉는다 */
     queue: [], pending: false,
     specs: [], specAllow: true, banned: [], at: 0,
+    /* invTokens — 방장이 받아 둔 초대권. 비번방도 초대만으로 들어오게 한다 */
+    invTokens: [],
   };
   const isHost = () => VIEW.role === 'host';
   const isSpec = () => VIEW.role === 'spec';
@@ -5584,7 +6082,7 @@
     else requestJoin(room, pw);
   };
 
-  function requestJoin(room, pw) {
+  function requestJoin(room, pw, inv) {
     if (!Net.connected) { toast('실시간 연결을 기다리는 중입니다', true); Net.connect(); return; }
     if (isBanned(room.id)) { toast('방장이 내보낸 방입니다', true); renderRoomList(); return; }
     VIEW.role = 'guest';
@@ -5592,7 +6090,7 @@
     Net.enterRoom(room.id);
     pendingJoin = { id: room.id, at: Date.now() };
     /* 진행 중인 방이면 방장이 '다음 판 대기'로 받아 준다 — 이번 판은 관전, 다음 판부터 참가 */
-    Net.sendRoom({ t: 'join', from: Net.SID, nick: W.nick, chips: W.chips, pw: pw || '', queue: true });
+    Net.sendRoom({ t: 'join', from: Net.SID, nick: W.nick, chips: W.chips, pw: pw || '', inv: inv || '', queue: true });
     toast(room.status === 'playing' ? '진행 중인 방 — 이번 판을 관전하고 다음 판부터 참가합니다…' : '방에 참가하는 중…');
     setTimeout(() => {
       if (pendingJoin && pendingJoin.id === room.id && screen !== 'scWait') {
@@ -5957,6 +6455,11 @@
         </ul>
       </div>
       <div class="host-sec">
+        <div class="hs-title">친구 초대 <span>친구를 이 방으로 부름니다</span></div>
+        <p class="host-note">친구가 수락하면 바로 들어오고, 비밀번호 방은 다시 묻지 않습니다. 친구가 게임 중이면 그 판이 끝난 뒤 옴니다.</p>
+        <div class="rowbtns"><button class="btn primary" type="button" data-hact="invite">친구 초대</button></div>
+      </div>
+      <div class="host-sec">
         <div class="hs-title">방 파괴</div>
         <p class="host-note">방을 지우면 참가자·관전자 모두 로비로 돌아가고, 방 목록에서도 즉시 사라집니다.</p>
         <div class="rowbtns"><button class="btn ghost danger" type="button" data-hact="destroy">방 파괴</button></div>
@@ -5988,6 +6491,7 @@
     if (!b || !isHost()) return;
     const act = b.dataset.hact;
     if (act === 'save') { applyHostSettings(); return; }
+    if (act === 'invite') { closeModal('modalHost'); openInviteSheet(); return; }
     if (act === 'spec') {
       ROOM.specAllow = !ROOM.specAllow;
       syncRoom();
@@ -6018,6 +6522,7 @@
     stopRoomHeartbeat();
     ROOM.id = null; ROOM.name = ''; ROOM.status = 'waiting';
     ROOM.players = []; ROOM.specs = []; ROOM.banned = []; ROOM.queue = [];
+    ROOM.invTokens = [];
     ROOM.pending = false; roomRevSeen = 0;
     ROOM.hostId = null; ROOM.host = ''; ROOM.at = 0;
     ROOM.locked = false; ROOM.pwHash = '';
@@ -6613,8 +7118,7 @@
   }
 
   /* 참가자는 판 결과를 방장에게서 받으므로, 정산이 도착한 뒤 스스로 나간다 */
-  let guestLeavePending = false;
-  function scheduleGuestReserveLeave() {
+  let guestLeavePending = false;  function scheduleGuestReserveLeave() {
     if (guestLeavePending) return;
     guestLeavePending = true;
     setTimeout(() => {
@@ -6622,6 +7126,19 @@
       if (!RESERVE.on || !T || VIEW.role !== 'guest' || T.phase !== 'result') return;
       autoLeaveNow();
     }, 1500);
+  }
+
+  /* 참가자: 초대를 수락했으면 정산이 도착한 뒤 초대받은 방으로 옮긴다 */
+  let guestInvitePending = false;
+  function scheduleGuestInviteMove() {
+    if (guestInvitePending) return;
+    guestInvitePending = true;
+    setTimeout(() => {
+      guestInvitePending = false;
+      if (!INVITE.accepted) return;
+      if (!T || VIEW.role !== 'guest' || T.phase !== 'result') return;
+      goToInvite(INVITE.accepted);
+    }, 1800);
   }
 
   /* ---------------------------------------------------------
@@ -6658,16 +7175,24 @@
     }
     if (msg.t === 'toWait') {
       if (amIHost) return;
-      if (msg.reason === 'host-takeover') {
+      if (msg.reason === 'host-takeover' || msg.reason === 'host-left') {
         T = null; G.stop = true;
         hideResultCard();
         go('scWait');
         renderWait();
-        toast('방장이 끊겨 새 방장이 방을 이어받았습니다 — 새 판을 기다립니다');
+        toast(msg.reason === 'host-left'
+          ? '방장이 나가 새 방장이 방을 이어받았습니다 — 새 판을 기다립니다'
+          : '방장이 끊겨 새 방장이 방을 이어받았습니다 — 새 판을 기다립니다');
       }
       return;
     }
     if (msg.t === 'chat') { acceptChat(msg); return; }
+    if (msg.t === 'invReady') {
+      /* 방장이 내 초대권을 받아 두었다 — 이제 친구에게 초대를 보낸다 */
+      if (msg.to && msg.to !== Net.SID) return;
+      if (INVITE.waiting && INVITE.waiting.token === msg.token) flushInvite();
+      return;
+    }
     if (msg.t === 'closed') {
       if (!amIHost) roomClosedByHost(msg);
       return;
@@ -6733,7 +7258,8 @@
           : msg.reason === 'pw' ? '비밀번호가 맞지 않습니다.'
             : msg.reason === 'specfull' ? `관전은 최대 ${SPEC_MAX}명까지입니다.`
               : msg.reason === 'nospec' ? '이 방은 관전을 받지 않습니다.'
-                : msg.reason === 'kicked' ? '방장이 내보낸 방입니다.'
+                : msg.reason === 'expired' ? '초대가 만료되었습니다 — 방장에게 다시 초대를 부탁해 주세요.'
+                  : msg.reason === 'kicked' ? '방장이 내보낸 방입니다.'
                   : (wasSpec ? '관전할 수 없습니다.' : '참가할 수 없습니다.');
       if (msg.reason === 'kicked') banRoom(msg.roomId || ROOM.id);
       toast(why, true);
@@ -6771,6 +7297,14 @@
     if (!amIHost) return;
 
     /* --- 방장 처리 --- */
+    if (msg.t === 'invAsk') {
+      /* 방 안의 누구나 친구를 부를 수 있게, 방장이 초대권을 받아 둔다 (비번방 대비) */
+      const token = String(msg.token || '');
+      if (!token) return;
+      registerInviteToken(token);
+      Net.sendRoom({ t: 'invReady', token, to: msg.from });
+      return;
+    }
     if (msg.t === 'hello' || msg.t === 'helloSpec') {
       Net.sendRoom({ t: 'room', room: roomPayload() });
       if (T && ROOM.status === 'playing') {
@@ -6790,8 +7324,10 @@
         Net.sendRoom({ t: 'reject', to: from, reason: 'kicked', roomId: ROOM.id });
         return;
       }
-      if (ROOM.pwHash && hashPw(msg.pw) !== ROOM.pwHash) {
-        Net.sendRoom({ t: 'reject', to: from, reason: 'pw', roomId: ROOM.id });
+      /* 초대받아 들어오면 비번을 다시 묻지 않는다 */
+      const invOk = inviteTokenOk(msg.inv);
+      if (ROOM.pwHash && !invOk && hashPw(msg.pw) !== ROOM.pwHash) {
+        Net.sendRoom({ t: 'reject', to: from, reason: msg.inv ? 'expired' : 'pw', roomId: ROOM.id });
         return;
       }
       if (!already && ROOM.players.length >= ROOM.max) {
@@ -6824,6 +7360,7 @@
         if (T) logSys(nick + ' 입장');
       }
       syncRoom();
+      if (invOk) consumeInviteToken(msg.inv);
       Net.sendRoom({ t: 'joined', to: from, roomId: ROOM.id, room: roomPayload() });
       chatSys(`${nick}님 입장`, true);
       if (T && ROOM.status === 'playing') {
@@ -7372,7 +7909,8 @@
     openModal('modalBoss');
   }
 
-  /** 단계별 보스 — 입장료를 내고 1:1 단두대. 지면 그 입장료를 잃는다 */
+  /** 단계별 보스 — 입장료를 내고 1:1 단두대. 지면 그 입장료를 잃는다.
+      보스는 입장료의 배율(1배·1.5배·2배)만큼 쩐을 들고 나온다 — 뒤로 갈수록 단단해진다 */
   function renderBossSheet() {
     const chips = Math.max(0, Math.round(W.chips));
     const bank = bankVal();
@@ -7382,27 +7920,32 @@
       const done = cleared.indexOf(s.lv) >= 0;
       const open = bossUnlocked(s.lv);
       const afford = chips >= s.fee;
-      return `<div class="bstage ${done ? 'done' : open ? 'open' : 'lock'}">
+      const bChips = bossChipsOf(s);
+      const tag = bossMultTag(s.mult);
+      return `<div class="bstage ${done ? 'done' : open ? 'open' : 'lock'}" data-lv="${s.lv}">
         <span class="bs-no">${done ? '✓' : s.lv}</span>
         <span class="bs-txt">
           <b>${s.lv}단계 · ${escapeHTML(s.label)}${done ? ' <span class="bs-done">클리어</span>' : ''}</b>
-          <span>${escapeHTML(s.note)} · 실력 ${s.skill.toFixed(2)}</span>
+          <span>${escapeHTML(s.note)} · 실력 ${s.skill.toFixed(2)}${tag ? ` <em class="bs-mult">보스 자금 ${tag}</em>` : ''}</span>
         </span>
-        <span class="bs-fee">${fmt(s.fee)}쩐<small>입장료</small></span>
+        <span class="bs-fee" title="${fmt(s.fee)}쩐">${fmtShort(s.fee)}<small>입장료</small></span>
+        <span class="bs-money" title="${fmt(bChips)}쩐">${fmtShort(bChips)}<small>보스 자금${tag ? ` · ${tag}` : ''}</small></span>
         <button class="bs-go" type="button" data-lv="${s.lv}" ${(open && afford) ? '' : 'disabled'}>${done ? '재도전' : open ? '입장' : '잠김'}</button>
       </div>`;
     }).join('');
     const need = BOSS_STAGES.find((s) => bossUnlocked(s.lv) && chips < s.fee);
+    const feeLine = BOSS_STAGES.map((s) => `${s.lv}단계 ${fmt(s.fee)}`).join(' · ');
     $('#bossBody').innerHTML = `
-      <p class="pwlead">단계가 올라갈수록 입장료가 커지고 상대도 강해집니다. 이기면 입장료의 2배를 들고 나오고, 지면 입장료를 잃습니다.</p>
+      <p class="pwlead">단계가 올라갈수록 입장료가 커지고 상대도 강해집니다. 이기면 입장료의 2배를 들고 나오고, 지면 입장료를 잃습니다. 40만 쩐부터는 보스가 <b>1.5배</b>, 70만 쩐부터는 <b>2배</b>의 자금을 들고 나옵니다.</p>
       ${rows}
-      ${all ? '<div class="boss-rescue"><b>올클리어 달성!</b> 1~5단계 보스를 모두 격파했습니다. 어느 단계든 다시 도전할 수 있습니다.</div>' : ''}
+      ${all ? '<div class="boss-rescue"><b>올클리어 달성!</b> 1~6단계 보스를 모두 격파했습니다. 어느 단계든 다시 도전할 수 있습니다.</div>' : ''}
       ${need ? `<div class="boss-rescue">${need.lv}단계 입장료는 <b>${fmt(need.fee)}쩐</b>입니다. 지금 손에 든 쩐은 <b>${fmt(chips)}쩐</b>${bank ? ` · 통장에 ${fmt(bank)}쩐` : ''}.<br>통장에서 출금하면 바로 도전할 수 있습니다.</div>` : ''}
       <p class="boss-note">
-        · 1단계 ${fmt(20000)} · 2단계 ${fmt(50000)} · 3단계 ${fmt(150000)} · 4단계 ${fmt(400000)} · 5단계 ${fmt(1000000)}쩐<br>
+        · 입장료 ${feeLine}쩐<br>
+        · 보스 자금 — 1~3단계 1배 · 4단계 1.5배 · 5~6단계 2배<br>
         · 이전 단계를 클리어하면 다음 단계가 열리고, 클리어할 때마다 보스전 업적이 달성됩니다.<br>
-        · 다섯 단계를 모두 깨면 <b>올클리어 업적</b>과 특별 장식(아바타 왕관 · 테두리 무지개 · 칭호 「정상」)이 열립니다.<br>
-        · 5단계에서 한 번 넘어지면 <b>구제 업적</b>이 열리며 <b>100만 쩐</b>을 한 번만 지급합니다.
+        · 여섯 단계를 모두 깨면 <b>올클리어 업적</b>과 특별 장식(아바타 왕관 · 테두리 무지개 · 칭호 「정상」)이 열립니다.<br>
+        · 6단계(최종 보스)에서 한 번 넘어지면 <b>구제 업적</b>이 열리며 <b>100만 쩐</b>을 한 번만 지급합니다.
         ${progOf().rescue ? '<br>· 구제 보상은 이미 받았습니다.' : ''}
       </p>
       ${chips < BOSS_STAGES[0].fee ? `<div class="rowbtns"><button class="btn ghost" id="bossBank" type="button">통장에서 출금하기</button><button class="btn primary" data-close="modalBoss" type="button">닫기</button></div>` : '<div class="rowbtns"><button class="btn ghost" data-close="modalBoss" type="button">닫기</button></div>'}`;
@@ -7425,14 +7968,16 @@
       if (bankVal() > 0) openBank('out');
       return;
     }
-    /* 입장료는 탁에 올린다 — 지면 잃고, 이기면 2배로 돌아온다 */
+    /* 입장료는 탁에 올린다 — 지면 잃고, 이기면 2배로 돌아온다.
+       보스는 단계 배율만큼 더 많은 쩐을 들고 앉는다 */
     const outside = Math.max(0, Math.round(W.chips) - stage.fee);
+    const bossChips = bossChipsOf(stage);
     W.chips = stage.fee;
     saveWallet();
     const start = stage.fee;
     const prof = makeBossProfile();
     prof.skill = stage.skill;
-    prof.bank = start;
+    prof.bank = bossChips;
     BOSS.next = null;
     VIEW.role = 'solo';
     VIEW.myId = 'me';
@@ -7441,15 +7986,15 @@
     CHAT.msgs = []; CHAT.unread = 0; CHAT.sig = '';
     renderChatFab();
     const me = newPlayer({ id: 'me', nick: W.nick || '나', chips: start, ready: true });
-    const boss = newPlayer({ id: 'ai0', nick: prof.name, chips: start, isBot: true, prof, ready: true });
-    newTable([me, boss], 3, SD.baseStakeFor([start, start]));
+    const boss = newPlayer({ id: 'ai0', nick: prof.name, chips: bossChips, isBot: true, prof, ready: true });
+    newTable([me, boss], 3, SD.baseStakeFor([start, bossChips]));
     T.boss = {
-      stage: stage.lv, fee: stage.fee, outside, startChips: start, target: start * 2,
-      name: prof.name, grade: 'boss', at: Date.now(),
+      stage: stage.lv, fee: stage.fee, mult: stage.mult, outside, startChips: start, target: start * 2,
+      bossChips, name: prof.name, grade: 'boss', at: Date.now(),
     };
     T._session = {};
     T._session[me.id] = start;
-    T._session[boss.id] = start;
+    T._session[boss.id] = bossChips;
     T.aiBand = SD.bandForRating(SD.RATING_BASE);
     T.aiRating = SD.RATING_BASE;
     T.dealer = -1;
@@ -7460,7 +8005,8 @@
     toast(`${stage.lv}단계 보스 — ${prof.name} · 입장료 ${fmt(stage.fee)}쩐`);
     runHand(false);
     logSys(`── ${stage.lv}단계 보스전 · ${prof.name} · 1대1 3장패 단두대 ──`);
-    logSys(`입장료 ${fmt(stage.fee)}쩐 · ${fmt(start * 2)}쩐을 만들면 승리, 지면 입장료를 잃습니다`);
+    logSys(`입장료 ${fmt(stage.fee)}쩐 · 보스 자금 ${fmt(bossChips)}쩐${stage.mult > 1 ? ` (입장료의 ${bossMultTag(stage.mult)})` : ''}`);
+    logSys(`${fmt(start * 2)}쩐을 만들면 승리, 지면 입장료를 잃습니다`);
     publishLb(true);
   }
 
@@ -7496,7 +8042,7 @@
     if (win && prog.boss.indexOf(stageLv) < 0) {
       prog.boss = prog.boss.concat([stageLv]).sort((a, b) => a - b);
     }
-    /* 최종(5단계) 문턱에서 한 번 넘어지면 구제 — 1회 한정 100만 쩐 */
+    /* 최종(6단계) 문턱에서 한 번 넘어지면 구제 — 1회 한정 100만 쩐 */
     if (!win && stageLv === BOSS_STAGES.length && !prog.rescue) {
       prog.rescue = true;
       prog.rescueAt = Date.now();
@@ -7538,15 +8084,18 @@
     publishLb(true);
     setTimeout(() => {
       if (!T || !T.boss || VIEW.role !== 'solo') return;
+      const inv = INVITE.accepted;
       hideResultCard();
       T = null;
       VIEW.role = null;
       VIEW.room = null;
       G.stop = false;
+      /* 보스전을 마친 직후 초대받은 방이 예약되어 있으면 그리로 옮긴다 */
+      if (inv) { goToInvite(inv); return; }
       goHome();
       renderHome();
       if (rescued) {
-        notice(`최종 문턱에서 넘어졌습니다 — 구제 업적으로 1,000,000쩐을 지급했습니다(1회 한정). 지금 손에 든 쩐 ${fmt(W.chips)}쩐. 다시 5단계에 도전해 보세요!`);
+        notice(`최종 문턱에서 넘어졌습니다 — 구제 업적으로 1,000,000쩐을 지급했습니다(1회 한정). 지금 손에 든 쩐 ${fmt(W.chips)}쩐. 다시 6단계에 도전해 보세요!`);
         return;
       }
       const nextLv = win ? stageLv + 1 : stageLv;
@@ -7711,8 +8260,7 @@
         renderHome();
         return;
       }
-      W.chips = 20000; saveWallet(); renderHome(); toast('20,000쩐을 충전했습니다');
-    };
+      W.chips = 20000; saveWallet(); renderHome(); toast('20,000쩐을 충전했습니다');    };
     $('#btnBankOut').onclick = () => {
       if (bankVal() <= 0) return;
       toast('통장에서 쩐을 꺼내 다시 시작하세요');
@@ -7735,6 +8283,16 @@
     $('#btnAch').onclick = openAch;
     $('#btnProfile').onclick = openCos;
     $('#btnFriends').onclick = openFriends;
+    $('#btnInvite').onclick = openInviteSheet;
+    $('#gInvite').onclick = openInviteSheet;
+    $('#inviteBody').addEventListener('click', (e) => {
+      const b = e.target.closest('button[data-inv]');
+      if (!b || b.disabled) return;
+      sendInviteTo({ id: b.dataset.inv, nick: b.dataset.nick });
+    });
+    $('#ivAccept').onclick = acceptInvite;
+    $('#ivReject').onclick = rejectInvite;
+    $('#ivCancel').onclick = cancelAcceptedInvite;
     $('#btnLive').onclick = openLive;
     /* 방 안(게임 좌석)에서 사람 이름을 누르면 그 사람 통계 */
     $('#seats').addEventListener('click', (e) => {
@@ -7937,6 +8495,8 @@
         if (s === 'on') {
           Net.setNick(W.nick);
           Net.publishPresence(true);
+          /* 방금 붙었을 때 첫 기록이 소켓 준비 전에 나가 버리지 않게 한 번 더 올린다 */
+          if (ACC) publishLb(true);
         }
       },
       onPresence: (list) => {
@@ -8189,6 +8749,31 @@
     /* 검증용 — 방장이 보내는 상태 메시지를 그대로 먹여 참가자 화면을 재현 */
     guestState: (s, myId) => { VIEW.role = 'guest'; VIEW.myId = myId || 'g1'; applyState(s); },
     openBoss, startBoss, renderBossSheet,
+    bossStages: () => BOSS_STAGES.map((s) => ({ lv: s.lv, fee: s.fee, mult: s.mult, bossChips: bossChipsOf(s), label: s.label })),
+    /* 방 초대 — 친구 부르기 · 수락 · 거절 */
+    inviteState: () => ({
+      in: INVITE.in ? Object.assign({}, INVITE.in) : null,
+      accepted: INVITE.accepted ? Object.assign({}, INVITE.accepted) : null,
+      tokens: (ROOM.invTokens || []).map((t) => t.token),
+    }),
+    inviteFriend: (rec) => sendInviteTo(rec || {}),
+    inviteAccept: () => acceptInvite(),
+    inviteReject: () => rejectInvite(),
+    inviteCancel: () => cancelAcceptedInvite(),
+    inviteSheet: () => { openInviteSheet(); return true; },
+    friendList: () => frListOf('friends').map((f) => ({ id: f.id, nick: f.nick })),
+    room: () => ({
+      id: ROOM.id, name: ROOM.name, mode: ROOM.mode, status: ROOM.status,
+      role: VIEW.role, locked: !!ROOM.locked,
+      players: ROOM.players.map((p) => ({ id: p.id, nick: p.nick, chips: p.chips })),
+      specs: ROOM.specs.map((s) => ({ id: s.id, nick: s.nick })),
+      tokens: (ROOM.invTokens || []).length,
+    }),
+    screen: () => screen,
+    table: () => (T ? T.players.map((p) => ({
+      id: p.id, nick: p.nick, chips: p.chips, committed: p.committed || 0, bot: !!p.isBot,
+    })) : []),
+    handPhase: () => (T ? T.phase : null),
     get boss() { return T && T.boss ? Object.assign({}, T.boss) : null; },
     rank: () => (T ? winRankRows().map((r) => ({ id: r.p.id, nick: r.p.nick, wins: r.w, hands: r.h, rate: Math.round(r.rate * 100), net: r.d })) : []),
     get soloInfo() { return Object.assign({}, SOLOINFO); },

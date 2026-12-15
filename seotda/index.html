@@ -12,12 +12,12 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="섯다">
 <meta name="application-name" content="섯다">
-<link rel="manifest" href="manifest.webmanifest?v=20261215c">
-<link rel="apple-touch-icon" sizes="180x180" href="icons/icon-180.png?v=20261215c">
-<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png?v=20261215c">
-<link rel="icon" type="image/png" sizes="512x512" href="icons/icon-512.png?v=20261215c">
+<link rel="manifest" href="manifest.webmanifest?v=20261215d">
+<link rel="apple-touch-icon" sizes="180x180" href="icons/icon-180.png?v=20261215d">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png?v=20261215d">
+<link rel="icon" type="image/png" sizes="512x512" href="icons/icon-512.png?v=20261215d">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2312240f'/%3E%3Ctext x='32' y='45' font-size='32' font-weight='900' text-anchor='middle' fill='%23e9c877' font-family='serif'%3E%E7%87%BB%3C/text%3E%3C/svg%3E">
-<link rel="stylesheet" href="styles.css?v=20261215c">
+<link rel="stylesheet" href="styles.css?v=20261215d">
 </head>
 <body>
 <div id="app">
@@ -121,7 +121,7 @@
           <span class="mc-tag red">1:1</span>
           <span class="mc-cards" aria-hidden="true"></span>
           <b>보스전</b>
-          <small>1~5단계 · 입장료</small>
+          <small>1~6단계 · 입장료</small>
           <span class="mc-live" id="homeBossProg">1단계 도전 가능</span>
         </button>
         <button class="modecard achmode" id="btnAch" type="button">
@@ -244,6 +244,7 @@
           <button class="qb-btn" id="queueCancelWait" type="button">대기 취소</button>
         </div>
         <button class="btn ghost hostpanelbtn" id="btnHostPanel" type="button" hidden>방 관리</button>
+        <button class="btn ghost" id="btnInvite" type="button">친구 초대</button>
         <button class="btn ready" id="btnReady" type="button">준비</button>
         <button class="btn primary big" id="btnStart" type="button" hidden>시작</button>
       </div>
@@ -269,6 +270,7 @@
         <button class="ghostbtn" id="gStats" type="button" title="내 전적">전적</button>
         <button class="ghostbtn" id="gRules" type="button">족보표</button>
         <button class="ghostbtn hostbtn" id="gHost" type="button" hidden>방 관리</button>
+        <button class="ghostbtn" id="gInvite" type="button" title="친구 초대" aria-label="친구 초대" hidden>초대</button>
         <button class="ghostbtn leavebtn" id="gLeave" type="button">나가기</button>
       </div>
     </header>
@@ -568,6 +570,16 @@
 
 <div class="toast" id="toast"></div>
 
+<!-- 방 초대 — 어느 화면에서든 뜨는 배너 -->
+<div class="invitebar" id="inviteBar" hidden role="status" aria-live="polite">
+  <span class="iv-txt"><b id="ivTitle">방 초대</b><span id="ivSub"></span></span>
+  <span class="iv-btns">
+    <button class="iv-go" id="ivAccept" type="button">수락</button>
+    <button class="iv-no" id="ivReject" type="button">거절</button>
+    <button class="iv-no" id="ivCancel" type="button" hidden>예약 취소</button>
+  </span>
+</div>
+
 <!-- 계정 관리 -->
 <div class="modal" id="modalAccount" hidden>
   <div class="sheet acctsheet" role="dialog" aria-modal="true" aria-labelledby="acctTitle">
@@ -667,6 +679,18 @@
   </div>
 </div>
 
+<!-- 친구 초대 -->
+<div class="modal" id="modalInvite" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="invTitle">
+    <div class="sheet-head">
+      <h2 id="invTitle">친구 초대</h2>
+      <span class="st-nick" id="invSub">방으로 부르기</span>
+      <button class="xbtn" data-close="modalInvite" type="button" aria-label="닫기">✕</button>
+    </div>
+    <div class="sheet-body" id="inviteBody"></div>
+  </div>
+</div>
+
 <!-- 다른 사람 통계 -->
 <div class="modal" id="modalUser" hidden>
   <div class="sheet wide usersheet" role="dialog" aria-modal="true" aria-labelledby="userTitle">
@@ -703,11 +727,11 @@
   </div>
 </div>
 
-<script src="mqtt.min.js?v=20261215c"></script>
-<script src="accounts.js?v=20261215c"></script>
-<script src="cards.js?v=20261215c"></script>
-<script src="engine.js?v=20261215c"></script>
-<script src="net.js?v=20261215c"></script>
-<script src="app.js?v=20261215c"></script>
+<script src="mqtt.min.js?v=20261215d"></script>
+<script src="accounts.js?v=20261215d"></script>
+<script src="cards.js?v=20261215d"></script>
+<script src="engine.js?v=20261215d"></script>
+<script src="net.js?v=20261215d"></script>
+<script src="app.js?v=20261215d"></script>
 </body>
 </html>
