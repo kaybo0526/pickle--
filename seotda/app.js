@@ -30,7 +30,9 @@
   const Store = window.AccountKit.openShared({ minPw: 4 });
   let ACC = null;
   let WKEY = WKEY_LEGACY;
-  const DEF = { nick: '', chips: 20000, bank: 0, wins: 0, losses: 0, draws: 0, muted: false, mode: 2, aiCount: 2, usedCoupons: [], aiRoster: [], aiSent: 0, aiRating: 1000, aiHist: [], recentAi: [], stats: null, tutoSeen: false, chatOpen: null };
+  const DEF = { nick: '', chips: 20000, bank: 0, wins: 0, losses: 0, draws: 0, muted: false, mode: 2, aiCount: 2, usedCoupons: [], aiRoster: [], aiSent: 0, aiRating: 1000, aiHist: [], recentAi: [], stats: null, tutoSeen: false, chatOpen: null,
+    cos: { av: 'a0', fr: 'f0', ti: '' }, achAt: {}, prog: { boss: [], rescue: false, rescueAt: 0 },
+    day: { d: '', a: 0 }, friends: [], frIn: [], frOut: [] };
   let W = loadWallet();
   /* 전적의 기준은 stats — 예전 승·패 카운터는 통계와 같은 숫자로 맞춰 둔다 */
   function applyWalletState() {
@@ -93,6 +95,41 @@
     return s;
   }
 
+  /** 계정 목록(친구·요청) 정리 — {id, nick, at} 만 남긴다 */
+  function normFrList(raw) {
+    if (!Array.isArray(raw)) return [];
+    const out = [];
+    const seen = new Set();
+    raw.forEach((r) => {
+      if (!r || typeof r !== 'object') return;
+      const nick = String(r.nick || '').slice(0, 10).trim();
+      const id = String(r.id || '').slice(0, 40);
+      if (!nick || !id || seen.has(id)) return;
+      seen.add(id);
+      out.push({ id, nick, at: Number(r.at) || 0 });
+    });
+    return out.slice(0, 80);
+  }
+  function normCos(raw) {
+    const c = raw && typeof raw === 'object' ? raw : {};
+    return {
+      av: typeof c.av === 'string' ? c.av.slice(0, 8) : 'a0',
+      fr: typeof c.fr === 'string' ? c.fr.slice(0, 8) : 'f0',
+      ti: typeof c.ti === 'string' ? c.ti.slice(0, 8) : '',
+    };
+  }
+  function normProg(raw) {
+    const p = raw && typeof raw === 'object' ? raw : {};
+    const boss = Array.isArray(p.boss)
+      ? [...new Set(p.boss.map((n) => Number(n)).filter((n) => n >= 1 && n <= 5))].sort((a, b) => a - b)
+      : [];
+    return { boss, rescue: !!p.rescue, rescueAt: Number(p.rescueAt) || 0 };
+  }
+  function normDay(raw) {
+    const d = raw && typeof raw === 'object' ? raw : {};
+    return { d: typeof d.d === 'string' ? d.d : '', a: Math.max(0, Math.round(Number(d.a) || 0)) };
+  }
+
   function loadWallet() {
     let s = null;
     try { s = JSON.parse(localStorage.getItem(WKEY) || 'null'); } catch (e) { s = null; }
@@ -114,6 +151,13 @@
       stats: normStats(s.stats, s),
       tutoSeen: !!s.tutoSeen,
       chatOpen: (s.chatOpen === true || s.chatOpen === false) ? s.chatOpen : null,
+      cos: normCos(s.cos),
+      achAt: (s.achAt && typeof s.achAt === 'object') ? s.achAt : {},
+      prog: normProg(s.prog),
+      day: normDay(s.day),
+      friends: normFrList(s.friends),
+      frIn: normFrList(s.frIn),
+      frOut: normFrList(s.frOut),
     };
   }
   function saveWallet() {
@@ -628,6 +672,7 @@
     applyWalletState();
     if (!W.nick) W.nick = acc.nick;
     Net.setNick(W.nick);
+    Net.setAccount(acc.id);
     return W;
   }
 
@@ -818,6 +863,7 @@
     renderHome();
     if (W.nick) Net.setNick(W.nick);
     if (!Net.connected) Net.connect();
+    publishLb(true);
   }
 
   /* 금액이 길어도(10억 = 1,000,000,000 등) 카드 폭을 넘지 않게 폰트를 줄여 맞춘다 */
@@ -858,6 +904,10 @@
     renderBankBits();
     renderCouponState();
     renderOnline();
+    renderHomeCos();
+    renderRankBits();
+    renderBossCard();
+    renderAchCard();
   }
 
   /* ---- 쿠폰 코드 — 1회용, 대소문자·공백 구분 없이 입력 가능. 홈 상단 '쿠폰함' 모달에서 넣는다 ---- */
@@ -1023,13 +1073,14 @@
   }
 
   let presenceCache = [];
+  /* 실시간 접속자는 아래쪽 작은 숫자 배지로만 — 누르면 큰 모달에서 닉네임 목록 */
   function renderOnline() {
     const list = presenceCache;
-    $('#onlineCount').textContent = list.length;
-    $('#onlineList').innerHTML = list.map((p) =>
-      `<li class="${p.me ? 'me' : ''}">${escapeHTML(p.nick)}${p.me ? ' <span class="dim">(나)</span>' : ''}</li>`
-    ).join('');
-    $('#onlineEmpty').hidden = list.length > 0;
+    const c = $('#onlineCount');
+    if (c) c.textContent = list.length;
+    const b = $('#btnLive');
+    if (b) b.title = list.length ? `${list.length}명 접속 중 — 눌러서 목록 보기` : '지금 접속한 사람이 없습니다';
+    if (screen === 'scHome' && $('#modalLive') && !$('#modalLive').hidden) renderLiveModal();
   }
   function escapeHTML(s) {
     return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -1275,7 +1326,16 @@
         + (p.isBot && p.prof ? `<i class="sttag">${escapeHTML(SD.styleNameOf(p.prof))}</i>` : '');
       el.querySelector('.nm').textContent = p.nick;
       const avEl = el.querySelector('.seat-av');
-      if (avEl) avEl.textContent = p.isBot ? ((p.prof && p.prof.face) || '🤖') : '🙂';
+      if (avEl) {
+        if (p.isBot) {
+          avEl.textContent = (p.prof && p.prof.face) || '🤖';
+          avEl.className = 'seat-av';
+        } else {
+          const ci = cosOfNick(p.nick);
+          avEl.textContent = ci.emoji;
+          avEl.className = 'seat-av ' + ci.frameCls;
+        }
+      }
       /* 희귀 등급(보스·은둔 고수) 배지 */
       const gEl = el.querySelector('.seat-grade');
       if (gEl) {
@@ -1338,6 +1398,12 @@
     clearSpecUi();
     const iAmFirst = T.dealer >= 0 && T.players.indexOf(me) === firstPlayerIdx();
     $('#meNick').textContent = me.nick + (iAmFirst ? ' · 선' : '') + (VIEW.role === 'host' ? ' (방장)' : '');
+    const myAv = $('#meAv');
+    if (myAv) {
+      const ci = cosOfNick(me.nick);
+      myAv.textContent = ci.emoji;
+      myAv.className = 'me-av ' + ci.frameCls;
+    }
     $('#meChips').textContent = fmt(me.chips) + '쩐';
     $('#gMyChips').textContent = fmt(me.chips);
     const bet = me.allIn
@@ -1761,8 +1827,12 @@
   }
 
   function updateWallet(chips) {
-    if (typeof chips === 'number' && chips !== W.chips) {
-      W.chips = Math.max(0, Math.round(chips));
+    if (typeof chips !== 'number') return;
+    /* 보스전은 입장료만 탁에 올려 두고, 탁 밖에 남긴 쩐(T.boss.outside)은 그대로 더해 보여준다 */
+    const outside = T && T.boss ? Math.max(0, Math.round(Number(T.boss.outside) || 0)) : 0;
+    const next = Math.max(0, Math.round(chips)) + outside;
+    if (next !== W.chips) {
+      W.chips = next;
       saveWallet();
     }
   }
@@ -2010,6 +2080,750 @@
     renderStats();
     if (screen === 'scHome') renderHome();
     toast('전적을 초기화했습니다');
+  }
+
+  /* =========================================================
+     a38 — 오늘 기준 자산 · 랭킹 · 꾸미기 · 업적 · 친구
+     ========================================================= */
+
+  /* ---- 오늘 기준 자산 (그날 첫 기록) ---- */
+  function dayKey(ts) {
+    const d = new Date(ts || Date.now());
+    const p = (n) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+  }
+  function myAssets() { return Math.max(0, Math.round(W.chips)) + bankVal(); }
+  function dayBase() {
+    const k = dayKey();
+    if (!W.day || W.day.d !== k) {
+      W.day = { d: k, a: myAssets() };
+      saveWallet();
+    }
+    return W.day;
+  }
+  function todayProfit() {
+    const d = dayBase();
+    const total = myAssets();
+    const base = Math.max(0, Math.round(Number(d.a) || 0));
+    return { pct: base > 0 ? ((total - base) / base) * 100 : null, total, base };
+  }
+  function fmtPct(pct) {
+    if (pct == null || !Number.isFinite(pct)) return '—';
+    const s = pct > 0 ? '+' : pct < 0 ? '-' : '';
+    return s + Math.abs(pct).toFixed(1) + '%';
+  }
+  function fmtMult(total, base) {
+    if (!base || !Number.isFinite(base)) return '';
+    return (total / base).toFixed(2) + '배';
+  }
+
+  /* ---- 보스 단계 진행 ---- */
+  const BOSS_STAGES = [
+    { lv: 1, fee: 20000, label: '첫 관문', skill: 0.86, note: '기본기를 갖춘 문지기' },
+    { lv: 2, fee: 50000, label: '중간 문턱', skill: 0.92, note: '베팅 심리가 들어온 상대' },
+    { lv: 3, fee: 150000, label: '고수', skill: 0.96, note: '공개패 위협을 읽는 고수' },
+    { lv: 4, fee: 400000, label: '타짜', skill: 0.99, note: '거의 최고 실력의 타짜' },
+    { lv: 5, fee: 1000000, label: '최종 보스', skill: 1, note: '실력 1.00 · 최종 보스' },
+  ];
+  function progOf() { if (!W.prog) W.prog = normProg(null); return W.prog; }
+  function bossCleared() { return progOf().boss; }
+  function bossBestStage() { const b = bossCleared(); return b.length ? Math.max(...b) : 0; }
+  function bossUnlocked(lv) { return lv <= 1 || bossCleared().indexOf(lv - 1) >= 0; }
+  function bossStage(lv) { return BOSS_STAGES.find((s) => s.lv === lv) || BOSS_STAGES[0]; }
+
+  /* ---- 꾸미기 목록 (free = 처음부터 열림 · req = 필요한 업적) ---- */
+  const AVATARS = [
+    { id: 'a0', e: '🙂', name: '새내기', free: true },
+    { id: 'a1', e: '🐯', name: '호랑이', free: true, req: 'win1' },
+    { id: 'a2', e: '🦊', name: '여우', req: 'play10' },
+    { id: 'a3', e: '😈', name: '악마', req: 'streak3' },
+    { id: 'a4', e: '🐲', name: '용', req: 'boss2' },
+    { id: 'a5', e: '🃏', name: '광대', req: 'gwang38' },
+    { id: 'a6', e: '🔥', name: '불꽃', req: 'streak5' },
+    { id: 'a7', e: '👑', name: '왕관', req: 'bossAll' },
+  ];
+  const FRAMES = [
+    { id: 'f0', name: '기본', free: true },
+    { id: 'f1', name: '청동', free: true, req: 'play10' },
+    { id: 'f2', name: '은빛', req: 'ttaeng' },
+    { id: 'f3', name: '황금', req: 'streak3' },
+    { id: 'f4', name: '보랏빛', req: 'gusa' },
+    { id: 'f5', name: '핏빛', req: 'boss4' },
+    { id: 'f6', name: '무지개', req: 'bossAll' },
+  ];
+  const TITLES = [
+    { id: '', name: '없음', free: true },
+    { id: 't1', name: '첫 승', free: true, req: 'win1' },
+    { id: 't2', name: '광땡 사냥꾼', req: 'gwang38' },
+    { id: 't3', name: '연승의 화신', req: 'streak5' },
+    { id: 't4', name: '구사 명인', req: 'gusa' },
+    { id: 't5', name: '보스 헌터', req: 'boss3' },
+    { id: 't6', name: '정상', req: 'bossAll' },
+    { id: 't7', name: '살아난 자', req: 'rescue' },
+  ];
+
+  /* ---- 업적 ---- */
+  function achVal(id) {
+    const st = statsOf();
+    const sp = st.special || {};
+    const bn = st.byName || {};
+    switch (id) {
+      case 'win1': return st.wins;
+      case 'play10': case 'play50': return st.played;
+      case 'streak3': case 'streak5': return st.bestStreak;
+      case 'gwang38': return bn['38광땡'] || 0;
+      case 'ttaeng': return bn['장땡'] || 0;
+      case 'jabi': return sp.jabiWin || 0;
+      case 'amhaeng': return sp.amhaengWin || 0;
+      case 'gusa': return sp.gusa || 0;
+      case 'foldwin': return st.byFoldWins || 0;
+      case 'rich1m': return myAssets() >= 1000000 ? 1 : 0;
+      case 'boss1': case 'boss2': case 'boss3': case 'boss4': case 'boss5':
+        return bossCleared().indexOf(Number(id.slice(4))) >= 0 ? 1 : 0;
+      case 'bossAll': return bossCleared().length >= BOSS_STAGES.length ? 1 : 0;
+      case 'rescue': return progOf().rescue ? 1 : 0;
+      default: return 0;
+    }
+  }
+  const ACH = [
+    { id: 'win1', ic: '🥇', name: '첫 승리', desc: '한 판을 이깁니다', goal: 1, reward: '칭호 「첫 승」 · 아바타 호랑이' },
+    { id: 'play10', ic: '🎴', name: '10판 플레이', desc: '모든 모드 합쳐 10판', goal: 10, reward: '테두리 청동 · 아바타 여우' },
+    { id: 'play50', ic: '🎯', name: '50판 플레이', desc: '모든 모드 합쳐 50판', goal: 50, reward: '명예의 전당' },
+    { id: 'streak3', ic: '⚡', name: '3연승', desc: '3판 연속 승리', goal: 3, reward: '테두리 황금 · 아바타 악마' },
+    { id: 'streak5', ic: '🔥', name: '5연승', desc: '5판 연속 승리', goal: 5, reward: '칭호 「연승의 화신」 · 아바타 불꽃' },
+    { id: 'gwang38', ic: '🌟', name: '38광땡 승리', desc: '38광땡으로 한 판 승리', goal: 1, reward: '아바타 광대 · 칭호 「광땡 사냥꾼」' },
+    { id: 'ttaeng', ic: '💎', name: '장땡 승리', desc: '장땡으로 한 판 승리', goal: 1, reward: '테두리 은빛' },
+    { id: 'jabi', ic: '🪝', name: '땡잡이 적중', desc: '땡잡이로 땡을 잡아 이깁니다', goal: 1, reward: '기록 장식' },
+    { id: 'amhaeng', ic: '🕵️', name: '암행어사 적중', desc: '암행어사로 광땡을 잡아 이깁니다', goal: 1, reward: '기록 장식' },
+    { id: 'gusa', ic: '🔄', name: '구사 뒤집기', desc: '구사로 판을 재경기로 넘깁니다', goal: 1, reward: '테두리 보랏빛 · 칭호 「구사 명인」' },
+    { id: 'foldwin', ic: '🤝', name: '기권승 5회', desc: '모두 다이해서 이기는 판 5번', goal: 5, reward: '기록 장식' },
+    { id: 'rich1m', ic: '💰', name: '100만 쩐', desc: '손+통장 합쳐 100만 쩐', goal: 1, reward: '기록 장식' },
+    { id: 'boss1', ic: '①', name: '1단계 보스 클리어', desc: '입장료 20,000쩐 · 첫 관문', goal: 1, reward: '아바타 용 준비' },
+    { id: 'boss2', ic: '②', name: '2단계 보스 클리어', desc: '입장료 50,000쩐', goal: 1, reward: '아바타 용' },
+    { id: 'boss3', ic: '③', name: '3단계 보스 클리어', desc: '입장료 150,000쩐', goal: 1, reward: '칭호 「보스 헌터」' },
+    { id: 'boss4', ic: '④', name: '4단계 보스 클리어', desc: '입장료 400,000쩐', goal: 1, reward: '테두리 핏빛' },
+    { id: 'boss5', ic: '⑤', name: '5단계 최종 보스 클리어', desc: '입장료 1,000,000쩐', goal: 1, reward: '최종 보스 격파 기록' },
+    { id: 'bossAll', ic: '🏆', name: '보스 올클리어', desc: '1~5단계 보스를 모두 격파', goal: 1, reward: '아바타 왕관 · 테두리 무지개 · 칭호 「정상」' },
+    { id: 'rescue', ic: '🪂', name: '최종 문턱 구제', desc: '5단계 보스에게 한 번 넘어지면 열립니다', goal: 1, reward: '칭호 「살아난 자」 · 100만 쩐 지급' },
+  ];
+  function achList() {
+    return ACH.map((a) => {
+      const raw = Math.max(0, Number(achVal(a.id)) || 0);
+      return Object.assign({}, a, { cur: Math.min(a.goal, raw), done: raw >= a.goal });
+    });
+  }
+  function achDone(id) {
+    const a = ACH.find((x) => x.id === id);
+    if (!a) return true;
+    return (Number(achVal(id)) || 0) >= a.goal;
+  }
+  function achProgress() {
+    const l = achList();
+    return { done: l.filter((x) => x.done).length, total: l.length };
+  }
+  /** 새로 달성한 업적을 알리고 해금 시각을 남긴다 */
+  function announceAchievements() {
+    if (!W.achAt || typeof W.achAt !== 'object') W.achAt = {};
+    const fresh = [];
+    achList().forEach((a) => {
+      if (a.done && !W.achAt[a.id]) { W.achAt[a.id] = Date.now(); fresh.push(a); }
+    });
+    if (!fresh.length) return [];
+    saveWallet();
+    if (!W.muted) { sfx.ding(); setTimeout(() => sfx.cheer(), 160); }
+    toast(fresh.length === 1
+      ? `업적 달성 — ${fresh[0].name}`
+      : `업적 ${fresh.length}개 달성 — 업적 탭에서 확인하세요`);
+    if (screen === 'scHome') { renderHome(); }
+    if ($('#modalAch') && !$('#modalAch').hidden) renderAch();
+    return fresh;
+  }
+
+  /* ---- 장착 꾸미기 ---- */
+  function cosUnlocked(it) { return !!(it.free || !it.req || achDone(it.req)); }
+  function cosOf() {
+    const c = W.cos || {};
+    const av = AVATARS.some((a) => a.id === c.av) ? c.av : 'a0';
+    const fr = FRAMES.some((f) => f.id === c.fr) ? c.fr : 'f0';
+    const ti = TITLES.some((t) => t.id === c.ti) ? c.ti : '';
+    return { av, fr, ti };
+  }
+  function cosInfo(c) {
+    const av = AVATARS.find((a) => a.id === (c && c.av)) || AVATARS[0];
+    const fr = FRAMES.find((f) => f.id === (c && c.fr)) || FRAMES[0];
+    const ti = TITLES.find((t) => t.id === (c && c.ti)) || TITLES[0];
+    return { av: av.id, fr: fr.id, ti: ti.id, emoji: av.e, frameCls: fr.id, title: ti.name };
+  }
+  function titleName(id) { const t = TITLES.find((x) => x.id === id); return t ? (t.id ? t.name : '') : ''; }
+  /** 다른 사람 꾸미기 — 리더보드에 실린 값(없으면 기본값) */
+  function cosOfNick(nick) {
+    const n = String(nick || '').trim().toLowerCase();
+    if (!n) return cosInfo(null);
+    if (W.nick && n === String(W.nick).trim().toLowerCase()) return cosInfo(cosOf());
+    const board = Net.boardList ? Net.boardList() : [];
+    const rec = board.find((r) => r && String(r.nick || '').trim().toLowerCase() === n);
+    if (rec) return cosInfo({ av: rec.av, fr: rec.fr, ti: rec.ti });
+    return cosInfo(null);
+  }
+
+  /* ---- 리더보드(랭킹) ---- */
+  let rkTab = 'today';
+  function recFromWallet(id, nick, w) {
+    const st = w && w.stats && typeof w.stats === 'object' ? w.stats : {};
+    const bn = st.byName && typeof st.byName === 'object' ? st.byName : {};
+    const sp = st.special && typeof st.special === 'object' ? st.special : {};
+    const prog = w && w.prog && typeof w.prog === 'object' ? w.prog : {};
+    const bossArr = Array.isArray(prog.boss) ? prog.boss.filter((n) => Number(n) >= 1 && Number(n) <= 5) : [];
+    const day = w && w.day && typeof w.day === 'object' ? w.day : {};
+    const cos = w && w.cos && typeof w.cos === 'object' ? w.cos : {};
+    const chips = Math.max(0, Math.round(Number(w && w.chips) || 0));
+    const bank = Math.max(0, Math.round(Number(w && w.bank) || 0));
+    return {
+      id, nick, chips, bank, total: chips + bank,
+      base: Math.max(0, Math.round(Number(day.a) || 0)), day: String(day.d || ''),
+      av: cos.av || 'a0', fr: cos.fr || 'f0', ti: cos.ti || '',
+      title: titleName(cos.ti || ''),
+      played: Math.max(0, Math.round(Number(st.played) || 0)),
+      wins: Math.max(0, Math.round(Number(st.wins) || 0)),
+      losses: Math.max(0, Math.round(Number(st.losses) || 0)),
+      draws: Math.max(0, Math.round(Number(st.draws) || 0)),
+      bestStreak: Math.max(0, Math.round(Number(st.bestStreak) || 0)),
+      maxWin: Math.round(Number(st.maxWin) || 0),
+      gwang38: Math.round(Number(bn['38광땡']) || 0),
+      ttaeng: Math.round(Number(bn['장땡']) || 0),
+      jabi: Math.round(Number(sp.jabiWin) || 0),
+      amhaeng: Math.round(Number(sp.amhaengWin) || 0),
+      gusa: Math.round(Number(sp.gusa) || 0),
+      bossBest: bossArr.length ? Math.max(...bossArr.map(Number)) : 0,
+      bossCleared: bossArr.length,
+    };
+  }
+  function lbRecord() {
+    const st = statsOf();
+    const c = cosOf();
+    const d = dayBase();
+    return {
+      nick: W.nick || '',
+      chips: Math.max(0, Math.round(W.chips)), bank: bankVal(), total: myAssets(),
+      base: Math.max(0, Math.round(d.a || 0)), day: d.d,
+      av: c.av, fr: c.fr, ti: c.ti, title: titleName(c.ti),
+      played: st.played, wins: st.wins, losses: st.losses, draws: st.draws,
+      bestStreak: st.bestStreak, maxWin: st.maxWin,
+      gwang38: st.byName['38광땡'] || 0, ttaeng: st.byName['장땡'] || 0,
+      jabi: st.special.jabiWin || 0, amhaeng: st.special.amhaengWin || 0, gusa: st.special.gusa || 0,
+      bossBest: bossBestStage(), bossCleared: bossCleared().length,
+      room: ROOM.id ? { id: ROOM.id, name: ROOM.name, mode: ROOM.mode } : null,
+    };
+  }
+  let lbTimer = 0;
+  function publishLb(now) {
+    if (!ACC) return;
+    clearTimeout(lbTimer);
+    lbTimer = setTimeout(() => {
+      try { Net.publishLb(lbRecord()); } catch (e) { /* ignore */ }
+      if (screen === 'scHome') renderRankBoard();
+    }, now ? 0 : 500);
+  }
+  /** 이 기기에 저장된 다른 계정 — 접속하지 않아도 순위에 들어간다 */
+  function localRecords() {
+    const out = [];
+    const me = ACC ? ACC.id : '';
+    Store.list().forEach((a) => {
+      if (!a || !a.id || a.id === me) return;
+      const w = readRaw(WKEY_OF(a.id));
+      if (!w || typeof w !== 'object') return;
+      out.push(recFromWallet(a.id, a.nick, w));
+    });
+    return out;
+  }
+  function rankRows() {
+    const map = new Map();
+    const put = (rec) => {
+      if (!rec || !rec.nick) return;
+      const key = String(rec.id || ('n:' + String(rec.nick).toLowerCase()));
+      const prev = map.get(key);
+      if (!prev || prev._src === 'local') map.set(key, rec);
+    };
+    (Net.boardList ? Net.boardList() : []).forEach((r) => put(Object.assign({}, r, { _src: 'net' })));
+    localRecords().forEach((r) => put(Object.assign({}, r, { _src: 'local' })));
+    if (ACC && W.nick) put(Object.assign(lbRecord(), { id: ACC.id, _src: 'me' }));
+    const list = [...map.values()];
+    const online = new Set(presenceCache.map((p) => String(p.nick || '').trim().toLowerCase()));
+    const k = dayKey();
+    list.forEach((r) => {
+      r.online = r._src === 'me' ? true : online.has(String(r.nick).trim().toLowerCase());
+      r.mine = r._src === 'me';
+      const base = Number(r.base) || 0;
+      const total = Number(r.total) || 0;
+      r.sameDay = !r.day || r.day === k;
+      r.pct = base > 0 && r.sameDay ? ((total - base) / base) * 100 : null;
+      r.abs = total - base;
+    });
+    if (rkTab === 'today') {
+      list.sort((a, b) => {
+        if (a.pct == null && b.pct == null) return (b.abs || 0) - (a.abs || 0);
+        if (a.pct == null) return 1;
+        if (b.pct == null) return -1;
+        return b.pct - a.pct;
+      });
+    } else {
+      list.sort((a, b) => (Number(b.total) || 0) - (Number(a.total) || 0));
+    }
+    return list;
+  }
+  function renderRankBoard() {
+    const ul = $('#rkList');
+    if (!ul) return;
+    const rows = rankRows();
+    const colEl = $('#rkColVal');
+    if (colEl) colEl.textContent = rkTab === 'today' ? '오늘 손익' : '총 자산';
+    const sub = $('#rkSub');
+    if (sub) sub.textContent = `${rows.length}명 집계 · ${rkTab === 'today' ? '오늘 첫 기록 대비' : '손+통장'}`;
+    ul.innerHTML = rows.slice(0, 40).map((r, i) => {
+      const info = cosInfo({ av: r.av, fr: r.fr, ti: r.ti });
+      const val = rkTab === 'today'
+        ? `<b class="${r.pct > 0 ? 'up' : r.pct < 0 ? 'down' : ''}">${fmtPct(r.pct)}</b><small>${r.base ? fmtMult(Number(r.total) || 0, Number(r.base) || 0) : '신규'}</small>`
+        : `<b>${fmt(Number(r.total) || 0)}</b><small>쩐</small>`;
+      return `<li class="rk-row${r.mine ? ' me' : ''}" data-id="${escapeHTML(String(r.id || ''))}" data-nick="${escapeHTML(r.nick)}" tabindex="0" role="button">
+        <span class="rk-no">${i + 1}</span>
+        <span class="rk-who">
+          <span class="rk-av ${info.frameCls}">${info.emoji}</span>
+          <span class="rk-nm"><b>${escapeHTML(r.nick)}</b>${info.title ? `<i>${escapeHTML(info.title)}</i>` : ''}</span>
+          ${r.online ? '<span class="rk-dot" title="접속 중"></span>' : ''}
+        </span>
+        <span class="rk-val">${val}</span>
+      </li>`;
+    }).join('');
+    const empty = $('#rkEmpty');
+    if (empty) empty.hidden = rows.length > 0;
+  }
+  function openRankUser(id, nick) {
+    const rec = rankRows().find((r) => (id && String(r.id) === String(id)) || (!id && r.nick === nick));
+    openUserStats(rec || { nick, id });
+  }
+
+  /* ---- 남의(또는 내) 계정 통계 ---- */
+  function userStatsHTML(r) {
+    const info = cosInfo({ av: r.av, fr: r.fr, ti: r.ti });
+    const played = Number(r.played) || 0;
+    const wins = Number(r.wins) || 0;
+    const losses = Number(r.losses) || 0;
+    const rate = wins + losses ? Math.round((wins / (wins + losses)) * 100) : 0;
+    const total = Number(r.total) || 0;
+    const base = Number(r.base) || 0;
+    const pct = r.pct != null ? r.pct : (base > 0 ? ((total - base) / base) * 100 : null);
+    const bossN = Number(r.bossCleared) || 0;
+    const bossTxt = bossN >= BOSS_STAGES.length ? '올클리어' : `${bossN}/5`;
+    const cell = (label, value, sub, cls) => `<div class="ucell"><span>${escapeHTML(label)}</span><b class="${cls || ''}">${value}</b>${sub ? `<i>${escapeHTML(sub)}</i>` : ''}</div>`;
+    return `
+      <div class="uhero">
+        <span class="rk-av ${info.frameCls}">${info.emoji}</span>
+        <span class="uhero-txt">
+          <b>${escapeHTML(r.nick || '?')}</b>
+          ${info.title ? `<i>${escapeHTML(info.title)}</i>` : ''}
+          <span>${r.online ? '● 접속 중' : '○ 오프라인'} · ${r.bossBest ? `최고 ${r.bossBest}단계` : '보스전 기록 없음'}</span>
+        </span>
+      </div>
+      <div class="ugrid">
+        ${cell('총 판수', fmt(played) + '판')}
+        ${cell('승률', rate + '%', `${fmt(wins)}승 ${fmt(losses)}패`)}
+        ${cell('총 자산', fmt(total), '손+통장 · 쩐')}
+        ${cell('오늘 손익', fmtPct(pct), base ? `기준 ${fmt(base)}쩐` : '기준 없음', pct > 0 ? 'up' : pct < 0 ? 'down' : '')}
+        ${cell('최대 단일 수익', fmt(Math.max(0, Number(r.maxWin) || 0)), '한 판 최고')}
+        ${cell('최다 연승', fmt(Number(r.bestStreak) || 0) + '연승')}
+      </div>
+      <div class="st-sec-title">주요 족보 <small>승리 기준</small></div>
+      <div class="ugrid">
+        ${cell('38광땡', fmt(Number(r.gwang38) || 0) + '승')}
+        ${cell('장땡', fmt(Number(r.ttaeng) || 0) + '승')}
+        ${cell('땡잡이 적중', fmt(Number(r.jabi) || 0) + '회')}
+        ${cell('암행어사 적중', fmt(Number(r.amhaeng) || 0) + '회')}
+        ${cell('구사 뒤집기', fmt(Number(r.gusa) || 0) + '회')}
+        ${cell('보스전 클리어', bossTxt)}
+      </div>
+      <p class="unote">통계는 그 계정이 자기 기기에서 만든 기록을 서버에 남긴 값입니다. 접속하지 않은 계정도 마지막으로 남긴 기록으로 순위에 오릅니다.</p>`;
+  }
+  function openUserStats(rec) {
+    if (!rec) return;
+    const nick = rec.nick || '? ';
+    const mine = !!(W.nick && String(rec.nick).trim().toLowerCase() === String(W.nick).trim().toLowerCase());
+    const full = mine ? Object.assign(recFromWallet(ACC ? ACC.id : 'me', W.nick, W), rec) : rec;
+    $('#userBody').innerHTML = userStatsHTML(full) +
+      `<div class="rowbtns">
+        ${mine ? '<button class="btn primary" id="userMyStats" type="button">내 전적 자세히</button>' : `<button class="btn primary" id="userAddFr" type="button">친구 추가</button>`}
+        <button class="btn ghost" data-close="modalUser" type="button">닫기</button>
+      </div>`;
+    $('#userTitle').textContent = mine ? '내 계정' : '계정 정보';
+    $('#userSub').textContent = mine ? '내 기록' : '남의 기록 보기';
+    openModal('modalUser');
+    const add = $('#userAddFr');
+    if (add) add.onclick = () => {
+      if (!full.id) { toast('이 계정은 친구로 추가할 수 없습니다', true); return; }
+      friendRequest(full);
+    };
+    const my = $('#userMyStats');
+    if (my) my.onclick = () => { closeModal('modalUser'); openStats(); };
+  }
+
+  /* ---- 친구 ---- */
+  function frListOf(kind) {
+    if (!Array.isArray(W[kind])) W[kind] = [];
+    return W[kind];
+  }
+  function isFriend(id, nick) {
+    return frListOf('friends').some((f) => (id && f.id === id) || (nick && String(f.nick).toLowerCase() === String(nick).toLowerCase()));
+  }
+  function saveFr() { saveWallet(); }
+  function friendRequest(rec) {
+    if (!rec || !rec.id) { toast('그 계정에는 친구 요청을 보낼 수 없습니다', true); return; }
+    if (!ACC) { toast('계정으로 로그인해야 친구를 추가할 수 있습니다', true); return; }
+    if (rec.id === ACC.id || (W.nick && rec.nick === W.nick)) { toast('나 자신입니다', true); return; }
+    if (isFriend(rec.id, rec.nick)) { toast('이미 친구입니다'); return; }
+    const out = frListOf('frOut');
+    if (!out.some((f) => f.id === rec.id)) {
+      out.push({ id: rec.id, nick: rec.nick, at: Date.now() });
+      saveFr();
+    }
+    const ok = Net.sendFriend(rec.id, { t: 'req', from: { id: ACC.id, nick: W.nick }, to: rec.id, nick: W.nick, at: Date.now() });
+    toast(ok ? `${rec.nick}님에게 친구 요청을 보냈습니다` : '실시간 연결이 필요합니다 — 잠시 뒤 다시 시도해 주세요', !ok);
+    if (ok) { const inb = frListOf('frIn'); const i = inb.findIndex((f) => f.id === rec.id); if (i >= 0) { friendAccept(inb[i], true); } }
+    renderFriends();
+  }
+  function friendAccept(rec, quiet) {
+    if (!rec) return;
+    const fr = frListOf('friends');
+    if (!fr.some((f) => f.id === rec.id)) fr.push({ id: rec.id, nick: rec.nick, at: Date.now() });
+    W.frIn = frListOf('frIn').filter((f) => f.id !== rec.id);
+    W.frOut = frListOf('frOut').filter((f) => f.id !== rec.id);
+    saveFr();
+    if (ACC) Net.sendFriend(rec.id, { t: 'acc', from: { id: ACC.id, nick: W.nick }, to: rec.id, nick: W.nick, at: Date.now() });
+    if (!quiet) toast(`${rec.nick}님과 친구가 되었습니다`);
+    renderFriends();
+    renderHome();
+  }
+  function friendReject(rec) {
+    if (!rec) return;
+    W.frIn = frListOf('frIn').filter((f) => f.id !== rec.id);
+    W.frOut = frListOf('frOut').filter((f) => f.id !== rec.id);
+    saveFr();
+    if (ACC && rec.id) Net.sendFriend(rec.id, { t: 'rej', from: { id: ACC.id, nick: W.nick }, to: rec.id, at: Date.now() });
+    renderFriends();
+    renderHome();
+  }
+  function friendRemove(rec) {
+    if (!rec) return;
+    W.friends = frListOf('friends').filter((f) => f.id !== rec.id);
+    saveFr();
+    renderFriends();
+    renderHome();
+    toast('친구에서 뺐습니다');
+  }
+  /** 친구 요청 수신 */
+  function onFriendMsg(msg) {
+    if (!msg || !msg.t || !ACC) return;
+    const from = { id: String(msg.fromId || (msg.from && msg.from.id) || ''), nick: String(msg.nick || (msg.from && msg.from.nick) || '').slice(0, 10) };
+    if (!from.id || !from.nick) return;
+    if (msg.to && msg.to !== ACC.id) return;
+    if (from.id === ACC.id) return;
+    if (msg.t === 'req') {
+      if (isFriend(from.id, from.nick)) {
+        Net.sendFriend(from.id, { t: 'acc', from: { id: ACC.id, nick: W.nick }, to: from.id, nick: W.nick, at: Date.now() });
+        return;
+      }
+      const inb = frListOf('frIn');
+      if (!inb.some((f) => f.id === from.id)) inb.push({ id: from.id, nick: from.nick, at: Date.now() });
+      saveFr();
+      toast(`${from.nick}님이 친구를 요청했습니다`);
+      if (!W.muted) sfx.ding();
+      renderHome();
+      if ($('#modalFriends') && !$('#modalFriends').hidden) renderFriends();
+      return;
+    }
+    if (msg.t === 'acc') {
+      const fr = frListOf('friends');
+      if (!fr.some((f) => f.id === from.id)) fr.push({ id: from.id, nick: from.nick, at: Date.now() });
+      W.frIn = frListOf('frIn').filter((f) => f.id !== from.id);
+      W.frOut = frListOf('frOut').filter((f) => f.id !== from.id);
+      saveFr();
+      toast(`${from.nick}님이 친구 요청을 수락했습니다`);
+      renderHome();
+      if ($('#modalFriends') && !$('#modalFriends').hidden) renderFriends();
+      return;
+    }
+    if (msg.t === 'rej') {
+      W.frOut = frListOf('frOut').filter((f) => f.id !== from.id);
+      saveFr();
+      toast(`${from.nick}님이 친구 요청을 거절했습니다`, true);
+      renderHome();
+      if ($('#modalFriends') && !$('#modalFriends').hidden) renderFriends();
+    }
+  }
+  /** 닉네임으로 계정 찾기 — 리더보드 + 이 기기 계정 */
+  function findPeople(q) {
+    const key = String(q || '').trim().toLowerCase();
+    if (key.length < 1) return [];
+    const out = [];
+    const seen = new Set();
+    const push = (r) => {
+      if (!r || !r.nick) return;
+      const k = String(r.id || r.nick).toLowerCase();
+      if (seen.has(k)) return;
+      if (ACC && r.id === ACC.id) return;
+      seen.add(k);
+      out.push(r);
+    };
+    (Net.boardList ? Net.boardList() : []).forEach((r) => { if (String(r.nick).toLowerCase().indexOf(key) >= 0) push(r); });
+    localRecords().forEach((r) => { if (String(r.nick).toLowerCase().indexOf(key) >= 0) push(r); });
+    return out.slice(0, 12);
+  }
+  function frRowHTML(rec, kind) {
+    const info = cosOfNick(rec.nick);
+    const board = (Net.boardList ? Net.boardList() : []).find((r) => String(r.id) === String(rec.id));
+    const online = board ? presenceCache.some((p) => String(p.nick).toLowerCase() === String(rec.nick).toLowerCase()) : false;
+    let btns = '';
+    if (kind === 'in') btns = `<button class="primary" data-fr="acc" data-id="${escapeHTML(rec.id)}" data-nick="${escapeHTML(rec.nick)}">수락</button><button data-fr="rej" data-id="${escapeHTML(rec.id)}" data-nick="${escapeHTML(rec.nick)}">거절</button>`;
+    else if (kind === 'out') btns = `<button data-fr="cancel" data-id="${escapeHTML(rec.id)}" data-nick="${escapeHTML(rec.nick)}">요청 취소</button>`;
+    else if (kind === 'find') btns = `<button class="primary" data-fr="add" data-id="${escapeHTML(rec.id)}" data-nick="${escapeHTML(rec.nick)}">친구 추가</button>`;
+    else btns = `<button data-fr="stats" data-id="${escapeHTML(rec.id)}" data-nick="${escapeHTML(rec.nick)}">통계</button>
+      <button data-fr="room" data-id="${escapeHTML(rec.id)}" data-nick="${escapeHTML(rec.nick)}">같은 방</button>
+      <button data-fr="remove" data-id="${escapeHTML(rec.id)}" data-nick="${escapeHTML(rec.nick)}">삭제</button>`;
+    return `<div class="fr-row">
+      <span class="rk-av ${info.frameCls}">${info.emoji}</span>
+      <span class="fr-who"><b>${escapeHTML(rec.nick)}</b><i class="${online ? 'on' : ''}">${kind === 'in' ? '친구 요청' : online ? '● 접속 중' : '○ 오프라인'}</i></span>
+      <span class="fr-btns">${btns}</span>
+    </div>`;
+  }
+  function renderFriends() {
+    const body = $('#friendsBody');
+    if (!body) return;
+    const friends = frListOf('friends');
+    const inn = frListOf('frIn');
+    const out = frListOf('frOut');
+    const found = renderFriends._found || [];
+    const onlineN = friends.filter((f) => presenceCache.some((p) => String(p.nick).toLowerCase() === String(f.nick).toLowerCase())).length;
+    const sub = $('#frSub');
+    if (sub) sub.textContent = `친구 ${friends.length}명 · 접속 ${onlineN}명`;
+    body.innerHTML = `
+      <div class="fr-add">
+        <input id="frSearch" type="text" maxlength="10" placeholder="닉네임으로 친구 찾기" autocomplete="off" aria-label="친구 닉네임">
+        <button class="btn primary" id="frSearchGo" type="button">찾기</button>
+      </div>
+      <p class="fr-empty" id="frFoundNote" ${found.length ? 'hidden' : ''}>닉네임을 넣고 「찾기」를 누르면 접속하지 않은 계정도 찾습니다. 랭킹표·실시간 접속자·게임 좌석에서 이름을 눌러도 친구로 추가할 수 있어요.</p>
+      ${found.length ? `<div class="fr-sec-title">검색 결과 <b>${found.length}</b></div>${found.map((r) => frRowHTML(r, 'find')).join('')}` : ''}
+      <div class="fr-sec-title">받은 요청 ${inn.length ? `<b>${inn.length}</b>` : ''}</div>
+      ${inn.length ? inn.map((r) => frRowHTML(r, 'in')).join('') : '<p class="fr-empty">받은 친구 요청이 없습니다.</p>'}
+      <div class="fr-sec-title">보낸 요청 ${out.length ? `<b>${out.length}</b>` : ''}</div>
+      ${out.length ? out.map((r) => frRowHTML(r, 'out')).join('') : '<p class="fr-empty">보낸 요청이 없습니다.</p>'}
+      <div class="fr-sec-title">친구 ${friends.length ? `<b>${friends.length}</b>` : ''}</div>
+      ${friends.length ? friends.map((r) => frRowHTML(r, 'friend')).join('') : '<p class="fr-empty">아직 친구가 없습니다 — 위에서 닉네임으로 찾아 추가해 보세요.</p>'}
+    `;
+    const go = $('#frSearchGo');
+    if (go) go.onclick = () => {
+      const q = ($('#frSearch') && $('#frSearch').value || '').trim();
+      if (!q) { toast('닉네임을 입력해 주세요', true); return; }
+      renderFriends._found = findPeople(q);
+      renderFriends();
+      if (!renderFriends._found.length) toast('그 닉네임의 계정을 찾지 못했습니다', true);
+    };
+    const inp = $('#frSearch');
+    if (inp) inp.addEventListener('keydown', (e) => { if (e.key === 'Enter' && go) go.click(); });
+  }
+  function openFriends() {
+    renderFriends._found = [];
+    renderFriends();
+    openModal('modalFriends');
+  }
+  function friendJoinRoom(rec) {
+    const board = (Net.boardList ? Net.boardList() : []).find((r) => String(r.id) === String(rec.id));
+    const roomRef = board && board.room;
+    const list = Net.roomList ? Net.roomList() : [];
+    const room = roomRef ? list.find((r) => r.id === roomRef.id) : null;
+    if (!room) { toast('그 친구가 지금 방에 없습니다', true); return; }
+    if (room.locked) { askPassword(room, 'join'); return; }
+    requestJoin(room, '');
+  }
+
+  /* ---- 실시간 접속자 ---- */
+  function renderLiveModal() {
+    const body = $('#liveBody');
+    if (!body) return;
+    const list = presenceCache;
+    const sub = $('#liveSub');
+    if (sub) sub.textContent = list.length ? `지금 ${list.length}명 접속 중` : '아직 아무도 없습니다';
+    body.innerHTML = list.length
+      ? list.map((p) => {
+        const info = cosOfNick(p.nick);
+        return `<div class="live-row${p.me ? ' me' : ''}" data-nick="${escapeHTML(p.nick)}" tabindex="0" role="button">
+          <span class="rk-av ${info.frameCls}">${info.emoji}</span>
+          <span class="live-nm">${escapeHTML(p.nick)}${p.me ? ' <span class="dim">(나)</span>' : ''}</span>
+          <span class="live-tag on">● 접속 중</span>
+        </div>`;
+      }).join('')
+      : '<p class="fr-empty">지금 접속한 사람이 없습니다. 친구에게 주소를 보내 함께해 보세요.</p>';
+  }
+  function openLive() {
+    renderLiveModal();
+    openModal('modalLive');
+  }
+
+  /* ---- 업적 화면 ---- */
+  function renderAch() {
+    const body = $('#achBody');
+    if (!body) return;
+    const list = achList();
+    const p = achProgress();
+    const pct = p.total ? Math.round((p.done / p.total) * 100) : 0;
+    const sub = $('#achSub');
+    if (sub) sub.textContent = `${p.done}/${p.total} 달성`;
+    body.innerHTML = `
+      <div class="ach-hero">
+        <b>${pct}%</b>
+        <span>${p.done} / ${p.total} 업적 달성</span>
+        <div class="ach-bar"><i style="width:${pct}%"></i></div>
+      </div>
+      <p class="cos-hint">업적을 깨면 아바타 · 테두리 · 칭호가 열립니다. 이미 기록이 조건을 넘긴 업적은 자동으로 달성 처리됩니다.</p>
+      <div class="ach-grid">
+        ${list.map((a) => `
+          <div class="ach-card${a.done ? ' on' : ''}">
+            <span class="ach-ic">${a.ic}</span>
+            <span class="ach-txt">
+              <b>${escapeHTML(a.name)}${a.done ? '<em>달성</em>' : ''}</b>
+              <span>${escapeHTML(a.desc)}</span>
+              <span class="ach-mini"><i style="width:${Math.round((a.cur / a.goal) * 100)}%"></i></span>
+              <span>보상 · ${escapeHTML(a.reward)}</span>
+            </span>
+            <span class="ach-pct">${a.done ? '완료' : `${a.cur}/${a.goal}`}</span>
+          </div>`).join('')}
+      </div>
+      <div class="rowbtns"><button class="btn primary" id="achToCos" type="button">꾸미기 하러 가기</button></div>`;
+    const go = $('#achToCos');
+    if (go) go.onclick = () => { closeModal('modalAch'); openCos(); };
+  }
+  function openAch() { renderAch(); openModal('modalAch'); }
+
+  /* ---- 꾸미기 화면 ---- */
+  function renderCos() {
+    const body = $('#cosBody');
+    if (!body) return;
+    const cur = cosOf();
+    const info = cosInfo(cur);
+    const p = achProgress();
+    const sub = $('#cosSub');
+    if (sub) sub.textContent = `업적 ${p.done}/${p.total} · 장식 해금`;
+    const avCards = AVATARS.map((a) => {
+      const on = a.id === cur.av;
+      const ok = cosUnlocked(a);
+      return `<button type="button" class="cos-item${on ? ' on' : ''}${ok ? '' : ' lock'}" data-cos="av" data-id="${a.id}" ${ok ? '' : 'disabled'} title="${ok ? a.name : '업적 필요'}${a.req && !ok ? ` · ${escapeHTML(achName(a.req))}` : ''}">
+        <span class="cos-av ${a.id === cur.av ? info.frameCls : ''}">${a.e}</span>
+        <span class="cos-nm">${escapeHTML(a.name)}</span>
+        ${ok ? '' : `<span class="cos-lock">🔒 ${escapeHTML(achName(a.req))}</span>`}
+      </button>`;
+    }).join('');
+    const frCards = FRAMES.map((f) => {
+      const on = f.id === cur.fr;
+      const ok = cosUnlocked(f);
+      return `<button type="button" class="cos-item${on ? ' on' : ''}${ok ? '' : ' lock'}" data-cos="fr" data-id="${f.id}" ${ok ? '' : 'disabled'}>
+        <span class="cos-av ${f.id}">${info.emoji}</span>
+        <span class="cos-nm">${escapeHTML(f.name)}</span>
+        ${ok ? '' : `<span class="cos-lock">🔒 ${escapeHTML(achName(f.req))}</span>`}
+      </button>`;
+    }).join('');
+    const tiCards = TITLES.map((t) => {
+      const on = t.id === cur.ti;
+      const ok = cosUnlocked(t);
+      return `<button type="button" class="cos-item cos-title-item${on ? ' on' : ''}${ok ? '' : ' lock'}" data-cos="ti" data-id="${t.id}" ${ok ? '' : 'disabled'}>
+        <span class="cos-nm">${escapeHTML(t.name)}</span>
+        ${ok ? '' : `<span class="cos-lock">🔒 ${escapeHTML(achName(t.req))}</span>`}
+      </button>`;
+    }).join('');
+    body.innerHTML = `
+      <div class="cos-hero">
+        <span class="rk-av ${info.frameCls}">${info.emoji}</span>
+        <span class="cos-hero-txt">
+          <b>${escapeHTML(W.nick || '—')}</b>
+          <i>${info.title ? escapeHTML(info.title) : '칭호 없음'}</i>
+          <span class="dim">랭킹표 · 게임 좌석 · 남의 통계 화면에 이 모습으로 보입니다</span>
+        </span>
+      </div>
+      <div class="cos-sec"><h3>아바타 <span>기본 2종은 처음부터 열려 있습니다</span></h3><div class="cos-grid">${avCards}</div></div>
+      <div class="cos-sec"><h3>프로필 테두리</h3><div class="cos-grid">${frCards}</div></div>
+      <div class="cos-sec"><h3>칭호</h3><div class="cos-grid">${tiCards}</div></div>
+      <p class="cos-hint">🔒 가 붙은 장식은 업적을 달성하면 열립니다. 잠긴 항목의 이름은 그 업적 이름입니다.</p>
+      <div class="rowbtns">
+        <button class="btn ghost" id="cosToAch" type="button">업적 보기</button>
+        <button class="btn primary" data-close="modalCos" type="button">완료</button>
+      </div>`;
+    const toAch = $('#cosToAch');
+    if (toAch) toAch.onclick = () => { closeModal('modalCos'); openAch(); };
+  }
+  function achName(id) {
+    const a = ACH.find((x) => x.id === id);
+    return a ? a.name : '';
+  }
+  function equipCos(kind, id) {
+    const c = cosOf();
+    if (kind === 'av') {
+      const it = AVATARS.find((a) => a.id === id);
+      if (!it || !cosUnlocked(it)) return;
+      c.av = id;
+    } else if (kind === 'fr') {
+      const it = FRAMES.find((a) => a.id === id);
+      if (!it || !cosUnlocked(it)) return;
+      c.fr = id;
+    } else if (kind === 'ti') {
+      const it = TITLES.find((a) => a.id === id);
+      if (!it || !cosUnlocked(it)) return;
+      c.ti = id;
+    }
+    W.cos = c;
+    saveWallet();
+    if (!W.muted) sfx.tick();
+    renderCos();
+    renderHome();
+    publishLb(true);
+  }
+  function openCos() {
+    renderCos();
+    openModal('modalCos');
+  }
+
+  /* ---- 홈에 꾸미기·랭킹·실시간·보스·업적 반영 ---- */
+  function renderHomeCos() {
+    const info = cosInfo(cosOf());
+    const av = $('#homeAv');
+    if (av) { av.className = 'pm-av ' + info.frameCls; av.textContent = info.emoji; }
+    const ti = $('#homeTitle');
+    if (ti) { ti.textContent = info.title || ''; ti.hidden = !info.title; }
+  }
+  function renderRankBits() {
+    renderRankBoard();
+    const t = todayProfit();
+    const el = $('#homeToday');
+    if (el) {
+      el.innerHTML = `오늘 <b class="${t.pct > 0 ? 'up' : t.pct < 0 ? 'down' : ''}">${fmtPct(t.pct)}</b>`
+        + (t.base ? ` <span class="dim">기준 ${fmt(t.base)}쩐</span>` : '');
+    }
+  }
+  function renderBossCard() {
+    const el = $('#homeBossProg');
+    if (!el) return;
+    const n = bossCleared().length;
+    el.innerHTML = n >= BOSS_STAGES.length ? '올클리어 🏆' : `${Math.min(5, n + 1)}단계 도전 가능`;
+    const rc = $('#homeRoomCount');
+    if (rc) {
+      const alive = (Net.roomList ? Net.roomList() : []).filter((r) => r && r.id !== ROOM.id);
+      rc.textContent = String(alive.length);
+    }
+  }
+  function renderAchCard() {
+    const el = $('#homeAchPct');
+    if (!el) return;
+    const p = achProgress();
+    el.textContent = (p.total ? Math.round((p.done / p.total) * 100) : 0) + '%';
+    const f = $('#frCount');
+    if (f) f.textContent = frListOf('friends').length ? String(frListOf('friends').length) : '';
+    const dot = $('#frDot');
+    if (dot) dot.hidden = frListOf('frIn').length <= 0;
   }
 
   /* ---- 내 패 vs 족보 (전체 족보 스크롤 + 특수패 설명) ---- */
@@ -3885,6 +4699,9 @@
         });
       }
       saveWallet();
+      /* 판이 끝날 때마다 업적 확인 + 내 기록을 서버에 올린다(오프라인 순위용) */
+      try { announceAchievements(); } catch (e) { /* ignore */ }
+      publishLb();
     }
     sync();
     if (myWin) { if (!epicFx) sfx.win(); } else if (!res.voidHand) sfx.lose();
@@ -4653,11 +5470,16 @@
      로비
      --------------------------------------------------------- */
   let lobbyMode = 2;
+  let lobbyFilter = 'all';
   let allRooms = [];
 
+  /* 2장·3장을 한 공간으로 — 「온라인」 하나에서 모든 방을 본다 */
   function openLobby(mode) {
-    if (mode) lobbyMode = mode;
-    $('#lobbyTitle').textContent = lobbyMode + '장 패방';
+    if (mode === 2 || mode === 3) lobbyMode = mode;
+    const t = $('#lobbyTitle');
+    if (t) t.textContent = '온라인';
+    const sub = $('#lobbySub');
+    if (sub) sub.textContent = '2장 · 3장 방을 한 번에 — 만들거나 참가하세요';
     $('#createHint').textContent = '';
     allRooms = Net.roomList();
     go('scLobby');
@@ -4668,8 +5490,9 @@
 
   function renderRoomList() {
     const list = allRooms
-      .filter((r) => r.mode === lobbyMode && r.id !== ROOM.id)
-      .filter(roomAlive);
+      .filter((r) => r.id !== ROOM.id)
+      .filter(roomAlive)
+      .filter((r) => lobbyFilter === 'all' || Number(r.mode) === Number(lobbyFilter));
     gcGhostRooms(allRooms);
     const ul = $('#roomList');
     ul.innerHTML = list.map((r) => {
@@ -4687,6 +5510,7 @@
       return `<li class="roomrow" data-id="${r.id}">
         <div class="rname">
           ${r.locked ? '<span class="lock">🔒</span>' : ''}
+          <span class="rmode ${Number(r.mode) === 3 ? 'm3' : 'm2'}">${Number(r.mode) === 3 ? '3장' : '2장'}</span>
           <b>${escapeHTML(r.name || '이름 없는 방')}</b>
           <span class="rh">방장 ${escapeHTML(r.host || '?')}</span>
         </div>
@@ -4812,6 +5636,8 @@
     const name = $('#roomName').value.trim() || (W.nick + '의 방');
     const pw = $('#roomPw').value.trim();
     const max = Number($('#maxSeg .on') ? $('#maxSeg .on').dataset.max : 4);
+    const modeSel = $('#modeSeg .on');
+    lobbyMode = modeSel && Number(modeSel.dataset.mode) === 3 ? 3 : 2;
     VIEW.role = 'host';
     VIEW.myId = Net.SID;
     ROOM.id = 'r' + Net.rid(8);
@@ -6541,58 +7367,73 @@
   }
 
   function openBoss() {
-    BOSS.next = makeBossProfile();
+    BOSS.next = null;
     renderBossSheet();
     openModal('modalBoss');
   }
 
+  /** 단계별 보스 — 입장료를 내고 1:1 단두대. 지면 그 입장료를 잃는다 */
   function renderBossSheet() {
-    const prof = BOSS.next || makeBossProfile();
-    BOSS.next = prof;
     const chips = Math.max(0, Math.round(W.chips));
-    $('#bossBody').innerHTML = `
-      <div class="setrow">
-        <label>상대</label>
-        <div class="switchrow"><span>${prof.face} <b>${escapeHTML(prof.name)}</b> · 최고 실력 보스</span></div>
-        <div class="setnote">실력 <b>1.00</b> — 상대 공개패 위협, 베팅 심리(블러프·접는 빈도), 팟 오즈·남은 쩐, 3장 조합 선택을 가장 정교하게 판단합니다. 덱은 100% 무작위로 섞습니다(조작 없음).</div>
-      </div>
-      <div class="setrow">
-        <label>규칙</label>
-        <div class="switchrow"><span>1대1 · 3장 패방 · 단두대</span></div>
-        <div class="setnote">두 장 중 1장 공개 선택 → 1차 베팅 → 세 번째 장 쪼기 → 마지막 베팅 → 5초 조합 선택 → 쇼다운.</div>
-      </div>
-      <div class="setrow">
-        <label>자금</label>
-        <div class="switchrow"><span>보스도 나와 같은 <b>${fmt(chips)}쩐</b>으로 시작</span></div>
-        <div class="setnote">보스 자금 = 내가 들고 들어간 돈. 통장 ${fmt(bankVal())}쩐은 그대로 보관됩니다.</div>
-      </div>
-      <div class="setrow">
-        <label>단두대</label>
-        <div class="switchrow"><span>내 쩐 <b>${fmt(chips * 2)}쩐</b> 돌파 → 즉시 승리</span></div>
-        <div class="setnote">입장금의 2배가 되면 승리 축하 연출과 함께 홈으로 돌아옵니다. 0원이 되면 패배하고 홈으로 돌아갑니다.</div>
-      </div>
-      <div class="rowbtns">
-        <button class="btn ghost" data-close="modalBoss" type="button">취소</button>
-        <button class="btn primary" id="bossGo" type="button">보스전 입장</button>
+    const bank = bankVal();
+    const cleared = bossCleared();
+    const all = cleared.length >= BOSS_STAGES.length;
+    const rows = BOSS_STAGES.map((s) => {
+      const done = cleared.indexOf(s.lv) >= 0;
+      const open = bossUnlocked(s.lv);
+      const afford = chips >= s.fee;
+      return `<div class="bstage ${done ? 'done' : open ? 'open' : 'lock'}">
+        <span class="bs-no">${done ? '✓' : s.lv}</span>
+        <span class="bs-txt">
+          <b>${s.lv}단계 · ${escapeHTML(s.label)}${done ? ' <span class="bs-done">클리어</span>' : ''}</b>
+          <span>${escapeHTML(s.note)} · 실력 ${s.skill.toFixed(2)}</span>
+        </span>
+        <span class="bs-fee">${fmt(s.fee)}쩐<small>입장료</small></span>
+        <button class="bs-go" type="button" data-lv="${s.lv}" ${(open && afford) ? '' : 'disabled'}>${done ? '재도전' : open ? '입장' : '잠김'}</button>
       </div>`;
-    const go = $('#bossGo');
-    if (go) go.onclick = () => { closeModal('modalBoss'); startBoss(); };
+    }).join('');
+    const need = BOSS_STAGES.find((s) => bossUnlocked(s.lv) && chips < s.fee);
+    $('#bossBody').innerHTML = `
+      <p class="pwlead">단계가 올라갈수록 입장료가 커지고 상대도 강해집니다. 이기면 입장료의 2배를 들고 나오고, 지면 입장료를 잃습니다.</p>
+      ${rows}
+      ${all ? '<div class="boss-rescue"><b>올클리어 달성!</b> 1~5단계 보스를 모두 격파했습니다. 어느 단계든 다시 도전할 수 있습니다.</div>' : ''}
+      ${need ? `<div class="boss-rescue">${need.lv}단계 입장료는 <b>${fmt(need.fee)}쩐</b>입니다. 지금 손에 든 쩐은 <b>${fmt(chips)}쩐</b>${bank ? ` · 통장에 ${fmt(bank)}쩐` : ''}.<br>통장에서 출금하면 바로 도전할 수 있습니다.</div>` : ''}
+      <p class="boss-note">
+        · 1단계 ${fmt(20000)} · 2단계 ${fmt(50000)} · 3단계 ${fmt(150000)} · 4단계 ${fmt(400000)} · 5단계 ${fmt(1000000)}쩐<br>
+        · 이전 단계를 클리어하면 다음 단계가 열리고, 클리어할 때마다 보스전 업적이 달성됩니다.<br>
+        · 다섯 단계를 모두 깨면 <b>올클리어 업적</b>과 특별 장식(아바타 왕관 · 테두리 무지개 · 칭호 「정상」)이 열립니다.<br>
+        · 5단계에서 한 번 넘어지면 <b>구제 업적</b>이 열리며 <b>100만 쩐</b>을 한 번만 지급합니다.
+        ${progOf().rescue ? '<br>· 구제 보상은 이미 받았습니다.' : ''}
+      </p>
+      ${chips < BOSS_STAGES[0].fee ? `<div class="rowbtns"><button class="btn ghost" id="bossBank" type="button">통장에서 출금하기</button><button class="btn primary" data-close="modalBoss" type="button">닫기</button></div>` : '<div class="rowbtns"><button class="btn ghost" data-close="modalBoss" type="button">닫기</button></div>'}`;
+    $$('#bossBody .bs-go').forEach((b) => {
+      b.onclick = () => {
+        const lv = Number(b.dataset.lv) || 1;
+        closeModal('modalBoss');
+        startBoss(lv);
+      };
+    });
+    const bb = $('#bossBank');
+    if (bb) bb.onclick = () => { closeModal('modalBoss'); openBank('out'); };
   }
 
-  function startBoss() {
-    if (W.chips <= 0) {
-      if (bankVal() > 0) {
-        toast('손에 든 쩐이 없습니다 — 통장에서 출금해 주세요', true);
-        openBank('out');
-      } else {
-        toast('쩐을 충전한 뒤 시작하세요', true);
-      }
+  function startBoss(lv) {
+    const stage = bossStage(lv);
+    if (!bossUnlocked(stage.lv)) { toast(`${stage.lv - 1}단계를 먼저 클리어해야 합니다`, true); return; }
+    if (W.chips < stage.fee) {
+      toast(`입장료 ${fmt(stage.fee)}쩐이 필요합니다`, true);
+      if (bankVal() > 0) openBank('out');
       return;
     }
-    const start = Math.max(1, Math.round(W.chips));
-    const prof = BOSS.next || makeBossProfile();
-    BOSS.next = null;
+    /* 입장료는 탁에 올린다 — 지면 잃고, 이기면 2배로 돌아온다 */
+    const outside = Math.max(0, Math.round(W.chips) - stage.fee);
+    W.chips = stage.fee;
+    saveWallet();
+    const start = stage.fee;
+    const prof = makeBossProfile();
+    prof.skill = stage.skill;
     prof.bank = start;
+    BOSS.next = null;
     VIEW.role = 'solo';
     VIEW.myId = 'me';
     VIEW.room = null;
@@ -6600,10 +7441,12 @@
     CHAT.msgs = []; CHAT.unread = 0; CHAT.sig = '';
     renderChatFab();
     const me = newPlayer({ id: 'me', nick: W.nick || '나', chips: start, ready: true });
-    /* 보스 자금 = 내가 들고 들어간 돈과 정확히 같은 금액 */
     const boss = newPlayer({ id: 'ai0', nick: prof.name, chips: start, isBot: true, prof, ready: true });
     newTable([me, boss], 3, SD.baseStakeFor([start, start]));
-    T.boss = { startChips: start, target: start * 2, name: prof.name, grade: 'boss', at: Date.now() };
+    T.boss = {
+      stage: stage.lv, fee: stage.fee, outside, startChips: start, target: start * 2,
+      name: prof.name, grade: 'boss', at: Date.now(),
+    };
     T._session = {};
     T._session[me.id] = start;
     T._session[boss.id] = start;
@@ -6614,10 +7457,11 @@
     go('scGame');
     G.stop = false;
     renderGame();
-    toast(`보스전 — ${prof.name} · 실력 1.00`);
+    toast(`${stage.lv}단계 보스 — ${prof.name} · 입장료 ${fmt(stage.fee)}쩐`);
     runHand(false);
-    logSys(`── 보스전 · ${prof.name} · 1대1 3장패 단두대 ──`);
-    logSys(`보스 자금 ${fmt(start)}쩐 = 내 입장금 · ${fmt(start * 2)}쩐을 만들면 승리, 0원이면 패배`);
+    logSys(`── ${stage.lv}단계 보스전 · ${prof.name} · 1대1 3장패 단두대 ──`);
+    logSys(`입장료 ${fmt(stage.fee)}쩐 · ${fmt(start * 2)}쩐을 만들면 승리, 지면 입장료를 잃습니다`);
+    publishLb(true);
   }
 
   /** 단두대 판정 — 'win' | 'lose' | null */
@@ -6641,9 +7485,26 @@
     const start = Math.max(0, T.boss.startChips | 0);
     const chips = me ? Math.max(0, Math.round(me.chips)) : 0;
     const bossName = T.boss.name;
+    const stageLv = Math.max(1, Number(T.boss.stage) || 1);
+    const outside = Math.max(0, Math.round(Number(T.boss.outside) || 0));
     const win = out === 'win';
     T.boss.done = out;
-    W.chips = chips;
+    W.chips = outside + chips;
+    const prog = progOf();
+    let rescued = false;
+    /* 단계 클리어 — 업적·다음 단계 해금 */
+    if (win && prog.boss.indexOf(stageLv) < 0) {
+      prog.boss = prog.boss.concat([stageLv]).sort((a, b) => a - b);
+    }
+    /* 최종(5단계) 문턱에서 한 번 넘어지면 구제 — 1회 한정 100만 쩐 */
+    if (!win && stageLv === BOSS_STAGES.length && !prog.rescue) {
+      prog.rescue = true;
+      prog.rescueAt = Date.now();
+      W.chips += 1000000;
+      /* 탁 밖에 두는 몫에 더해야 이후 renderGame(updateWallet)이 지급분을 덮지 않는다 */
+      T.boss.outside = outside + 1000000;
+      rescued = true;
+    }
     saveWallet();
     G.stop = true;
     if (G.nextTimer) clearTimeout(G.nextTimer);
@@ -6655,19 +7516,26 @@
     try { if (navigator.vibrate) navigator.vibrate(win ? [0, 80, 60, 120, 60, 200] : 120); } catch (e) { /* ignore */ }
     const felt = $('#felt');
     if (win) {
-      bigBanner('단두대 승리!', `${fmt(chips)}쩐 · 입장 ${fmt(start)}쩐의 2배 돌파`, 'mega');
+      const last = stageLv >= BOSS_STAGES.length;
+      bigBanner(last ? '최종 보스 격파!' : `${stageLv}단계 클리어!`,
+        `${fmt(chips)}쩐 · 입장 ${fmt(start)}쩐의 2배 돌파`, 'mega');
       flashBoard('rainbow');
       screenFlash();
       if (felt) for (let i = 0; i < 5; i++) setTimeout(() => { if (felt.isConnected) epicFirework(felt, i, 26, true); }, i * 230);
-      logSys(`단두대 승리 — ${fmt(chips)}쩐 (입장 ${fmt(start)}쩐 × 2 달성)`);
+      logSys(`${stageLv}단계 보스 클리어 — ${fmt(chips)}쩐 (입장 ${fmt(start)}쩐 × 2 달성)`);
     } else {
-      bigBanner('단두대 패배', `${bossName}에게 쩐을 모두 잃었습니다`, 'lose');
-      flashBoard('red');
-      shakeFelt('strong');
-      logSys(`단두대 패배 — ${bossName}에게 파산`);
+      bigBanner(rescued ? '최종 문턱 · 구제!' : '단두대 패배',
+        rescued ? '넘어졌지만 100만 쩐을 지원받았습니다' : `${bossName}에게 입장료 ${fmt(start)}쩐을 잃었습니다`, rescued ? 'mega' : 'lose');
+      flashBoard(rescued ? 'rainbow' : 'red');
+      shakeFelt(rescued ? '' : 'strong');
+      logSys(`단두대 패배 — ${bossName}에게 입장료 ${fmt(start)}쩐을 잃었습니다`);
+      if (rescued) logSys('구제 업적 달성 — 1,000,000쩐 지급 (1회 한정)');
     }
     renderBossBar();
     sync();
+    let fresh = [];
+    try { fresh = announceAchievements(); } catch (e) { fresh = []; }
+    publishLb(true);
     setTimeout(() => {
       if (!T || !T.boss || VIEW.role !== 'solo') return;
       hideResultCard();
@@ -6677,10 +7545,17 @@
       G.stop = false;
       goHome();
       renderHome();
+      if (rescued) {
+        notice(`최종 문턱에서 넘어졌습니다 — 구제 업적으로 1,000,000쩐을 지급했습니다(1회 한정). 지금 손에 든 쩐 ${fmt(W.chips)}쩐. 다시 5단계에 도전해 보세요!`);
+        return;
+      }
+      const nextLv = win ? stageLv + 1 : stageLv;
+      const nextOpen = win && nextLv <= BOSS_STAGES.length;
       notice(win
-        ? `보스전 승리! ${bossName}${josa(bossName, '을', '를')} 파산시키고 ${fmt(chips)}쩐을 들고 나왔습니다. (입장 ${fmt(start)}쩐 → ${fmt(chips)}쩐)`
-        : `보스전 패배 — ${bossName}에게 ${fmt(start)}쩐을 모두 잃었습니다.`
-          + (bankVal() > 0 ? ` 통장에 ${fmt(bankVal())}쩐이 있으니 홈 통장에서 출금해 다시 시작하세요.` : ' 홈에서 충전하고 다시 도전하세요.'));
+        ? `${stageLv}단계 보스 클리어! ${bossName}${josa(bossName, '을', '를')} 파산시키고 ${fmt(chips)}쩐을 들고 나왔습니다. (입장 ${fmt(start)}쩐 → ${fmt(chips)}쩐) `
+          + (nextOpen ? `${nextLv}단계가 열렸습니다 — 입장료 ${fmt(bossStage(nextLv).fee)}쩐.` : '모든 단계를 깼습니다 — 보스 올클리어! 🏆')
+        : `${stageLv}단계 패배 — ${bossName}에게 입장료 ${fmt(start)}쩐을 잃었습니다.`
+          + (bankVal() > 0 ? ` 통장에 ${fmt(bankVal())}쩐이 있으니 홈 통장에서 출금해 다시 도전하세요.` : ' 같은 단계에 다시 도전할 수 있습니다.'));
     }, win ? 3400 : 2600);
   }
 
@@ -6854,9 +7729,81 @@
     $('#gRules').onclick = showRules;
     $('#btnStats').onclick = openStats;
     $('#gStats').onclick = openStats;
-    $$('.modecard[data-mode]').forEach((b) => { b.onclick = () => openLobby(Number(b.dataset.mode)); });
+    $('#btnOnline').onclick = () => openLobby();
     $('#btnSolo').onclick = openSolo;
     $('#btnBoss').onclick = openBoss;
+    $('#btnAch').onclick = openAch;
+    $('#btnProfile').onclick = openCos;
+    $('#btnFriends').onclick = openFriends;
+    $('#btnLive').onclick = openLive;
+    /* 방 안(게임 좌석)에서 사람 이름을 누르면 그 사람 통계 */
+    $('#seats').addEventListener('click', (e) => {
+      const seat = e.target.closest('.seat');
+      if (!seat || !T) return;
+      const p = T.players.find((q) => q.id === seat.dataset.id);
+      if (!p || p.isBot) return;
+      const rec = rankRows().find((r) => String(r.nick).toLowerCase() === String(p.nick).toLowerCase());
+      openUserStats(rec || { nick: p.nick });
+    });
+    /* 대기실 좌석에서도 같은 방식으로 */
+    $('#waitSeats').addEventListener('click', (e) => {
+      const seat = e.target.closest('.waitseat[data-pid]');
+      if (!seat || e.target.closest('button')) return;
+      const p = ROOM.players.find((q) => q.id === seat.dataset.pid);
+      if (!p) return;
+      const rec = rankRows().find((r) => String(r.nick).toLowerCase() === String(p.nick).toLowerCase());
+      openUserStats(rec || { nick: p.nick });
+    });
+    /* 랭킹표 탭 */
+    $('#rkTabs').addEventListener('click', (e) => {
+      const b = e.target.closest('button[data-tab]');
+      if (!b) return;
+      rkTab = b.dataset.tab === 'all' ? 'all' : 'today';
+      $$('#rkTabs button').forEach((x) => x.classList.toggle('on', x === b));
+      renderRankBoard();
+    });
+    /* 랭킹표 계정 클릭 → 그 사람 통계 */
+    $('#rkList').addEventListener('click', (e) => {
+      const row = e.target.closest('.rk-row');
+      if (row) openRankUser(row.dataset.id, row.dataset.nick);
+    });
+    $('#rkList').addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      const row = e.target.closest('.rk-row');
+      if (!row) return;
+      e.preventDefault();
+      openRankUser(row.dataset.id, row.dataset.nick);
+    });
+    /* 실시간 접속자 목록 → 통계 */
+    $('#liveBody').addEventListener('click', (e) => {
+      const row = e.target.closest('.live-row');
+      if (!row) return;
+      const nick = row.dataset.nick;
+      const rec = rankRows().find((r) => String(r.nick).toLowerCase() === String(nick).toLowerCase());
+      openUserStats(rec || { nick });
+    });
+    /* 친구 모달 버튼 */
+    $('#friendsBody').addEventListener('click', (e) => {
+      const b = e.target.closest('button[data-fr]');
+      if (!b) return;
+      const rec = { id: b.dataset.id, nick: b.dataset.nick };
+      const act = b.dataset.fr;
+      if (act === 'acc') friendAccept(rec);
+      else if (act === 'rej') friendReject(rec);
+      else if (act === 'cancel') friendReject(rec);
+      else if (act === 'remove') friendRemove(rec);
+      else if (act === 'add') friendRequest(rec);
+      else if (act === 'stats') {
+        const found = rankRows().find((r) => String(r.id) === String(rec.id)) || rec;
+        openUserStats(found);
+      } else if (act === 'room') friendJoinRoom(rec);
+    });
+    /* 꾸미기 선택 */
+    $('#cosBody').addEventListener('click', (e) => {
+      const b = e.target.closest('.cos-item');
+      if (!b || b.disabled) return;
+      equipCos(b.dataset.cos, b.dataset.id);
+    });
     $('#lobbyBack').onclick = () => { goHome(); };
     $('#waitLeave').onclick = () => { leaveRoom(); };
     $('#gLeave').onclick = () => {
@@ -6870,8 +7817,21 @@
       }
     };
     $('#btnCancelReserve').onclick = () => { if (RESERVE.on) toggleLeaveReserve(); };
-    $('#btnBank').onclick = () => openBank('in');
     $('#btnBankWallet').onclick = () => openBank('in');
+    /* 방 만들기 — 패 종류 2장/3장 */
+    $('#modeSeg').addEventListener('click', (e) => {
+      const b = e.target.closest('button[data-mode]');
+      if (!b) return;
+      [...$('#modeSeg').children].forEach((x) => x.classList.toggle('on', x === b));
+    });
+    /* 방 목록 필터 */
+    $('#rlFilter').addEventListener('click', (e) => {
+      const b = e.target.closest('button[data-f]');
+      if (!b) return;
+      lobbyFilter = b.dataset.f;
+      [...$('#rlFilter').children].forEach((x) => x.classList.toggle('on', x === b));
+      renderRoomList();
+    });
     $('#bankMode').addEventListener('click', (e) => {
       const b = e.target.closest('button[data-m]');
       if (!b) return;
@@ -6926,6 +7886,11 @@
       createRoom();
     };
     $$('[data-close]').forEach((b) => { b.onclick = () => closeModal(b.dataset.close); });
+    /* 나중에 그려 넣는 모달(남의 통계 · 꾸미기 등)의 닫기 버튼도 같은 방식으로 동작하게 */
+    document.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-close]');
+      if (b && b.dataset.close) closeModal(b.dataset.close);
+    });
     $$('.modal').forEach((m) => {
       m.addEventListener('click', (e) => { if (e.target === m) m.hidden = true; });
     });
@@ -6941,8 +7906,13 @@
 
   function fillModeCards() {
     const mk = (m) => ({ month: m, type: (m === 1 || m === 3 || m === 8) ? 'gwang' : 'yeol', id: m + 'H', name: m + '열' });
-    const sets = [[mk(3), mk(8)], [mk(1), mk(3), mk(8)], [mk(2), mk(7)], [mk(4), mk(7), mk(9)]];
-    document.querySelectorAll('.mc-cards').forEach((el, i) => {
+    /* 온라인 · AI · 보스전 · 업적 순서 */
+    const sets = [[mk(3), mk(8)], [mk(2), mk(7)], [mk(1), mk(3)], []];
+    document.querySelectorAll('.modecard .mc-cards').forEach((el, i) => {
+      if (el.classList.contains('acharts')) {
+        el.innerHTML = ['🏆', '🥇', '🎖️'].map((e) => `<span>${e}</span>`).join('');
+        return;
+      }
       el.innerHTML = (sets[i] || []).map((c) => C.miniHTML(c)).join('');
     });
   }
@@ -6971,12 +7941,19 @@
       },
       onPresence: (list) => {
         presenceCache = list;
-        if (screen === 'scHome') renderOnline();
+        if (screen === 'scHome') { renderOnline(); renderRankBoard(); }
         handlePresenceForRoom(list);
       },
+      onBoard: () => {
+        if (screen === 'scHome') renderRankBoard();
+        if (T && screen === 'scGame') renderSeats();
+        if ($('#modalFriends') && !$('#modalFriends').hidden) renderFriends();
+      },
+      onFriend: onFriendMsg,
       onRooms: (list) => {
         allRooms = list;
         if (screen === 'scLobby') renderRoomList();
+        if (screen === 'scHome') renderBossCard();
       },
       onRoomEvent,
       onDirect,
@@ -7013,6 +7990,11 @@
       }
       goHome();
       Net.connect();
+      /* 오늘의 기준 자산을 처음 한 번 잡고, 기록을 서버에 올린다 */
+      dayBase();
+      announceAchievements();
+      publishLb(true);
+      setInterval(() => { if (screen === 'scHome') { dayBase(); publishLb(true); } }, 60000);
     } else {
       goNick();
     }
@@ -7199,6 +8181,11 @@
     band: () => { const r = currentRating(); const b = (T && T.aiBand) || SD.bandForRating(r); return { rating: Math.round(r), key: b.key, name: b.name, skill: b.skill.slice() }; },
     aiSkills: () => (T ? T.players.filter((p) => p.isBot).map((p) => ({ n: p.nick, lv: p.prof.lv, skill: p.prof.skill, band: p.prof.band, bluff: p.prof.bluff, chips: p.chips })) : []),
     startSolo, openLobby, createRoom, requestJoin,
+    /* a38 — 랭킹·꾸미기·업적·친구·단계별 보스 검증 훅 */
+    openAch, openCos, openFriends, openLive, openUserStats,
+    lbRows: () => rankRows(), achList: () => achList(), prog: () => progOf(),
+    equipCos, friendRequest, friendAccept, publishLb, renderRankBoard,
+    bossFinish: (out) => bossDuelFinish(out),
     /* 검증용 — 방장이 보내는 상태 메시지를 그대로 먹여 참가자 화면을 재현 */
     guestState: (s, myId) => { VIEW.role = 'guest'; VIEW.myId = myId || 'g1'; applyState(s); },
     openBoss, startBoss, renderBossSheet,

@@ -5,19 +5,19 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#07120f">
 <title>섯다 · 멀티 대전</title>
-<meta name="description" content="링크만 열면 바로 함께 하는 실시간 멀티 섯다 — 2장 패방 · 3장 패방 · AI 연습">
+<meta name="description" content="링크만 열면 바로 함께 하는 실시간 멀티 섯다 — 온라인(2장·3장) · AI 연습 · 단계별 보스전 · 랭킹 · 업적과 계정 꾸미기">
 <!-- 홈 화면에 추가(iOS Safari · Android Chrome) -->
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="섯다">
 <meta name="application-name" content="섯다">
-<link rel="manifest" href="manifest.webmanifest?v=20261215b">
-<link rel="apple-touch-icon" sizes="180x180" href="icons/icon-180.png?v=20261215b">
-<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png?v=20261215b">
-<link rel="icon" type="image/png" sizes="512x512" href="icons/icon-512.png?v=20261215b">
+<link rel="manifest" href="manifest.webmanifest?v=20261215c">
+<link rel="apple-touch-icon" sizes="180x180" href="icons/icon-180.png?v=20261215c">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png?v=20261215c">
+<link rel="icon" type="image/png" sizes="512x512" href="icons/icon-512.png?v=20261215c">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2312240f'/%3E%3Ctext x='32' y='45' font-size='32' font-weight='900' text-anchor='middle' fill='%23e9c877' font-family='serif'%3E%E7%87%BB%3C/text%3E%3C/svg%3E">
-<link rel="stylesheet" href="styles.css?v=20261215b">
+<link rel="stylesheet" href="styles.css?v=20261215c">
 </head>
 <body>
 <div id="app">
@@ -76,20 +76,15 @@
         <span class="brand-main">섯다</span>
         <span class="brand-sub">멀티 대전</span>
       </div>
-      <div class="home-me">
-        <span class="me-nick" id="homeNick">—</span>
-        <button class="linkbtn" id="btnChangeNick" type="button">계정 ▾</button>
-      </div>
+      <button class="home-me" id="btnProfile" type="button" aria-label="내 프로필 꾸미기">
+        <span class="pm-av" id="homeAv">🙂</span>
+        <span class="pm-txt"><b id="homeNick">—</b><i id="homeTitle" hidden></i></span>
+        <span class="pm-go">꾸미기</span>
+      </button>
       <div class="home-tools">
         <span class="netpill" id="netPill">연결 중…</span>
         <button class="iconbtn" id="btnSound" type="button" aria-label="효과음">🔊</button>
-        <button class="ghostbtn bankbtn" id="btnBank" type="button">통장 <b id="homeBankTop">0</b></button>
-        <button class="ghostbtn couponbtn" id="btnCouponBox" type="button">쿠폰함<i class="cp-dot" id="cpDot" aria-hidden="true"></i></button>
-        <button class="ghostbtn statsbtn" id="btnStats" type="button">전적 <b id="homeStatRate">0%</b></button>
-        <button class="ghostbtn" id="btnRules" type="button">족보표</button>
-        <button class="ghostbtn" id="btnTuto" type="button">게임 방법</button>
-        <button class="ghostbtn" id="btnSaveCode" type="button">저장 코드</button>
-        <a class="ghostbtn" href="../minigame/">미니게임</a>
+        <button class="ghostbtn" id="btnChangeNick" type="button">계정 ▾</button>
       </div>
     </header>
 
@@ -103,51 +98,70 @@
           <b id="homeBankWallet">0</b><i>쩐</i>
           <span class="wb-go">입출금 ›</span>
         </button>
+        <div class="wallet-today" id="homeToday">오늘 <b>0%</b></div>
         <button class="btn charge" id="btnCharge" type="button" hidden>+ 20,000쩐 충전</button>
         <button class="btn charge bankout" id="btnBankOut" type="button" hidden>통장에서 출금해 오기</button>
       </section>
 
       <section class="modes">
-        <button class="modecard m2" data-mode="2" type="button">
+        <button class="modecard m-online" id="btnOnline" type="button">
           <span class="mc-tag">멀티</span>
           <span class="mc-cards" aria-hidden="true"></span>
-          <b>2장 패방</b>
-          <small>두 장으로 빠르게 승부</small>
-        </button>
-        <button class="modecard m3" data-mode="3" type="button">
-          <span class="mc-tag">멀티</span>
-          <span class="mc-cards" aria-hidden="true"></span>
-          <b>3장 패방</b>
-          <small>세 장 중 최고 조합</small>
+          <b>온라인</b>
+          <small>2장 · 3장 방 한눈에</small>
+          <span class="mc-live"><i id="homeRoomCount">0</i>개 방 열림</span>
         </button>
         <button class="modecard solo" id="btnSolo" type="button">
           <span class="mc-tag gold">혼자</span>
           <span class="mc-cards" aria-hidden="true"></span>
-          <b>AI와 연습모드</b>
-          <small>1~3명 AI와 연습</small>
+          <b>AI 연습</b>
+          <small>1~4명 AI와 대국</small>
         </button>
         <button class="modecard bossmode" id="btnBoss" type="button">
           <span class="mc-tag red">1:1</span>
           <span class="mc-cards" aria-hidden="true"></span>
           <b>보스전</b>
-          <small>1대1 · 3장패 단두대</small>
+          <small>1~5단계 · 입장료</small>
+          <span class="mc-live" id="homeBossProg">1단계 도전 가능</span>
+        </button>
+        <button class="modecard achmode" id="btnAch" type="button">
+          <span class="mc-tag blue">기록</span>
+          <span class="mc-cards acharts" aria-hidden="true"></span>
+          <b>업적</b>
+          <small>달성 <i id="homeAchPct">0%</i> · 장식 해금</small>
         </button>
       </section>
 
-      <section class="online">
-        <div class="online-head">
-          <span>지금 접속 중</span>
-          <b id="onlineCount">0</b>
+      <section class="rankboard">
+        <div class="rk-head">
+          <div class="rk-tabs" id="rkTabs">
+            <button type="button" data-tab="today" class="on">오늘자 이익</button>
+            <button type="button" data-tab="all">전체 순위</button>
+          </div>
+          <span class="rk-sub" id="rkSub">집계 중…</span>
         </div>
-        <ul class="online-list" id="onlineList"></ul>
-        <p class="online-empty" id="onlineEmpty">접속자를 찾는 중…</p>
+        <div class="rk-cols"><span>#</span><span>계정</span><span id="rkColVal">오늘 손익</span></div>
+        <ul class="rk-list" id="rkList"></ul>
+        <p class="rk-empty" id="rkEmpty">기록을 모으는 중…</p>
       </section>
     </div>
 
     <footer class="home-foot">
-      <span class="hf-lab">친구에게 이 주소를 보내면 같은 방에서 대전할 수 있습니다</span>
-      <code id="homeUrl">kaybo0526.github.io/pickle--/seotda/</code>
-      <button class="ghostbtn" id="btnCopyUrl" type="button">복사</button>
+      <div class="hf-tools">
+        <button class="toolbtn" id="btnCouponBox" type="button"><i>🎟️</i>쿠폰함<b class="cp-dot" id="cpDot" hidden></b></button>
+        <button class="toolbtn" id="btnStats" type="button"><i>📊</i>전적<b id="homeStatRate">0%</b></button>
+        <button class="toolbtn" id="btnFriends" type="button"><i>👥</i>친구<b id="frCount">0</b><b class="fr-dot" id="frDot" hidden></b></button>
+        <button class="toolbtn" id="btnRules" type="button"><i>📜</i>족보표</button>
+        <button class="toolbtn" id="btnTuto" type="button"><i>❓</i>게임 방법</button>
+        <button class="toolbtn" id="btnSaveCode" type="button"><i>💾</i>저장 코드</button>
+        <a class="toolbtn" href="../minigame/"><i>🎮</i>미니게임</a>
+      </div>
+      <div class="hf-line">
+        <button class="livebadge" id="btnLive" type="button">실시간 접속 <b id="onlineCount">0</b>명</button>
+        <span class="hf-lab">친구에게 이 주소를 보내면 같은 방에서 대전할 수 있습니다</span>
+        <code id="homeUrl">kaybo0526.github.io/pickle--/seotda/</code>
+        <button class="ghostbtn" id="btnCopyUrl" type="button">복사</button>
+      </div>
     </footer>
   </section>
 
@@ -155,7 +169,7 @@
   <section class="screen sc-lobby" id="scLobby" hidden>
     <header class="bar">
       <button class="backbtn" id="lobbyBack" type="button">← 홈</button>
-      <div class="bar-title"><b id="lobbyTitle">2장 패방</b><span>방을 만들거나 참가하세요</span></div>
+      <div class="bar-title"><b id="lobbyTitle">온라인</b><span id="lobbySub">2장·3장 방을 한 번에 · 만들거나 참가하세요</span></div>
       <span class="netpill" id="lobbyNet">연결 중…</span>
     </header>
     <div class="lobby-body">
@@ -169,6 +183,13 @@
           <span>비밀번호 <i>(선택)</i></span>
           <input id="roomPw" type="text" maxlength="8" placeholder="없으면 비워두세요" autocomplete="off">
         </label>
+        <div class="field">
+          <span>패 종류</span>
+          <div class="seg" id="modeSeg">
+            <button type="button" data-mode="2" class="on">2장 섯다</button>
+            <button type="button" data-mode="3">3장 섯다</button>
+          </div>
+        </div>
         <div class="field">
           <span>인원</span>
           <div class="seg" id="maxSeg">
@@ -185,6 +206,11 @@
       <section class="roomlist-wrap">
         <div class="rl-head">
           <h2>방 목록</h2>
+          <div class="seg rl-filter" id="rlFilter">
+            <button type="button" data-f="all" class="on">전체</button>
+            <button type="button" data-f="2">2장</button>
+            <button type="button" data-f="3">3장</button>
+          </div>
           <span class="rl-live" id="rlLive">● 실시간</span>
         </div>
         <ul class="roomlist" id="roomList"></ul>
@@ -288,6 +314,7 @@
           <div class="mezone" id="meZone">
             <div class="specbadge" id="specBadge" hidden>👀 관전 중 · 플레이어의 패는 볼 수 없습니다</div>
             <div class="me-head">
+              <span class="me-av" id="meAv">🙂</span>
               <span class="me-nm" id="meNick">나</span>
               <span class="me-ch" id="meChips">20,000쩐</span>
               <span class="me-bet" id="meBet"></span>
@@ -616,11 +643,71 @@
   </div>
 </div>
 
-<script src="mqtt.min.js?v=20261215b"></script>
-<script src="accounts.js?v=20261215b"></script>
-<script src="cards.js?v=20261215b"></script>
-<script src="engine.js?v=20261215b"></script>
-<script src="net.js?v=20261215b"></script>
-<script src="app.js?v=20261215b"></script>
+<!-- 실시간 접속자 -->
+<div class="modal" id="modalLive" hidden>
+  <div class="sheet wide livesheet" role="dialog" aria-modal="true" aria-labelledby="liveTitle">
+    <div class="sheet-head">
+      <h2 id="liveTitle">실시간 접속자</h2>
+      <span class="st-nick" id="liveSub">지금 함께하는 사람들</span>
+      <button class="xbtn" data-close="modalLive" type="button" aria-label="닫기">✕</button>
+    </div>
+    <div class="sheet-body" id="liveBody"></div>
+  </div>
+</div>
+
+<!-- 친구 -->
+<div class="modal" id="modalFriends" hidden>
+  <div class="sheet wide frsheet" role="dialog" aria-modal="true" aria-labelledby="frTitle">
+    <div class="sheet-head">
+      <h2 id="frTitle">친구</h2>
+      <span class="st-nick" id="frSub"></span>
+      <button class="xbtn" data-close="modalFriends" type="button" aria-label="닫기">✕</button>
+    </div>
+    <div class="sheet-body" id="friendsBody"></div>
+  </div>
+</div>
+
+<!-- 다른 사람 통계 -->
+<div class="modal" id="modalUser" hidden>
+  <div class="sheet wide usersheet" role="dialog" aria-modal="true" aria-labelledby="userTitle">
+    <div class="sheet-head">
+      <h2 id="userTitle">계정 정보</h2>
+      <span class="st-nick" id="userSub"></span>
+      <button class="xbtn" data-close="modalUser" type="button" aria-label="닫기">✕</button>
+    </div>
+    <div class="sheet-body" id="userBody"></div>
+  </div>
+</div>
+
+<!-- 업적 -->
+<div class="modal" id="modalAch" hidden>
+  <div class="sheet wide achsheet" role="dialog" aria-modal="true" aria-labelledby="achTitle">
+    <div class="sheet-head">
+      <h2 id="achTitle">업적</h2>
+      <span class="st-nick" id="achSub"></span>
+      <button class="xbtn" data-close="modalAch" type="button" aria-label="닫기">✕</button>
+    </div>
+    <div class="sheet-body" id="achBody"></div>
+  </div>
+</div>
+
+<!-- 내 계정 꾸미기 -->
+<div class="modal" id="modalCos" hidden>
+  <div class="sheet wide cossheet" role="dialog" aria-modal="true" aria-labelledby="cosTitle">
+    <div class="sheet-head">
+      <h2 id="cosTitle">내 계정 꾸미기</h2>
+      <span class="st-nick" id="cosSub"></span>
+      <button class="xbtn" data-close="modalCos" type="button" aria-label="닫기">✕</button>
+    </div>
+    <div class="sheet-body" id="cosBody"></div>
+  </div>
+</div>
+
+<script src="mqtt.min.js?v=20261215c"></script>
+<script src="accounts.js?v=20261215c"></script>
+<script src="cards.js?v=20261215c"></script>
+<script src="engine.js?v=20261215c"></script>
+<script src="net.js?v=20261215c"></script>
+<script src="app.js?v=20261215c"></script>
 </body>
 </html>

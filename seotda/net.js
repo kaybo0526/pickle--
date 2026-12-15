@@ -51,6 +51,9 @@
   const subs = new Set();
   const presence = new Map();
   const rooms = new Map();
+  /* 리더보드 — 계정별 retained 한 줄(오프라인 계정도 남는다) */
+  const board = new Map();
+  let accId = '';
   let hbTimer = null;
   let watchTimer = null;
   let retryTimer = null;
@@ -75,6 +78,9 @@
     room: (id) => `${NS}/room/${id}`,
     direct: (id, pid) => `${NS}/room/${id}/p/${pid}`,
     registry: (id) => `${NS}/rooms/${id}`,
+    lb: (id) => `${NS}/lb/${id}`,
+    lbAll: `${NS}/lb/+`,
+    fr: (id) => `${NS}/fr/${id}`,
   };
 
   const brokerKey = () => (BROKERS[brokerIdx % BROKERS.length] || BROKERS[0]).key;
@@ -141,6 +147,20 @@
     if (cb.onRooms) { try { cb.onRooms(listRooms()); } catch (e) { /* ignore */ } }
   }
 
+  function knowBoard(msg) {
+    if (!msg || !msg.id) return;
+    const id = String(msg.id);
+    board.set(id, Object.assign({}, msg, { _rx: Date.now() }));
+    if (cb.onBoard) { try { cb.onBoard(listBoard()); } catch (e) { /* ignore */ } }
+  }
+  function dropBoard(id) {
+    if (!id || !board.delete(id)) return;
+    if (cb.onBoard) { try { cb.onBoard(listBoard()); } catch (e) { /* ignore */ } }
+  }
+  function listBoard() {
+    return [...board.values()].filter((r) => r && r.id);
+  }
+
   function listRooms() {
     const now = Date.now();
     const out = [];
@@ -185,6 +205,19 @@
         if (rmsg) knowRoom(rmsg);
         return;
       }
+      /* 리더보드 · 친구 — 빈 retained 는 지워진 기록 */
+      if (t.startsWith(`${NS}/lb/`)) {
+        const txt = payload.toString();
+        if (!txt) { dropBoard(t.slice(`${NS}/lb/`.length)); return; }
+        const bmsg = decode(payload);
+        if (bmsg) knowBoard(bmsg);
+        return;
+      }
+      if (t.startsWith(`${NS}/fr/`)) {
+        const fmsg = decode(payload);
+        if (fmsg && cb.onFriend) { try { cb.onFriend(fmsg); } catch (e) { /* ignore */ } }
+        return;
+      }
       const msg = decode(payload);
       if (!msg) return;
       if (t.startsWith(`${NS}/presence/`)) { knowPresence(msg); return; }
@@ -205,7 +238,8 @@
       lastRx = Date.now();
       setStatus('on', { broker: brokerKey() });
       subs.clear();
-      for (const s of [topic.presenceAll, topic.rooms]) sub(s);
+      for (const s of [topic.presenceAll, topic.rooms, topic.lbAll]) sub(s);
+      if (accId) sub(topic.fr(accId));
       reSubscribeRoom();
       publishPresence(true);
       startHeartbeat();
@@ -416,6 +450,41 @@
     forceReconnect,
     resume,
     publishPresence,
+    /* ---- 리더보드 ---- */
+    /** 내 계정 id — 친구 요청을 받을 주소이자 리더보드 키 */
+    setAccount(id) {
+      const v = String(id || '');
+      if (v === accId) return;
+      const was = accId;
+      accId = v;
+      if (was && client && client.connected) unsub(topic.fr(was));
+      if (accId && client && client.connected) sub(topic.fr(accId));
+    },
+    get accountId() { return accId; },
+    /** 내 기록을 retained 로 올린다 — 접속을 끊어도 브로커에 남아 순위에 계속 보인다 */
+    publishLb(rec) {
+      if (!rec || !accId) return false;
+      const body = Object.assign({}, rec, { id: accId, online: true, at: Date.now() });
+      knowBoard(body);
+      return publish(topic.lb(accId), body, { retain: true });
+    },
+    /** 내 기록 지우기(로그아웃 등) */
+    clearLb() {
+      if (!accId) return false;
+      let ok = false;
+      if (client && client.connected) {
+        try { client.publish(topic.lb(accId), '', { qos: 0, retain: true }); ok = true; } catch (e) { /* ignore */ }
+      }
+      dropBoard(accId);
+      return ok;
+    },
+    boardList: listBoard,
+    boardOf(id) { return id ? (board.get(String(id)) || null) : null; },
+    /** 친구 요청/수락 — 상대 계정 주소로 한 번만 보낸다(보관하지 않음) */
+    sendFriend(toId, obj) {
+      if (!toId || !obj) return false;
+      return publish(topic.fr(toId), Object.assign({}, obj, { fromId: accId || (obj.from && obj.from.id) || '' }), { qos: 1 });
+    },
     presenceList: listPresence,
     roomList: listRooms,
     // 방 목록 구독은 접속 시 자동
