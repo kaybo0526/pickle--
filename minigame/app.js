@@ -10602,6 +10602,11 @@
         <div class="tr-card-head"><b>AI 난이도</b><span>메인매치 · 데스매치 모두 같은 난이도</span></div>
         <div class="tr-chips">${lvls}</div>
       </div>
+      <div class="tr-foot">
+        <button class="btn primary big" id="tourStartBtn" type="button">🏆 토너먼트 시작 (${TOUR.count}인)</button>
+        <button class="btn ghost big" id="tourHomeBtn" type="button">서바이벌 홈으로</button>
+        <p class="tr-hint">우승하면 <b>피스 +${TOUR_WIN_PIECES}</b> 를 받습니다 · 메인매치 · 데스매치 모두 AI 난이도 <b>${TOUR_LV[TOUR.level]}</b></p>
+      </div>
       <div class="tr-rules">
         <h3>진행 방식</h3>
         <ol>
@@ -10620,11 +10625,7 @@
         <span>최고 점수 <b>${pr.best || 0}</b></span>
         ${pr.recent[0] ? `<span>지난 판 <b>${esc(pr.recent[0].champ || '-')}</b> 우승</span>` : ''}
       </div>
-      <div class="tr-foot">
-        <button class="btn primary big" id="tourStartBtn" type="button">🏆 토너먼트 시작 (${TOUR.count}인)</button>
-        <button class="btn ghost big" id="tourHomeBtn" type="button">서바이벌 홈으로</button>
-        <p class="tr-hint">우승하면 <b>피스 +${TOUR_WIN_PIECES}</b> 를 받습니다 · 메인매치 · 데스매치 모두 AI 난이도 <b>${TOUR_LV[TOUR.level]}</b></p>
-      </div>`;
+`;
   }
 
   function tourBindSetup() {
