@@ -1,6 +1,6 @@
 'use strict';
 /* =========================================================
-   서바이벌 — 계정 · 메인 메뉴 · 흑과 백(AI/1대1 실시간)
+   미니게임 — 계정 · 메인 메뉴 · 흑과 백(AI/1대1 실시간)
    ========================================================= */
 (function () {
   const $ = (s) => document.querySelector(s);
@@ -209,7 +209,7 @@
       ai: { played: 0, wins: 0, losses: 0, draws: 0 },
       rounds: 0, roundWins: 0,
       byColor: { black: { rounds: 0, wins: 0 }, white: { rounds: 0, wins: 0 } },
-      streak: 0, bestStreak: 0, early5: 0, zeroCatch: 0, zeroCaught: 0, bestScore: 0, perfectWin: 0,
+      streak: 0, bestStreak: 0, early5: 0, zeroCatch: 0, zeroCaught: 0, bestScore: 0,
       recent: [], since: Date.now(), lastAt: 0, tutoSeen: false, aiLevel: 'normal',
       aiGame: 'bw', tgTutoSeen: false, dpTutoSeen: false, maTutoSeen: false, spTutoSeen: false,
       taTutoSeen: false, hsTutoSeen: false,
@@ -221,11 +221,11 @@
         streak: 0, bestStreak: 0, recent: [],
       },
       sp: {
-        played: 0, wins: 0, stackSum: 0, bestStack: 0, bestTotal: 0, seedFlip: 0, noSeedWin: 0,
+        played: 0, wins: 0, stackSum: 0, bestStack: 0, bestTotal: 0, seedFlip: 0,
         streak: 0, bestStreak: 0, recent: [],
       },
       ta: {
-        played: 0, wins: 0, top3: 0, pointSum: 0, bestPoints: 0, bestLeft: 0, left50Win: 0,
+        played: 0, wins: 0, top3: 0, pointSum: 0, bestPoints: 0, bestLeft: 0,
         streak: 0, bestStreak: 0, recent: [],
       },
       hw: {
@@ -233,19 +233,19 @@
         streak: 0, bestStreak: 0, recent: [],
       },
       hs: {
-        played: 0, wins: 0, top2: 0, chipsSum: 0, bestChips: 0, roundSum: 0, hit5Win: 0,
+        played: 0, wins: 0, top2: 0, chipsSum: 0, bestChips: 0, roundSum: 0,
         closest: null, bust: 0, streak: 0, bestStreak: 0, recent: [],
       },
       dp: {
         played: 0, wins: 0, losses: 0, draws: 0,
         vsAI: { played: 0, wins: 0, losses: 0, draws: 0 },
         vsDuel: { played: 0, wins: 0, losses: 0, draws: 0 },
-        doubleTry: 0, doubleWin: 0, bestChips: 0, allinDblWin: 0,
+        doubleTry: 0, doubleWin: 0, bestChips: 0,
         recent: [], streak: 0, bestStreak: 0, aiLevel: 'normal',
       },
       tg: {
         played: 0, wins: 0, losses: 0, draws: 0,
-        tryWins: 0, captureWins: 0, tryLost: 0, captureLost: 0, noDropWin: 0,
+        tryWins: 0, captureWins: 0, tryLost: 0, captureLost: 0,
         vsAI: { played: 0, wins: 0, losses: 0, draws: 0 },
         vsDuel: { played: 0, wins: 0, losses: 0, draws: 0 },
         recent: [], streak: 0, bestStreak: 0, aiLevel: 'normal',
@@ -256,7 +256,7 @@
   function normProfile(raw) {
     const p = emptyProfile();
     if (!raw || typeof raw !== 'object') return p;
-    ['played', 'wins', 'losses', 'draws', 'rounds', 'roundWins', 'streak', 'bestStreak', 'early5', 'zeroCatch', 'zeroCaught', 'bestScore', 'pieceEarned', 'pieceSpent', 'perfectWin'].forEach((k) => { p[k] = num(raw[k]); });
+    ['played', 'wins', 'losses', 'draws', 'rounds', 'roundWins', 'streak', 'bestStreak', 'early5', 'zeroCatch', 'zeroCaught', 'bestScore', 'pieceEarned', 'pieceSpent'].forEach((k) => { p[k] = num(raw[k]); });
     p.pieces = raw.pieces == null ? 2 : Math.min(999, num(raw.pieces));
     for (const m of ['duel', 'ai']) {
       const src = raw[m] || {};
@@ -292,7 +292,7 @@
     p.hwAI = { ai: clamp(num(hwAI.ai) || 3, 2, 7), level: ['easy', 'normal', 'hard'].includes(hwAI.level) ? hwAI.level : 'normal' };
     /* 시간 경매 전적 */
     const ta = raw.ta && typeof raw.ta === 'object' ? raw.ta : {};
-    for (const k of ['played', 'wins', 'top3', 'pointSum', 'bestPoints', 'bestLeft', 'left50Win', 'streak', 'bestStreak']) p.ta[k] = num(ta[k]);
+    for (const k of ['played', 'wins', 'top3', 'pointSum', 'bestPoints', 'bestLeft', 'streak', 'bestStreak']) p.ta[k] = num(ta[k]);
     p.ta.recent = Array.isArray(ta.recent) ? ta.recent
       .filter((r) => r && r.rank)
       .slice(0, 10)
@@ -330,7 +330,7 @@
     })) : [];
     /* HIT, STAY 전적 */
     const hs = raw.hs && typeof raw.hs === 'object' ? raw.hs : {};
-    for (const k of ['played', 'wins', 'top2', 'chipsSum', 'bestChips', 'roundSum', 'bust', 'hit5Win', 'streak', 'bestStreak']) p.hs[k] = num(hs[k]);
+    for (const k of ['played', 'wins', 'top2', 'chipsSum', 'bestChips', 'roundSum', 'bust', 'streak', 'bestStreak']) p.hs[k] = num(hs[k]);
     p.hs.closest = hs.closest == null ? null : (Number.isFinite(Number(hs.closest)) ? Math.round(Number(hs.closest)) : null);
     p.hs.recent = Array.isArray(hs.recent) ? hs.recent
       .filter((r) => r && r.rank)
@@ -381,7 +381,7 @@
       })) : [];
     /* 시드 포커 전적 */
     const sp = raw.sp && typeof raw.sp === 'object' ? raw.sp : {};
-    for (const k of ['played', 'wins', 'stackSum', 'bestStack', 'bestTotal', 'seedFlip', 'noSeedWin', 'streak', 'bestStreak']) p.sp[k] = num(sp[k]);
+    for (const k of ['played', 'wins', 'stackSum', 'bestStack', 'bestTotal', 'seedFlip', 'streak', 'bestStreak']) p.sp[k] = num(sp[k]);
     p.sp.recent = Array.isArray(sp.recent) ? sp.recent
       .filter((r) => r && r.rank)
       .slice(0, 10)
@@ -403,7 +403,7 @@
       })) : [];
     /* 양면포커 전적 */
     const dp = raw.dp && typeof raw.dp === 'object' ? raw.dp : {};
-    for (const k of ['played', 'wins', 'losses', 'draws', 'doubleTry', 'doubleWin', 'bestChips', 'allinDblWin', 'streak', 'bestStreak']) {
+    for (const k of ['played', 'wins', 'losses', 'draws', 'doubleTry', 'doubleWin', 'bestChips', 'streak', 'bestStreak']) {
       p.dp[k] = num(dp[k]);
     }
     for (const k of ['vsAI', 'vsDuel']) {
@@ -430,7 +430,7 @@
       })) : [];
     /* 십이장기 전적 */
     const tg = raw.tg && typeof raw.tg === 'object' ? raw.tg : {};
-    for (const k of ['played', 'wins', 'losses', 'draws', 'tryWins', 'captureWins', 'tryLost', 'captureLost', 'noDropWin', 'streak', 'bestStreak']) {
+    for (const k of ['played', 'wins', 'losses', 'draws', 'tryWins', 'captureWins', 'tryLost', 'captureLost', 'streak', 'bestStreak']) {
       p.tg[k] = num(tg[k]);
     }
     for (const k of ['vsAI', 'vsDuel']) {
@@ -466,8 +466,6 @@
           zc: !!(x && x.zc),
         })) : undefined,
       })) : [];
-    /* 서바이벌 확장 칸(플레이 시간·업적·꾸미기·친구)도 함께 정리한다 */
-    if (window.SURV) SURV.normProfile(p, raw);
     return p;
   }
   function readProfiles() {
@@ -477,12 +475,8 @@
     try { localStorage.setItem(PROF_KEY, JSON.stringify(all)); } catch (e) { /* ignore */ }
   }
   function loadProfile(id) {
-    const all = readProfiles() || {};
-    const fresh = !all[id];
-    const p = normProfile(all[id]);
+    const p = normProfile((readProfiles() || {})[id]);
     if (!p.since) p.since = Date.now();
-    /* 관리자 라이브 설정 — 새 계정의 시작 피스 */
-    if (fresh && window.SURV) p.pieces = clamp(Math.round(Number(SURV.startPieces) || 0), 0, 50);
     return p;
   }
   function saveProfile() {
@@ -494,31 +488,17 @@
   }
 
   function winRateOf(p) { return p.played ? Math.round((p.wins / p.played) * 100) : 0; }
-  /** 전적 창 맨 위 — 누적 플레이 시간(서바이벌) */
-  function statsPlayStrip() {
-    if (!window.SURV || !PROF) return '';
-    const sec = Math.max(0, Math.round(Number(PROF.playSec) || 0));
-    const day = PROF.day && PROF.day.d && PROF.day.d === SURV.dayKey() ? PROF.day : null;
-    const T = SURV.totals(PROF);
-    return `<div class="st-block" style="margin:0 0 12px"><h3>플레이 시간 <em>보이는 동안만 · 5분 무입력 정지</em></h3>
-      <div class="st-hero">
-        <div class="st-cell"><span>총 플레이 시간</span><b style="font-size:15px">${SURV.fmtPlay(sec)}</b></div>
-        <div class="st-cell"><span>오늘</span><b>${day ? day.w : 0}승 ${day ? day.l : 0}패</b></div>
-        <div class="st-cell"><span>업적</span><b>${SURV.achProgress().done} / ${SURV.achProgress().total}</b></div>
-        <div class="st-cell"><span>전체 승률</span><b>${T.rate}%</b></div>
-        <div class="st-cell"><span>획득 피스</span><b>🪙 ${(PROF.pieceEarned | 0)}</b></div>
-        <div class="st-cell"><span>최다 연승</span><b>${T.bestStreak}연승</b></div>
-      </div></div>`;
-  }
   function roundRateOf(part) { return part.rounds ? Math.round((part.wins / part.rounds) * 100) : 0; }
 
   /* ---------------------------------------------------------
      화면 전환
      --------------------------------------------------------- */
-  const SCREENS = ['scAccount', 'scHome', 'scDuel', 'scLobby', 'scWait', 'scGame', 'scTg', 'scDp', 'scMulti', 'scMLobby', 'scMWait', 'scMa', 'scSp', 'scTa', 'scHs', 'scHw'];
+  const SCREENS = ['scAccount', 'scHome', 'scDuel', 'scLobby', 'scWait', 'scGame', 'scTg', 'scDp', 'scMulti', 'scMLobby', 'scMWait', 'scMa', 'scSp', 'scTa', 'scHs', 'scHw', 'scTour'];
   let screen = '';
   function go(name) {
     screen = name;
+    /* 종합 서바이벌 도중에 다른 화면으로 나가면 토너먼트를 접는다 */
+    if (TOUR.on && name !== 'scTour' && TOUR_GAMES.indexOf(name) < 0) tourAbort();
     for (const id of SCREENS) {
       const el = document.getElementById(id);
       if (!el) continue;
@@ -529,7 +509,7 @@
     document.body.dataset.screen = name;
     if (name === 'scLobby') { renderLobby(); ensureNet(); }
     if (name === 'scWait') renderWait();
-    if (name === 'scHome') { renderHome(); if (window.SURV) SURV.checkInvite(); }
+    if (name === 'scHome') renderHome();
     if (name === 'scTg') renderS12();
     else { const tb = $('#tgBoard'); if (tb) tb.innerHTML = ''; }
     if (name === 'scDp') renderDp();
@@ -541,6 +521,7 @@
     if (name === 'scTa') renderTa();
     if (name === 'scHs') renderHs();
     if (name === 'scHw') renderHw();
+    if (name === 'scTour') tourRender();
     window.scrollTo && window.scrollTo(0, 0);
   }
   function toast(msg, bad) {
@@ -677,11 +658,9 @@
     if (!PROF.since) PROF.since = Date.now();
     saveProfile();
     Net.setNick(ACC.nick);
-    try { Net.setAccount(ACC.id); } catch (e) { /* ignore */ }
     renderNetPills(Net.status);
     go('scHome');
     ensureNet();
-    if (window.SURV) SURV.onAccount();
     if (isNew) toast(acc.nick + ' 계정을 만들었습니다. 첫 게임은 AI 연습으로 시작해 보세요.');
     else toast(acc.nick + '님, 다시 오셨네요.');
   }
@@ -737,7 +716,6 @@
     }
     updateSoundBtn();
     updatePiecePills();
-    if (window.SURV) SURV.renderHome();
   }
 
   /* ---------------------------------------------------------
@@ -856,15 +834,14 @@
         b.onclick = () => { statTab = b.dataset.stat; openStats(statTab); };
       });
     }
-    $('#statsBody').innerHTML = statsPlayStrip()
-      + (statTab === 's12' ? statBlocksTG()
+    $('#statsBody').innerHTML = statTab === 's12' ? statBlocksTG()
       : statTab === 'dp' ? statBlocksDP()
         : statTab === 'ma' ? statBlocksMA()
           : statTab === 'sp' ? statBlocksSP()
             : statTab === 'ta' ? statBlocksTA()
               : statTab === 'hs' ? statBlocksHS()
                 : statTab === 'hw' ? statBlocksHw()
-                  : statBlocksBW());
+                  : statBlocksBW();
     bindStatReviews();
     openModal('modalStats');
   }
@@ -1121,7 +1098,6 @@
   const LEVEL_NAME = { easy: '쉬움', normal: '보통', hard: '어려움' };
 
   function openAIModal() {
-    if (survBlockPlay('AI 연습')) return;
     if (!ACC) return showAccountScreen();
     let game = ['bw', 's12', 'dp'].includes(PROF.aiGame) ? PROF.aiGame : 'bw';
     const INFO = {
@@ -1235,24 +1211,17 @@
   }
   function bwThinkDelay() { return BW_T.thinkMin + Math.round(Math.random() * (BW_T.thinkMax - BW_T.thinkMin)); }
 
-  /* ---------------------------------------------------------
-     서바이벌 — 관리자 모드·점검 잠금
-        관리자는 게임에 참가하지 않는다(관전만) · 점검 중에는 새 게임을 막는다
-     --------------------------------------------------------- */
-  function survBlockPlay(what) {
-    if (!window.SURV) return false;
-    if (SURV.adminActive()) return SURV.adminBlocked(what || '게임');
-    return SURV.sysLocked(what || '새 게임');
-  }
-
-  function startAIGame(level) {
-    if (survBlockPlay('AI 연습')) return;
+  function startAIGame(level, opts) {
     if (!ACC) return showAccountScreen();
+    const o = opts || {};
     leaveRoom(true);
     clearAITimers();
     AIG.on = true;
     AIG.level = level || PROF.aiLevel || 'normal';
     AIG.seat = 'p1';
+    AIG.meName = o.meName || '';
+    AIG.oppName = o.oppName || '';
+    AIG.tour = !!o.tour;
     AIG.game = BW.createGame(Math.random() < 0.5 ? 'p1' : 'p2');
     AIG.ai = BW.createAI(AIG.level);
     AIG.myTiles = AIG.game.tiles.p1.slice();
@@ -1265,7 +1234,7 @@
     fxClear();
     go('scGame');
     renderGame();
-    if (!PROF.tutoSeen) {
+    if (!o.tour && !PROF.tutoSeen) {
       AIG.paused = true;
       openTuto(0, () => { AIG.paused = false; kickAI(); });
     } else {
@@ -1285,7 +1254,7 @@
       myTiles: g.tiles.p1.slice(),
       oppLeft: g.tiles.p2.length,
       log: g.log.map((e) => ({ round: e.round, leadSeat: e.leadSeat, winner: e.winner, leadColor: e.leadColor })),
-      names: { p1: ACC ? ACC.nick : '나', p2: 'AI · ' + LEVEL_NAME[AIG.level] },
+      names: { p1: AIG.meName || (ACC ? ACC.nick : '나'), p2: AIG.oppName || ('AI · ' + LEVEL_NAME[AIG.level]) },
       specs: 0, remain: 0, awaiting: g.phase === 'over' ? null : (g.phase === 'leading' ? BW.other(g.lead) : g.lead),
       status: g.phase === 'over' ? 'over' : 'playing',
     };
@@ -1406,27 +1375,9 @@
       recordFromGame('ai', 'p1', g);
     }
     sfx.over();
+    if (TOUR.on && TOUR.phase === 'duel') { mgEndSequence('bw', aiView(), 'p1', () => tourDuelDone('bw', aiView())); return; }
     mgEndSequence('bw', aiView(), 'p1', () => showResult(aiView(), { mode: 'ai' }));
   }
-
-  /* ---------------------------------------------------------
-     Ch.4 전설 업적의 판정 — 기록 로직과 테스트가 같은 함수를 쓴다
-     --------------------------------------------------------- */
-  const LGD = {
-    /** 시드 포커 — 이 판 내내 아무도(나 포함) 시드를 깐 적이 없는가 */
-    spNoSeed: (v) => !((v && v.log) || []).some((e) => e && e.type === 'seed'),
-    /** 시간 경매 — 남은 시간이 50초 이상인가 */
-    taLeft50: (mine) => !!mine && (Number(mine.left) || 0) >= 50000,
-    /** HIT, STAY — 내가 이 판에서 HIT을 몇 번 받았나 */
-    hsHits: (v, seat) => ((v && v.log) || []).filter((e) => e && e.type === 'hit' && e.seat === seat).length,
-    hsHit5: (v, seat) => LGD.hsHits(v, seat) >= 5,
-    /** 흑과 백 — 상대가 한 점도 못 땄는가 */
-    bwPerfect: (theirs) => (Number(theirs) || 0) === 0,
-    /** 양면포커 — 양면 베팅 올인으로 이긴 라운드가 있는가 */
-    dpAllinWin: (rows) => (rows || []).some((r) => r && r.allin && r.res === 'w'),
-    /** 십이장기 — 포로를 반상에 내려놓은 적이 없는가 */
-    tgNoDrop: (g, seat) => !((g && g.log) || []).some((e) => e && e.seat === seat && e.type === 'drop'),
-  };
 
   /* ---------------------------------------------------------
      전적 기록
@@ -1474,15 +1425,12 @@
     p.zeroCatch += data.zeroCatch != null ? data.zeroCatch : zeroCatch;
     p.zeroCaught += data.zeroCaught != null ? data.zeroCaught : zeroCaught;
     if (data.reason === 'early' && data.result === 'w') p.early5 += 1;
-    /* Ch.4 전설 — 상대에게 한 점도 주지 않은 퍼펙트 승리 */
-    if (data.result === 'w' && LGD.bwPerfect(data.theirs)) p.perfectWin = (p.perfectWin | 0) + 1;
     if (data.mine > p.bestScore) p.bestScore = data.mine;
     if (data.result === 'w') { p.streak += 1; p.bestStreak = Math.max(p.bestStreak, p.streak); }
     else if (data.result === 'l') p.streak = 0;
     p.lastAt = Date.now();
     if (data.result === 'w') awardDuelPiece(mode, 'w', '흑과 백 승리');
     else awardDuelPiece(mode, data.result, '흑과 백');
-    if (window.SURV) SURV.afterRecord('bw', data.result);
     p.recent.unshift({
       m: mode, r: data.result, s: `${data.mine}-${data.theirs}`, at: Date.now(), me: data.seat || 'p1',
       g: (data.rounds || []).map((r) => ({ rd: r.rd, lead: r.lead, mine: r.mine, opp: r.opp, res: r.res, zc: !!r.zc })),
@@ -1509,10 +1457,6 @@
     const names = v.names || {};
     let res = 'draw', why = '', title = '';
     const multi = !!(v.order && v.order.length > 2);
-    /* 관전자는 내 자리가 없다 — 「OOO님 승리!」로 알린다 */
-    const spec = !seat || seat === 'spec'
-      || (multi && Array.isArray(v.order) && v.order.indexOf(seat) < 0)
-      || (!multi && names && Object.keys(names).length && !names[seat]);
     if (game === 'bw') {
       const s = over.scores || { p1: 0, p2: 0 };
       const me = seat === 'p2' ? 'p2' : 'p1';
@@ -1532,10 +1476,13 @@
             : '경기 종료';
     } else if (game === 'dp') {
       res = over.draw ? 'draw' : over.winner === seat ? 'win' : 'lose';
-      why = (DPE && DPE.reasonText) ? DPE.reasonText(over) : '경기 종료';
       const st = over.stacks || {};
       const me = seat === 'p2' ? 'p2' : 'p1';
       const opp = me === 'p1' ? 'p2' : 'p1';
+      /* 파산승 문구는 이긴 쪽 기준이므로 내 시점으로 다시 쓴다 */
+      why = over.reason === 'broke'
+        ? ((st[opp] | 0) <= 0 ? '상대 칩 0 — 파산승' : '내 칩 0 — 파산')
+        : ((DPE && DPE.reasonText) ? DPE.reasonText(over) : '경기 종료');
       if (st[me] != null || st[opp] != null) why += ` · 칩 ${st[me] | 0} : ${st[opp] | 0}`;
     } else if (game === 'ma') {
       const rows = over.ranking || [];
@@ -1580,20 +1527,10 @@
       if (top) why = `${over.rounds || v.round}R 합계 ${top.points}점 1위`;
     }
     if (!why) why = '경기 종료';
-    /* 승자 이름 — 관전자·패자 안내에 쓴다 */
-    let winnerNick = '';
-    if (over.winner && over.winner !== 'draw') winnerNick = String(names[over.winner] || '').trim();
-    if (!winnerNick && Array.isArray(over.ranking) && over.ranking[0]) winnerNick = String(over.ranking[0].nick || '').trim();
-    if (spec) {
-      const won = !!(over.winner && over.winner !== 'draw') || !!(Array.isArray(over.ranking) && over.ranking.length);
-      const drawn = over.draw || (!over.winner && !(Array.isArray(over.ranking) && over.ranking.length));
-      title = drawn ? '무승부' : (won && winnerNick ? `${winnerNick}님 승리!` : '경기 종료');
-      res = drawn ? 'draw' : 'spec';
-    } else {
-      title = res === 'win' ? '승리했습니다!' : res === 'draw' ? '무승부' : '패배했습니다';
-      if (res === 'lose' && winnerNick) why = `${winnerNick}님 승리 · ${why}`;
-    }
-    return { res, title, why, multi, spec, winnerNick };
+    title = res === 'win' ? (multi ? '우승' : '승리') : res === 'draw' ? '무승부'
+      : multi ? `${(v.over && ((v.over.ranking || []).find((r) => r.seat === seat) || {}).rank) || '-'}위` : '패배';
+    if (title === '-위') title = '종료';
+    return { res, title, why, multi };
   }
 
   function mgReasonLine(why) {
@@ -1614,7 +1551,7 @@
       document.body.appendChild(el);
     }
     const label = { bw: '흑과 백', s12: '십이장기', dp: '양면포커', ma: '마이너스 경매 2', sp: '시드 포커', ta: '시간 경매', hs: 'HIT, STAY', hw: '히든 워드' }[game] || '게임';
-    el.className = 'mgend show ' + (info.res === 'win' ? 'win' : info.res === 'lose' ? 'lose' : info.res === 'spec' ? 'spec' : 'draw');
+    el.className = 'mgend show ' + (info.res === 'win' ? 'win' : info.res === 'lose' ? 'lose' : 'draw');
     el.hidden = false;
     el.querySelector('.mge-kick').textContent = label + ' · 경기 종료';
     el.querySelector('.mge-title').textContent = info.title;
@@ -1687,14 +1624,8 @@
         + (over.reason === 'early' ? ' early' : '')
         + ((resultCtx.rounds || []).some((r) => r.zc && r.res === 'w') ? ' zero' : '');
     }
-    const bwNames = view.names || {};
-    const specView = me !== 'p1' && me !== 'p2';
-    $('#rhBadge').textContent = draw ? '무승부'
-      : specView ? `${bwNames[over.winner] || '승자'}님 승리!`
-        : iWon ? '승리했습니다!' : '패배했습니다';
-    $('#resultTitle').textContent = specView
-      ? `${over.scores.p1 | 0} : ${over.scores.p2 | 0}`
-      : `${over.scores[me]} : ${over.scores[BW.other(me)]}`;
+    $('#rhBadge').textContent = draw ? '무승부' : iWon ? '승리' : '패배';
+    $('#resultTitle').textContent = `${over.scores[me]} : ${over.scores[BW.other(me)]}`;
     $('#resultSub').textContent = reasonText(over.reason)
       + (over.reason === 'early' ? ' · 5승 조기 승리!' : '')
       + ((resultCtx.rounds || []).some((r) => r.zc && r.res === 'w') ? ' · 0으로 8 잡기!' : '');
@@ -2125,7 +2056,6 @@
   }
 
   async function createRoom() {
-    if (survBlockPlay('방 만들기')) return;
     if (!ACC) return showAccountScreen();
     const name = ($('#roomName').value || '').trim().slice(0, 16) || (ACC.nick + '의 방');
     const pw = ($('#roomPw').value || '').trim().slice(0, 8);
@@ -2154,110 +2084,7 @@
     chatSys('방을 만들었습니다. 친구가 참가하면 시작할 수 있습니다.');
   }
 
-  /* ---------------------------------------------------------
-     친구 초대 · 관리자 콘솔 — 방을 찾아 들어가거나 닫는다
-     --------------------------------------------------------- */
-  function roomInfoForInvite() {
-    if (MP.room) return { id: MP.room.id, name: MP.room.name, game: MP.game || 'bw' };
-    if (MAR.room) return { id: MAR.room.id, name: MAR.room.name, game: MAR.game || '' };
-    return null;
-  }
-  function inLiveGame() {
-    if (MP.room && MP.status === 'playing') return true;
-    if (MAR.auth && MAR.auth.status === 'playing') return true;
-    return !!(AIG.on || DPA.on || (window.TGA && TGA.on) || MAA.on || SPA.on || TAA.on || HSA.on || HWA.on);
-  }
-  /** 친구 초대·관리자 관전으로 방에 들어간다 — 관전은 role='spec' */
-  async function joinByInvite(room, role) {
-    if (!ACC) return showAccountScreen();
-    if (!room || !room.id) return;
-    const reg = (Net.roomList() || []).find((r) => r.id === room.id) || room;
-    if (window.SURV && SURV.adminActive() && role !== 'spec') {
-      toast('관리자는 관전으로만 들어갈 수 있습니다 — 관전으로 입장합니다');
-      role = 'spec';
-    }
-    if (reg.locked) { toast('비밀번호가 있는 방입니다 — 방 목록에서 직접 들어가 주세요', true); return; }
-    const isMulti = (reg.max | 0) > 2 || reg.multi || ['ma', 'sp', 'ta', 'hs', 'hw'].includes(reg.mode);
-    if (isMulti) return mJoinRoom(reg, '', role === 'spec' ? 'spec' : 'player', false);
-    return joinRoom(reg, '', role === 'spec' ? 'spec' : 'player');
-  }
-  /** 관리자 콘솔 — 방 강제 폭파 */
-  function killRoomByAdmin(room) {
-    if (!room || !room.id) return false;
-    const by = ACC ? ACC.nick : '';
-    try {
-      if (Net.publishToRoom) Net.publishToRoom(room.id, { t: 'adminClose', from: Net.SID, reason: 'admin', by });
-      Net.clearRegistry(room.id);
-      Net.forgetRoom(room.id);
-    } catch (e) { /* ignore */ }
-    return true;
-  }
-
-  /** 관리자 — 지금 내가 들어가 있는 방의 자리·관전자를 보고 강제 퇴장·폭파한다 */
-  function openAdmRoomPanel() {
-    if (!window.SURV || !SURV.adminActive()) { toast('관리자 모드에서만 열 수 있습니다', true); return; }
-    const body = $('#admRoomBody');
-    if (!body) return;
-    const inDuel = !!MP.room;
-    const inMulti = !!MAR.room;
-    if (!inDuel && !inMulti) {
-      body.innerHTML = '<p class="hintline" style="margin:0">지금 방에 들어가 있지 않습니다. 관리자 관전으로 방에 들어간 뒤 다시 열어 주세요.</p>';
-      openModal('modalAdmRoom');
-      return;
-    }
-    const st = inDuel ? (MP.pub || (MP.role === 'host' ? hostPub() : null) || {}) : (MAR.pub || (MAR.host ? mHostPub() : null) || {});
-    const rows = [];
-    if (inDuel) {
-      const names = st.names || MP.names || {};
-      const sids = st.sids || {};
-      ['p1', 'p2'].forEach((seat) => {
-        if (!names[seat]) return;
-        const sid = sids[seat] || '';
-        rows.push({ nick: names[seat], sid, me: (MP.role === 'host' && seat === 'p1') || MP.seat === seat, host: seat === 'p1' });
-      });
-    } else {
-      (st.seats || MAR.seats || []).forEach((x, i) => {
-        if (!x) return;
-        rows.push({ nick: x.nick || ('자리 ' + (i + 1)), sid: x.sid || '', me: x.sid === Net.SID, host: i === 0 });
-      });
-      (st.specList || []).forEach((x) => rows.push({ nick: x.nick, sid: x.sid, spec: true, me: x.sid === Net.SID }));
-    }
-    const room = inDuel ? MP.room : MAR.room;
-    body.innerHTML = `
-      <p class="adm-lead">‘${esc(room.name || '방')}’ · ${rows.length}명 · 관리자 관전 중입니다. 강제 퇴장은 이 방에서만 적용됩니다.</p>
-      <ul class="adm-list">${rows.length ? rows.map((r) => `<li class="adm-li">
-        <b>${esc(r.nick)}</b>${r.me ? '<i class="ad-badge sm">나</i>' : ''}${r.host ? '<span class="adm-dim">방장</span>' : ''}${r.spec ? '<span class="adm-dim">관전</span>' : ''}
-        <span class="adm-act">${r.me ? '' : `<button class="btn danger xs" type="button" data-admkick="${esc(r.sid)}" data-nick="${esc(r.nick)}">강제 퇴장</button>`}</span>
-      </li>`).join('') : '<li class="adm-empty">앉은 사람이 없습니다.</li>'}</ul>
-      <div class="adm-row" style="margin-top:10px">
-        <button class="btn danger sm" type="button" id="admRoomKill">방 강제 폭파</button>
-        <button class="btn ghost sm" type="button" id="admRoomClose2">닫기</button>
-      </div>`;
-    body.querySelectorAll('[data-admkick]').forEach((b) => {
-      b.onclick = () => {
-        const sid = b.dataset.admkick;
-        const nick = b.dataset.nick || '';
-        if (!sid) { toast('그 사람의 접속 정보가 없어 내보낼 수 없습니다', true); return; }
-        Net.sendRoom({ t: 'adminKick', from: Net.SID, to: sid, nick, by: ACC ? ACC.nick : '' });
-        toast(`${nick}님을 내보냈습니다`);
-        setTimeout(openAdmRoomPanel, 300);
-      };
-    });
-    const kill = body.querySelector('#admRoomKill');
-    if (kill) kill.onclick = () => {
-      Net.sendRoom({ t: 'adminClose', from: Net.SID, reason: 'admin', by: ACC ? ACC.nick : '' });
-      if (room.id) { Net.clearRegistry(room.id); Net.forgetRoom(room.id); }
-      closeModal('modalAdmRoom');
-      toast(`‘${room.name || '방'}’을(를) 폭파했습니다`);
-      leaveRoom(true); mLeave(true); go('scHome');
-    };
-    const cl = body.querySelector('#admRoomClose2');
-    if (cl) cl.onclick = () => closeModal('modalAdmRoom');
-    openModal('modalAdmRoom');
-  }
-
   async function joinRoom(room, pw, role) {
-    if (role !== 'spec' && survBlockPlay('1대1 방 참가')) return;
     if (!ACC) return showAccountScreen();
     const ok = await ensureNet();
     if (!ok) { toast('서버 연결에 실패했습니다. 잠시 후 다시 시도해 주세요.', true); return; }
@@ -2392,15 +2219,10 @@
     renderInRoom();
   }
 
-  /** 턴 제한 — 관리자 라이브 설정(관리자 콘솔)이 있으면 그 값을 쓴다 */
-  function turnMs() {
-    if (window.SURV && SURV.sysTurnMs) return SURV.sysTurnMs();
-    return TURN_MS;
-  }
   function setDeadline() {
     const a = MP.auth;
     if (!a || !a.game) return;
-    a.deadline = a.game.phase === 'over' ? 0 : Date.now() + turnMs();
+    a.deadline = a.game.phase === 'over' ? 0 : Date.now() + TURN_MS;
   }
   function clearDeadline() { if (MP.auth) MP.auth.deadline = 0; }
 
@@ -2552,23 +2374,6 @@
   function onRoomEvent(msg) {
     if (!msg) return;
     if (!MP.room && !MAR.room) return;
-    if (msg.t === 'adminKick' && String(msg.to || '') === Net.SID) {
-      toast('관리자가 이 방에서 내보냈습니다', true);
-      leaveRoom(true);
-      mLeave(true);
-      go('scHome');
-      return;
-    }
-    if (msg.t === 'adminClose') {
-      /* 관리자 콘솔의 강제 폭파 — 어느 쪽에 앉아 있어도 방에서 나온다 */
-      if (MP.room || MAR.room) {
-        toast((msg.by ? msg.by + ' 관리자가 ' : '관리자가 ') + '방을 닫았습니다', true);
-        leaveRoom(true);
-        mLeave(true);
-        go('scHome');
-      }
-      return;
-    }
     if (msg.t === 'chat') {
       if (msg.sys) pushChat(msg);
       else if (msg.sid) pushChat(msg);
@@ -2877,17 +2682,6 @@
     return view.awaiting === view.seat;
   }
 
-  /** 내 좌석에 내 꾸미기(아바타·테두리·칭호)를 입힌다 */
-  function mySeatCos() {
-    if (!window.SURV) return null;
-    try { return SURV.cosInfo(Object.assign({}, SURV.cosOf(), { admin: SURV.adminActive() })); } catch (e) { return null; }
-  }
-  function seatAvHtml(nick, info) {
-    const face = info ? info.emoji : esc(String(nick || '?').slice(0, 1));
-    const style = info ? ` style="${esc(info.frame)}"` : '';
-    return `<span class="seat-face"${style}>${face}</span>`;
-  }
-
   function renderWait() {
     if (!MP.room) return;
     const st = MP.pub || (MP.role === 'host' ? hostPub() : null) || {};
@@ -2918,10 +2712,9 @@
       if (!nick) return `<div class="seat empty ${seat}"><span class="st-av">+</span><span class="st-nm">기다리는 중</span><span class="st-role">${tag}</span></div>`;
       const isMe = (MP.seat === seat) || (MP.role === 'host' && seat === 'p1' && MP.seat === 'p1');
       const r = ready[seat];
-      const info = isMe ? mySeatCos() : null;
-      return `<div class="seat ${seat}${info ? ' mine' : ''}">
-        <span class="st-av">${info ? info.emoji : esc((nick || '?').slice(0, 1))}</span>
-        <span class="st-nm"${info && info.frame ? ` style="${esc(info.frame)}"` : ''}>${esc(nick)}${isMe ? ' (나)' : ''}${info && info.title ? ` <i class="seat-ti">${esc(info.title)}</i>` : ''}</span>
+      return `<div class="seat ${seat}">
+        <span class="st-av">${esc((nick || '?').slice(0, 1))}</span>
+        <span class="st-nm">${esc(nick)}${isMe ? ' (나)' : ''}</span>
         <span class="st-role">${tag}</span>
         <span class="st-ready ${r ? '' : 'no'}">${r ? '준비 완료' : '준비 중'}</span>
       </div>`;
@@ -3036,8 +2829,8 @@
     const me = v.seat;
     const opp = BW.other(me);
     const oppName = names[opp] || (AIG.on ? 'AI' : '상대');
-    $('#gRoom').textContent = AIG.on ? 'AI 연습' : (MP.room ? MP.room.name : '흑과 백');
-    $('#gMode').textContent = AIG.on ? ('AI · ' + LEVEL_NAME[AIG.level]) : '1대1';
+    $('#gRoom').textContent = AIG.tour ? '종합 서바이벌' : AIG.on ? 'AI 연습' : (MP.room ? MP.room.name : '흑과 백');
+    $('#gMode').textContent = AIG.tour ? '데스매치 · 1대1' : AIG.on ? ('AI · ' + LEVEL_NAME[AIG.level]) : '1대1';
     $('#gSpec').hidden = !(v.specs > 0);
     if (v.specs > 0) $('#gSpec').textContent = '👀 ' + v.specs;
     $('#gRound').textContent = v.phase === 'over' ? '경기 종료' : `라운드 ${v.round} / 9`;
@@ -3148,7 +2941,7 @@
       const iWon = v.over.winner === me;
       const draw = v.over.winner === 'draw';
       rc.innerHTML = `<div class="rc-box">
-        <span class="rc-badge">${draw ? '무승부' : iWon ? '승리했습니다!' : '패배했습니다'}</span>
+        <span class="rc-badge">${draw ? '무승부' : iWon ? '승리' : '패배'}</span>
         <b class="rc-score">${v.over.scores[me]} : ${v.over.scores[opp]}</b>
         <span class="rc-sub">${reasonText(v.over.reason)}</span>
       </div>`;
@@ -3268,7 +3061,7 @@
       const g = DPA.game;
       if (!g) return { phase: 'wait', names: {}, cards: {}, stacks: { p1: 30, p2: 30 }, seat: 'p1', myCard: null };
       const v = DPE.viewFor(g, 'p1');
-      v.names = { p1: ACC ? ACC.nick : '나', p2: 'AI · ' + LEVEL_NAME[DPA.level] };
+      v.names = { p1: DPA.meName || (ACC ? ACC.nick : '나'), p2: DPA.oppName || ('AI · ' + LEVEL_NAME[DPA.level]) };
       v.status = g.over ? 'over' : 'playing';
       v.specs = 0;
       return v;
@@ -3536,8 +3329,8 @@
     const spec = !seat;
     const revealed = (v.phase === 'showdown' || v.phase === 'over') && (!DPFX.active || DPFX.stage >= 1);
 
-    $('#dpRoom').textContent = DPA.on ? 'AI 연습' : (MP.room ? MP.room.name : '양면포커');
-    $('#dpMode').textContent = DPA.on ? ('양면포커 · AI ' + LEVEL_NAME[DPA.level]) : (spec ? '양면포커 · 관전' : '양면포커 · 1대1');
+    $('#dpRoom').textContent = DPA.tour ? '종합 서바이벌' : DPA.on ? 'AI 연습' : (MP.room ? MP.room.name : '양면포커');
+    $('#dpMode').textContent = DPA.tour ? '양면포커 · 데스매치' : DPA.on ? ('양면포커 · AI ' + LEVEL_NAME[DPA.level]) : (spec ? '양면포커 · 관전' : '양면포커 · 1대1');
     const sp = $('#dpSpec');
     if (sp) { sp.hidden = !(v.specs > 0); if (v.specs > 0) sp.textContent = '👀 ' + v.specs; }
     $('#dpRound').textContent = v.over ? '경기 종료' : `라운드 ${v.round || 1}`;
@@ -3702,7 +3495,7 @@
         rc.hidden = false;
         const iWon = v.over.winner === viewSeat;
         const draw = v.over.winner === 'draw';
-        rc.innerHTML = `<div class="rc-box"><span class="rc-badge">${draw ? '무승부' : spec ? '관전 · 경기 종료' : iWon ? '승리했습니다!' : '패배했습니다'}</span>
+        rc.innerHTML = `<div class="rc-box"><span class="rc-badge">${draw ? '무승부' : spec ? '경기 종료' : iWon ? '승리' : '패배'}</span>
           <b class="rc-score">${(v.over.stacks && v.over.stacks[viewSeat]) | 0} : ${(v.over.stacks && v.over.stacks[oppSeat]) | 0}</b>
           <span class="rc-sub">${esc(DPE.reasonText(v.over))}</span></div>`;
       } else rc.hidden = true;
@@ -3864,14 +3657,17 @@
   }
 
   /* ---- AI 연습 ---- */
-  function startDpAI(level, pieceBonus) {
-    if (survBlockPlay('AI 연습')) return;
+  function startDpAI(level, pieceBonus, opts) {
     if (!ACC) return showAccountScreen();
+    const o = opts || {};
     leaveRoom(true);
     dpClearTimers();
     AIG.on = false;
     DPA.on = true;
     DPA.level = level || PROF.dp.aiLevel || 'normal';
+    DPA.meName = o.meName || '';
+    DPA.oppName = o.oppName || '';
+    DPA.tour = !!o.tour;
     DPA.game = DPE.createGame(Math.random() < 0.5 ? 'p1' : 'p2', { bonus: { p1: Math.max(0, pieceBonus | 0), p2: 0 } });
     DPA.ai = DPE.createAI(DPA.level);
     DPA.recorded = false; DPA.ended = false;
@@ -3882,7 +3678,7 @@
     DPE.startRound(DPA.game);
     go('scDp');
     renderDp();
-    if (!PROF.dpTutoSeen) {
+    if (!o.tour && !PROF.dpTutoSeen) {
       openDpTuto(0, () => { PROF.dpTutoSeen = true; saveProfile(); kickDpAI(); });
     } else {
       kickDpAI();
@@ -3946,7 +3742,9 @@
       recordDp('ai', dpView(), 'p1');
     }
     setTimeout(() => {
-      if (DPA.on && DPA.game && DPA.game.over) mgEndSequence('dp', dpView(), 'p1', () => showDpResult(dpView()));
+      if (!(DPA.on && DPA.game && DPA.game.over)) return;
+      if (TOUR.on && TOUR.phase === 'duel') { mgEndSequence('dp', dpView(), 'p1', () => tourDuelDone('dp', dpView())); return; }
+      mgEndSequence('dp', dpView(), 'p1', () => showDpResult(dpView()));
     }, 900);
   }
 
@@ -3969,14 +3767,11 @@
       pot: e.pot, bonus: e.bonus,
       res: e.draw ? 'd' : e.winner === seat ? 'w' : 'l',
       dbl: e.dbl && e.dbl.seat === seat ? (e.dbl.ok ? 'win' : 'lose') : null,
-      allin: !!(e.allinDbl && e.allinDbl[seat]),
     }));
     rows.forEach((r) => {
       if (r.mySide === 'double') t.doubleTry += 1;
       if (r.dbl === 'win') t.doubleWin += 1;
     });
-    /* Ch.4 전설 — 라운드에서 양면 베팅 올인으로 이기고 경기까지 승리 */
-    if (res === 'w' && LGD.dpAllinWin(rows)) t.allinDblWin = (t.allinDblWin | 0) + 1;
     const myChips = (v.over.stacks && v.over.stacks[seat]) | 0;
     const oppChips = (v.over.stacks && v.over.stacks[opp]) | 0;
     t.bestChips = Math.max(t.bestChips || 0, myChips, DPE.START_CHIPS);
@@ -3987,10 +3782,7 @@
       why: DPE.reasonText(v.over), rev: rows.slice(-40),
     });
     t.recent = t.recent.slice(0, 10);
-    /* 서바이벌 업적 — 상대를 파산시킨 승리 */
-    if (res === 'w' && oppChips <= 0) t.bankruptWin = (t.bankruptWin | 0) + 1;
     awardDuelPiece(mode, res, '양면포커');
-    if (window.SURV) SURV.afterRecord('dp', res);
     saveProfile();
     if (screen === 'scHome') renderHome();
   }
@@ -4005,10 +3797,8 @@
     const draw = v.over.winner === 'draw';
     const badge = $('#dpResBadge');
     if (badge) {
-      const nm = (v.names || {})[v.over.winner] || '승자';
-      badge.textContent = draw ? '무승부' : iWon ? '승리했습니다!' : `패배했습니다`;
+      badge.textContent = draw ? '무승부' : iWon ? '승리' : '패배';
       badge.className = 'rh-badge ' + (iWon ? 'win' : draw ? 'draw' : 'lose');
-      if (!draw && !iWon) $('#dpResSub').textContent = `${nm}님 승리 · ` + $('#dpResSub').textContent;
     }
     $('#dpResTitle').textContent = `${(v.over.stacks && v.over.stacks[seat]) | 0} : ${(v.over.stacks && v.over.stacks[opp]) | 0}`;
     $('#dpResSub').textContent = v.over.reason === 'broke'
@@ -4304,7 +4094,7 @@
       return {
         mode: 'ai', seat: 'p1', board: g.board, turn: g.turn, over: g.over, trySeat: g.trySeat,
         captured: g.captured, ply: g.ply, last: g.log.length ? g.log[g.log.length - 1] : null,
-        names: { p1: ACC ? ACC.nick : '나', p2: 'AI · ' + LEVEL_NAME[TGA.level] },
+        names: { p1: TGA.meName || (ACC ? ACC.nick : '나'), p2: TGA.oppName || ('AI · ' + LEVEL_NAME[TGA.level]) },
         status: 'playing', specs: 0, log: g.log, remain: 0,
       };
     }
@@ -4407,7 +4197,6 @@
 
   /* ---- AI 연습 시작 ---- */
   function openTgAI() {
-    if (survBlockPlay('AI 연습')) return;
     if (!ACC) return showAccountScreen();
     const cur = PROF.tg.aiLevel || 'normal';
     const info = [
@@ -4444,14 +4233,17 @@
     };
   }
 
-  function startTgAI(level) {
-    if (survBlockPlay('AI 연습')) return;
+  function startTgAI(level, opts) {
     if (!ACC) return showAccountScreen();
+    const o = opts || {};
     leaveRoom(true);
     clearAITimers();
     AIG.on = false;
     TGA.on = true;
     TGA.level = level || PROF.tg.aiLevel || 'normal';
+    TGA.meName = o.meName || '';
+    TGA.oppName = o.oppName || '';
+    TGA.tour = !!o.tour;
     TGA.game = S12.createGame(Math.random() < 0.5 ? 'p1' : 'p2');
     TGA.busy = false; TGA.recorded = false; TGA.ended = false;
     TGSEL.from = -1; TGSEL.drop = null;
@@ -4459,7 +4251,7 @@
     MP.pub = null;
     go('scTg');
     renderS12();
-    if (!PROF.tgTutoSeen) {
+    if (!o.tour && !PROF.tgTutoSeen) {
       TGA.busy = true;
       openTgTuto(0, () => { TGA.busy = false; tgKick(); });
     } else {
@@ -4496,6 +4288,7 @@
     renderS12();
     if (!TGA.recorded) { TGA.recorded = true; recordTg('ai', g, 'p1'); }
     sfx.tgWin();
+    if (TOUR.on && TOUR.phase === 'duel') { mgEndSequence('s12', tgView(), 'p1', () => tourDuelDone('s12', tgView())); return; }
     mgEndSequence('s12', tgView(), 'p1', () => showTgResult(tgView()));
   }
   function tgSfx(e) {
@@ -4526,15 +4319,7 @@
     if (res === 'l' && (over.reason === 'king' || over.reason === 'stuck')) t.captureLost += 1;
     if (res === 'w') { t.streak += 1; t.bestStreak = Math.max(t.bestStreak, t.streak); }
     else if (res === 'l') t.streak = 0;
-    /* Ch.4 전설 — 포로(잡은 말)를 한 번도 반상에 내려놓지 않고 승리 */
-    if (res === 'w' && LGD.tgNoDrop(g, seat)) t.noDropWin = (t.noDropWin | 0) + 1;
-    /* 서바이벌 업적 — 잡힌 말(포로)을 되살려 상대 왕을 잡은 승리 */
-    if (res === 'w') {
-      const last = (g.log || [])[g.log.length - 1] || null;
-      if (last && last.seat === seat && last.type === 'drop' && last.capture === 'king') t.prisonWin = (t.prisonWin | 0) + 1;
-    }
     awardDuelPiece(mode, res, '십이장기');
-    if (window.SURV) SURV.afterRecord('s12', res);
     t.recent.unshift({
       m: mode, r: res, s: g.log.length + '수', at: Date.now(), why: S12.describeOver(over),
       g: g.log.slice(-80).map((e) => ({
@@ -4555,11 +4340,7 @@
     const iWon = over.winner === seat;
     const draw = over.winner === 'draw';
     const badge = $('#tgResBadge');
-    if (badge) {
-      badge.textContent = draw ? '무승부' : iWon ? '승리했습니다!' : '패배했습니다';
-      badge.className = 'rh-badge ' + (iWon ? 'win' : draw ? 'draw' : 'lose');
-      if (!draw && !iWon) $('#tgResSub').textContent = `${(v.names && v.names[over.winner]) || '상대'}님 승리 · ` + $('#tgResSub').textContent;
-    }
+    if (badge) { badge.textContent = draw ? '무승부' : iWon ? '승리' : '패배'; badge.className = 'rh-badge ' + (iWon ? 'win' : draw ? 'draw' : 'lose'); }
     $('#tgResTitle').textContent = S12.describeOver(over);
     $('#tgResSub').textContent = `${v.ply}수 · ${v.names && v.names[seat] ? v.names[seat] : '나'} vs ${v.names ? v.names[S12.other(seat)] || '상대' : '상대'}`;
     const t = PROF.tg;
@@ -4632,8 +4413,8 @@
     v.seat = seat;
     const opp = S12.other(seat);
     const names = v.names || {};
-    $('#tgRoom').textContent = TGA.on ? 'AI 연습' : (MP.room ? MP.room.name : '십이장기');
-    $('#tgMode').textContent = TGA.on ? ('십이장기 · AI ' + LEVEL_NAME[TGA.level]) : '십이장기 · 1대1';
+    $('#tgRoom').textContent = TGA.tour ? '종합 서바이벌' : TGA.on ? 'AI 연습' : (MP.room ? MP.room.name : '십이장기');
+    $('#tgMode').textContent = TGA.tour ? '십이장기 · 데스매치' : TGA.on ? ('십이장기 · AI ' + LEVEL_NAME[TGA.level]) : '십이장기 · 1대1';
     $('#tgMeName').textContent = names[seat] || '나';
     $('#tgOppName').textContent = names[opp] || (TGA.on ? 'AI' : '상대');
     $('#tgSpec').hidden = !(v.specs > 0);
@@ -4749,7 +4530,7 @@
       if (v.over) {
         rc.hidden = false;
         const iWon = v.over.winner === seat;
-        rc.innerHTML = `<div class="rc-box"><span class="rc-badge">${v.over.winner === 'draw' ? '무승부' : iWon ? '승리했습니다!' : '패배했습니다'}</span>
+        rc.innerHTML = `<div class="rc-box"><span class="rc-badge">${v.over.winner === 'draw' ? '무승부' : iWon ? '승리' : '패배'}</span>
           <b class="rc-score">${esc(S12.describeOver(v.over))}</b>
           <span class="rc-sub">${v.ply}수</span></div>`;
       } else rc.hidden = true;
@@ -4913,8 +4694,15 @@
         else if (g === 'tgai') { if (PROF) { PROF.aiGame = 's12'; saveProfile(); } openAIModal(); }
         else if (g === 'dpduel') { LOBBY_GAME = 'dp'; go('scLobby'); ensureNet(); }
         else if (g === 'dpai') { if (PROF) { PROF.aiGame = 'dp'; saveProfile(); } openAIModal(); }
+        else if (g === 'tour') tourOpen();
       };
     });
+    if ($('#tourBack')) $('#tourBack').onclick = () => {
+      if (TOUR.on) {
+        notice('토너먼트를 나가면 지금까지의 진행이 사라집니다.', () => { tourAbort(); go('scHome'); });
+      } else go('scHome');
+    };
+    if ($('#tourSpecBar')) { /* 관전 배너는 body.tour-spec 클래스로만 보인다 */ }
     $('#duelBack').onclick = () => go('scHome');
     $('#cardBW').onclick = () => { sfx.tap(); LOBBY_GAME = 'bw'; go('scLobby'); };
     if ($('#cardS12')) $('#cardS12').onclick = () => { sfx.tap(); LOBBY_GAME = 's12'; go('scLobby'); };
@@ -5135,11 +4923,7 @@
       onPresence: (list) => {
         MP.presence = list;
         checkOpponentPresence(list);
-        if (window.SURV) SURV.renderLive();
       },
-      onBoard: () => { if (window.SURV) SURV.renderRank(); },
-      onFriend: (msg) => { if (window.SURV) SURV.onFriendMsg(msg); },
-      onSys: (kind, data) => { if (window.SURV) SURV.onSysMessage(kind, data); },
       onRooms: () => { if (screen === 'scLobby') renderLobby(); if (screen === 'scMLobby') renderMLobby(); },
       onRoomEvent: onRoomEvent,
       onDirect: (msg) => {
@@ -5167,57 +4951,11 @@
       },
     });
     setInterval(mRealtimeTick, 100);
-    /* 서바이벌 — 업적 · 꾸미기 · 순위 · 친구 · 관리자 콘솔 */
-    if (window.SURV) {
-      SURV.init({
-        prof: () => PROF,
-        acc: () => ACC,
-        save: saveProfile,
-        toast, notice,
-        openModal, closeModal,
-        screen: () => screen,
-        renderHome,
-        grantPieces: (n, why) => { const before = PROF ? PROF.pieces | 0 : 0; grantPiece(n, why); return (PROF ? PROF.pieces | 0 : 0) - before; },
-        spendPieces,
-        updatePieces: () => { updatePiecePills(); },
-        normProfileOf: (raw) => normProfile(raw),
-        accounts: () => Store.list(),
-        boardList: () => (Net.boardList ? Net.boardList() : []),
-        presenceList: () => (Net.presenceList ? Net.presenceList() : []),
-        netDebug: () => (Net.debug || {}),
-        publishLb: (rec) => Net.publishLb(rec),
-        publishFriend: (obj) => Net.publishFriend(obj),
-        publishSysConfig: (cfg) => Net.publishSysConfig(cfg),
-        publishSysNotice: (p) => Net.publishSysNotice(p),
-        publishSysCmd: (t, cmd) => Net.publishSysCmd(t, cmd),
-        setAdminFlag: (on) => { try { Net.setAdmin(on); } catch (e) { /* ignore */ } },
-        sid: () => Net.SID,
-        isAccountAdmin: () => (ACC && Store.isAdminOf ? !!Store.isAdminOf(ACC.id) : false),
-        setAccountAdmin: (on) => {
-          if (!ACC || !Store.setAdmin) return;
-          Store.setAdmin(ACC.id, on);
-          ACC = Store.get(ACC.id) || ACC;
-        },
-        roomList: () => (Net.roomList ? Net.roomList() : []),
-        refreshRooms: () => { Net.publishPresence(true); },
-        roomInfo: () => roomInfoForInvite(),
-        inGame: () => inLiveGame(),
-        joinInvite: (room, role) => joinByInvite(room, role),
-        killRoom: (room) => killRoomByAdmin(room),
-        openSettings,
-        openAdmRoom: openAdmRoomPanel,
-      });
-      try { Net.setAccount(ACC ? ACC.id : ''); } catch (e) { /* ignore */ }
-    }
     setInterval(() => {
       hostTick();
       mHostTick();
       mWatchHost();
       if (screen === 'scGame' && !AIG.on) updateCountdown();
-      /* AI 다인전 — 히든 큐브 시간이 끝난 채 멈춰 있으면 한 번 깨워 준다 */
-      if (MAA.on && MAA.game && !MAA.game.over && MAA.game.hc && MAA.game.hc.until
-        && (MAA.game.phase === 'hcbid' || MAA.game.phase === 'hcdecide')
-        && Date.now() > MAA.game.hc.until) maKickAI();
       if (screen === 'scDp' && !DPA.on) tickDpTurn();
       /* 손님: 내 패나 공개 상태를 못 받아 멈춰 있으면 방장에게 다시 청한다 */
       if (MP.role === 'guest' && MP.game === 'bw' && MP.status === 'playing' && !AIG.on && !MP.myTiles.length) {
@@ -5242,7 +4980,7 @@
       ensureNet();
       const mig = Store.migration;
       if (mig && Array.isArray(mig.merged) && mig.merged.length) {
-        setTimeout(() => toast('예전 계정을 하나로 합쳤습니다 · 계정 ' + mig.accounts + '개'), 900);
+        setTimeout(() => toast('예전 섯다·미니게임 계정을 하나로 합쳤습니다 · 계정 ' + mig.accounts + '개'), 900);
       }
     } else {
       showAccountScreen('login');
@@ -5338,6 +5076,13 @@
      · 방 만들기(마이너스·시드·시간·히든 3~8인 / HIT, STAY 3~6인) · 관전 10명 · 채팅 · 방장 권위 판정
      · AI 다인전 연습(나 + AI 2~7명)
      ========================================================= */
+  /* 다인전 AI 연습 좌석 — 종합 서바이벌은 o.seats 로 자기 로스터를 넘긴다 */
+  function mgSeats(n) {
+    const seats = [{ seat: 's1', nick: ACC ? ACC.nick : '나' }];
+    for (let i = 0; i < n; i++) seats.push({ seat: 's' + (i + 2), nick: 'AI ' + (i + 1) });
+    return seats;
+  }
+
   const MAE = window.MA;
   const SPE = window.SP;
   const MULTI = {
@@ -5461,7 +5206,6 @@
   }
 
   async function mCreateRoom() {
-    if (survBlockPlay('방 만들기')) return;
     if (!ACC) return showAccountScreen();
     const meta = MULTI[MGO];
     const max = clamp(MAR.count, meta.min, meta.max);
@@ -5487,7 +5231,6 @@
   }
 
   async function mJoinRoom(room, pw, role, wantPlay) {
-    if (role !== 'spec' && survBlockPlay('다인전 방 참가')) return;
     if (!ACC) return showAccountScreen();
     const ok = await ensureNet();
     if (!ok) { toast('서버 연결에 실패했습니다. 잠시 후 다시 시도해 주세요.', true); return; }
@@ -6125,11 +5868,10 @@
         }
         const isMe = MAR.seat === seat;
         const r = !!ready[seat];
-        const info = isMe ? mySeatCos() : null;
-        cells.push(`<div class="mseat ${isMe ? 'me' : ''}${info ? ' mine' : ''}">
+        cells.push(`<div class="mseat ${isMe ? 'me' : ''}">
           <span class="ms-ready ${r ? '' : 'no'}">${i === 0 ? '방장' : r ? '준비 완료' : '준비 중'}</span>
-          <span class="ms-av"${info && info.frame ? ` style="${esc(info.frame)}"` : ''}>${info ? info.emoji : esc((s.nick || '?').slice(0, 1))}</span>
-          <span class="ms-nm">${esc(s.nick)}${isMe ? ' (나)' : ''}${info && info.title ? ` <i class="seat-ti">${esc(info.title)}</i>` : ''}</span>
+          <span class="ms-av">${esc((s.nick || '?').slice(0, 1))}</span>
+          <span class="ms-nm">${esc(s.nick)}${isMe ? ' (나)' : ''}</span>
           <span class="ms-role">${i === 0 ? 'HOST' : 'PLAYER ' + (i + 1)}</span>
         </div>`);
       }
@@ -6434,7 +6176,6 @@
 
   /* ---- AI · 내 행동 ---- */
   function startMaAI(opts) {
-    if (survBlockPlay('AI 연습')) return;
     if (!ACC) return showAccountScreen();
     const o = opts || {};
     mLeave(true);
@@ -6443,12 +6184,11 @@
     const ai = clamp(o.ai || 3, 2, 7);
     MAA.on = true; MAA.ai = ai; MAA.level = o.level || 'normal';
     MAA.recorded = false; MAA.ended = false; MPREV.ma = null;
-    const seats = [{ seat: 's1', nick: ACC.nick }];
-    for (let i = 0; i < ai; i++) seats.push({ seat: 's' + (i + 2), nick: 'AI ' + (i + 1) });
+    const seats = (o.seats && o.seats.length) ? o.seats.slice() : mgSeats(ai);
     MAA.game = MAE.createGame(seats);
     go('scMa');
     renderMa();
-    if (PROF && !PROF.maTutoSeen) openMTuto('ma', 0, () => maKickAI());
+    if (!o.tour && PROF && !PROF.maTutoSeen) openMTuto('ma', 0, () => maKickAI());
     else maKickAI();
   }
 
@@ -6470,23 +6210,6 @@
     renderMa();
     if (g.over) return finishMaAI();
     clearMTimers();
-    /* 히든 큐브 입찰·결정 시간이 끝났는데 남은 자리가 있으면 멈추지 않고 자동 처리한다
-       (내가 입찰 버튼을 눌러 AI 타이머가 밀린 경우에도 판이 이어진다) */
-    if (g.phase === 'hcbid' && g.hc && g.hc.until && Date.now() > g.hc.until) {
-      g.order.forEach((s2) => { if (!g.hc.submitted[s2]) { g.hc.bids[s2] = 0; g.hc.submitted[s2] = true; } });
-      MAE.closeHcBids(g);
-      g.hc.until = 0;
-      renderMa();
-      maKickAI();
-      return;
-    }
-    if (g.phase === 'hcdecide' && g.hc && g.hc.until && Date.now() > g.hc.until) {
-      MAE.hcDecide(g, g.hc.winner, false);
-      g.hc.until = 0;
-      renderMa();
-      maKickAI();
-      return;
-    }
     if (g.phase === 'resolve') {
       const wait = Math.max(500, (g.nextAt || 0) - Date.now());
       MAA.timer = setTimeout(() => {
@@ -6556,6 +6279,7 @@
     renderMa();
     if (!MAA.recorded) { MAA.recorded = true; mRecordMine(); }
     sfx.over();
+    if (TOUR.on && TOUR.phase === 'main') { mgEndSequence('ma', maView(), 's1', () => tourMainDone('ma', maView())); return; }
     mgEndSequence('ma', maView(), 's1', mShowResult);
   }
 
@@ -6930,7 +6654,6 @@
     }  }
 
   function startSpAI(opts) {
-    if (survBlockPlay('AI 연습')) return;
     if (!ACC) return showAccountScreen();
     const o = opts || {};
     mLeave(true);
@@ -6940,12 +6663,11 @@
     SPA.on = true; SPA.ai = ai; SPA.level = o.level || 'normal';
     SPA.recorded = false; SPA.ended = false; MPREV.sp = null;
     pieceSyncReset('sp');
-    const seats = [{ seat: 's1', nick: ACC.nick }];
-    for (let i = 0; i < ai; i++) seats.push({ seat: 's' + (i + 2), nick: 'AI ' + (i + 1) });
+    const seats = (o.seats && o.seats.length) ? o.seats.slice() : mgSeats(ai);
     SPA.game = SPE.createGame(seats);
     go('scSp');
     renderSp();
-    if (PROF && !PROF.spTutoSeen) openMTuto('sp', 0, () => spKickAI());
+    if (!o.tour && PROF && !PROF.spTutoSeen) openMTuto('sp', 0, () => spKickAI());
     else spKickAI();
   }
 
@@ -7021,6 +6743,7 @@
     renderSp();
     if (!SPA.recorded) { SPA.recorded = true; mRecordMine(); }
     sfx.over();
+    if (TOUR.on && TOUR.phase === 'main') { mgEndSequence('sp', spView(), 's1', () => tourMainDone('sp', spView())); return; }
     mgEndSequence('sp', spView(), 's1', mShowResult);
   }
 
@@ -7518,7 +7241,6 @@
   }
 
   function startHwAI(opts) {
-    if (survBlockPlay('AI 연습')) return;
     if (!ACC) return showAccountScreen();
     const o = opts || {};
     mLeave(true);
@@ -7530,12 +7252,11 @@
     HWA.sig = ''; HWA.actSig = '';
     MPREV.hw = null;
     pieceSyncReset('hw');
-    const seats = [{ seat: 's1', nick: ACC.nick }];
-    for (let i = 0; i < ai; i++) seats.push({ seat: 's' + (i + 2), nick: 'AI ' + (i + 1) });
+    const seats = (o.seats && o.seats.length) ? o.seats.slice() : mgSeats(ai);
     HWA.game = HWE.createGame(seats);
     go('scHw');
     renderHw();
-    if (PROF && !PROF.hwTutoSeen) openMTuto('hw', 0, () => hwAITick(Date.now()));
+    if (!o.tour && PROF && !PROF.hwTutoSeen) openMTuto('hw', 0, () => hwAITick(Date.now()));
   }
 
   function finishHwAI() {
@@ -7545,6 +7266,7 @@
     renderHw();
     if (!HWA.recorded) { HWA.recorded = true; mRecordMine(); }
     sfx.over();
+    if (TOUR.on && TOUR.phase === 'main') { mgEndSequence('hw', hwView(), 's1', () => tourMainDone('hw', hwView())); return; }
     mgEndSequence('hw', hwView(), 's1', mShowResult);
   }
 
@@ -7582,7 +7304,6 @@
     t.recent = t.recent.slice(0, 10);
     saveProfile();
     awardMultiPiece(mode, mine.rank, '히든 워드');
-    if (window.SURV) SURV.afterRecord('hw', mine.rank === 1 ? 'w' : 'l');
     if (screen === 'scHome') renderHome();
   }
 
@@ -7592,8 +7313,7 @@
     const mine = rows.find((r) => r.seat === seat);
     const hero = $('#hwResHero');
     if (hero) hero.className = 'result-hero hw-res-hero' + (mine && mine.rank === 1 ? ' win' : '');
-    const hwTop = rows[0];
-    $('#hwResBadge').textContent = mine ? (mine.rank === 1 ? '1위 · 승리했습니다!' : `${mine.rank}위 · 패배했습니다`) : (hwTop ? `${hwTop.nick}님 승리!` : '종료');
+    $('#hwResBadge').textContent = mine ? (mine.rank === 1 ? '1위 · 우승' : mine.rank + '위') : '종료';
     $('#hwResTitle').textContent = mine ? `${mine.points}점` : '—';
     $('#hwResSub').textContent = `${v.order.length}인 · ${v.over.rounds}라운드`;
     const t = PROF.hw;
@@ -7758,15 +7478,12 @@
           <li><i>4</i><span><b>히든 워드</b> — 정답을 하나 더 적을 수 있습니다(문제당 1회).</span></li>
           <li><i>5</i><span><b>양면포커</b> — 시작 전 피스 1개로 5칩을 더 받습니다(최대 2개).</span></li>
         </ul></div></div>`;
-    const survHtml = window.SURV ? SURV.settingsHtml() : '';
     if (body2) {
-      body2.innerHTML = html + survHtml;
+      body2.innerHTML = html;
       bindGem();
-      if (window.SURV) SURV.bindSettings();
     } else if (body) {
-      body.innerHTML = html + survHtml;
+      body.innerHTML = html;
       bindGem();
-      if (window.SURV) SURV.bindSettings();
     }
     function bindGem() {
       if ($('#gemSave')) $('#gemSave').onclick = () => {
@@ -8219,7 +7936,6 @@
 
   /* ---- AI · 내 행동 ---- */
   function startTaAI(opts) {
-    if (survBlockPlay('AI 연습')) return;
     if (!ACC) return showAccountScreen();
     const o = opts || {};
     mLeave(true);
@@ -8228,12 +7944,11 @@
     TAA.on = true; TAA.ai = ai; TAA.level = o.level || 'normal';
     TAA.recorded = false; TAA.ended = false; TAA.plan = {}; TAA.thinkKey = '';
     MPREV.ta = null;
-    const seats = [{ seat: 's1', nick: ACC.nick }];
-    for (let i = 0; i < ai; i++) seats.push({ seat: 's' + (i + 2), nick: 'AI ' + (i + 1) });
+    const seats = (o.seats && o.seats.length) ? o.seats.slice() : mgSeats(ai);
     TAA.game = TAE.createGame(seats);
     go('scTa');
     renderTa();
-    if (PROF && !PROF.taTutoSeen) openMTuto('ta', 0);
+    if (!o.tour && PROF && !PROF.taTutoSeen) openMTuto('ta', 0);
   }
 
   function taSubmit(type) {
@@ -8312,6 +8027,7 @@
     renderTa();
     if (!TAA.recorded) { TAA.recorded = true; mRecordMine(); }
     sfx.over();
+    if (TOUR.on && TOUR.phase === 'main') { mgEndSequence('ta', taView(), 's1', () => tourMainDone('ta', taView())); return; }
     mgEndSequence('ta', taView(), 's1', mShowResult);
   }
 
@@ -8633,7 +8349,6 @@
   function hsSfxStay() { tone(460, 0.12, 'sine', 0.03, 360); }
 
   function startHsAI(opts) {
-    if (survBlockPlay('AI 연습')) return;
     if (!ACC) return showAccountScreen();
     const o = opts || {};
     mLeave(true);
@@ -8642,13 +8357,12 @@
     HSA.on = true; HSA.ai = ai; HSA.level = o.level || 'normal';
     HSA.recorded = false; HSA.ended = false; HSA.thinkKey = ''; HSA.thinkAt = 0;
     MPREV.hs = null;
-    const seats = [{ seat: 's1', nick: ACC.nick }];
-    for (let i = 0; i < ai; i++) seats.push({ seat: 's' + (i + 2), nick: 'AI ' + (i + 1) });
+    const seats = (o.seats && o.seats.length) ? o.seats.slice() : mgSeats(ai);
     HSA.game = HSE.createGame(seats, { bonus: { s1: Math.max(0, o.bonus | 0) } });
     if (o.bonus) pieceSyncReset('hs');
     go('scHs');
     renderHs();
-    if (PROF && !PROF.hsTutoSeen) openMTuto('hs', 0);
+    if (!o.tour && PROF && !PROF.hsTutoSeen) openMTuto('hs', 0);
   }
 
   function hsSubmit(act) {
@@ -8754,6 +8468,7 @@
     renderHs();
     if (!HSA.recorded) { HSA.recorded = true; mRecordMine(); }
     sfx.over();
+    if (TOUR.on && TOUR.phase === 'main') { mgEndSequence('hs', hsView(), 's1', () => tourMainDone('hs', hsView())); return; }
     mgEndSequence('hs', hsView(), 's1', mShowResult);
   }
 
@@ -8932,8 +8647,6 @@
     t.pointSum = (t.pointSum | 0) + mine.points;
     if (mine.points > (t.bestPoints | 0)) t.bestPoints = mine.points;
     if (mine.left > (t.bestLeft | 0)) t.bestLeft = mine.left;
-    /* Ch.4 전설 — 남은 시간 50초 이상으로 1위 */
-    if (mine.rank === 1 && LGD.taLeft50(mine)) t.left50Win = (t.left50Win | 0) + 1;
     if (mine.rank === 1) { t.streak = (t.streak | 0) + 1; t.bestStreak = Math.max(t.bestStreak | 0, t.streak); }
     else t.streak = 0;
     t.recent.unshift({
@@ -8949,7 +8662,6 @@
     });
     t.recent = t.recent.slice(0, 10);
     awardMultiPiece(mode, mine.rank, '시간 경매');
-    if (window.SURV) SURV.afterRecord('ta', mine.rank === 1 ? 'w' : 'l');
     TA_LAST_REC = t.recent[0];
     saveProfile();
     if (screen === 'scHome') renderHome();
@@ -8993,16 +8705,7 @@
       })),
     });
     t.recent = t.recent.slice(0, 10);
-    /* Ch.4 전설 — 이 판에서 내가 HIT을 5번 이상 받고 1위 */
-    if (mine.rank === 1 && LGD.hsHit5(v, seat)) t.hit5Win = (t.hit5Win | 0) + 1;
-    /* 서바이벌 업적 — 상대를 한계+1로 버스트시켜 1위 */
-    if (mine.rank === 1) {
-      const near = (v.log || []).some((e) => e.type === 'showdown'
-        && (e.rows || []).some((r) => r.seat !== seat && r.bust && e.limit != null && (r.sum | 0) === (e.limit | 0) + 1));
-      if (near) t.nearBustWin = (t.nearBustWin | 0) + 1;
-    }
     awardMultiPiece(mode, mine.rank, 'HIT, STAY');
-    if (window.SURV) SURV.afterRecord('hs', mine.rank === 1 ? 'w' : 'l');
     HS_LAST_REC = t.recent[0];
     saveProfile();
     if (screen === 'scHome') renderHome();
@@ -9014,8 +8717,7 @@
     const mine = rows.find((r) => r.seat === seat);
     const hero = $('#taResHero');
     if (hero) hero.className = 'result-hero ta-res-hero' + (mine && mine.rank === 1 ? ' win' : '');
-    const taTop = rows[0];
-    $('#taResBadge').textContent = mine ? (mine.rank === 1 ? '1위 · 승리했습니다!' : `${mine.rank}위 · 패배했습니다`) : (taTop ? `${taTop.nick}님 승리!` : '종료');
+    $('#taResBadge').textContent = mine ? (mine.rank === 1 ? '1위 · 우승' : mine.rank + '위') : '종료';
     $('#taResTitle').textContent = mine ? `${mine.points}점` : '—';
     $('#taResSub').textContent = `${v.order.length}인 · ${v.round}라운드 · 남은 시간 ${taFmt(mine ? mine.left : 0)}초`;
     const t = PROF.ta;
@@ -9046,8 +8748,7 @@
     const mine = rows.find((r) => r.seat === seat);
     const hero = $('#hsResHero');
     if (hero) hero.className = 'result-hero hs-res-hero' + (mine && mine.rank === 1 ? ' win' : '');
-    const hsTop = rows[0];
-    $('#hsResBadge').textContent = mine ? (mine.rank === 1 ? (v.over.reason === 'last' ? '최후 1인 · 승리했습니다!' : '1위 · 승리했습니다!') : `${mine.rank}위 · 패배했습니다`) : (hsTop ? `${hsTop.nick}님 승리!` : '종료');
+    $('#hsResBadge').textContent = mine ? (mine.rank === 1 ? (v.over.reason === 'last' ? '최후 1인 · 우승' : '우승') : mine.rank + '위') : '종료';
     $('#hsResTitle').textContent = mine ? `${mine.chips}칩` : '—';
     $('#hsResSub').textContent = `${v.order.length}인 · ${v.over.rounds}라운드${v.over.reason === 'rounds' ? ' (라운드 종료)' : ''}`;
     const t = PROF.hs;
@@ -9448,10 +9149,7 @@
       log: (v.log || []).map((e) => ({ r: e.round, t: e.tile, w: e.seat, c: e.chip })),
     });
     t.recent = t.recent.slice(0, 10);
-    /* 서바이벌 업적 — 0점 이하로 1위(무실점 우승) */
-    if (mine.rank === 1 && (mine.score | 0) <= 0) t.zeroWin = (t.zeroWin | 0) + 1;
     awardMultiPiece(mode, mine.rank, '마이너스 경매 2');
-    if (window.SURV) SURV.afterRecord('ma', mine.rank === 1 ? 'w' : 'l');
     MA_LAST_REC = t.recent[0];
     saveProfile();
     if (screen === 'scHome') renderHome();
@@ -9486,8 +9184,6 @@
       }
       rounds.push({ r: e.round, pot: e.pot, win: (e.winners || []).slice(), rows: (e.rows || []).map((r) => ({ seat: r.seat, hand: r.hand, seed: r.seed, total: r.total })) });
     });
-    /* Ch.4 전설 — 이 판 내내 아무도(나 포함) 시드를 깐 적이 없고 1위 */
-    if (mine.rank === 1 && LGD.spNoSeed(v)) t.noSeedWin = (t.noSeedWin | 0) + 1;
     if (mine.rank === 1) { t.streak = (t.streak | 0) + 1; t.bestStreak = Math.max(t.bestStreak | 0, t.streak); }
     else t.streak = 0;
     t.recent.unshift({
@@ -9496,7 +9192,6 @@
     });
     t.recent = t.recent.slice(0, 10);
     awardMultiPiece(mode, mine.rank, '시드 포커');
-    if (window.SURV) SURV.afterRecord('sp', mine.rank === 1 ? 'w' : 'l');
     SP_LAST_REC = t.recent[0];
     saveProfile();
     if (screen === 'scHome') renderHome();
@@ -9535,8 +9230,7 @@
     const mine = rows.find((r) => r.seat === seat);
     const hero = $('#maResHero');
     if (hero) hero.className = 'result-hero ma-res-hero' + (mine && mine.rank === 1 ? ' win' : '');
-    const maTop = rows[0];
-    $('#maResBadge').textContent = mine ? (mine.rank === 1 ? '1위 · 승리했습니다!' : `${mine.rank}위 · 패배했습니다`) : (maTop ? `${maTop.nick}님 승리!` : '종료');
+    $('#maResBadge').textContent = mine ? (mine.rank === 1 ? '1위 · 우승' : mine.rank + '위') : '종료';
     $('#maResTitle').textContent = mine ? `${mine.score}점` : '—';
     $('#maResSub').textContent = `${v.order.length}인 · ${v.round}경매 · 남은 칩 ${mine ? mine.chips : 0}`;
     const lines = [
@@ -9577,8 +9271,7 @@
     const mine = rows.find((r) => r.seat === seat);
     const hero = $('#spResHero');
     if (hero) hero.className = 'result-hero sp-res-hero' + (mine && mine.rank === 1 ? ' win' : '');
-    const spTop = rows[0];
-    $('#spResBadge').textContent = mine ? (mine.rank === 1 ? '1위 · 승리했습니다!' : `${mine.rank}위 · 패배했습니다`) : (spTop ? `${spTop.nick}님 승리!` : '종료');
+    $('#spResBadge').textContent = mine ? (mine.rank === 1 ? '우승' : mine.rank + `위`) : '종료';
     $('#spResTitle').textContent = mine ? `${mine.stack}칩` : '—';
     $('#spResSub').textContent = `${v.order.length}인 · ${v.round}라운드`;
     const t = PROF.sp;
@@ -9893,7 +9586,6 @@
      AI 연습 설정 (다인전)
      --------------------------------------------------------- */
   function openMultiAI(game) {
-    if (survBlockPlay('AI 연습')) return;
     const meta = MULTI[game];
     const prefs = PROF[meta.aiKey] || {};
     /* HIT, STAY는 3~6인(나 + AI 5명), 나머지 다인전은 3~8인(나 + AI 7명) */
@@ -10199,6 +9891,973 @@
       <button type="button" data-stat="hw" class="${statTab === 'hw' ? 'on' : ''}">히든 워드</button>`;
   }
 
+  /* =========================================================
+     🏆 종합 서바이벌 (2026-12-16 · v2.0.0)
+     · 4~8인 · 3세트 = [메인매치(다인전 1판) → 꼴등 지목 → 1대1 데스매치]
+     · 메인매치 1등 = 생존 면제, 꼴등 = 데스매치 직행(탈락 후보)
+     · 꼴등이 1등을 뺀 생존자 1명을 지목, 데스매치 패자는 탈락·추방
+     · 매 판 시작 전 대기 화면 + ✅ 준비 버튼
+     ========================================================= */
+  const TOUR_NAMES = ['루나', '카이', '미르', '하린', '도윤', '세라', '이안', '유진', '태오', '노아', '시온', '하루'];
+  const TOUR_MGAMES = ['ma', 'sp', 'ta', 'hs', 'hw'];
+  const TOUR_DGAMES = ['bw', 's12', 'dp'];
+  const TOUR_LABEL = {
+    ma: '마이너스 경매 2', sp: '시드 포커', ta: '시간 경매', hs: 'HIT, STAY', hw: '히든 워드',
+    bw: '흑과 백', s12: '십이장기', dp: '양면포커',
+  };
+  const TOUR_ICON = { ma: '📉', sp: '🌱', ta: '⏱️', hs: '🎲', hw: '💬', bw: '⚫', s12: '🀄', dp: '🃏' };
+  const TOUR_TIP = {
+    ma: '칩을 걸고 음수 큐브를 경매합니다 · 반영 큐브 합 + 남은 칩이 점수',
+    sp: '카드를 남길지 시드를 깔지 고릅니다 · 손패 + 시드 총합이 높으면 이깁니다',
+    ta: '버튼을 잡고 버티는 실시간 입찰 · 7라운드 승점 합계',
+    hs: '한계 숫자를 넘기지 않게 베팅 · HIT 로 전체 공개, 최후 1인 우승',
+    hw: '30초 안에 단어를 정하고 힌트로 맞히기 · 정답 1점',
+    bw: '0~8 타일 9장 · 색만 보고 내는 심리전, 5승 선점',
+    s12: '3×4 판에서 왕을 노리는 장기 · 왕 포획 또는 트라이',
+    dp: '앞뒤 숫자가 다른 20장 · 칩을 걸고 면을 고르는 심리전',
+  };
+  const TOUR_GAMES = ['scMa', 'scSp', 'scTa', 'scHs', 'scHw', 'scGame', 'scTg', 'scDp'];
+  const TOUR_MAIN_PTS = { 1: 5, 2: 3, 3: 2 };
+  const TOUR_DUEL_PTS = 3;
+  const TOUR_WIN_PIECES = 10;
+
+  const TOUR = {
+    on: false, phase: 'setup', level: 'normal', count: 4,
+    me: 'p1', players: [], round: 1, maxSets: 3,
+    mainGame: null, duelGame: null, lastMain: null, pair: null,
+    seatMap: {}, ready: {}, parts: [], readyKind: '', readyUntil: 0,
+    launching: false, timers: [], cdTimer: null, pickTimer: null, pickBusy: false,
+    spec: null, setLog: [], final: null, startedAt: 0, finished: false, duelTries: 0,
+  };
+
+  const tourP = (id) => TOUR.players.find((p) => p.id === id) || null;
+  const tourAlive = () => TOUR.players.filter((p) => p.alive);
+  const tourMe = () => tourP(TOUR.me);
+  const tourIsMe = (id) => id === TOUR.me;
+  function tourClearTimers() {
+    TOUR.timers.forEach((t) => clearTimeout(t));
+    TOUR.timers = [];
+    if (TOUR.cdTimer) { clearInterval(TOUR.cdTimer); TOUR.cdTimer = null; }
+    if (TOUR.pickTimer) { clearTimeout(TOUR.pickTimer); TOUR.pickTimer = null; }
+    if (TOUR.spec && TOUR.spec.timer) { clearTimeout(TOUR.spec.timer); TOUR.spec.timer = null; }
+  }
+  function tourAfter(ms, fn) {
+    const t = setTimeout(() => { TOUR.timers = TOUR.timers.filter((x) => x !== t); fn(); }, ms);
+    TOUR.timers.push(t);
+    return t;
+  }
+  function tourScoreSort(a, b) {
+    return (b.score - a.score) || (b.rank1 - a.rank1) || (a.order - b.order);
+  }
+
+  /* ---------------------------------------------------------
+     기록 — 종합 서바이벌 전적(프로필)
+     --------------------------------------------------------- */
+  function tourProfile() {
+    if (!PROF) return { played: 0, wins: 0, best: 0, games: 0, recent: [] };
+    if (!PROF.tour || typeof PROF.tour !== 'object') PROF.tour = { played: 0, wins: 0, best: 0, games: 0, recent: [] };
+    const t = PROF.tour;
+    ['played', 'wins', 'best', 'games'].forEach((k) => { if (!Number.isFinite(t[k])) t[k] = 0; });
+    if (!Array.isArray(t.recent)) t.recent = [];
+    return t;
+  }
+
+  /* ---------------------------------------------------------
+     시작 · 로비
+     --------------------------------------------------------- */
+  function tourOpen() {
+    if (!ACC) return showAccountScreen();
+    tourClearTimers();
+    TOUR.on = false; TOUR.phase = 'setup'; TOUR.players = []; TOUR.finished = false;
+    TOUR.setLog = []; TOUR.final = null; TOUR.spec = null; TOUR.pair = null;
+    TOUR.mainGame = null; TOUR.duelGame = null; TOUR.lastMain = null;
+    const pr = tourProfile();
+    TOUR.count = pr.recent && pr.recent[0] && pr.recent[0].n ? clamp(pr.recent[0].n, 4, 8) : 4;
+    TOUR.level = ['easy', 'normal', 'hard'].includes(PROF && PROF.tourLevel) ? PROF.tourLevel : 'normal';
+    go('scTour');
+    tourRender();
+  }
+
+  function tourMakePlayers(n) {
+    const pool = TOUR_NAMES.slice();
+    for (let i = pool.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      const t = pool[i]; pool[i] = pool[j]; pool[j] = t;
+    }
+    const list = [{
+      id: 'p1', nick: ACC ? ACC.nick : '나', ai: false, alive: true, immune: false,
+      score: 0, rank1: 0, mains: [], duels: 0, outRound: 0, order: 1,
+    }];
+    for (let i = 1; i < n; i++) {
+      list.push({
+        id: 'p' + (i + 1), nick: pool[i - 1], ai: true, alive: true, immune: false,
+        score: 0, rank1: 0, mains: [], duels: 0, outRound: 0, order: i + 1,
+      });
+    }
+    return list;
+  }
+
+  function tourStart() {
+    if (!ACC) return showAccountScreen();
+    tourClearTimers();
+    const n = clamp(TOUR.count | 0, 4, 8);
+    TOUR.on = true; TOUR.finished = false; TOUR.round = 1; TOUR.maxSets = 3;
+    TOUR.players = tourMakePlayers(n);
+    TOUR.setLog = []; TOUR.final = null; TOUR.spec = null; TOUR.pair = null;
+    TOUR.lastMain = null; TOUR.mainGame = null; TOUR.duelGame = null; TOUR.me = 'p1';
+    TOUR.startedAt = Date.now();
+    if (PROF) { PROF.tourLevel = TOUR.level; saveProfile(); }
+    go('scTour');
+    sfx.tap();
+    tourBeginSet();
+  }
+
+  function tourAbort() {
+    if (!TOUR.on) return;
+    tourClearTimers();
+    TOUR.on = false; TOUR.phase = 'setup'; TOUR.spec = null; TOUR.pair = null;
+    document.body.classList.remove('tour-spec');
+    closeModal('modalNotice');
+  }
+
+  function tourExitToHome() {
+    tourAbort();
+    go('scHome');
+  }
+
+  /* ---------------------------------------------------------
+     세트 진행
+     --------------------------------------------------------- */
+  function tourBeginSet() {
+    if (!TOUR.on) return;
+    const alive = tourAlive();
+    TOUR.players.forEach((p) => { p.immune = false; });
+    if (alive.length <= 1) return tourFinish();
+    if (alive.length === 2) {
+      /* 남은 두 명 — 파이널 1대1 (승자가 최후 1인) */
+      TOUR.pair = { picker: null, target: null, a: alive[0].id, b: alive[1].id, final: true };
+      TOUR.duelGame = tourPickDuel(null);
+      TOUR.phase = 'ready-duel';
+      TOUR.lastMain = null;
+      tourReadyOpen('duel');
+      return;
+    }
+    TOUR.mainGame = tourPickMain(alive.length);
+    TOUR.phase = 'ready-main';
+    tourReadyOpen('main');
+  }
+
+  function tourPickMain(n) {
+    let pool = TOUR_MGAMES.filter((g) => (g === 'hs' ? n <= 6 : true));
+    pool = pool.filter((g) => g !== TOUR.mainGame);
+    if (!pool.length) pool = TOUR_MGAMES.slice();
+    return pool[Math.floor(Math.random() * pool.length)];
+  }
+  function tourPickDuel(avoid) {
+    const pool = TOUR_DGAMES.filter((g) => g !== avoid);
+    const src = pool.length ? pool : TOUR_DGAMES;
+    return src[Math.floor(Math.random() * src.length)];
+  }
+
+  /* ---------------------------------------------------------
+     대기 화면 — 카운트다운 + 준비 버튼
+     --------------------------------------------------------- */
+  function tourReadyOpen(kind) {
+    tourClearTimers();
+    TOUR.readyKind = kind;
+    TOUR.ready = {}; TOUR.launching = false;
+    TOUR.readyUntil = Date.now() + 6000;
+    TOUR.parts = kind === 'main' ? tourAlive().map((p) => p.id)
+      : (TOUR.pair && TOUR.pair.final ? [TOUR.pair.a, TOUR.pair.b] : [TOUR.pair.picker, TOUR.pair.target]);
+    go('scTour');
+    tourRender();
+    TOUR.parts.forEach((pid, i) => {
+      const p = tourP(pid);
+      if (!p || !p.ai) return;
+      tourAfter(760 + i * 300 + Math.round(Math.random() * 320), () => {
+        if (!TOUR.on || TOUR.phase.indexOf('ready') !== 0) return;
+        TOUR.ready[pid] = true;
+        tourRender();
+        tourMaybeStart();
+      });
+    });
+    tourCdStart();
+  }
+
+  function tourCdStart() {
+    if (TOUR.cdTimer) { clearInterval(TOUR.cdTimer); TOUR.cdTimer = null; }
+    TOUR.cdTimer = setInterval(() => {
+      const el = $('#trCd');
+      if (!el) return;
+      const left = Math.max(0, Math.ceil((TOUR.readyUntil - Date.now()) / 1000));
+      el.textContent = left > 0 ? String(left) : '—';
+      const box = el.closest('.tr-cd');
+      if (box) box.classList.toggle('urgent', left > 0 && left <= 3);
+      const lab = $('#trCdLab');
+      if (lab) lab.textContent = left > 0 ? '대기' : (tourAllReady() ? '곧 시작' : '준비를 누르세요');
+      if (left <= 0 && TOUR.cdTimer) { clearInterval(TOUR.cdTimer); TOUR.cdTimer = null; }
+    }, 250);
+  }
+
+  function tourAllReady() {
+    return TOUR.parts.every((pid) => !!TOUR.ready[pid]);
+  }
+
+  function tourReadyPress() {
+    const me = tourMe();
+    if (!me || !TOUR.on) return;
+    if (TOUR.parts.indexOf(me.id) < 0) return;
+    TOUR.ready[me.id] = true;
+    sfx.tap();
+    tourRender();
+    tourMaybeStart();
+  }
+
+  function tourMaybeStart() {
+    if (!TOUR.on || TOUR.launching) return;
+    if (!tourAllReady()) return;
+    TOUR.launching = true;
+    tourAfter(520, () => {
+      if (!TOUR.on) return;
+      TOUR.launching = false;
+      if (TOUR.phase === 'ready-main') tourStartMain();
+      else if (TOUR.phase === 'ready-duel') tourStartDuel();
+    });
+  }
+
+  /* ---------------------------------------------------------
+     메인 매치 — 다인전 1판
+     --------------------------------------------------------- */
+  function tourStartMain() {
+    const alive = tourAlive();
+    const seats = alive.map((p, i) => ({ seat: 's' + (i + 1), nick: p.nick }));
+    TOUR.seatMap = {};
+    alive.forEach((p, i) => { TOUR.seatMap['s' + (i + 1)] = p.id; });
+    TOUR.phase = 'main';
+    const opts = { seats, level: TOUR.level, tour: true };
+    const g = TOUR.mainGame;
+    if (g === 'ma') startMaAI(opts);
+    else if (g === 'sp') startSpAI(opts);
+    else if (g === 'ta') startTaAI(opts);
+    else if (g === 'hs') startHsAI(opts);
+    else startHwAI(opts);
+  }
+
+  /** 엔진 순위 → 확정 순서 (동점은 최종 점수 → 종합 점수 → 좌석 순) */
+  function tourOrderRows(rows) {
+    const list = (rows || []).map((r) => Object.assign({}, r, {
+      pid: TOUR.seatMap[r.seat] || null,
+      metric: Number(r.score != null ? r.score : (r.stack != null ? r.stack : (r.points != null ? r.points : (r.chips || 0)))) || 0,
+    })).filter((r) => r.pid);
+    list.sort((a, b) => (a.rank - b.rank) || (b.metric - a.metric)
+      || ((tourP(b.pid) || {}).score - (tourP(a.pid) || {}).score)
+      || ((tourP(a.pid) || {}).order - (tourP(b.pid) || {}).order));
+    list.forEach((r, i) => { r.pos = i + 1; });
+    return list;
+  }
+
+  function tourMainDone(gameKey, view) {
+    if (!TOUR.on || TOUR.phase !== 'main') return;
+    const over = (view && view.over) || {};
+    const rows = tourOrderRows(over.ranking || []);
+    if (!rows.length) { toast('경기 결과를 읽지 못했습니다', true); return tourExitToHome(); }
+    const first = rows[0], last = rows[rows.length - 1];
+    rows.forEach((r) => {
+      const p = tourP(r.pid);
+      if (!p) return;
+      const pts = TOUR_MAIN_PTS[r.pos] || 1;
+      p.score += pts;
+      p.mains.push(r.pos);
+      if (r.pos === 1) p.rank1 += 1;
+    });
+    const fp = tourP(first.pid), lp = tourP(last.pid);
+    if (fp) fp.immune = true;
+    TOUR.lastMain = {
+      game: gameKey, order: rows.map((r) => ({
+        pid: r.pid, nick: (tourP(r.pid) || {}).nick || r.nick, pos: r.pos, metric: r.metric, tag: r.tag || '',
+      })), first: first.pid, last: last.pid,
+    };
+    TOUR.duelGame = tourPickDuel(TOUR.duelGame);
+    TOUR.pair = null;
+    TOUR.phase = 'pick';
+    go('scTour');
+    tourRender();
+    if (lp && lp.ai) {
+      TOUR.pickTimer = setTimeout(() => {
+        TOUR.pickTimer = null;
+        if (!TOUR.on || TOUR.phase !== 'pick') return;
+        tourDoPick(tourAiPick());
+      }, 1700);
+    }
+  }
+
+  function tourPickPool() {
+    const alive = tourAlive();
+    const first = TOUR.lastMain ? TOUR.lastMain.first : null;
+    const last = TOUR.lastMain ? TOUR.lastMain.last : null;
+    return alive.filter((p) => p.id !== first && p.id !== last);
+  }
+
+  function tourAiPick() {
+    const pool = tourPickPool();
+    if (!pool.length) return null;
+    const sorted = pool.slice().sort((a, b) => b.score - a.score);
+    if (Math.random() < 0.6) return sorted[0].id;
+    return pool[Math.floor(Math.random() * pool.length)].id;
+  }
+
+  function tourDoPick(pid) {
+    if (!TOUR.on || TOUR.phase !== 'pick') return;
+    const target = tourP(pid);
+    if (!target) return;
+    if (TOUR.pickTimer) { clearTimeout(TOUR.pickTimer); TOUR.pickTimer = null; }
+    TOUR.pair = { picker: TOUR.lastMain.last, target: pid, a: TOUR.lastMain.last, b: pid, final: false };
+    TOUR.duelGame = tourPickDuel(TOUR.duelGame);
+    TOUR.phase = 'ready-duel';
+    sfx.slide();
+    tourReadyOpen('duel');
+  }
+
+  /* ---------------------------------------------------------
+     데스매치 — 1대1 1판
+     --------------------------------------------------------- */
+  function tourStartDuel() {
+    const pair = TOUR.pair;
+    if (!pair) return tourExitToHome();
+    const inA = pair.a === TOUR.me, inB = pair.b === TOUR.me;
+    const meIn = inA || inB;
+    TOUR.phase = 'duel';
+    TOUR.duelTries = TOUR.duelTries || 0;
+    const oppId = meIn ? (inA ? pair.b : pair.a) : null;
+    const oppName = oppId ? (tourP(oppId) || {}).nick || '상대' : '';
+    const g = TOUR.duelGame;
+    if (meIn) {
+      const opts = { tour: true, meName: ACC ? ACC.nick : '나', oppName };
+      if (g === 'bw') startAIGame(TOUR.level, opts);
+      else if (g === 's12') startTgAI(TOUR.level, opts);
+      else startDpAI(TOUR.level, 0, opts);
+      return;
+    }
+    /* 둘 다 AI — 관전 */
+    TOUR.phase = 'spec';
+    tourSpecStart(g);
+  }
+
+  function tourDuelDone(gameKey, view) {
+    if (!TOUR.on) return;
+    const pair = TOUR.pair;
+    if (!pair) return tourExitToHome();
+    const over = (view && view.over) || {};
+    let winnerSeat = over.winner;
+    if (gameKey === 'dp' && over.draw) winnerSeat = 'draw';
+    if (!winnerSeat || winnerSeat === 'draw') {
+      TOUR.duelTries += 1;
+      if (TOUR.duelTries < 3) {
+        toast('무승부 — 같은 게임으로 한 판 더 합니다');
+        TOUR.phase = 'ready-duel';
+        tourReadyOpen('duel');
+        return;
+      }
+      /* 세 번 무승부 → 종합 점수 우위 */
+      const a = tourP(pair.a) || {}, b = tourP(pair.b) || {};
+      winnerSeat = (b.score > a.score) ? 'p2' : 'p1';
+      if (pair.final) { /* fallthrough */ }
+    }
+    const winnerId = winnerSeat === 'p1' ? pair.a : pair.b;
+    const loserId = winnerSeat === 'p1' ? pair.b : pair.a;
+    tourDuelResolve(winnerId, loserId, gameKey);
+  }
+
+  function tourDuelResolve(winnerId, loserId, gameKey) {
+    const w = tourP(winnerId), l = tourP(loserId);
+    if (!w || !l) return tourExitToHome();
+    w.score += TOUR_DUEL_PTS;
+    w.duels += 1;
+    const wasFinal = !!(TOUR.pair && TOUR.pair.final);
+    l.alive = false; l.outRound = TOUR.round;
+    l.outBy = 'duel';
+    TOUR.setLog.push({
+      round: TOUR.round, game: gameKey, final: wasFinal,
+      mainFirst: TOUR.lastMain ? TOUR.lastMain.first : null,
+      mainLast: TOUR.lastMain ? TOUR.lastMain.last : null,
+      picker: TOUR.pair ? TOUR.pair.picker : null,
+      target: TOUR.pair ? TOUR.pair.target : null,
+      winner: winnerId, loser: loserId,
+    });
+    TOUR.duelTries = 0;
+    if (l.id === TOUR.me) {
+      TOUR.phase = 'out';
+      TOUR.finished = true;
+      tourRecord(true);
+      go('scTour');
+      tourRender();
+      notice('데스매치 패배로 탈락·추방되었습니다.', () => { /* 보드에서 순위와 한 번 더를 고를 수 있다 */ });
+      return;
+    }
+    if (wasFinal) return tourFinish();
+    TOUR.phase = 'set-summary';
+    go('scTour');
+    tourRender();
+  }
+
+  function tourNextSet() {
+    if (!TOUR.on) return;
+    TOUR.round += 1;
+    if (TOUR.round > TOUR.maxSets) return tourFinish();
+    tourBeginSet();
+  }
+
+  /* ---------------------------------------------------------
+     최종 결과
+     --------------------------------------------------------- */
+  function tourChampion() {
+    const alive = tourAlive();
+    if (alive.length === 1) return alive[0];
+    const sorted = alive.slice().sort(tourScoreSort);
+    return sorted[0] || null;
+  }
+
+  function tourFinish() {
+    if (!TOUR.on) return;
+    tourClearTimers();
+    document.body.classList.remove('tour-spec');
+    TOUR.phase = 'final';
+    TOUR.finished = true;
+    const champ = tourChampion();
+    const list = TOUR.players.slice().sort((a, b) => (Number(b.alive) - Number(a.alive)) || (b.score - a.score) || (b.rank1 - a.rank1) || (a.order - b.order));
+    const iWon = !!(champ && champ.id === TOUR.me);
+    TOUR.final = { champ: champ ? champ.id : null, iWon, list: list.map((p) => ({ id: p.id, nick: p.nick, score: p.score, alive: p.alive, mains: p.mains.slice(), duels: p.duels, outRound: p.outRound })) };
+    if (iWon) {
+      if (PROF) {
+        PROF.pieces = Math.min(999, (PROF.pieces | 0) + TOUR_WIN_PIECES);
+        PROF.pieceEarned = (PROF.pieceEarned | 0) + TOUR_WIN_PIECES;
+        saveProfile();
+      }
+    }
+    tourRecord(iWon);
+    go('scTour');
+    tourRender();
+    if (iWon) { sfx.win(); }
+  }
+
+  function tourRecord(playedOut) {
+    const t = tourProfile();
+    const champ = TOUR.final && TOUR.final.champ ? tourP(TOUR.final.champ) : null;
+    const iWon = !!(champ && champ.id === TOUR.me);
+    t.played += 1;
+    t.games += (TOUR.lastMain ? 1 : 0);
+    if (iWon) { t.wins += 1; t.best = Math.max(t.best || 0, (tourMe() || {}).score || 0); }
+    const me = tourMe() || {};
+    t.recent.unshift({
+      at: Date.now(), n: TOUR.players.length, win: iWon,
+      alive: !!me.alive, score: me.score | 0,
+      out: me.outRound | 0, champ: champ ? champ.nick : '',
+    });
+    t.recent = t.recent.slice(0, 8);
+    saveProfile();
+  }
+
+  /* ---------------------------------------------------------
+     관전 — 둘 다 AI 인 데스매치 (엔진 시뮬레이션 → 실시간 재생)
+     --------------------------------------------------------- */
+  function tourSpecStart(gameKey) {
+    const pair = TOUR.pair || {};
+    const a = tourP(pair.a) || { nick: 'A' }, b = tourP(pair.b) || { nick: 'B' };
+    let sim = null;
+    try {
+      if (gameKey === 'bw') sim = tourSimBw(TOUR.level);
+      else if (gameKey === 's12') sim = tourSimS12(TOUR.level);
+      else sim = tourSimDp(TOUR.level);
+    } catch (e) { sim = null; }
+    if (!sim || !sim.events.length) {
+      /* 시뮬레이션이 실패하면 점수 우위로 판정 (막히지 않게) */
+      const w = ((tourP(pair.a) || {}).score || 0) >= ((tourP(pair.b) || {}).score || 0) ? pair.a : pair.b;
+      tourDuelResolve(w, w === pair.a ? pair.b : pair.a, gameKey);
+      return;
+    }
+    TOUR.spec = { game: gameKey, a: a.nick, b: b.nick, events: sim.events, i: 0, timer: null, sim, done: false };
+    TOUR.phase = 'spec';
+    go('scTour');
+    tourRender();
+    tourSpecTick();
+  }
+
+  function tourSpecTick() {
+    const s = TOUR.spec;
+    if (!s || !TOUR.on) return;
+    if (s.i >= s.events.length) {
+      s.done = true;
+      tourRender();
+      s.timer = setTimeout(() => {
+        s.timer = null;
+        if (!TOUR.on || TOUR.phase !== 'spec') return;
+        const pair = TOUR.pair || {};
+        const winnerId = s.sim.winner === 'a' ? pair.a : pair.b;
+        const loserId = s.sim.winner === 'a' ? pair.b : pair.a;
+        TOUR.spec = null;
+        tourDuelResolve(winnerId, loserId, s.game);
+      }, 1600);
+      return;
+    }
+    const ev = s.events[s.i];
+    s.i += 1;
+    tourSpecPaint(ev);
+    const wait = ev.wait || 520;
+    s.timer = setTimeout(() => { s.timer = null; tourSpecTick(); }, wait);
+  }
+
+  function tourSpecPaint(ev) {
+    const log = $('#trSpecLog');
+    const stat = $('#trSpecStat');
+    if (stat && ev.state) stat.innerHTML = ev.state;
+    if (!log) return;
+    const row = document.createElement('div');
+    row.className = 'tr-log-row' + (ev.kind === 'end' ? ' win' : ev.kind === 'cut' ? ' cut' : '');
+    row.innerHTML = `<i>${esc(ev.tag || '')}</i><span>${ev.text}</span>`;
+    log.appendChild(row);
+    while (log.children.length > 40) log.removeChild(log.firstChild);
+    log.scrollTop = log.scrollHeight;
+  }
+
+  /* ---- 흑과 백 시뮬레이션 ---- */
+  function tourSimBw(level) {
+    const g = BW.createGame(Math.random() < 0.5 ? 'p1' : 'p2');
+    const ai = { p1: BW.createAI(level), p2: BW.createAI(level) };
+    const events = [];
+    const nm = (s) => (s === 'p1' ? 'A' : 'B');
+    let guard = 0;
+    while (!g.over && guard++ < 60) {
+      if (g.phase === 'open') {
+        const seat = g.lead;
+        const t = ai[seat].pickLead(g.tiles[seat].slice());
+        if (BW.playLead(g, t).err) break;
+      } else if (g.phase === 'leading') {
+        const seat = g.lead, opp = BW.other(seat);
+        const t = ai[opp].pickFollow(g.tiles[opp].slice(), g.pending.color);
+        const r = BW.playFollow(g, t);
+        if (r.err) break;
+        const e = r.entry;
+        ai[opp].observe(e.followTile, e.winner === opp ? 'win' : e.winner === seat ? 'lose' : 'draw', e.leadColor);
+        const zc = (e.leadTile === 0 && e.followTile === 8) || (e.leadTile === 8 && e.followTile === 0);
+        events.push({
+          tag: 'R' + e.round,
+          text: `${nm(seat)} ${e.leadTile}(${BW.colorName(BW.colorOf(e.leadTile))}) vs ${nm(opp)} ${e.followTile}(${BW.colorName(BW.colorOf(e.followTile))}) → <b>${e.winner ? nm(e.winner) + ' 승' : '무승부'}</b>${zc ? ' · 0으로 8 잡기!' : ''}`,
+          state: `<span>A <b>${g.scores.p1}</b></span><span class="dim">:</span><span><b>${g.scores.p2}</b> B</span>`,
+          wait: 620,
+        });
+      } else break;
+    }
+    const over = g.over || {};
+    const winner = over.winner === 'p2' ? 'b' : over.winner === 'p1' ? 'a' : (g.scores.p1 >= g.scores.p2 ? 'a' : 'b');
+    events.push({
+      tag: 'END',
+      kind: 'end',
+      text: `최종 <b>${g.scores.p1} : ${g.scores.p2}</b> — ${winner === 'a' ? 'A' : 'B'} 승리`,
+      state: `<span>A <b>${g.scores.p1}</b></span><span class="dim">:</span><span><b>${g.scores.p2}</b> B</span>`,
+      wait: 300,
+    });
+    return { events, winner };
+  }
+
+  /* ---- 십이장기 시뮬레이션 ---- */
+  function tourSimS12(level) {
+    const s = S12.createGame(Math.random() < 0.5 ? 'p1' : 'p2');
+    const events = [];
+    const nm = (x) => (x === 'p1' ? 'A' : 'B');
+    const pname = (p) => (S12.HANJA && S12.HANJA[p]) || p;
+    const sq = (i) => {
+      if (i == null || i < 0) return '?';
+      const f = i % S12.W, r = Math.floor(i / S12.W);
+      return String.fromCharCode(65 + f) + (r + 1);
+    };
+    let guard = 0;
+    while (!s.over && guard++ < 300) {
+      const seat = s.turn;
+      const mv = S12.pickMove(s, level);
+      if (!mv) break;
+      const r = S12.applyMove(s, mv);
+      if (!r.ok) break;
+      const e = r.entry || {};
+      const big = e.capture || e.promoted || e.check || e.try;
+      if (big || guard % 6 === 0) {
+        let txt = `${nm(seat)} ${pname(e.piece || '')} ${sq(e.from)}→${sq(e.to)}`;
+        if (e.capture) txt += ` · <b>${pname(e.capture)} 포획</b>`;
+        if (e.promoted) txt += ' · 侯 승격';
+        if (e.check) txt += ' · 장군';
+        events.push({
+          tag: '#' + (e.n || s.ply),
+          text: txt,
+          state: `<span>A 포로 <b>${s.captured.p1.length}</b></span><span class="dim">·</span><span>B 포로 <b>${s.captured.p2.length}</b></span>`,
+          wait: big ? 720 : 380,
+        });
+      }
+    }
+    const over = s.over || {};
+    const winner = over.winner === 'p2' ? 'b' : over.winner === 'p1' ? 'a' : ((s.captured.p1.length >= s.captured.p2.length) ? 'a' : 'b');
+    const why = over.reason === 'king' ? '왕 포획' : over.reason === 'try' ? '트라이 성공' : over.reason === 'stuck' ? '상대가 둘 수 없음' : '경기 종료';
+    events.push({
+      tag: 'END', kind: 'end',
+      text: `<b>${winner === 'a' ? 'A' : 'B'} 승리</b> — ${why}`,
+      state: `<span>A 포로 <b>${s.captured.p1.length}</b></span><span class="dim">·</span><span>B 포로 <b>${s.captured.p2.length}</b></span>`,
+      wait: 300,
+    });
+    return { events, winner };
+  }
+
+  /* ---- 양면포커 시뮬레이션 ---- */
+  function tourSimDp(level) {
+    const g = DPE.createGame(Math.random() < 0.5 ? 'p1' : 'p2');
+    const ai = { p1: DPE.createAI(level), p2: DPE.createAI(level) };
+    const nm = (x) => (x === 'p1' ? 'A' : 'B');
+    const events = [];
+    let guard = 0;
+    let lastRound = 0;
+    while (!g.over && guard++ < 4000) {
+      if (g.phase === 'wait') { DPE.startRound(g); continue; }
+      if (g.phase === 'pick') {
+        const who = !g.pick.p1 ? 'p1' : (!g.pick.p2 ? 'p2' : null);
+        if (!who) break;
+        const a = ai[who].act(g, who);
+        const r = DPE.act(g, who, a);
+        if (!r.ok) { break; }
+        continue;
+      }
+      if (g.phase === 'act') {
+        const who = g.actor;
+        if (!who) break;
+        const a = ai[who].act(g, who);
+        const r = DPE.act(g, who, a);
+        if (!r.ok) {
+          const fb = DPE.autoAction(g, who);
+          if (!fb || !DPE.act(g, who, fb).ok) break;
+        }
+        continue;
+      }
+      if (g.phase === 'showdown') {
+        const e = g.result || {};
+        if (e.round && e.round !== lastRound) {
+          lastRound = e.round;
+          const cd = (c) => (c && c.front != null ? `앞${c.front}·뒤${c.back}` : '?');
+          events.push({
+            tag: 'R' + e.round,
+            text: `${nm('p1')} ${cd(e.cards && e.cards.p1)} vs ${nm('p2')} ${cd(e.cards && e.cards.p2)} → <b>${e.draw ? '무승부' : nm(e.winner) + ' 승'}</b>${e.dbl ? ' · 양면베팅' : ''} · 팟 ${e.pot | 0}`,
+            state: `<span>${nm('p1')} <b>${g.stacks.p1}</b>칩</span><span class="dim">:</span><span><b>${g.stacks.p2}</b>칩 ${nm('p2')}</span>`,
+            wait: 640,
+          });
+        }
+        if (!DPE.nextRound(g)) break;
+        continue;
+      }
+      break;
+    }
+    const over = g.over || {};
+    const winner = over.winner === 'p2' ? 'b' : over.winner === 'p1' ? 'a' : (g.stacks.p1 >= g.stacks.p2 ? 'a' : 'b');
+    events.push({
+      tag: 'END', kind: 'end',
+      text: `<b>${winner === 'a' ? 'A' : 'B'} 승리</b> · 칩 ${g.stacks.p1} : ${g.stacks.p2}`,
+      state: `<span>${nm('p1')} <b>${g.stacks.p1}</b>칩</span><span class="dim">:</span><span><b>${g.stacks.p2}</b>칩 ${nm('p2')}</span>`,
+      wait: 300,
+    });
+    return { events, winner };
+  }
+
+  /* ---------------------------------------------------------
+     렌더
+     --------------------------------------------------------- */
+  const TOUR_LV = { easy: '쉬움', normal: '보통', hard: '어려움' };
+
+  function tourRender() {
+    if (screen !== 'scTour') return;
+    const sub = $('#tourSub');
+    if (sub) {
+      sub.textContent = !TOUR.on ? '4~8명 · 3세트 · 6판'
+        : TOUR.phase === 'final' ? '최종 결과'
+          : TOUR.phase === 'out' ? '탈락'
+            : `세트 ${Math.min(TOUR.round, TOUR.maxSets)} / ${TOUR.maxSets} · 생존 ${tourAlive().length}명`;
+    }
+    const body = $('#tourBody');
+    if (!body) return;
+    if (!TOUR.on) { body.innerHTML = tourSetupHtml(); tourBindSetup(); return; }
+    body.innerHTML = tourStageHtml();
+    tourBindStage();
+  }
+
+  function tourSetupHtml() {
+    const pr = tourProfile();
+    const counts = [4, 5, 6, 7, 8].map((n) => `<button class="tr-chip ${n === TOUR.count ? 'on' : ''}" type="button" data-tcount="${n}">${n}인</button>`).join('');
+    const lvls = ['easy', 'normal', 'hard'].map((k) => `<button class="tr-chip ${k === TOUR.level ? 'on' : ''}" type="button" data-tlevel="${k}">${TOUR_LV[k]}</button>`).join('');
+    return `
+      <div class="tr-hero">
+        <div class="tr-hero-art">🏆</div>
+        <div class="tr-hero-copy">
+          <h2>종합 서바이벌</h2>
+          <p>한 판이 아니라 <b>3세트 · 6판</b>의 생존 게임입니다. 메인매치에서 <b>1등은 생존 면제</b>, <b>꼴등은 1대1 데스매치</b>로 갑니다. 꼴등이 1등을 뺀 생존자 한 명을 지목하고, 데스매치에서 지면 <b>그 자리에서 탈락·추방</b>됩니다.</p>
+        </div>
+      </div>
+      <div class="tr-card">
+        <div class="tr-card-head"><b>참가 인원</b><span>4 ~ 8명 · 나머지는 AI</span></div>
+        <div class="tr-chips">${counts}</div>
+      </div>
+      <div class="tr-card">
+        <div class="tr-card-head"><b>AI 난이도</b><span>메인매치 · 데스매치 모두 같은 난이도</span></div>
+        <div class="tr-chips">${lvls}</div>
+      </div>
+      <div class="tr-rules">
+        <h3>진행 방식</h3>
+        <ol>
+          <li><i>1</i><b>메인매치</b> — 다인전 게임 1판. 1등은 면제, 꼴등은 탈락 후보.</li>
+          <li><i>2</i><b>지목</b> — 꼴등이 1등을 뺀 생존자 중 한 명을 데스매치 상대로 지목.</li>
+          <li><i>3</i><b>데스매치</b> — 1대1 게임 1판. 이기면 생존, 지면 탈락·추방.</li>
+          <li><i>4</i>이렇게 <b>3세트</b>. 두 명이 남으면 그 세트는 <b>최종 결승</b> 1대1로 치릅니다.</li>
+          <li><i>5</i>3세트 뒤에도 여럿이 살아남으면 <b>종합 점수</b>(1위 5점 · 2위 3점 · 3위 2점 · 데스매치 승 3점) 1위가 우승.</li>
+          <li><i>6</i>매 판 시작 전 <b>✅ 준비</b>를 눌러야 경기가 시작됩니다.</li>
+          <li><i>7</i>지금은 <b>AI와의 토너먼트</b>입니다. 친구와 함께하는 온라인 방은 다음 업데이트에서 열립니다.</li>
+        </ol>
+      </div>
+      <div class="tr-record">
+        <span>종합 서바이벌 전적 <b>${pr.played}회</b></span>
+        <span>우승 <b>${pr.wins}회</b></span>
+        <span>최고 점수 <b>${pr.best || 0}</b></span>
+        ${pr.recent[0] ? `<span>지난 판 <b>${esc(pr.recent[0].champ || '-')}</b> 우승</span>` : ''}
+      </div>
+      <div class="tr-foot">
+        <button class="btn primary big" id="tourStartBtn" type="button">🏆 토너먼트 시작 (${TOUR.count}인)</button>
+        <button class="btn ghost big" id="tourHomeBtn" type="button">서바이벌 홈으로</button>
+        <p class="tr-hint">우승하면 <b>피스 +${TOUR_WIN_PIECES}</b> 를 받습니다 · 메인매치 · 데스매치 모두 AI 난이도 <b>${TOUR_LV[TOUR.level]}</b></p>
+      </div>`;
+  }
+
+  function tourBindSetup() {
+    $$('#tourBody [data-tcount]').forEach((b) => {
+      b.onclick = () => { TOUR.count = clamp(Number(b.dataset.tcount) || 4, 4, 8); sfx.tap(); tourRender(); };
+    });
+    $$('#tourBody [data-tlevel]').forEach((b) => {
+      b.onclick = () => { TOUR.level = b.dataset.tlevel || 'normal'; sfx.tap(); tourRender(); };
+    });
+    if ($('#tourStartBtn')) $('#tourStartBtn').onclick = tourStart;
+    if ($('#tourHomeBtn')) $('#tourHomeBtn').onclick = () => go('scHome');
+  }
+
+  function tourPlayerCard(p) {
+    const cls = ['tr-pl'];
+    if (p.id === TOUR.me) cls.push('me');
+    if (!p.alive) cls.push('out');
+    if (p.immune) cls.push('immune');
+    if (TOUR.pair && TOUR.pair.picker === p.id) cls.push('cand');
+    if (TOUR.pair && TOUR.pair.target === p.id) cls.push('picked');
+    let tag = '';
+    if (!p.alive) tag = '<span class="trp-tag out">탈락</span>';
+    else if (TOUR.pair && TOUR.pair.target === p.id) tag = '<span class="trp-tag cand">지목</span>';
+    else if (TOUR.pair && TOUR.pair.picker === p.id) tag = '<span class="trp-tag cand">지목자</span>';
+    else if (p.immune) tag = '<span class="trp-tag imm">면제</span>';
+    else if (p.id === TOUR.me) tag = '<span class="trp-tag me">나</span>';
+    const sub = p.alive ? `${p.score}점 · 메인 ${p.mains.length}판` : `${p.outRound}세트 탈락`;
+    return `<div class="${cls.join(' ')}">
+      <span class="trp-ava">${p.ai ? '🤖' : '🙂'}</span>
+      <span class="trp-info"><b class="trp-name">${esc(p.nick)}${p.id === TOUR.me ? ' (나)' : ''}</b><span class="trp-sub">${sub}</span></span>
+      ${tag}
+    </div>`;
+  }
+
+  function tourStageHtml() {
+    const alive = tourAlive();
+    let phaseCls = 'main', phaseTxt = '메인매치';
+    if (TOUR.phase === 'pick') { phaseCls = 'pick'; phaseTxt = '지목'; }
+    else if (TOUR.phase === 'ready-duel' || TOUR.phase === 'duel' || TOUR.phase === 'spec') { phaseCls = 'duel'; phaseTxt = '데스매치'; }
+    else if (TOUR.phase === 'set-summary') { phaseCls = 'pick'; phaseTxt = '세트 정리'; }
+    else if (TOUR.phase === 'final') { phaseCls = 'pick'; phaseTxt = '최종 결과'; }
+    else if (TOUR.phase === 'out') { phaseCls = 'duel'; phaseTxt = '탈락'; }
+    const setTxt = TOUR.phase === 'final' ? '종합 서바이벌'
+      : (TOUR.pair && TOUR.pair.final ? '최종 결승' : `세트 ${Math.min(TOUR.round, TOUR.maxSets)}`);
+    const cd = (TOUR.phase === 'ready-main' || TOUR.phase === 'ready-duel')
+      ? `<span class="tr-cd" id="trCdBox"><b id="trCd">6</b><span id="trCdLab">대기</span></span>` : '';
+    return `<div class="tr-stage">
+      <div class="tr-top">
+        <span class="tr-setpill">${esc(setTxt)}<i>· 생존 ${alive.length} / ${TOUR.players.length}</i></span>
+        <span class="tr-phasepill ${phaseCls}">${phaseTxt}</span>
+        ${cd}
+      </div>
+      <div class="tr-players">${TOUR.players.map(tourPlayerCard).join('')}</div>
+      ${tourPanelHtml()}
+    </div>`;
+  }
+
+  function tourPanelHtml() {
+    if (TOUR.phase === 'ready-main') return tourReadyHtml();
+    if (TOUR.phase === 'pick') return tourPickHtml();
+    if (TOUR.phase === 'ready-duel') return tourReadyHtml();
+    if (TOUR.phase === 'spec') return tourSpecHtml();
+    if (TOUR.phase === 'set-summary') return tourSummaryHtml();
+    if (TOUR.phase === 'final') return tourFinalHtml();
+    if (TOUR.phase === 'out') return tourOutHtml();
+    return '<div class="tr-panel"><p>준비 중…</p></div>';
+  }
+
+  function tourReadyHtml() {
+    const kind = TOUR.readyKind;
+    const isMain = kind === 'main';
+    const game = isMain ? TOUR.mainGame : TOUR.duelGame;
+    const parts = TOUR.parts.map((pid) => {
+      const p = tourP(pid) || {};
+      return `<span class="tr-rdy ${TOUR.ready[pid] ? 'on' : ''}">${TOUR.ready[pid] ? '✓ ' : ''}${esc(p.nick || '')}</span>`;
+    }).join('');
+    const meIn = TOUR.parts.indexOf(TOUR.me) >= 0;
+    const meReady = !!TOUR.ready[TOUR.me];
+    let head = '';
+    if (isMain) {
+      head = `<div class="tr-main">
+          <span class="tr-main-art">${TOUR_ICON[game] || '🎮'}</span>
+          <span class="tr-main-copy"><b>${esc(TOUR_LABEL[game] || '')}</b><span>${esc(TOUR_TIP[game] || '')}</span></span>
+          <span class="tr-main-tag">메인매치 · ${tourAlive().length}인</span>
+        </div>
+        <p>1등은 <b>생존 면제</b>, 꼴등은 <b>데스매치행</b>. 모두 준비되면 시작합니다.</p>`;
+    } else {
+      const pair = TOUR.pair || {};
+      const pa = tourP(pair.a) || {}, pb = tourP(pair.b) || {};
+      const picker = pair.picker ? tourP(pair.picker) : null;
+      const finalTxt = pair.final ? '마지막 두 명의 <b>최종 결승</b>입니다. 이긴 사람이 최후 1인 우승!' : '';
+      head = `<div class="tr-vs">
+          <div class="tr-vs-card ${!pair.final && pair.picker === pair.a ? 'picker' : ''}"><b>${esc(pa.nick || '')}${pair.a === TOUR.me ? ' (나)' : ''}</b><span>${pair.final ? '결승 진출' : (pair.picker === pair.a ? '꼴등 · 지목자' : '지목됨')}</span></div>
+          <span class="tr-vs-x">VS</span>
+          <div class="tr-vs-card ${!pair.final && pair.picker === pair.b ? 'picker' : ''}"><b>${esc(pb.nick || '')}${pair.b === TOUR.me ? ' (나)' : ''}</b><span>${pair.final ? '결승 진출' : (pair.picker === pair.b ? '꼴등 · 지목자' : '지목됨')}</span></div>
+        </div>
+        <p>${finalTxt || (picker ? `<b>${esc(picker.nick)}</b>님이 <b>${esc((pair.target === pa ? pa : pb).nick || '')}</b>님을 지목했습니다. 지면 탈락·추방입니다.` : '')}</p>
+        <div class="tr-main">
+          <span class="tr-main-art">${TOUR_ICON[game] || '⚔️'}</span>
+          <span class="tr-main-copy"><b>${esc(TOUR_LABEL[game] || '')}</b><span>${esc(TOUR_TIP[game] || '')}</span></span>
+          <span class="tr-main-tag">데스매치 · 1대1</span>
+        </div>`;
+    }
+    const btn = meIn
+      ? `<button class="btn primary big ${meReady ? 'on' : ''}" id="trReadyBtn" type="button" ${meReady ? 'disabled' : ''}>${meReady ? '✅ 준비 완료 — 곧 시작합니다' : '✅ 준비'}</button>`
+      : `<p class="tr-hint">${tourAllReady() ? '곧 시작합니다…' : '참가자들이 준비하는 중입니다…'}</p>`;
+    return `<div class="tr-panel">
+      <div class="tr-panel-head"><h3>${isMain ? '다음 경기' : '데스매치 준비'}</h3><span>대기 시간 뒤 ✅ 준비를 누르면 시작합니다</span></div>
+      ${head}
+      <div class="tr-ready-people">${parts}</div>
+      <div class="tr-act">${btn}</div>
+    </div>`;
+  }
+
+  function tourPickHtml() {
+    const lm = TOUR.lastMain || {};
+    const first = tourP(lm.first) || {};
+    const last = tourP(lm.last) || {};
+    const pool = tourPickPool();
+    const mePicking = lm.last === TOUR.me;
+    const rows = (lm.order || []).map((r) => `<div class="tr-rank ${r.pos === 1 ? 'top' : ''}">
+        <b>${r.pos}</b><span class="trk-name">${esc(r.nick)}${r.pid === TOUR.me ? ' (나)' : ''}</span>
+        ${r.pid === lm.first ? '<span class="trk-tag" style="color:#9fe3c1">면제</span>' : r.pid === lm.last ? '<span class="trk-tag">꼴등</span>' : ''}
+        <span class="trk-val">${r.metric}</span>
+      </div>`).join('');
+    const btns = pool.map((p) => `<button class="tr-pickbtn" type="button" data-tpick="${p.id}">
+        <span class="trp-ava">${p.ai ? '🤖' : '🙂'}</span>
+        <span class="trp-info"><b>${esc(p.nick)}${p.id === TOUR.me ? ' (나)' : ''}</b><small>${p.score}점</small></span>
+      </button>`).join('');
+    const head = mePicking
+      ? `<p><em>내가 꼴등!</em> 1등 <b>${esc(first.nick)}</b>님은 면제입니다. 데스매치 상대로 <b>한 명을 지목</b>하세요. 지목된 사람과 1대1, 지면 탈락입니다.</p>
+         <div class="tr-pick-list">${btns}</div>`
+      : `<p><b>${esc(last.nick)}</b>님이 꼴등 — 1등 <b>${esc(first.nick)}</b>님을 빼고 한 명을 지목하는 중입니다…</p>
+         <div class="tr-pick-list">${btns.replace(/<button/g, '<button disabled').replace(/class="tr-pickbtn"/g, 'class="tr-pickbtn disabled"')}</div>`;
+    return `<div class="tr-panel">
+      <div class="tr-panel-head"><h3>${esc(TOUR_LABEL[lm.game] || '메인매치')} 결과</h3><span>1등 면제 · 꼴등 지목</span></div>
+      <div class="tr-ranks">${rows}</div>
+      ${head}
+    </div>`;
+  }
+
+  function pairRole(side) {
+    const pair = TOUR.pair || {};
+    if (pair.final || !pair.picker) return 'final';
+    if (pair.picker === pair[side]) return 'picker';
+    if (pair.target === pair[side]) return 'target';
+    return 'other';
+  }
+
+  function tourSpecHtml() {
+    const s = TOUR.spec || {};
+    const done = s.done;
+    return `<div class="tr-panel">
+      <div class="tr-panel-head"><h3>⚔️ 데스매치 관전</h3><span>${esc(TOUR_LABEL[s.game] || '')} · 둘 다 AI</span></div>
+      <div class="tr-vs">
+        <div class="tr-vs-card ${pairRole('a') === 'picker' ? 'picker' : ''}"><b>${esc(s.a || 'A')}</b><span>${pairRole('a') === 'picker' ? '꼴등 · 지목자' : pairRole('a') === 'target' ? '지목됨' : '결승 진출'}</span></div>
+        <span class="tr-vs-x">VS</span>
+        <div class="tr-vs-card ${pairRole('b') === 'picker' ? 'picker' : ''}"><b>${esc(s.b || 'B')}</b><span>${pairRole('b') === 'picker' ? '꼴등 · 지목자' : pairRole('b') === 'target' ? '지목됨' : '결승 진출'}</span></div>
+      </div>
+      <div class="tr-main" id="trSpecStat"><span class="dim">진행 중…</span></div>
+      <div class="tr-log" id="trSpecLog"></div>
+      <p class="tr-hint">${done ? '경기가 끝났습니다 — 결과를 정리하는 중…' : '관전 중입니다 · 결과는 자동으로 반영됩니다'}</p>
+    </div>`;
+  }
+
+  function tourSummaryHtml() {
+    const s = TOUR.setLog[TOUR.setLog.length - 1] || {};
+    const lm = TOUR.lastMain || {};
+    const rows = (lm.order || []).map((r) => `<div class="tr-rank ${r.pos === 1 ? 'top' : ''}">
+        <b>${r.pos}</b><span class="trk-name">${esc(r.nick)}${r.pid === TOUR.me ? ' (나)' : ''}</span>
+        ${r.pid === lm.first ? '<span class="trk-tag" style="color:#9fe3c1">면제</span>' : r.pid === lm.last ? '<span class="trk-tag">꼴등</span>' : ''}
+        <span class="trk-val">${r.metric}</span>
+      </div>`).join('');
+    const w = tourP(s.winner) || {}, l = tourP(s.loser) || {};
+    const fight = TOUR.pair ? `<p><b>${esc(w.nick)}</b> 승리 — <em>${esc(l.nick)}</em> 탈락·추방</p>` : '';
+    const nextLabel = TOUR.round >= TOUR.maxSets ? '최종 결과 보기' : '다음 세트 준비';
+    return `<div class="tr-panel">
+      <div class="tr-panel-head"><h3>세트 ${TOUR.round} 정리</h3><span>${esc(TOUR_LABEL[s.game] || '')} 데스매치</span></div>
+      <div class="tr-ranks">${rows}</div>
+      ${fight}
+      <div class="tr-act"><button class="btn primary big" id="trNextBtn" type="button">${nextLabel} ›</button></div>
+    </div>`;
+  }
+
+  function tourFinalHtml() {
+    const f = TOUR.final || { list: [] };
+    const champ = f.champ ? tourP(f.champ) : null;
+    const iWon = !!(champ && champ.id === TOUR.me);
+    const rows = (f.list || []).map((r, i) => `<div class="tr-rank ${i === 0 ? 'top' : ''}">
+        <b>${i + 1}</b><span class="trk-name">${esc(r.nick)}${r.id === TOUR.me ? ' (나)' : ''}</span>
+        ${!r.alive ? `<span class="trk-tag">${r.outRound}세트 탈락</span>` : ''}
+        <span class="trk-val">${r.score}점</span>
+      </div>`).join('');
+    return `<div class="tr-champ">
+        <span class="tr-champ-art">🏆</span>
+        <span class="tr-champ-kick">종합 서바이벌 우승</span>
+        <span class="tr-champ-name">${esc(champ ? champ.nick : '-')}${iWon ? ' (나)' : ''}</span>
+        <span class="tr-champ-sub">${tourAlive().length > 1 ? `최종 생존 ${tourAlive().length}명 · 종합 점수 1위` : '최후 1인'}</span>
+        ${iWon ? `<span class="tr-champ-sub">피스 <b>+${TOUR_WIN_PIECES}</b> 획득 · 🪙 ${(PROF.pieces | 0)}개</span>` : ''}
+      </div>
+      <div class="tr-panel">
+        <div class="tr-panel-head"><h3>최종 순위</h3><span>생존자 우선 · 종합 점수 순</span></div>
+        <div class="tr-ranks">${rows}</div>
+        <div class="tr-act-row">
+          <button class="btn primary" id="trAgainBtn" type="button" style="flex:1">한 번 더</button>
+          <button class="btn ghost" id="trDoneBtn" type="button" style="flex:1">홈으로</button>
+        </div>
+      </div>`;
+  }
+
+  function tourOutHtml() {
+    const me = tourMe() || {};
+    return `<div class="tr-panel">
+      <div class="tr-panel-head"><h3>탈락 · 추방</h3><span>데스매치 패배</span></div>
+      <p>데스매치에서 패해 <b>${TOUR.round}세트</b>에 탈락했습니다. 종합 점수 <b>${me.score | 0}점</b>.</p>
+      <div class="tr-act-row">
+        <button class="btn primary" id="trAgainBtn" type="button" style="flex:1">한 번 더</button>
+        <button class="btn ghost" id="trDoneBtn" type="button" style="flex:1">홈으로</button>
+      </div>
+    </div>`;
+  }
+
+  function tourBindStage() {
+    if ($('#trReadyBtn')) $('#trReadyBtn').onclick = tourReadyPress;
+    $$('#tourBody [data-tpick]').forEach((b) => {
+      b.onclick = () => tourDoPick(b.dataset.tpick);
+    });
+    if ($('#trNextBtn')) $('#trNextBtn').onclick = tourNextSet;
+    if ($('#trAgainBtn')) $('#trAgainBtn').onclick = () => { tourAbort(); tourOpen(); };
+    if ($('#trDoneBtn')) $('#trDoneBtn').onclick = () => { tourAbort(); go('scHome'); };
+    if ($('#tourBack')) { /* 헤더 버튼은 boot 에서 연결 */ }
+  }
+
   /* ---------------------------------------------------------
      AI 미리보기 · 테스트용 노출
      --------------------------------------------------------- */
@@ -10214,47 +10873,27 @@
     };
   }
 
-  /* 테스트용 노출 — 서바이벌 기능 점검(브라우저 콘솔·헤드리스 확인) */
-  window.__surv = {
-    screen: () => screen,
-    prof: () => PROF,
-    acc: () => ACC,
-    go,
-    version: () => (window.SURV ? SURV.VERSION_TEXT : ''),
-    ach: () => (window.SURV ? SURV.achList() : []),
-    achUnclaimed: () => (window.SURV ? SURV.achUnclaimed() : 0),
-    chapters: () => (window.SURV ? SURV.ACH_CH.map((c) => SURV.chapterInfo(c.n)) : []),
-    cos: () => (window.SURV ? SURV.cosOf() : null),
-    admin: () => !!(window.SURV && SURV.adminActive()),
-    rank: () => (window.SURV ? SURV.rankRecords() : []),
-    totals: () => (window.SURV ? SURV.totals(PROF) : null),
-    playSec: () => (PROF ? PROF.playSec | 0 : 0),
-    openAch: (n) => (window.SURV ? SURV.openAch(n) : null),
-    openCos: () => { if (window.SURV) { SURV.renderCos(); openModal('modalCos'); } },
-    openAdmin: () => (window.SURV ? SURV.openAdminConsole() : null),
-    openUser: (rec) => (window.SURV ? SURV.openUserStats(rec) : null),
-    settings: () => openSettings(),
-    lastPiece: () => LAST_PIECE,
-    resultInfo: (game, view, seat) => mgEndInfo(game, view, seat),
-    legend: LGD,
-    blankProfile: () => normProfile({}),
-    /* 기록 경로 검증 — 게임 뷰를 그대로 넣으면 전적·업적 카운터가 올라간다 */
-    record: {
-      sp: (mode, v, seat) => recordSp(mode || 'ai', v, seat || 's1'),
-      ta: (mode, v, seat) => recordTa(mode || 'ai', v, seat || 's1'),
-      hs: (mode, v, seat) => recordHs(mode || 'ai', v, seat || 's1'),
-      dp: (mode, v, seat) => recordDp(mode || 'ai', v, seat || 'p1'),
-      tg: (mode, g, seat) => recordTg(mode || 'ai', g, seat || 'p1'),
-      bw: (mode, g, seat) => recordFromGame(mode || 'ai', seat || 'p1', g),
+  /* 종합 서바이벌 — 테스트 · 디버그용 최소 노출 (mDebug 와 같은 목적) */
+  window.__tour = {
+    T: TOUR,
+    open: tourOpen, start: tourStart, main: tourStartMain, duelNow: tourStartDuel, render: tourRender,
+    ready: tourReadyPress, pick: tourDoPick, nextSet: tourNextSet, abort: tourAbort,
+    beginSet: tourBeginSet,
+    dbg() {
+      const v = (g) => (g ? { on: g.on, over: g.over || null, turn: g.turn || null, ply: g.ply | 0, phase: g.phase || null } : null);
+      return { TGA: v(TGA.game), AIG: v(AIG.game), DPA: v(DPA.game), MAA: v(MAA.game) };
     },
-    achVal: (id, patch) => {
-      const base = normProfile({});
-      Object.assign(base, patch || {});
-      const a = window.SURV ? SURV.ACH.find((x) => x.id === id) : null;
-      return a ? Number(a.val(base)) || 0 : null;
+    setMain(g) { TOUR.mainGame = g; },
+    setDuel(g) { TOUR.duelGame = g; },
+    state() {
+      return JSON.parse(JSON.stringify({
+        phase: TOUR.phase, round: TOUR.round, main: TOUR.mainGame, duel: TOUR.duelGame,
+        pair: TOUR.pair, ready: TOUR.ready, launching: TOUR.launching,
+        players: TOUR.players, last: TOUR.lastMain, seats: TOUR.seatMap,
+        spec: TOUR.spec ? { game: TOUR.spec.game, i: TOUR.spec.i, n: TOUR.spec.events.length, done: TOUR.spec.done } : null,
+        final: TOUR.final,
+      }));
     },
-    joinInvite: (room, role) => joinByInvite(room, role),
-    invite: (nick) => { if (window.SURV) SURV.inviteFriend ? SURV.inviteFriend(nick) : null; },
   };
 
   boot();

@@ -4,10 +4,10 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0a0f0d">
-<title>서바이벌 · 흑과 백 · 십이장기 · 양면포커 · 다인전 · 히든 워드</title>
-<meta name="description" content="계정으로 전적을 쌓는 서바이벌 — 1대1 흑과 백·십이장기·양면포커, 다인전 마이너스 경매 2·시드 포커·시간 경매·HIT, STAY·히든 워드, AI 연습. 업적·꾸미기·순위까지. 링크만 열면 바로 시작.">
+<title>서바이벌 · 흑과 백 · 십이장기 · 양면포커 · 다인전 · 종합 서바이벌</title>
+<meta name="description" content="계정으로 전적을 쌓는 서바이벌 — 1대1 흑과 백·십이장기·양면포커, 다인전 마이너스 경매 2·시드 포커·시간 경매·HIT, STAY·히든 워드, 그리고 3세트 6판 종합 서바이벌 토너먼트. 링크만 열면 바로 시작.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%23f4efe2'/%3E%3Cpath d='M32 2a30 30 0 0 1 0 60z' fill='%23141719'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="styles.css?v=20261215s7">
+<link rel="stylesheet" href="styles.css?v=20261216t1">
 </head>
 <body>
 <div class="queuebar" id="mQueueBar" hidden>
@@ -69,7 +69,6 @@
       <div class="brand">
         <span class="brand-main">서바이벌</span>
         <span class="brand-sub">SURVIVAL</span>
-        <span class="verchip" id="verChip" title="서바이벌 버전">v1.1.0</span>
       </div>
       <div class="home-tools">
         <span class="netpill" id="netPill">연결 중…</span>
@@ -78,14 +77,11 @@
         <button class="ghostbtn" id="btnSettings" type="button">설정</button>
         <button class="ghostbtn statsbtn" id="btnStats" type="button">통계 <b id="homeRate">0%</b></button>
         <button class="piecepill" id="homePieces" type="button" data-pieces title="피스 — 다인전 1·2·3위 +4·+2·+1, 1대1 승리 +4 (AI 연습은 지급 없음)">🪙 <b>0</b></button>
-        <button class="ghostbtn friendsbtn" id="btnFriends" type="button">👥 친구 <b id="friendCount">0</b><i class="fr-dot" id="friendDot" hidden></i></button>
-        <button class="ghostbtn admbtn" id="btnAdminConsole" type="button" hidden>🛠️ 관리</button>
         <button class="iconbtn" id="btnSound" type="button" aria-label="효과음">🔊</button>
         <a class="ghostbtn navlink" href="../seotda/">섯다</a>
-        <a class="ghostbtn navlink holdemlink" id="btnHoldem" href="https://kaoruko-dot.github.io/texas-holdem/" target="_blank" rel="noopener">🃏 홀덤</a>
       </div>
       <button class="acct-pill" id="btnAccount" type="button">
-        <span class="acct-av" aria-hidden="true"><i>🙂</i></span><b id="homeNick">—</b><span>▾</span>
+        <i aria-hidden="true">👤</i><b id="homeNick">—</b><span>▾</span>
       </button>
     </header>
 
@@ -106,6 +102,18 @@
           <span class="ha-tile white">7</span>
           <span class="ha-tile black">8</span>
         </div>
+      </section>
+
+      <section class="tourbanner-wrap">
+        <button class="tourbanner" data-go="tour" type="button">
+          <span class="tb-art" aria-hidden="true">🏆</span>
+          <span class="tb-copy">
+            <b>종합 서바이벌</b>
+            <span>메인매치 1등은 <em>생존 면제</em> · 꼴등은 <em>1대1 데스매치</em> — 지면 바로 탈락·추방</span>
+          </span>
+          <span class="tb-meta">4~8명<small>3세트 · 6판</small></span>
+          <span class="tb-go">입장 ›</span>
+        </button>
       </section>
 
       <section class="modes">
@@ -130,28 +138,6 @@
           <small>난이도를 골라 바로 연습</small>
           <em>2인 · 다인전 게임</em>
         </button>
-      </section>
-
-      <section class="surv-row">
-        <button class="surv-card achcard" id="achCard" type="button" aria-label="업적 열기"></button>
-        <button class="surv-card coscard" id="cosCard" type="button" aria-label="꾸미기 열기"></button>
-        <article class="surv-card rankcard">
-          <div class="rk-head">
-            <div class="rk-tabs" id="rankTabs">
-              <button type="button" data-rtab="pieces" class="on">피스</button>
-              <button type="button" data-rtab="rate">승률</button>
-              <button type="button" data-rtab="today">오늘</button>
-            </div>
-            <span class="rk-sub" id="rankSub">집계 중…</span>
-          </div>
-          <div class="rk-cols"><span>#</span><span>계정</span><span id="rkColVal">총 피스</span></div>
-          <ul class="rk-list" id="rankList"></ul>
-        </article>
-        <article class="surv-card frcard">
-          <div class="achc-head"><b>👥 친구</b><span>방 초대 · 함께 하기</span></div>
-          <div class="fr-mini" id="friendMini"></div>
-          <button class="ghostbtn sm fr-open" id="frOpen" type="button">친구 창 열기</button>
-        </article>
       </section>
 
       <section class="home-foot-note tg-strip">
@@ -212,13 +198,6 @@
         </div>
         <p class="hfn-note">돈·쿠폰 없이 전적만 쌓는 게임장입니다. 계정마다 전적이 따로 저장됩니다 · 다인전은 <b>마이너스 경매 2</b> · <b>시드 포커</b> · <b>시간 경매</b> · <b>HIT, STAY</b> · <b>히든 워드</b>를 AI로도 연습할 수 있습니다.</p>
       </section>
-
-      <footer class="surv-foot">
-        <button class="livebadge" id="btnLive" type="button">● 실시간 접속 <b id="liveCount">0</b>명</button>
-        <a class="livebadge holdemtag" id="btnHoldem2" href="https://kaoruko-dot.github.io/texas-holdem/" target="_blank" rel="noopener">🃏 홀덤 바로가기 ›</a>
-        <span class="hf-lab">친구에게 이 주소를 보내면 같은 방에서 겨룰 수 있습니다</span>
-        <code>kaybo0526.github.io/pickle--/minigame/</code>
-      </footer>
     </div>
   </section>
 
@@ -1536,92 +1515,32 @@
   </div>
 </div>
 
-<!-- ================= 업적 ================= -->
-<div class="modal" id="modalAch" hidden>
-  <div class="sheet wide achsheet" role="dialog" aria-modal="true" aria-labelledby="achTitle">
-    <div class="sheet-head">
-      <h2 id="achTitle">업적</h2>
-      <span class="st-nick">4 챕터 · 피스 보상</span>
-      <button class="xbtn" id="achClose" type="button" aria-label="닫기">✕</button>
-    </div>
-    <div class="ach-tabs" id="achTabs"></div>
-    <div class="sheet-body" id="achBody"></div>
-  </div>
-</div>
+<!-- ================= 🏆 종합 서바이벌 ================= -->
+<section class="screen sc-tour" id="scTour" hidden>
+  <header class="bar">
+    <button class="backbtn" id="tourBack" type="button">← 서바이벌</button>
+    <div class="bar-title"><b>🏆 종합 서바이벌</b><span id="tourSub">3세트 · 6판</span></div>
+    <span class="netpill" id="tourNet">연결 중…</span>
+  </header>
+  <div class="tour-body" id="tourBody"></div>
+</section>
 
-<!-- ================= 꾸미기 ================= -->
-<div class="modal" id="modalCos" hidden>
-  <div class="sheet wide cossheet" role="dialog" aria-modal="true" aria-labelledby="cosTitle">
-    <div class="sheet-head">
-      <h2 id="cosTitle">꾸미기</h2>
-      <button class="xbtn" id="cosClose" type="button" aria-label="닫기">✕</button>
-    </div>
-    <div class="cos-head" id="cosHead"></div>
-    <div class="cos-tabs" id="cosTabs"></div>
-    <div class="sheet-body" id="cosBody"></div>
-  </div>
-</div>
-
-<!-- ================= 친구 / 접속자 ================= -->
-<div class="modal" id="modalFriend" hidden>
-  <div class="sheet frsheet" role="dialog" aria-modal="true" aria-labelledby="friendTitle">
-    <div class="sheet-head">
-      <h2 id="friendTitle">친구</h2>
-      <button class="xbtn" id="friendClose" type="button" aria-label="닫기">✕</button>
-    </div>
-    <div class="sheet-body" id="friendBody"></div>
-  </div>
-</div>
-
-<!-- ================= 계정 전적 (타인) ================= -->
-<div class="modal" id="modalUser" hidden>
-  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="userTitle">
-    <div class="sheet-head">
-      <h2 id="userTitle">계정 전적</h2>
-      <button class="xbtn" data-close="modalUser" type="button" aria-label="닫기">✕</button>
-    </div>
-    <div class="sheet-body" id="userBody"></div>
-  </div>
-</div>
-
-<!-- ================= 관리자 콘솔 ================= -->
-<div class="modal" id="modalAdmin" hidden>
-  <div class="sheet wide admsheet" role="dialog" aria-modal="true" aria-labelledby="adminTitle">
-    <div class="sheet-head">
-      <h2 id="adminTitle">🛠️ 관리자</h2>
-      <span class="st-nick">서바이벌 전용</span>
-      <button class="xbtn" id="adminClose" type="button" aria-label="닫기">✕</button>
-    </div>
-    <div class="sheet-body" id="adminBody"></div>
-  </div>
-</div>
-
-<!-- ================= 관리자 — 방 안 관리 ================= -->
-<div class="modal" id="modalAdmRoom" hidden>
-  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="admRoomTitle">
-    <div class="sheet-head">
-      <h2 id="admRoomTitle">🛠️ 방 관리</h2>
-      <button class="xbtn" id="admRoomClose" type="button" aria-label="닫기">✕</button>
-    </div>
-    <div class="sheet-body" id="admRoomBody"></div>
-  </div>
-</div>
+<div class="verlabel" id="verLabel">서바이벌 v2.0.0</div>
 
 <div class="toast" id="toast"></div>
 
-<script src="mqtt.min.js?v=20261215s7"></script>
-<script src="mqtt-stub.js?v=20261215s7"></script>
-<script src="bw.js?v=20261215s7"></script>
-<script src="s12.js?v=20261215s7"></script>
-<script src="dp.js?v=20261215s7"></script>
-<script src="ma.js?v=20261215s7"></script>
-<script src="ta.js?v=20261215s7"></script>
-<script src="hs.js?v=20261215s7"></script>
-<script src="sp.js?v=20261215s7"></script>
-<script src="hw.js?v=20261215s7"></script>
-<script src="accounts.js?v=20261215s7"></script>
-<script src="net.js?v=20261215s7"></script>
-<script src="surv.js?v=20261215s7"></script>
-<script src="app.js?v=20261215s7"></script>
+<script src="mqtt.min.js?v=20261216t1"></script>
+<script src="mqtt-stub.js?v=20261216t1"></script>
+<script src="bw.js?v=20261216t1"></script>
+<script src="s12.js?v=20261216t1"></script>
+<script src="dp.js?v=20261216t1"></script>
+<script src="ma.js?v=20261216t1"></script>
+<script src="ta.js?v=20261216t1"></script>
+<script src="hs.js?v=20261216t1"></script>
+<script src="sp.js?v=20261216t1"></script>
+<script src="hw.js?v=20261216t1"></script>
+<script src="accounts.js?v=20261216t1"></script>
+<script src="net.js?v=20261216t1"></script>
+<script src="app.js?v=20261216t1"></script>
 </body>
 </html>

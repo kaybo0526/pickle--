@@ -9,8 +9,6 @@
 (function () {
   const NS = 'kaybo0526-minigame-v1';
   const APP = 'minigame';
-  /* 서바이벌 전용 운영 토픽(순위·친구·관리자) — 섯다(kaybo0526-seotda-v2)와 겹치지 않게 분리 */
-  const SYSNS = 'kaybo0526-minigame-v2';
   /* 주 브로커 + 예비 브로커. 키는 방 목록에 함께 실려 같은 브로커끼리만 보인다. */
   const BROKERS = [
     { key: 'emqx', url: 'wss://broker.emqx.io:8084/mqtt' },
@@ -53,11 +51,6 @@
   const subs = new Set();
   const presence = new Map();
   const rooms = new Map();
-  /* 순위표 — 계정별 retained 한 줄(오프라인 계정도 남는다) */
-  const board = new Map();
-  let accId = '';
-  let frTopic = '';
-  let adminFlag = false;
   let hbTimer = null;
   let watchTimer = null;
   let retryTimer = null;
@@ -82,13 +75,6 @@
     room: (id) => `${NS}/room/${id}`,
     direct: (id, pid) => `${NS}/room/${id}/p/${pid}`,
     registry: (id) => `${NS}/rooms/${id}`,
-    /* --- 서바이벌 운영(SYSNS) --- */
-    lb: (id) => `${SYSNS}/lb/${id}`,
-    lbAll: `${SYSNS}/lb/+`,
-    fr: (id) => `${SYSNS}/fr/${id}`,
-    sys: `${SYSNS}/sys/config`,
-    sysNotice: `${SYSNS}/sys/notice`,
-    sysCmd: (id) => `${SYSNS}/sys/cmd/${id}`,
   };
 
   const brokerKey = () => (BROKERS[brokerIdx % BROKERS.length] || BROKERS[0]).key;
@@ -120,8 +106,6 @@
       nick: msg.nick || (prev && prev.nick) || '익명',
       ts: Number(msg.ts) || Date.now(),
       online: msg.online !== false,
-      admin: !!msg.admin,
-      aid: String(msg.aid || (prev && prev.aid) || ''),
     };
     presence.set(msg.sid, next);
     if (cb.onPresence) { try { cb.onPresence(listPresence()); } catch (e) { /* ignore */ } }
@@ -133,24 +117,10 @@
     for (const p of presence.values()) {
       const live = p.online && now - p.ts < PRESENCE_TTL;
       if (!live) continue;
-      out.push({ sid: p.sid, nick: p.nick, me: p.sid === SID, admin: !!p.admin, id: p.aid || '', lastSeen: Number(p.ts) || 0 });
+      out.push({ sid: p.sid, nick: p.nick, me: p.sid === SID });
     }
     out.sort((a, b) => (a.me === b.me ? a.nick.localeCompare(b.nick, 'ko') : (a.me ? -1 : 1)));
     return out;
-  }
-
-  /* ---- 순위표 retained 한 줄 ---- */
-  function knowBoard(msg) {
-    if (!msg || !msg.id) return;
-    board.set(String(msg.id), Object.assign({}, msg, { _rx: Date.now() }));
-    if (cb.onBoard) { try { cb.onBoard(listBoard()); } catch (e) { /* ignore */ } }
-  }
-  function dropBoard(id) {
-    if (!id || !board.delete(String(id))) return;
-    if (cb.onBoard) { try { cb.onBoard(listBoard()); } catch (e) { /* ignore */ } }
-  }
-  function listBoard() {
-    return [...board.values()].filter((r) => r && r.id);
   }
 
   function knowRoom(msg) {
@@ -201,42 +171,12 @@
     if (watchTimer) { clearInterval(watchTimer); watchTimer = null; }
   }
 
-  /** 친구 요청 토픽 — 닉네임(소문자) 기준. 닉네임이 바뀌면 다시 구독한다 */
-  function subFriend() {
-    if (!client || !client.connected) return;
-    if (frTopic) { unsub(topic.fr(frTopic)); frTopic = ''; }
-    const key = String(nick || '').trim().toLowerCase();
-    if (!key) return;
-    frTopic = key;
-    sub(topic.fr(key));
-  }
-
   function attach(c, myGen) {
     c.on('message', (t, payload) => {
       if (myGen !== gen) return;
       DBG.topics.push(t);
       if (DBG.topics.length > 40) DBG.topics.shift();
       lastRx = Date.now();
-      /* 운영 토픽 — 관리자 설정·공지(retained)와 내 계정 명령 · 친구 · 순위 */
-      if (t === topic.sys || t === topic.sysNotice || t.startsWith(`${SYSNS}/sys/cmd/`)) {
-        const txt = payload.toString();
-        const kind = t === topic.sys ? 'config' : t === topic.sysNotice ? 'notice' : 'cmd';
-        const data = txt ? decode(payload) : null;
-        if (cb.onSys) { try { cb.onSys(kind, data, t); } catch (e) { /* ignore */ } }
-        return;
-      }
-      if (t.startsWith(`${SYSNS}/lb/`)) {
-        const txt = payload.toString();
-        if (!txt) { dropBoard(t.slice(`${SYSNS}/lb/`.length)); return; }
-        const bmsg = decode(payload);
-        if (bmsg) knowBoard(bmsg);
-        return;
-      }
-      if (t.startsWith(`${SYSNS}/fr/`)) {
-        const fmsg = decode(payload);
-        if (fmsg && cb.onFriend) { try { cb.onFriend(fmsg); } catch (e) { /* ignore */ } }
-        return;
-      }
       /* 방 목록 토픽은 빈 payload(빈 retained)도 의미가 있다 — 방 파괴 신호 */
       if (t.startsWith(`${NS}/rooms/`)) {
         const txt = payload.toString();
@@ -265,10 +205,7 @@
       lastRx = Date.now();
       setStatus('on', { broker: brokerKey() });
       subs.clear();
-      for (const s of [topic.presenceAll, topic.rooms, topic.lbAll, topic.sys, topic.sysNotice]) sub(s);
-      subFriend();
-      sub(topic.sysCmd(SID));
-      if (accId) sub(topic.sysCmd(accId));
+      for (const s of [topic.presenceAll, topic.rooms]) sub(s);
       reSubscribeRoom();
       publishPresence(true);
       startHeartbeat();
@@ -348,11 +285,9 @@
 
   function publishPresence(online) {
     if (!nick) return;
-    const now = Date.now();
-    const body = { sid: SID, nick, ts: now, online: !!online, admin: !!adminFlag, aid: accId || '' };
     /* 내 presence 는 브로커가 나에게 되돌려 주지 않는다 — 로컬에도 적어 둔다 */
-    knowPresence(Object.assign({}, body));
-    publish(topic.presence(SID), body, { retain: true });
+    knowPresence({ sid: SID, nick, ts: Date.now(), online: !!online });
+    publish(topic.presence(SID), { sid: SID, nick, ts: Date.now(), online: !!online }, { retain: true });
   }
 
   /** 접속 시도: 브로커를 차례로 시도. 성공하면 끝, 실패하면 백오프 후 다음 브로커 */
@@ -464,7 +399,6 @@
       };
     },
     NS, APP, SID, rid,
-    SYSNS,
     BROKERS,
     get broker() { return brokerKey(); },
     get brokerUrl() { return brokerUrl(); },
@@ -476,7 +410,7 @@
       const v = String(n || '').slice(0, 10);
       if (v === nick) return;
       nick = v;
-      if (client && client.connected) { subFriend(); publishPresence(true); }
+      if (client && client.connected) publishPresence(true);
     },
     connect,
     forceReconnect,
@@ -484,42 +418,6 @@
     publishPresence,
     presenceList: listPresence,
     roomList: listRooms,
-    /* ---- 순위 · 친구 · 관리자 (서바이벌 전용 토픽) ---- */
-    boardList: listBoard,
-    publishLb(rec) {
-      if (!rec || !rec.id) return false;
-      knowBoard(rec);
-      return publish(topic.lb(String(rec.id)), rec, { retain: true });
-    },
-    publishFriend(obj) {
-      if (!obj || !obj.to) return false;
-      return publish(topic.fr(String(obj.to).trim().toLowerCase()), obj, { qos: 1 });
-    },
-    publishSysConfig(cfg) {
-      return publish(topic.sys, Object.assign({ src: SID }, cfg || {}), { retain: true });
-    },
-    publishSysNotice(payload) {
-      return publish(topic.sysNotice, Object.assign({ src: SID }, payload || {}), { retain: true });
-    },
-    publishSysCmd(target, cmd) {
-      if (!target) return false;
-      return publish(topic.sysCmd(String(target)), Object.assign({ src: SID }, cmd || {}), { qos: 1 });
-    },
-    setAdmin(on) {
-      adminFlag = !!on;
-      if (client && client.connected) publishPresence(true);
-    },
-    /** 로그인한 계정 — 친구·명령 토픽 구독을 이 계정으로 맞춘다 */
-    setAccount(id) {
-      const next = String(id || '');
-      if (next === accId) return;
-      const prev = accId;
-      accId = next;
-      if (!client || !client.connected) return;
-      if (prev) unsub(topic.sysCmd(prev));
-      subFriend();
-      if (accId) sub(topic.sysCmd(accId));
-    },
     // 방 목록 구독은 접속 시 자동
     enterRoom(roomId) {
       joinRoomId = roomId;
@@ -539,9 +437,8 @@
       }
     },
     get roomId() { return joinRoomId; },
-    sendRoom(obj) { return joinRoomId ? publish(topic.room(joinRoomId), obj, { qos: 1 }) : false; },    sendDirect(pid, obj) { return joinRoomId ? publish(topic.direct(joinRoomId, pid), obj, { qos: 1 }) : false; },
-    /** 지금 들어가 있지 않은 방에도 보낸다 — 관리자 강제 폭파 등 */
-    publishToRoom(id, obj) { return id ? publish(topic.room(id), obj, { qos: 1 }) : false; },
+    sendRoom(obj) { return joinRoomId ? publish(topic.room(joinRoomId), obj, { qos: 1 }) : false; },
+    sendDirect(pid, obj) { return joinRoomId ? publish(topic.direct(joinRoomId, pid), obj, { qos: 1 }) : false; },
     publishRegistry(room) {
       if (!room || !room.id) return false;
       return publish(topic.registry(room.id), Object.assign({}, room, { b: brokerKey(), hb: Date.now(), ts: Date.now() }), { retain: true });

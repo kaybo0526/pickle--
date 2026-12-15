@@ -74,8 +74,6 @@
       log: [],
       over: null,
       reveal: { p1: false, p2: false },
-      /* 이번 판에 양면 베팅 올인을 한 좌석 — 업적 판정용 */
-      allinDbl: { p1: false, p2: false },
     };
   }
 
@@ -99,7 +97,6 @@
     g.firstBet = null;
     g.result = null;
     g.reveal = { p1: false, p2: false };
-    g.allinDbl = { p1: false, p2: false };
     g.nextAt = 0;
   }
 
@@ -215,8 +212,6 @@
     const mult = side === 'double' ? 2 : 1;
     let amount;
     if (a.type === 'allin') amount = maxUnit(g, seat, side);
-    /* 양면 베팅으로 올인 — 업적 「양면 올인 승리」 판정용 */
-    if (a.type === 'allin' && side === 'double') g.allinDbl[seat] = true;
     else amount = Math.max(0, Math.floor(Number(a.amount) || 0));
     if (amount < 1) return { err: '1칩부터 걸 수 있습니다.' };
     if (!isFirst && amount <= g.level) return { err: '지금 베팅보다 높게 올려야 합니다.' };
@@ -342,7 +337,6 @@
       stacks: { p1: g.stacks.p1, p2: g.stacks.p2 },
       stacksBefore,
       rev: !!info.winner || !!info.draw ? true : !!info.folder,   // 폴드 판도 카드는 공개(복기용)
-      allinDbl: { p1: !!g.allinDbl.p1, p2: !!g.allinDbl.p2 },
       at: Date.now(),
     };
     /* 폴드로 끝난 판은 실제로 카드를 뒤집지 않았다 — 공개 정보로는 감춘다 */
@@ -417,7 +411,6 @@
       carryBefore: e.carryBefore | 0,
       winner: e.winner, draw: e.draw, reason: e.reason, dbl: e.dbl, bonus: e.bonus,
       stacks: e.stacks, stacksBefore: e.stacksBefore, rev: e.pubRev, at: e.at,
-      allinDbl: e.allinDbl || null,
     };
   }
 
@@ -441,7 +434,7 @@
       review: g.over ? g.log.slice(-40).map((e) => ({
         round: e.round, lead: e.lead, cards: e.cards, decl: e.decl, stake: e.stake,
         pot: e.pot, bonus: e.bonus, winner: e.winner, draw: e.draw, reason: e.reason, dbl: e.dbl,
-        stacks: e.stacks, allinDbl: e.allinDbl || null,
+        stacks: e.stacks,
       })) : null,
       deckLeft: g.deck.length,
       shuffles: g.shuffles | 0,

@@ -365,7 +365,7 @@
       const cur = readSession();
       return Object.values(d.accounts)
         .filter((a) => a && typeof a.id === 'string')
-        .map((a) => ({ id: a.id, nick: a.nick, created: Number(a.created) || 0, seen: Number(a.seen) || 0, current: a.id === cur, isAdmin: !!a.isAdmin }))
+        .map((a) => ({ id: a.id, nick: a.nick, created: Number(a.created) || 0, seen: Number(a.seen) || 0, current: a.id === cur }))
         .sort((a, b) => (Number(b.seen) || 0) - (Number(a.seen) || 0));
     }
     function get(id) {
@@ -483,22 +483,7 @@
       return { ok: true, account: acc, created: true };
     }
 
-    /** 관리자 모드 — 계정에 남겨 새로고침·재로그인에도 유지된다(섯다와 공용 계정) */
-    function setAdmin(id, on) {
-      const d = read();
-      const a = d.accounts[id];
-      if (!a) return { err: '계정을 찾을 수 없습니다.' };
-      if (on) a.isAdmin = true;
-      else delete a.isAdmin;
-      write(d);
-      return { ok: true, account: a };
-    }
-    function isAdminOf(id) {
-      const a = get(id);
-      return !!(a && a.isAdmin);
-    }
-
-    return { list, get, current, findNick, create, login, logout, rename, adopt, validateNick, hashPw, touch, setAdmin, isAdminOf, keys: { accountsKey, sessionKey } };
+    return { list, get, current, findNick, create, login, logout, rename, adopt, validateNick, hashPw, touch, keys: { accountsKey, sessionKey } };
   }
 
   /** 섯다·미니게임이 함께 쓰는 계정 저장소 — 처음 열 때 예전 계정을 합쳐 둔다 */
