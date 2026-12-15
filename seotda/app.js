@@ -342,9 +342,8 @@
         SYS = normSys({ notice: '', noticeAt: 0, maint: false, maintMsg: '' }, SYS);
       }
     } else {
+      /* 설정이 비워진 retained(빈 설정)라면 마지막으로 알던 값을 그대로 둔다 */
       SYS = normSys(data || {}, SYS);
-      /* 지워진 retained(빈 설정) → 기본값으로 */
-      if (!data) SYS = normSys(null, SYS);
     }
     saveSys();
     renderSysBars();
@@ -401,7 +400,8 @@
   /** 점검·설정 때문에 지금 시작할 수 없는가 — 관리자는 통과(점검 중에도 콘솔 조작) */
   function sysLocked(what) {
     if (adminActive() || !SYS.maint) return false;
-    toast((SYS.maintMsg || '지금은 점검 중입니다') + ' — 잠시 후 다시 시도해 주세요', true);
+    const lead = SYS.maintMsg || (what ? what + '은(는) 지금 점검 중입니다' : '지금은 점검 중입니다');
+    toast(lead + ' — 잠시 후 다시 시도해 주세요', true);
     return true;
   }
   /** 관리자 계정은 게임에 참가할 수 없다 — 관전·관리만 */
