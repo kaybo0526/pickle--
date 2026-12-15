@@ -12,12 +12,12 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="섯다">
 <meta name="application-name" content="섯다">
-<link rel="manifest" href="manifest.webmanifest?v=20261215k">
-<link rel="apple-touch-icon" sizes="180x180" href="icons/icon-180.png?v=20261215k">
-<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png?v=20261215k">
-<link rel="icon" type="image/png" sizes="512x512" href="icons/icon-512.png?v=20261215k">
+<link rel="manifest" href="manifest.webmanifest?v=20261215s2">
+<link rel="apple-touch-icon" sizes="180x180" href="icons/icon-180.png?v=20261215s2">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png?v=20261215s2">
+<link rel="icon" type="image/png" sizes="512x512" href="icons/icon-512.png?v=20261215s2">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2312240f'/%3E%3Ctext x='32' y='45' font-size='32' font-weight='900' text-anchor='middle' fill='%23e9c877' font-family='serif'%3E%E7%87%BB%3C/text%3E%3C/svg%3E">
-<link rel="stylesheet" href="styles.css?v=20261215k">
+<link rel="stylesheet" href="styles.css?v=20261215s2">
 </head>
 <body>
 <!-- 서버 공지 · 점검 띠 (모든 화면 공통) -->
@@ -30,6 +30,7 @@
   <span class="sb-ico">🛠️</span>
   <span class="sb-txt" id="sysMaintText"></span>
 </div>
+<span class="verchip" id="verChip" aria-label="섯다 버전">v2.4.3</span>
 <div id="app">
 
   <!-- ================= 계정 (로그인 · 새 계정) ================= -->
@@ -69,12 +70,12 @@
       </div>
 
       <p class="acct-note" id="acctMigrateNote" hidden>이 기기에 저장돼 있던 <b>닉네임·쩐·통장·전적</b>이 첫 계정으로 그대로 이어집니다.</p>
-      <p class="acct-note">계정은 <b>미니게임과 함께 쓰는 공용 계정</b>입니다. 한쪽에서 만들면 다른 쪽도 자동 로그인됩니다.<br>
+      <p class="acct-note">계정은 <b>서바이벌과 함께 쓰는 공용 계정</b>입니다. 한쪽에서 만들면 다른 쪽도 자동 로그인됩니다.<br>
         계정은 <b>이 브라우저에만</b> 저장되고, 비밀번호는 <b>SHA-256 해시</b>로만 남습니다.<br>
         다른 기기로 옮기려면 로그인 뒤 <b>저장 코드</b>를 쓰세요.</p>
       <div class="acct-links">
         <button class="linkbtn" id="acctRestore" type="button">저장 코드로 계정 복원</button>
-        <a class="linkbtn" href="../minigame/">미니게임 바로가기 ›</a>
+        <a class="linkbtn" href="../minigame/">서바이벌 바로가기 ›</a>
       </div>
     </div>
   </section>
@@ -166,7 +167,7 @@
         <button class="toolbtn" id="btnRules" type="button"><i>📜</i>족보표</button>
         <button class="toolbtn" id="btnTuto" type="button"><i>❓</i>게임 방법</button>
         <button class="toolbtn" id="btnSaveCode" type="button"><i>💾</i>저장 코드</button>
-        <a class="toolbtn" href="../minigame/"><i>🎮</i>미니게임</a>
+        <a class="toolbtn" href="../minigame/"><i>🎯</i>서바이벌</a>
       </div>
       <div class="hf-line">
         <button class="livebadge" id="btnLive" type="button">실시간 접속 <b id="onlineCount">0</b>명</button>
@@ -763,11 +764,11 @@
   </div>
 </div>
 
-<script src="mqtt.min.js?v=20261215k"></script>
-<script src="accounts.js?v=20261215k"></script>
-<script src="cards.js?v=20261215k"></script>
-<script src="engine.js?v=20261215k"></script>
-<script src="net.js?v=20261215k"></script>
-<script src="app.js?v=20261215k"></script>
+<script src="mqtt.min.js?v=20261215s2"></script>
+<script src="accounts.js?v=20261215s2"></script>
+<script src="cards.js?v=20261215s2"></script>
+<script src="engine.js?v=20261215s2"></script>
+<script src="net.js?v=20261215s2"></script>
+<script src="app.js?v=20261215s2"></script>
 </body>
 </html>

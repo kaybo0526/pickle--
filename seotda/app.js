@@ -3534,7 +3534,7 @@
     const bd = pick(BACKDROPS, c && c.bd, BACKDROPS[0]);
     return {
       av: av.id, fr: fr.id, ti: ti.id, bd: bd.id, bdName: bd.name,
-      emoji: av.e, frameCls: fr.id, title: ti.name,
+      emoji: av.e, frameCls: fr.id, title: ti.id ? ti.name : '',
     };
   }
   function titleName(id) { const t = TITLES.find((x) => x.id === id); return t ? (t.id ? t.name : '') : ''; }

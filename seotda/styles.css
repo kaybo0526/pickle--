@@ -3468,3 +3468,19 @@ body[data-screen='scHome'].has-invite .toast{bottom:258px}
   white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;
   line-height:1.18;min-height:2.36em;
 }
+
+/* ---------- 버전 표기 (화면 구석) ---------- */
+.verchip{
+  position:fixed;right:8px;bottom:6px;z-index:60;
+  font-size:9.5px;font-weight:800;letter-spacing:.06em;color:rgba(240,238,232,.42);
+  padding:2px 6px;border-radius:999px;background:rgba(10,12,10,.42);
+  border:1px solid rgba(255,255,255,.06);pointer-events:none;user-select:none;
+  font-variant-numeric:tabular-nums;backdrop-filter:blur(4px);
+}
+body[data-screen="scGame"] .verchip{display:none}
+@media (max-width:430px){
+  .verchip{font-size:9px;padding:1px 5px;right:6px;bottom:4px}
+}
+
+/* hidden 속성이 붙은 배지는 확실히 숨긴다 — .ad-badge 의 display 가 [hidden] 을 덮던 문제 */
+.ad-badge[hidden]{display:none!important}

@@ -466,6 +466,8 @@
           zc: !!(x && x.zc),
         })) : undefined,
       })) : [];
+    /* 서바이벌 확장 칸(플레이 시간·업적·꾸미기·친구)도 함께 정리한다 */
+    if (window.SURV) SURV.normProfile(p, raw);
     return p;
   }
   function readProfiles() {
@@ -475,8 +477,12 @@
     try { localStorage.setItem(PROF_KEY, JSON.stringify(all)); } catch (e) { /* ignore */ }
   }
   function loadProfile(id) {
-    const p = normProfile((readProfiles() || {})[id]);
+    const all = readProfiles() || {};
+    const fresh = !all[id];
+    const p = normProfile(all[id]);
     if (!p.since) p.since = Date.now();
+    /* 관리자 라이브 설정 — 새 계정의 시작 피스 */
+    if (fresh && window.SURV) p.pieces = clamp(Math.round(Number(SURV.startPieces) || 0), 0, 50);
     return p;
   }
   function saveProfile() {
@@ -488,6 +494,22 @@
   }
 
   function winRateOf(p) { return p.played ? Math.round((p.wins / p.played) * 100) : 0; }
+  /** 전적 창 맨 위 — 누적 플레이 시간(서바이벌) */
+  function statsPlayStrip() {
+    if (!window.SURV || !PROF) return '';
+    const sec = Math.max(0, Math.round(Number(PROF.playSec) || 0));
+    const day = PROF.day && PROF.day.d && PROF.day.d === SURV.dayKey() ? PROF.day : null;
+    const T = SURV.totals(PROF);
+    return `<div class="st-block" style="margin:0 0 12px"><h3>플레이 시간 <em>보이는 동안만 · 5분 무입력 정지</em></h3>
+      <div class="st-hero">
+        <div class="st-cell"><span>총 플레이 시간</span><b style="font-size:15px">${SURV.fmtPlay(sec)}</b></div>
+        <div class="st-cell"><span>오늘</span><b>${day ? day.w : 0}승 ${day ? day.l : 0}패</b></div>
+        <div class="st-cell"><span>업적</span><b>${SURV.achProgress().done} / ${SURV.achProgress().total}</b></div>
+        <div class="st-cell"><span>전체 승률</span><b>${T.rate}%</b></div>
+        <div class="st-cell"><span>획득 피스</span><b>🪙 ${(PROF.pieceEarned | 0)}</b></div>
+        <div class="st-cell"><span>최다 연승</span><b>${T.bestStreak}연승</b></div>
+      </div></div>`;
+  }
   function roundRateOf(part) { return part.rounds ? Math.round((part.wins / part.rounds) * 100) : 0; }
 
   /* ---------------------------------------------------------
@@ -507,7 +529,7 @@
     document.body.dataset.screen = name;
     if (name === 'scLobby') { renderLobby(); ensureNet(); }
     if (name === 'scWait') renderWait();
-    if (name === 'scHome') renderHome();
+    if (name === 'scHome') { renderHome(); if (window.SURV) SURV.checkInvite(); }
     if (name === 'scTg') renderS12();
     else { const tb = $('#tgBoard'); if (tb) tb.innerHTML = ''; }
     if (name === 'scDp') renderDp();
@@ -655,9 +677,11 @@
     if (!PROF.since) PROF.since = Date.now();
     saveProfile();
     Net.setNick(ACC.nick);
+    try { Net.setAccount(ACC.id); } catch (e) { /* ignore */ }
     renderNetPills(Net.status);
     go('scHome');
     ensureNet();
+    if (window.SURV) SURV.onAccount();
     if (isNew) toast(acc.nick + ' 계정을 만들었습니다. 첫 게임은 AI 연습으로 시작해 보세요.');
     else toast(acc.nick + '님, 다시 오셨네요.');
   }
@@ -713,6 +737,7 @@
     }
     updateSoundBtn();
     updatePiecePills();
+    if (window.SURV) SURV.renderHome();
   }
 
   /* ---------------------------------------------------------
@@ -831,14 +856,15 @@
         b.onclick = () => { statTab = b.dataset.stat; openStats(statTab); };
       });
     }
-    $('#statsBody').innerHTML = statTab === 's12' ? statBlocksTG()
+    $('#statsBody').innerHTML = statsPlayStrip()
+      + (statTab === 's12' ? statBlocksTG()
       : statTab === 'dp' ? statBlocksDP()
         : statTab === 'ma' ? statBlocksMA()
           : statTab === 'sp' ? statBlocksSP()
             : statTab === 'ta' ? statBlocksTA()
               : statTab === 'hs' ? statBlocksHS()
                 : statTab === 'hw' ? statBlocksHw()
-                  : statBlocksBW();
+                  : statBlocksBW());
     bindStatReviews();
     openModal('modalStats');
   }
@@ -1095,6 +1121,7 @@
   const LEVEL_NAME = { easy: '쉬움', normal: '보통', hard: '어려움' };
 
   function openAIModal() {
+    if (survBlockPlay('AI 연습')) return;
     if (!ACC) return showAccountScreen();
     let game = ['bw', 's12', 'dp'].includes(PROF.aiGame) ? PROF.aiGame : 'bw';
     const INFO = {
@@ -1208,7 +1235,18 @@
   }
   function bwThinkDelay() { return BW_T.thinkMin + Math.round(Math.random() * (BW_T.thinkMax - BW_T.thinkMin)); }
 
+  /* ---------------------------------------------------------
+     서바이벌 — 관리자 모드·점검 잠금
+        관리자는 게임에 참가하지 않는다(관전만) · 점검 중에는 새 게임을 막는다
+     --------------------------------------------------------- */
+  function survBlockPlay(what) {
+    if (!window.SURV) return false;
+    if (SURV.adminActive()) return SURV.adminBlocked(what || '게임');
+    return SURV.sysLocked(what || '새 게임');
+  }
+
   function startAIGame(level) {
+    if (survBlockPlay('AI 연습')) return;
     if (!ACC) return showAccountScreen();
     leaveRoom(true);
     clearAITimers();
@@ -1423,6 +1461,7 @@
     p.lastAt = Date.now();
     if (data.result === 'w') awardDuelPiece(mode, 'w', '흑과 백 승리');
     else awardDuelPiece(mode, data.result, '흑과 백');
+    if (window.SURV) SURV.afterRecord('bw', data.result);
     p.recent.unshift({
       m: mode, r: data.result, s: `${data.mine}-${data.theirs}`, at: Date.now(), me: data.seat || 'p1',
       g: (data.rounds || []).map((r) => ({ rd: r.rd, lead: r.lead, mine: r.mine, opp: r.opp, res: r.res, zc: !!r.zc })),
@@ -1449,6 +1488,10 @@
     const names = v.names || {};
     let res = 'draw', why = '', title = '';
     const multi = !!(v.order && v.order.length > 2);
+    /* 관전자는 내 자리가 없다 — 「OOO님 승리!」로 알린다 */
+    const spec = !seat || seat === 'spec'
+      || (multi && Array.isArray(v.order) && v.order.indexOf(seat) < 0)
+      || (!multi && names && Object.keys(names).length && !names[seat]);
     if (game === 'bw') {
       const s = over.scores || { p1: 0, p2: 0 };
       const me = seat === 'p2' ? 'p2' : 'p1';
@@ -1516,10 +1559,20 @@
       if (top) why = `${over.rounds || v.round}R 합계 ${top.points}점 1위`;
     }
     if (!why) why = '경기 종료';
-    title = res === 'win' ? (multi ? '우승' : '승리') : res === 'draw' ? '무승부'
-      : multi ? `${(v.over && ((v.over.ranking || []).find((r) => r.seat === seat) || {}).rank) || '-'}위` : '패배';
-    if (title === '-위') title = '종료';
-    return { res, title, why, multi };
+    /* 승자 이름 — 관전자·패자 안내에 쓴다 */
+    let winnerNick = '';
+    if (over.winner && over.winner !== 'draw') winnerNick = String(names[over.winner] || '').trim();
+    if (!winnerNick && Array.isArray(over.ranking) && over.ranking[0]) winnerNick = String(over.ranking[0].nick || '').trim();
+    if (spec) {
+      const won = !!(over.winner && over.winner !== 'draw') || !!(Array.isArray(over.ranking) && over.ranking.length);
+      const drawn = over.draw || (!over.winner && !(Array.isArray(over.ranking) && over.ranking.length));
+      title = drawn ? '무승부' : (won && winnerNick ? `${winnerNick}님 승리!` : '경기 종료');
+      res = drawn ? 'draw' : 'spec';
+    } else {
+      title = res === 'win' ? '승리했습니다!' : res === 'draw' ? '무승부' : '패배했습니다';
+      if (res === 'lose' && winnerNick) why = `${winnerNick}님 승리 · ${why}`;
+    }
+    return { res, title, why, multi, spec, winnerNick };
   }
 
   function mgReasonLine(why) {
@@ -1540,7 +1593,7 @@
       document.body.appendChild(el);
     }
     const label = { bw: '흑과 백', s12: '십이장기', dp: '양면포커', ma: '마이너스 경매 2', sp: '시드 포커', ta: '시간 경매', hs: 'HIT, STAY', hw: '히든 워드' }[game] || '게임';
-    el.className = 'mgend show ' + (info.res === 'win' ? 'win' : info.res === 'lose' ? 'lose' : 'draw');
+    el.className = 'mgend show ' + (info.res === 'win' ? 'win' : info.res === 'lose' ? 'lose' : info.res === 'spec' ? 'spec' : 'draw');
     el.hidden = false;
     el.querySelector('.mge-kick').textContent = label + ' · 경기 종료';
     el.querySelector('.mge-title').textContent = info.title;
@@ -1613,8 +1666,14 @@
         + (over.reason === 'early' ? ' early' : '')
         + ((resultCtx.rounds || []).some((r) => r.zc && r.res === 'w') ? ' zero' : '');
     }
-    $('#rhBadge').textContent = draw ? '무승부' : iWon ? '승리' : '패배';
-    $('#resultTitle').textContent = `${over.scores[me]} : ${over.scores[BW.other(me)]}`;
+    const bwNames = view.names || {};
+    const specView = me !== 'p1' && me !== 'p2';
+    $('#rhBadge').textContent = draw ? '무승부'
+      : specView ? `${bwNames[over.winner] || '승자'}님 승리!`
+        : iWon ? '승리했습니다!' : '패배했습니다';
+    $('#resultTitle').textContent = specView
+      ? `${over.scores.p1 | 0} : ${over.scores.p2 | 0}`
+      : `${over.scores[me]} : ${over.scores[BW.other(me)]}`;
     $('#resultSub').textContent = reasonText(over.reason)
       + (over.reason === 'early' ? ' · 5승 조기 승리!' : '')
       + ((resultCtx.rounds || []).some((r) => r.zc && r.res === 'w') ? ' · 0으로 8 잡기!' : '');
@@ -2045,6 +2104,7 @@
   }
 
   async function createRoom() {
+    if (survBlockPlay('방 만들기')) return;
     if (!ACC) return showAccountScreen();
     const name = ($('#roomName').value || '').trim().slice(0, 16) || (ACC.nick + '의 방');
     const pw = ($('#roomPw').value || '').trim().slice(0, 8);
@@ -2073,7 +2133,110 @@
     chatSys('방을 만들었습니다. 친구가 참가하면 시작할 수 있습니다.');
   }
 
+  /* ---------------------------------------------------------
+     친구 초대 · 관리자 콘솔 — 방을 찾아 들어가거나 닫는다
+     --------------------------------------------------------- */
+  function roomInfoForInvite() {
+    if (MP.room) return { id: MP.room.id, name: MP.room.name, game: MP.game || 'bw' };
+    if (MAR.room) return { id: MAR.room.id, name: MAR.room.name, game: MAR.game || '' };
+    return null;
+  }
+  function inLiveGame() {
+    if (MP.room && MP.status === 'playing') return true;
+    if (MAR.auth && MAR.auth.status === 'playing') return true;
+    return !!(AIG.on || DPA.on || (window.TGA && TGA.on) || MAA.on || SPA.on || TAA.on || HSA.on || HWA.on);
+  }
+  /** 친구 초대·관리자 관전으로 방에 들어간다 — 관전은 role='spec' */
+  async function joinByInvite(room, role) {
+    if (!ACC) return showAccountScreen();
+    if (!room || !room.id) return;
+    const reg = (Net.roomList() || []).find((r) => r.id === room.id) || room;
+    if (window.SURV && SURV.adminActive() && role !== 'spec') {
+      toast('관리자는 관전으로만 들어갈 수 있습니다 — 관전으로 입장합니다');
+      role = 'spec';
+    }
+    if (reg.locked) { toast('비밀번호가 있는 방입니다 — 방 목록에서 직접 들어가 주세요', true); return; }
+    const isMulti = (reg.max | 0) > 2 || reg.multi || ['ma', 'sp', 'ta', 'hs', 'hw'].includes(reg.mode);
+    if (isMulti) return mJoinRoom(reg, '', role === 'spec' ? 'spec' : 'player', false);
+    return joinRoom(reg, '', role === 'spec' ? 'spec' : 'player');
+  }
+  /** 관리자 콘솔 — 방 강제 폭파 */
+  function killRoomByAdmin(room) {
+    if (!room || !room.id) return false;
+    const by = ACC ? ACC.nick : '';
+    try {
+      if (Net.publishToRoom) Net.publishToRoom(room.id, { t: 'adminClose', from: Net.SID, reason: 'admin', by });
+      Net.clearRegistry(room.id);
+      Net.forgetRoom(room.id);
+    } catch (e) { /* ignore */ }
+    return true;
+  }
+
+  /** 관리자 — 지금 내가 들어가 있는 방의 자리·관전자를 보고 강제 퇴장·폭파한다 */
+  function openAdmRoomPanel() {
+    if (!window.SURV || !SURV.adminActive()) { toast('관리자 모드에서만 열 수 있습니다', true); return; }
+    const body = $('#admRoomBody');
+    if (!body) return;
+    const inDuel = !!MP.room;
+    const inMulti = !!MAR.room;
+    if (!inDuel && !inMulti) {
+      body.innerHTML = '<p class="hintline" style="margin:0">지금 방에 들어가 있지 않습니다. 관리자 관전으로 방에 들어간 뒤 다시 열어 주세요.</p>';
+      openModal('modalAdmRoom');
+      return;
+    }
+    const st = inDuel ? (MP.pub || (MP.role === 'host' ? hostPub() : null) || {}) : (MAR.pub || (MAR.host ? mHostPub() : null) || {});
+    const rows = [];
+    if (inDuel) {
+      const names = st.names || MP.names || {};
+      const sids = st.sids || {};
+      ['p1', 'p2'].forEach((seat) => {
+        if (!names[seat]) return;
+        const sid = sids[seat] || '';
+        rows.push({ nick: names[seat], sid, me: (MP.role === 'host' && seat === 'p1') || MP.seat === seat, host: seat === 'p1' });
+      });
+    } else {
+      (st.seats || MAR.seats || []).forEach((x, i) => {
+        if (!x) return;
+        rows.push({ nick: x.nick || ('자리 ' + (i + 1)), sid: x.sid || '', me: x.sid === Net.SID, host: i === 0 });
+      });
+      (st.specList || []).forEach((x) => rows.push({ nick: x.nick, sid: x.sid, spec: true, me: x.sid === Net.SID }));
+    }
+    const room = inDuel ? MP.room : MAR.room;
+    body.innerHTML = `
+      <p class="adm-lead">‘${esc(room.name || '방')}’ · ${rows.length}명 · 관리자 관전 중입니다. 강제 퇴장은 이 방에서만 적용됩니다.</p>
+      <ul class="adm-list">${rows.length ? rows.map((r) => `<li class="adm-li">
+        <b>${esc(r.nick)}</b>${r.me ? '<i class="ad-badge sm">나</i>' : ''}${r.host ? '<span class="adm-dim">방장</span>' : ''}${r.spec ? '<span class="adm-dim">관전</span>' : ''}
+        <span class="adm-act">${r.me ? '' : `<button class="btn danger xs" type="button" data-admkick="${esc(r.sid)}" data-nick="${esc(r.nick)}">강제 퇴장</button>`}</span>
+      </li>`).join('') : '<li class="adm-empty">앉은 사람이 없습니다.</li>'}</ul>
+      <div class="adm-row" style="margin-top:10px">
+        <button class="btn danger sm" type="button" id="admRoomKill">방 강제 폭파</button>
+        <button class="btn ghost sm" type="button" id="admRoomClose2">닫기</button>
+      </div>`;
+    body.querySelectorAll('[data-admkick]').forEach((b) => {
+      b.onclick = () => {
+        const sid = b.dataset.admkick;
+        const nick = b.dataset.nick || '';
+        if (!sid) { toast('그 사람의 접속 정보가 없어 내보낼 수 없습니다', true); return; }
+        Net.sendRoom({ t: 'adminKick', from: Net.SID, to: sid, nick, by: ACC ? ACC.nick : '' });
+        toast(`${nick}님을 내보냈습니다`);
+        setTimeout(openAdmRoomPanel, 300);
+      };
+    });
+    const kill = body.querySelector('#admRoomKill');
+    if (kill) kill.onclick = () => {
+      Net.sendRoom({ t: 'adminClose', from: Net.SID, reason: 'admin', by: ACC ? ACC.nick : '' });
+      if (room.id) { Net.clearRegistry(room.id); Net.forgetRoom(room.id); }
+      closeModal('modalAdmRoom');
+      toast(`‘${room.name || '방'}’을(를) 폭파했습니다`);
+      leaveRoom(true); mLeave(true); go('scHome');
+    };
+    const cl = body.querySelector('#admRoomClose2');
+    if (cl) cl.onclick = () => closeModal('modalAdmRoom');
+    openModal('modalAdmRoom');
+  }
+
   async function joinRoom(room, pw, role) {
+    if (role !== 'spec' && survBlockPlay('1대1 방 참가')) return;
     if (!ACC) return showAccountScreen();
     const ok = await ensureNet();
     if (!ok) { toast('서버 연결에 실패했습니다. 잠시 후 다시 시도해 주세요.', true); return; }
@@ -2208,10 +2371,15 @@
     renderInRoom();
   }
 
+  /** 턴 제한 — 관리자 라이브 설정(관리자 콘솔)이 있으면 그 값을 쓴다 */
+  function turnMs() {
+    if (window.SURV && SURV.sysTurnMs) return SURV.sysTurnMs();
+    return TURN_MS;
+  }
   function setDeadline() {
     const a = MP.auth;
     if (!a || !a.game) return;
-    a.deadline = a.game.phase === 'over' ? 0 : Date.now() + TURN_MS;
+    a.deadline = a.game.phase === 'over' ? 0 : Date.now() + turnMs();
   }
   function clearDeadline() { if (MP.auth) MP.auth.deadline = 0; }
 
@@ -2363,6 +2531,23 @@
   function onRoomEvent(msg) {
     if (!msg) return;
     if (!MP.room && !MAR.room) return;
+    if (msg.t === 'adminKick' && String(msg.to || '') === Net.SID) {
+      toast('관리자가 이 방에서 내보냈습니다', true);
+      leaveRoom(true);
+      mLeave(true);
+      go('scHome');
+      return;
+    }
+    if (msg.t === 'adminClose') {
+      /* 관리자 콘솔의 강제 폭파 — 어느 쪽에 앉아 있어도 방에서 나온다 */
+      if (MP.room || MAR.room) {
+        toast((msg.by ? msg.by + ' 관리자가 ' : '관리자가 ') + '방을 닫았습니다', true);
+        leaveRoom(true);
+        mLeave(true);
+        go('scHome');
+      }
+      return;
+    }
     if (msg.t === 'chat') {
       if (msg.sys) pushChat(msg);
       else if (msg.sid) pushChat(msg);
@@ -2671,6 +2856,17 @@
     return view.awaiting === view.seat;
   }
 
+  /** 내 좌석에 내 꾸미기(아바타·테두리·칭호)를 입힌다 */
+  function mySeatCos() {
+    if (!window.SURV) return null;
+    try { return SURV.cosInfo(Object.assign({}, SURV.cosOf(), { admin: SURV.adminActive() })); } catch (e) { return null; }
+  }
+  function seatAvHtml(nick, info) {
+    const face = info ? info.emoji : esc(String(nick || '?').slice(0, 1));
+    const style = info ? ` style="${esc(info.frame)}"` : '';
+    return `<span class="seat-face"${style}>${face}</span>`;
+  }
+
   function renderWait() {
     if (!MP.room) return;
     const st = MP.pub || (MP.role === 'host' ? hostPub() : null) || {};
@@ -2701,9 +2897,10 @@
       if (!nick) return `<div class="seat empty ${seat}"><span class="st-av">+</span><span class="st-nm">기다리는 중</span><span class="st-role">${tag}</span></div>`;
       const isMe = (MP.seat === seat) || (MP.role === 'host' && seat === 'p1' && MP.seat === 'p1');
       const r = ready[seat];
-      return `<div class="seat ${seat}">
-        <span class="st-av">${esc((nick || '?').slice(0, 1))}</span>
-        <span class="st-nm">${esc(nick)}${isMe ? ' (나)' : ''}</span>
+      const info = isMe ? mySeatCos() : null;
+      return `<div class="seat ${seat}${info ? ' mine' : ''}">
+        <span class="st-av">${info ? info.emoji : esc((nick || '?').slice(0, 1))}</span>
+        <span class="st-nm"${info && info.frame ? ` style="${esc(info.frame)}"` : ''}>${esc(nick)}${isMe ? ' (나)' : ''}${info && info.title ? ` <i class="seat-ti">${esc(info.title)}</i>` : ''}</span>
         <span class="st-role">${tag}</span>
         <span class="st-ready ${r ? '' : 'no'}">${r ? '준비 완료' : '준비 중'}</span>
       </div>`;
@@ -2930,7 +3127,7 @@
       const iWon = v.over.winner === me;
       const draw = v.over.winner === 'draw';
       rc.innerHTML = `<div class="rc-box">
-        <span class="rc-badge">${draw ? '무승부' : iWon ? '승리' : '패배'}</span>
+        <span class="rc-badge">${draw ? '무승부' : iWon ? '승리했습니다!' : '패배했습니다'}</span>
         <b class="rc-score">${v.over.scores[me]} : ${v.over.scores[opp]}</b>
         <span class="rc-sub">${reasonText(v.over.reason)}</span>
       </div>`;
@@ -3484,7 +3681,7 @@
         rc.hidden = false;
         const iWon = v.over.winner === viewSeat;
         const draw = v.over.winner === 'draw';
-        rc.innerHTML = `<div class="rc-box"><span class="rc-badge">${draw ? '무승부' : spec ? '경기 종료' : iWon ? '승리' : '패배'}</span>
+        rc.innerHTML = `<div class="rc-box"><span class="rc-badge">${draw ? '무승부' : spec ? '관전 · 경기 종료' : iWon ? '승리했습니다!' : '패배했습니다'}</span>
           <b class="rc-score">${(v.over.stacks && v.over.stacks[viewSeat]) | 0} : ${(v.over.stacks && v.over.stacks[oppSeat]) | 0}</b>
           <span class="rc-sub">${esc(DPE.reasonText(v.over))}</span></div>`;
       } else rc.hidden = true;
@@ -3647,6 +3844,7 @@
 
   /* ---- AI 연습 ---- */
   function startDpAI(level, pieceBonus) {
+    if (survBlockPlay('AI 연습')) return;
     if (!ACC) return showAccountScreen();
     leaveRoom(true);
     dpClearTimers();
@@ -3765,7 +3963,10 @@
       why: DPE.reasonText(v.over), rev: rows.slice(-40),
     });
     t.recent = t.recent.slice(0, 10);
+    /* 서바이벌 업적 — 상대를 파산시킨 승리 */
+    if (res === 'w' && oppChips <= 0) t.bankruptWin = (t.bankruptWin | 0) + 1;
     awardDuelPiece(mode, res, '양면포커');
+    if (window.SURV) SURV.afterRecord('dp', res);
     saveProfile();
     if (screen === 'scHome') renderHome();
   }
@@ -3780,8 +3981,10 @@
     const draw = v.over.winner === 'draw';
     const badge = $('#dpResBadge');
     if (badge) {
-      badge.textContent = draw ? '무승부' : iWon ? '승리' : '패배';
+      const nm = (v.names || {})[v.over.winner] || '승자';
+      badge.textContent = draw ? '무승부' : iWon ? '승리했습니다!' : `패배했습니다`;
       badge.className = 'rh-badge ' + (iWon ? 'win' : draw ? 'draw' : 'lose');
+      if (!draw && !iWon) $('#dpResSub').textContent = `${nm}님 승리 · ` + $('#dpResSub').textContent;
     }
     $('#dpResTitle').textContent = `${(v.over.stacks && v.over.stacks[seat]) | 0} : ${(v.over.stacks && v.over.stacks[opp]) | 0}`;
     $('#dpResSub').textContent = v.over.reason === 'broke'
@@ -4180,6 +4383,7 @@
 
   /* ---- AI 연습 시작 ---- */
   function openTgAI() {
+    if (survBlockPlay('AI 연습')) return;
     if (!ACC) return showAccountScreen();
     const cur = PROF.tg.aiLevel || 'normal';
     const info = [
@@ -4217,6 +4421,7 @@
   }
 
   function startTgAI(level) {
+    if (survBlockPlay('AI 연습')) return;
     if (!ACC) return showAccountScreen();
     leaveRoom(true);
     clearAITimers();
@@ -4297,7 +4502,13 @@
     if (res === 'l' && (over.reason === 'king' || over.reason === 'stuck')) t.captureLost += 1;
     if (res === 'w') { t.streak += 1; t.bestStreak = Math.max(t.bestStreak, t.streak); }
     else if (res === 'l') t.streak = 0;
+    /* 서바이벌 업적 — 잡힌 말(포로)을 되살려 상대 왕을 잡은 승리 */
+    if (res === 'w') {
+      const last = (g.log || [])[g.log.length - 1] || null;
+      if (last && last.seat === seat && last.type === 'drop' && last.capture === 'king') t.prisonWin = (t.prisonWin | 0) + 1;
+    }
     awardDuelPiece(mode, res, '십이장기');
+    if (window.SURV) SURV.afterRecord('s12', res);
     t.recent.unshift({
       m: mode, r: res, s: g.log.length + '수', at: Date.now(), why: S12.describeOver(over),
       g: g.log.slice(-80).map((e) => ({
@@ -4318,7 +4529,11 @@
     const iWon = over.winner === seat;
     const draw = over.winner === 'draw';
     const badge = $('#tgResBadge');
-    if (badge) { badge.textContent = draw ? '무승부' : iWon ? '승리' : '패배'; badge.className = 'rh-badge ' + (iWon ? 'win' : draw ? 'draw' : 'lose'); }
+    if (badge) {
+      badge.textContent = draw ? '무승부' : iWon ? '승리했습니다!' : '패배했습니다';
+      badge.className = 'rh-badge ' + (iWon ? 'win' : draw ? 'draw' : 'lose');
+      if (!draw && !iWon) $('#tgResSub').textContent = `${(v.names && v.names[over.winner]) || '상대'}님 승리 · ` + $('#tgResSub').textContent;
+    }
     $('#tgResTitle').textContent = S12.describeOver(over);
     $('#tgResSub').textContent = `${v.ply}수 · ${v.names && v.names[seat] ? v.names[seat] : '나'} vs ${v.names ? v.names[S12.other(seat)] || '상대' : '상대'}`;
     const t = PROF.tg;
@@ -4508,7 +4723,7 @@
       if (v.over) {
         rc.hidden = false;
         const iWon = v.over.winner === seat;
-        rc.innerHTML = `<div class="rc-box"><span class="rc-badge">${v.over.winner === 'draw' ? '무승부' : iWon ? '승리' : '패배'}</span>
+        rc.innerHTML = `<div class="rc-box"><span class="rc-badge">${v.over.winner === 'draw' ? '무승부' : iWon ? '승리했습니다!' : '패배했습니다'}</span>
           <b class="rc-score">${esc(S12.describeOver(v.over))}</b>
           <span class="rc-sub">${v.ply}수</span></div>`;
       } else rc.hidden = true;
@@ -4894,7 +5109,11 @@
       onPresence: (list) => {
         MP.presence = list;
         checkOpponentPresence(list);
+        if (window.SURV) SURV.renderLive();
       },
+      onBoard: () => { if (window.SURV) SURV.renderRank(); },
+      onFriend: (msg) => { if (window.SURV) SURV.onFriendMsg(msg); },
+      onSys: (kind, data) => { if (window.SURV) SURV.onSysMessage(kind, data); },
       onRooms: () => { if (screen === 'scLobby') renderLobby(); if (screen === 'scMLobby') renderMLobby(); },
       onRoomEvent: onRoomEvent,
       onDirect: (msg) => {
@@ -4922,11 +5141,57 @@
       },
     });
     setInterval(mRealtimeTick, 100);
+    /* 서바이벌 — 업적 · 꾸미기 · 순위 · 친구 · 관리자 콘솔 */
+    if (window.SURV) {
+      SURV.init({
+        prof: () => PROF,
+        acc: () => ACC,
+        save: saveProfile,
+        toast, notice,
+        openModal, closeModal,
+        screen: () => screen,
+        renderHome,
+        grantPieces: (n, why) => { const before = PROF ? PROF.pieces | 0 : 0; grantPiece(n, why); return (PROF ? PROF.pieces | 0 : 0) - before; },
+        spendPieces,
+        updatePieces: () => { updatePiecePills(); },
+        normProfileOf: (raw) => normProfile(raw),
+        accounts: () => Store.list(),
+        boardList: () => (Net.boardList ? Net.boardList() : []),
+        presenceList: () => (Net.presenceList ? Net.presenceList() : []),
+        netDebug: () => (Net.debug || {}),
+        publishLb: (rec) => Net.publishLb(rec),
+        publishFriend: (obj) => Net.publishFriend(obj),
+        publishSysConfig: (cfg) => Net.publishSysConfig(cfg),
+        publishSysNotice: (p) => Net.publishSysNotice(p),
+        publishSysCmd: (t, cmd) => Net.publishSysCmd(t, cmd),
+        setAdminFlag: (on) => { try { Net.setAdmin(on); } catch (e) { /* ignore */ } },
+        sid: () => Net.SID,
+        isAccountAdmin: () => (ACC && Store.isAdminOf ? !!Store.isAdminOf(ACC.id) : false),
+        setAccountAdmin: (on) => {
+          if (!ACC || !Store.setAdmin) return;
+          Store.setAdmin(ACC.id, on);
+          ACC = Store.get(ACC.id) || ACC;
+        },
+        roomList: () => (Net.roomList ? Net.roomList() : []),
+        refreshRooms: () => { Net.publishPresence(true); },
+        roomInfo: () => roomInfoForInvite(),
+        inGame: () => inLiveGame(),
+        joinInvite: (room, role) => joinByInvite(room, role),
+        killRoom: (room) => killRoomByAdmin(room),
+        openSettings,
+        openAdmRoom: openAdmRoomPanel,
+      });
+      try { Net.setAccount(ACC ? ACC.id : ''); } catch (e) { /* ignore */ }
+    }
     setInterval(() => {
       hostTick();
       mHostTick();
       mWatchHost();
       if (screen === 'scGame' && !AIG.on) updateCountdown();
+      /* AI 다인전 — 히든 큐브 시간이 끝난 채 멈춰 있으면 한 번 깨워 준다 */
+      if (MAA.on && MAA.game && !MAA.game.over && MAA.game.hc && MAA.game.hc.until
+        && (MAA.game.phase === 'hcbid' || MAA.game.phase === 'hcdecide')
+        && Date.now() > MAA.game.hc.until) maKickAI();
       if (screen === 'scDp' && !DPA.on) tickDpTurn();
       /* 손님: 내 패나 공개 상태를 못 받아 멈춰 있으면 방장에게 다시 청한다 */
       if (MP.role === 'guest' && MP.game === 'bw' && MP.status === 'playing' && !AIG.on && !MP.myTiles.length) {
@@ -5170,6 +5435,7 @@
   }
 
   async function mCreateRoom() {
+    if (survBlockPlay('방 만들기')) return;
     if (!ACC) return showAccountScreen();
     const meta = MULTI[MGO];
     const max = clamp(MAR.count, meta.min, meta.max);
@@ -5195,6 +5461,7 @@
   }
 
   async function mJoinRoom(room, pw, role, wantPlay) {
+    if (role !== 'spec' && survBlockPlay('다인전 방 참가')) return;
     if (!ACC) return showAccountScreen();
     const ok = await ensureNet();
     if (!ok) { toast('서버 연결에 실패했습니다. 잠시 후 다시 시도해 주세요.', true); return; }
@@ -5832,10 +6099,11 @@
         }
         const isMe = MAR.seat === seat;
         const r = !!ready[seat];
-        cells.push(`<div class="mseat ${isMe ? 'me' : ''}">
+        const info = isMe ? mySeatCos() : null;
+        cells.push(`<div class="mseat ${isMe ? 'me' : ''}${info ? ' mine' : ''}">
           <span class="ms-ready ${r ? '' : 'no'}">${i === 0 ? '방장' : r ? '준비 완료' : '준비 중'}</span>
-          <span class="ms-av">${esc((s.nick || '?').slice(0, 1))}</span>
-          <span class="ms-nm">${esc(s.nick)}${isMe ? ' (나)' : ''}</span>
+          <span class="ms-av"${info && info.frame ? ` style="${esc(info.frame)}"` : ''}>${info ? info.emoji : esc((s.nick || '?').slice(0, 1))}</span>
+          <span class="ms-nm">${esc(s.nick)}${isMe ? ' (나)' : ''}${info && info.title ? ` <i class="seat-ti">${esc(info.title)}</i>` : ''}</span>
           <span class="ms-role">${i === 0 ? 'HOST' : 'PLAYER ' + (i + 1)}</span>
         </div>`);
       }
@@ -6140,6 +6408,7 @@
 
   /* ---- AI · 내 행동 ---- */
   function startMaAI(opts) {
+    if (survBlockPlay('AI 연습')) return;
     if (!ACC) return showAccountScreen();
     const o = opts || {};
     mLeave(true);
@@ -6175,6 +6444,23 @@
     renderMa();
     if (g.over) return finishMaAI();
     clearMTimers();
+    /* 히든 큐브 입찰·결정 시간이 끝났는데 남은 자리가 있으면 멈추지 않고 자동 처리한다
+       (내가 입찰 버튼을 눌러 AI 타이머가 밀린 경우에도 판이 이어진다) */
+    if (g.phase === 'hcbid' && g.hc && g.hc.until && Date.now() > g.hc.until) {
+      g.order.forEach((s2) => { if (!g.hc.submitted[s2]) { g.hc.bids[s2] = 0; g.hc.submitted[s2] = true; } });
+      MAE.closeHcBids(g);
+      g.hc.until = 0;
+      renderMa();
+      maKickAI();
+      return;
+    }
+    if (g.phase === 'hcdecide' && g.hc && g.hc.until && Date.now() > g.hc.until) {
+      MAE.hcDecide(g, g.hc.winner, false);
+      g.hc.until = 0;
+      renderMa();
+      maKickAI();
+      return;
+    }
     if (g.phase === 'resolve') {
       const wait = Math.max(500, (g.nextAt || 0) - Date.now());
       MAA.timer = setTimeout(() => {
@@ -6618,6 +6904,7 @@
     }  }
 
   function startSpAI(opts) {
+    if (survBlockPlay('AI 연습')) return;
     if (!ACC) return showAccountScreen();
     const o = opts || {};
     mLeave(true);
@@ -7205,6 +7492,7 @@
   }
 
   function startHwAI(opts) {
+    if (survBlockPlay('AI 연습')) return;
     if (!ACC) return showAccountScreen();
     const o = opts || {};
     mLeave(true);
@@ -7268,6 +7556,7 @@
     t.recent = t.recent.slice(0, 10);
     saveProfile();
     awardMultiPiece(mode, mine.rank, '히든 워드');
+    if (window.SURV) SURV.afterRecord('hw', mine.rank === 1 ? 'w' : 'l');
     if (screen === 'scHome') renderHome();
   }
 
@@ -7277,7 +7566,8 @@
     const mine = rows.find((r) => r.seat === seat);
     const hero = $('#hwResHero');
     if (hero) hero.className = 'result-hero hw-res-hero' + (mine && mine.rank === 1 ? ' win' : '');
-    $('#hwResBadge').textContent = mine ? (mine.rank === 1 ? '1위 · 우승' : mine.rank + '위') : '종료';
+    const hwTop = rows[0];
+    $('#hwResBadge').textContent = mine ? (mine.rank === 1 ? '1위 · 승리했습니다!' : `${mine.rank}위 · 패배했습니다`) : (hwTop ? `${hwTop.nick}님 승리!` : '종료');
     $('#hwResTitle').textContent = mine ? `${mine.points}점` : '—';
     $('#hwResSub').textContent = `${v.order.length}인 · ${v.over.rounds}라운드`;
     const t = PROF.hw;
@@ -7442,12 +7732,15 @@
           <li><i>4</i><span><b>히든 워드</b> — 정답을 하나 더 적을 수 있습니다(문제당 1회).</span></li>
           <li><i>5</i><span><b>양면포커</b> — 시작 전 피스 1개로 5칩을 더 받습니다(최대 2개).</span></li>
         </ul></div></div>`;
+    const survHtml = window.SURV ? SURV.settingsHtml() : '';
     if (body2) {
-      body2.innerHTML = html;
+      body2.innerHTML = html + survHtml;
       bindGem();
+      if (window.SURV) SURV.bindSettings();
     } else if (body) {
-      body.innerHTML = html;
+      body.innerHTML = html + survHtml;
       bindGem();
+      if (window.SURV) SURV.bindSettings();
     }
     function bindGem() {
       if ($('#gemSave')) $('#gemSave').onclick = () => {
@@ -7900,6 +8193,7 @@
 
   /* ---- AI · 내 행동 ---- */
   function startTaAI(opts) {
+    if (survBlockPlay('AI 연습')) return;
     if (!ACC) return showAccountScreen();
     const o = opts || {};
     mLeave(true);
@@ -8313,6 +8607,7 @@
   function hsSfxStay() { tone(460, 0.12, 'sine', 0.03, 360); }
 
   function startHsAI(opts) {
+    if (survBlockPlay('AI 연습')) return;
     if (!ACC) return showAccountScreen();
     const o = opts || {};
     mLeave(true);
@@ -8626,6 +8921,7 @@
     });
     t.recent = t.recent.slice(0, 10);
     awardMultiPiece(mode, mine.rank, '시간 경매');
+    if (window.SURV) SURV.afterRecord('ta', mine.rank === 1 ? 'w' : 'l');
     TA_LAST_REC = t.recent[0];
     saveProfile();
     if (screen === 'scHome') renderHome();
@@ -8669,7 +8965,14 @@
       })),
     });
     t.recent = t.recent.slice(0, 10);
+    /* 서바이벌 업적 — 상대를 한계+1로 버스트시켜 1위 */
+    if (mine.rank === 1) {
+      const near = (v.log || []).some((e) => e.type === 'showdown'
+        && (e.rows || []).some((r) => r.seat !== seat && r.bust && e.limit != null && (r.sum | 0) === (e.limit | 0) + 1));
+      if (near) t.nearBustWin = (t.nearBustWin | 0) + 1;
+    }
     awardMultiPiece(mode, mine.rank, 'HIT, STAY');
+    if (window.SURV) SURV.afterRecord('hs', mine.rank === 1 ? 'w' : 'l');
     HS_LAST_REC = t.recent[0];
     saveProfile();
     if (screen === 'scHome') renderHome();
@@ -8681,7 +8984,8 @@
     const mine = rows.find((r) => r.seat === seat);
     const hero = $('#taResHero');
     if (hero) hero.className = 'result-hero ta-res-hero' + (mine && mine.rank === 1 ? ' win' : '');
-    $('#taResBadge').textContent = mine ? (mine.rank === 1 ? '1위 · 우승' : mine.rank + '위') : '종료';
+    const taTop = rows[0];
+    $('#taResBadge').textContent = mine ? (mine.rank === 1 ? '1위 · 승리했습니다!' : `${mine.rank}위 · 패배했습니다`) : (taTop ? `${taTop.nick}님 승리!` : '종료');
     $('#taResTitle').textContent = mine ? `${mine.points}점` : '—';
     $('#taResSub').textContent = `${v.order.length}인 · ${v.round}라운드 · 남은 시간 ${taFmt(mine ? mine.left : 0)}초`;
     const t = PROF.ta;
@@ -8712,7 +9016,8 @@
     const mine = rows.find((r) => r.seat === seat);
     const hero = $('#hsResHero');
     if (hero) hero.className = 'result-hero hs-res-hero' + (mine && mine.rank === 1 ? ' win' : '');
-    $('#hsResBadge').textContent = mine ? (mine.rank === 1 ? (v.over.reason === 'last' ? '최후 1인 · 우승' : '우승') : mine.rank + '위') : '종료';
+    const hsTop = rows[0];
+    $('#hsResBadge').textContent = mine ? (mine.rank === 1 ? (v.over.reason === 'last' ? '최후 1인 · 승리했습니다!' : '1위 · 승리했습니다!') : `${mine.rank}위 · 패배했습니다`) : (hsTop ? `${hsTop.nick}님 승리!` : '종료');
     $('#hsResTitle').textContent = mine ? `${mine.chips}칩` : '—';
     $('#hsResSub').textContent = `${v.order.length}인 · ${v.over.rounds}라운드${v.over.reason === 'rounds' ? ' (라운드 종료)' : ''}`;
     const t = PROF.hs;
@@ -9113,7 +9418,10 @@
       log: (v.log || []).map((e) => ({ r: e.round, t: e.tile, w: e.seat, c: e.chip })),
     });
     t.recent = t.recent.slice(0, 10);
+    /* 서바이벌 업적 — 0점 이하로 1위(무실점 우승) */
+    if (mine.rank === 1 && (mine.score | 0) <= 0) t.zeroWin = (t.zeroWin | 0) + 1;
     awardMultiPiece(mode, mine.rank, '마이너스 경매 2');
+    if (window.SURV) SURV.afterRecord('ma', mine.rank === 1 ? 'w' : 'l');
     MA_LAST_REC = t.recent[0];
     saveProfile();
     if (screen === 'scHome') renderHome();
@@ -9156,6 +9464,7 @@
     });
     t.recent = t.recent.slice(0, 10);
     awardMultiPiece(mode, mine.rank, '시드 포커');
+    if (window.SURV) SURV.afterRecord('sp', mine.rank === 1 ? 'w' : 'l');
     SP_LAST_REC = t.recent[0];
     saveProfile();
     if (screen === 'scHome') renderHome();
@@ -9194,7 +9503,8 @@
     const mine = rows.find((r) => r.seat === seat);
     const hero = $('#maResHero');
     if (hero) hero.className = 'result-hero ma-res-hero' + (mine && mine.rank === 1 ? ' win' : '');
-    $('#maResBadge').textContent = mine ? (mine.rank === 1 ? '1위 · 우승' : mine.rank + '위') : '종료';
+    const maTop = rows[0];
+    $('#maResBadge').textContent = mine ? (mine.rank === 1 ? '1위 · 승리했습니다!' : `${mine.rank}위 · 패배했습니다`) : (maTop ? `${maTop.nick}님 승리!` : '종료');
     $('#maResTitle').textContent = mine ? `${mine.score}점` : '—';
     $('#maResSub').textContent = `${v.order.length}인 · ${v.round}경매 · 남은 칩 ${mine ? mine.chips : 0}`;
     const lines = [
@@ -9235,7 +9545,8 @@
     const mine = rows.find((r) => r.seat === seat);
     const hero = $('#spResHero');
     if (hero) hero.className = 'result-hero sp-res-hero' + (mine && mine.rank === 1 ? ' win' : '');
-    $('#spResBadge').textContent = mine ? (mine.rank === 1 ? '우승' : mine.rank + `위`) : '종료';
+    const spTop = rows[0];
+    $('#spResBadge').textContent = mine ? (mine.rank === 1 ? '1위 · 승리했습니다!' : `${mine.rank}위 · 패배했습니다`) : (spTop ? `${spTop.nick}님 승리!` : '종료');
     $('#spResTitle').textContent = mine ? `${mine.stack}칩` : '—';
     $('#spResSub').textContent = `${v.order.length}인 · ${v.round}라운드`;
     const t = PROF.sp;
@@ -9550,6 +9861,7 @@
      AI 연습 설정 (다인전)
      --------------------------------------------------------- */
   function openMultiAI(game) {
+    if (survBlockPlay('AI 연습')) return;
     const meta = MULTI[game];
     const prefs = PROF[meta.aiKey] || {};
     /* HIT, STAY는 3~6인(나 + AI 5명), 나머지 다인전은 3~8인(나 + AI 7명) */
@@ -9869,6 +10181,32 @@
       get mgo() { return MGO; },
     };
   }
+
+  /* 테스트용 노출 — 서바이벌 기능 점검(브라우저 콘솔·헤드리스 확인) */
+  window.__surv = {
+    screen: () => screen,
+    prof: () => PROF,
+    acc: () => ACC,
+    go,
+    version: () => (window.SURV ? SURV.VERSION_TEXT : ''),
+    ach: () => (window.SURV ? SURV.achList() : []),
+    achUnclaimed: () => (window.SURV ? SURV.achUnclaimed() : 0),
+    chapters: () => (window.SURV ? SURV.ACH_CH.map((c) => SURV.chapterInfo(c.n)) : []),
+    cos: () => (window.SURV ? SURV.cosOf() : null),
+    admin: () => !!(window.SURV && SURV.adminActive()),
+    rank: () => (window.SURV ? SURV.rankRecords() : []),
+    totals: () => (window.SURV ? SURV.totals(PROF) : null),
+    playSec: () => (PROF ? PROF.playSec | 0 : 0),
+    openAch: (n) => (window.SURV ? SURV.openAch(n) : null),
+    openCos: () => { if (window.SURV) { SURV.renderCos(); openModal('modalCos'); } },
+    openAdmin: () => (window.SURV ? SURV.openAdminConsole() : null),
+    openUser: (rec) => (window.SURV ? SURV.openUserStats(rec) : null),
+    settings: () => openSettings(),
+    lastPiece: () => LAST_PIECE,
+    resultInfo: (game, view, seat) => mgEndInfo(game, view, seat),
+    joinInvite: (room, role) => joinByInvite(room, role),
+    invite: (nick) => { if (window.SURV) SURV.inviteFriend ? SURV.inviteFriend(nick) : null; },
+  };
 
   boot();
 })();
