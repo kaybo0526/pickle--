@@ -5506,7 +5506,10 @@
       </section>
       <div class="rowbtns">${claimAll}</div>
       <p class="cos-hint">업적 하나를 깨면 그 카드의 <b>「+보상」</b>으로 <b>쩐 + 💎 보석</b>을 받습니다(업적마다 1회, 예전에 이미 깬 업적도 소급 수령). 챕터를 모두 깨면 위의 <b>올클리어 보상</b>(많은 쩐 + 💎 + 전용 희귀 꾸미기)을 받습니다. 보상 쩐은 오늘·전체 순위 기준금에도 함께 반영되어 배율이 부풀지 않고, 보석은 순위에 쓰이지 않는 꾸미기 전용 재화입니다.</p>
-      <div class="rowbtns"><button class="btn primary" id="achToCos" type="button">꾸미기 하러 가기</button></div>`;
+      <div class="rowbtns">
+        <button class="btn primary" id="achToCos" type="button">🎨 꾸미기</button>
+        <button class="btn primary" id="achToShop" type="button">🛒 상점</button>
+      </div>`;
     /* 탭 */
     body.querySelectorAll('[data-achtab]').forEach((b) => {
       b.onclick = () => { achTab = Number(b.dataset.achtab) || 1; renderAch(true); };
@@ -5527,6 +5530,8 @@
     };
     const go = $('#achToCos');
     if (go) go.onclick = () => { closeModal('modalAch'); openCos(); };
+    const goShop = $('#achToShop');
+    if (goShop) goShop.onclick = () => { closeModal('modalAch'); openShop(); };
     body.scrollTop = keepScroll;
   }
   function openAch() { renderAch(true); openModal('modalAch'); }
