@@ -3223,3 +3223,248 @@ body[data-screen='scHome'].has-invite .toast{bottom:258px}
   .st-play b{font-size:15px}
   .st-play i{text-align:left;flex-basis:100%}
 }
+
+/* =========================================================
+   a43 — 유료 꾸미기 상점(배경·테두리·칭호) · 업적 빨간 배지
+           · 관리자 유저 상세(최근 접속·전체 전적·업적 현황)
+   ========================================================= */
+
+/* ---------- 업적 빨간 숫자 배지 ---------- */
+.mc-badge{
+  position:absolute;top:8px;right:8px;z-index:3;
+  min-width:19px;height:19px;padding:0 5px;border-radius:999px;
+  display:inline-flex;align-items:center;justify-content:center;
+  font-size:11px;font-weight:900;line-height:1;letter-spacing:-.02em;
+  color:#fff;background:linear-gradient(160deg,#ff5b4a,#d5122a);
+  border:1px solid rgba(255,190,180,.75);
+  box-shadow:0 2px 10px rgba(210,18,42,.7),0 0 0 2px rgba(0,0,0,.25);
+  animation:badgePop .28s ease-out;
+}
+.mc-badge[hidden]{display:none}
+@keyframes badgePop{from{transform:scale(.5);opacity:0}to{transform:scale(1);opacity:1}}
+.modecard.achmode.has-claim{box-shadow:0 0 0 1px rgba(255,90,74,.5),0 10px 26px rgba(120,10,20,.32)}
+.ach-tabs button{position:relative}
+.ach-tab-badge{
+  position:absolute;top:-5px;right:-4px;min-width:15px;height:15px;padding:0 4px;
+  border-radius:999px;display:inline-flex;align-items:center;justify-content:center;
+  font-style:normal;font-size:9px;font-weight:900;line-height:1;color:#fff;
+  background:linear-gradient(160deg,#ff5b4a,#d5122a);border:1px solid rgba(255,190,180,.7);
+  box-shadow:0 1px 7px rgba(210,18,42,.65);
+}
+.ach-tabs button.has-claim{border-color:rgba(255,110,96,.55)}
+
+/* ---------- 배경(테마) 표면 ---------- */
+.bd-surface{
+  background-color:var(--bd-bg,#07120f);
+  background-image:var(--bd-img,none);
+  background-size:180% 180%,cover,cover,cover;
+  background-position:50% 50%,50% 50%,50% 50%,50% 50%;
+  background-repeat:no-repeat;
+  animation:bdDrift 26s ease-in-out infinite alternate;
+  transition:background-color .35s ease;
+}
+@keyframes bdDrift{
+  0%{background-position:0% 0%,50% 50%,50% 50%,50% 50%}
+  100%{background-position:100% 55%,50% 42%,50% 58%,50% 46%}
+}
+@media (prefers-reduced-motion:reduce){ .bd-surface{animation:none} }
+#scHome.bd-surface{background-color:var(--bd-bg,#07120f)}
+.home-me.bd-surface{background-color:rgba(0,0,0,.34);border-color:rgba(255,255,255,.24)}
+#meZone.bd-surface{background-color:rgba(4,14,10,.8)}
+.cos-hero.bd-surface{background-color:rgba(0,0,0,.42)}
+
+/* 기본 펠트 — 테마 없음 */
+.bd-b0{--bd-bg:#07120f}
+/* 1 · 미드나잇 오로라 */
+.bd-bp1{
+  --bd-bg:#030a18;
+  --bd-img:
+    radial-gradient(120% 90% at 18% -10%,rgba(74,255,214,.30),transparent 55%),
+    radial-gradient(105% 85% at 86% 8%,rgba(150,126,255,.34),transparent 62%),
+    radial-gradient(95% 75% at 50% 108%,rgba(36,132,214,.36),transparent 66%),
+    linear-gradient(178deg,#030a18,#071c30 46%,#040b16);
+}
+/* 2 · 황금 벚꽃 야경 */
+.bd-bp2{
+  --bd-bg:#160a12;
+  --bd-img:
+    radial-gradient(3px 3px at 18% 24%,rgba(255,222,150,.92),transparent 60%),
+    radial-gradient(2.5px 2.5px at 72% 18%,rgba(255,196,224,.85),transparent 60%),
+    radial-gradient(120% 95% at 78% 0%,rgba(255,186,120,.32),transparent 58%),
+    linear-gradient(175deg,#150812,#2a1024 45%,#0d0509);
+}
+/* 3 · 네온 사이버펑크 */
+.bd-bp3{
+  --bd-bg:#08030f;
+  --bd-img:
+    repeating-linear-gradient(90deg,rgba(255,60,190,.12) 0 1px,transparent 1px 34px),
+    radial-gradient(105% 80% at 12% 0%,rgba(255,58,190,.36),transparent 58%),
+    radial-gradient(105% 80% at 92% 12%,rgba(50,230,255,.34),transparent 60%),
+    linear-gradient(180deg,#08030f,#1a0626 52%,#05020a);
+}
+/* 4 · 심해 에메랄드 */
+.bd-bp4{
+  --bd-bg:#02120f;
+  --bd-img:
+    radial-gradient(4px 4px at 26% 62%,rgba(190,255,240,.35),transparent 60%),
+    radial-gradient(90% 70% at 50% -12%,rgba(120,255,220,.34),transparent 62%),
+    radial-gradient(80% 90% at 20% 110%,rgba(0,150,150,.34),transparent 66%),
+    linear-gradient(178deg,#02120f,#06342c 50%,#020e0c);
+}
+/* 5 · 우주 성운 */
+.bd-bp5{
+  --bd-bg:#05030f;
+  --bd-img:
+    radial-gradient(1.6px 1.6px at 14% 22%,#fff,transparent 60%),
+    radial-gradient(105% 85% at 70% 4%,rgba(160,90,255,.34),transparent 60%),
+    radial-gradient(95% 80% at 18% 96%,rgba(60,150,255,.32),transparent 62%),
+    radial-gradient(70% 60% at 52% 48%,rgba(255,120,200,.2),transparent 70%),
+    linear-gradient(180deg,#05030f,#120a26 55%,#04020c);
+}
+/* 6 · 황제의 금빛 전각 */
+.bd-bp6{
+  --bd-bg:#0a0703;
+  --bd-img:
+    repeating-linear-gradient(45deg,rgba(255,196,90,.09) 0 2px,transparent 2px 22px),
+    radial-gradient(100% 80% at 50% -8%,rgba(255,206,110,.34),transparent 58%),
+    radial-gradient(80% 70% at 10% 108%,rgba(180,120,40,.32),transparent 64%),
+    linear-gradient(180deg,#0a0703,#241704 50%,#070502);
+}
+/* 배경 미리보기 카드 */
+.bd-grid .cos-item{width:79px;padding:6px 4px 5px}
+.bd-grid .cos-nm{
+  white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;
+  font-size:8px;line-height:1.2;min-height:2.4em;
+}
+.cos-bd-prev{
+  width:100%;height:44px;border-radius:9px;display:block;position:relative;
+  border:1px solid rgba(255,255,255,.16);overflow:hidden;
+  filter:saturate(1.25) brightness(1.45);
+}
+.cos-bd-prev.b0{background:linear-gradient(160deg,#0f2a1e,#071a12)}
+.cos-bd-prev i{
+  position:absolute;right:3px;bottom:3px;font-style:normal;font-size:7.5px;font-weight:900;
+  color:#04240f;background:#8ff0b6;border-radius:999px;padding:0 4px;line-height:1.5;
+}
+@media (max-width:400px){ .bd-grid .cos-item{width:72px} }
+
+/* ---------- 프리미엄 테두리 (프로필에 두르는 링) ---------- */
+.fp1{box-shadow:0 0 0 2px #eef4fa,0 0 12px rgba(212,228,244,.75),inset 0 0 0 1px rgba(0,0,0,.3)}
+.fp2{
+  box-shadow:0 0 0 2px #c2151f,0 0 16px rgba(226,24,44,.8),0 0 0 4px rgba(60,0,6,.6),inset 0 0 0 1px rgba(0,0,0,.45);
+  background-image:radial-gradient(circle at 34% 26%,#3a0910,#120407);
+}
+.fp3{
+  background-image:conic-gradient(from 0deg,#ff8ab5,#8ff0ff,#c9a2ff,#ffe98a,#8ff0c0,#ff8ab5);
+  box-shadow:0 0 0 2px rgba(255,255,255,.9),0 0 18px rgba(150,220,255,.8),inset 0 0 0 2px rgba(255,255,255,.45);
+}
+.fp4{
+  background-image:radial-gradient(circle at 30% 24%,#4a350f,#0b0903 70%);
+  box-shadow:0 0 0 2px #ffd76a,0 0 0 4px rgba(150,100,20,.7),0 0 20px rgba(255,200,90,.85),inset 0 0 0 1px rgba(0,0,0,.4);
+}
+.fp5{
+  background-image:radial-gradient(circle at 62% 28%,#2c1a4e,#07050f 72%);
+  box-shadow:0 0 0 2px #bda6ff,0 0 0 4px rgba(80,200,255,.55),0 0 22px rgba(170,120,255,.9),inset 0 0 0 1px rgba(0,0,0,.4);
+}
+
+/* ---------- 프리미엄 칭호 글자 ---------- */
+.ti-tp1{color:#d6ecff!important;text-shadow:0 0 9px rgba(120,200,255,.55)}
+.ti-tp2{color:#e9c3ff!important;text-shadow:0 0 10px rgba(190,140,255,.6)}
+.ti-tp3{color:#ffe6a8!important;text-shadow:0 0 10px rgba(255,196,90,.6)}
+.ti-tp4{color:#ffd3a1!important;text-shadow:0 0 11px rgba(255,140,60,.65)}
+.ti-tp5{
+  background:linear-gradient(90deg,#ffe9a8,#ff9ad5,#9ad7ff,#ffe9a8);
+  -webkit-background-clip:text;background-clip:text;color:transparent!important;
+  filter:drop-shadow(0 0 6px rgba(255,200,120,.55));
+}
+
+/* ---------- 상점 카드 · 구매 확인 ---------- */
+.cos-wallet{
+  display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;
+  font-size:10px;font-weight:800;color:#9dbcb0;
+}
+.cos-wallet span{background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.09);border-radius:999px;padding:3px 9px}
+.cos-wallet b{color:#ffe6ab;font-size:11px;font-weight:900}
+.cos-wallet .cw-owned b{color:#9ff0c0}
+.cos-item.shop{border-color:rgba(255,214,120,.28);background:linear-gradient(160deg,rgba(255,214,120,.09),rgba(255,255,255,.03))}
+.cos-item.shop:hover{border-color:rgba(255,214,120,.55)}
+.cos-item.shop.owned{border-color:rgba(110,235,170,.34);background:linear-gradient(160deg,rgba(80,220,150,.1),rgba(255,255,255,.03))}
+.cos-price{
+  font-size:7.5px;font-weight:900;color:#ffe1a3;letter-spacing:-.01em;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;
+}
+.cos-price.mine{color:#8ff0b6}
+.cos-buy{
+  display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin-top:10px;padding:10px 12px;border-radius:13px;
+  background:linear-gradient(120deg,rgba(255,206,110,.18),rgba(255,255,255,.04));
+  border:1px solid rgba(255,206,110,.5);
+  box-shadow:0 8px 22px rgba(0,0,0,.35);
+}
+.cos-buy .cb-ico{font-size:20px;flex:0 0 auto}
+.cos-buy .cb-tx{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1 1 150px}
+.cos-buy .cb-tx b{font-size:12.5px;font-weight:900;color:#ffe9b8}
+.cos-buy .cb-tx b em{font-style:normal;font-size:8.5px;font-weight:900;color:#2a0d05;background:linear-gradient(160deg,#ffe9a8,#ffa459);padding:1px 6px;border-radius:999px;margin-left:4px;vertical-align:1px}
+.cos-buy .cb-tx span{font-size:10px;font-weight:700;color:#d9c9a4}
+.cos-buy .cb-mix{color:#8ff0b6!important;font-weight:900!important}
+.cos-buy .cb-btns{display:flex;gap:6px;flex:0 0 auto;margin-left:auto}
+.cos-buy .btn.sm{padding:7px 12px;font-size:11px;border-radius:999px}
+.cos-buy .btn.sm:disabled{opacity:.55;cursor:not-allowed}
+
+/* ---------- 관리자 유저 상세 ---------- */
+.ad-seen{
+  display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:10px;padding:8px 11px;border-radius:11px;
+  background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.1);
+}
+.ad-seen b{font-size:11.5px;font-weight:900;color:#cbd9d1}
+.ad-seen.on{border-color:rgba(110,235,170,.42);background:rgba(80,220,150,.1)}
+.ad-seen.on b{color:#8ff0b6}
+.ad-seen span{font-size:9.5px;font-weight:700;color:#8aa79b}
+.adm-seen{font-size:9px;font-weight:900;color:#8aa79b;white-space:nowrap}
+.adm-seen.on{color:#8ff0b6}
+.adm-user{flex-wrap:wrap}
+.ad-hands{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
+.ad-hand{
+  display:inline-flex;align-items:center;gap:4px;padding:3px 7px;border-radius:8px;
+  background:rgba(255,255,255,.045);border:1px solid rgba(255,255,255,.08);
+  font-size:9.5px;font-weight:800;color:#9dbcb0;
+}
+.ad-hand.has{background:rgba(242,214,139,.12);border-color:rgba(242,214,139,.3);color:#ffe6ab}
+.ad-hand b{font-size:10px;font-weight:900;color:#fff}
+.ad-specs{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:5px;margin-top:6px}
+.ad-sp{
+  display:flex;align-items:baseline;gap:5px;padding:6px 9px;border-radius:10px;
+  background:rgba(255,255,255,.045);border:1px solid rgba(255,255,255,.08);min-width:0;
+}
+.ad-sp em{font-style:normal;font-size:9px;font-weight:900;color:#cbb6f0;white-space:nowrap}
+.ad-sp b{font-size:11px;font-weight:900;color:#eef3ea}
+.ad-sp i{font-style:normal;font-size:8.5px;font-weight:800;color:#8aa79b;margin-left:auto;white-space:nowrap}
+.ad-achs{display:flex;flex-direction:column;gap:5px;margin-top:6px}
+.ad-ach-ch{
+  display:flex;align-items:flex-start;gap:8px;padding:7px 10px;border-radius:11px;
+  background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);min-width:0;
+}
+.ad-ach-ch.full{border-color:rgba(110,235,170,.35);background:rgba(80,220,150,.08)}
+.ad-ach-ch .ac-ic{font-size:14px;flex:0 0 auto}
+.ad-ach-ch .ac-tx{display:flex;flex-direction:column;gap:1px;min-width:0;flex:1}
+.ad-ach-ch .ac-tx b{font-size:10.5px;font-weight:900;color:#dfeee6}
+.ad-ach-ch .ac-tx i{
+  font-style:normal;font-size:8.5px;font-weight:700;color:#8aa79b;line-height:1.4;
+  white-space:normal;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;
+  overflow:hidden;word-break:keep-all;
+}
+.ad-ach-ch .ac-n{font-size:9px;font-weight:900;color:#9dbcb0;flex:0 0 auto;white-space:nowrap}
+.ad-ach-ch .ac-n b{font-size:12px;color:#ffe6ab}
+.ad-ach-ch.full .ac-n b{color:#8ff0b6}
+.ad-empty{font-size:10px;font-weight:700;color:#8aa79b;margin:4px 0 0}
+
+/* 관리자 콘솔 위에서 연 유저 상세가 콘솔 뒤로 가려지지 않게 */
+#modalUser{z-index:156}
+
+/* 꾸미기 상단 프로필 — 설명줄은 작게 */
+.cos-hero-txt .dim{font-size:9.5px!important;line-height:1.45}
+
+/* 상점 카드 이름은 두 줄까지 — 「홀로그램 프리즘」 같은 긴 이름이 잘리지 않게 */
+.cos-item.shop .cos-nm{
+  white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;
+  line-height:1.18;min-height:2.36em;
+}

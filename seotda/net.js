@@ -53,6 +53,7 @@
   const rooms = new Map();
   /* 리더보드 — 계정별 retained 한 줄(오프라인 계정도 남는다) */
   const board = new Map();
+  let lastLb = null;                  /* 마지막으로 올린 내 순위 기록 — 하트비트마다 lastSeen 만 새로 찍어 다시 올린다 */
   let accId = '';
   let adminFlag = false;              /* 이 접속이 관리자 계정인가 — presence 로 함께 알린다 */
   let hbTimer = null;
@@ -129,7 +130,7 @@
     for (const p of presence.values()) {
       const live = p.online && now - p.ts < PRESENCE_TTL;
       if (!live) continue;
-      out.push({ sid: p.sid, nick: p.nick, me: p.sid === SID, admin: !!p.admin });
+      out.push({ sid: p.sid, nick: p.nick, me: p.sid === SID, admin: !!p.admin, lastSeen: Number(p.ts) || 0 });
     }
     out.sort((a, b) => (a.me === b.me ? a.nick.localeCompare(b.nick, 'ko') : (a.me ? -1 : 1)));
     return out;
@@ -181,9 +182,24 @@
     return out;
   }
 
+  /** 내 순위 기록의 lastSeen 만 갱신해 다시 올린다 — 접속해 있는 동안 「방금 전」으로 보이게 */
+  function refreshLbSeen() {
+    if (!lastLb || !accId) return false;
+    const now = Date.now();
+    const body = Object.assign({}, lastLb, { lastSeen: now, at: now });
+    knowBoard(body);
+    return publish(topic.lb(accId), body, { retain: true });
+  }
+
   function startHeartbeat() {
     if (hbTimer) { clearInterval(hbTimer); hbTimer = null; }
-    hbTimer = setInterval(() => publishPresence(true), 18000);
+    let tick = 0;
+    hbTimer = setInterval(() => {
+      publishPresence(true);
+      /* presence 는 18초마다, 순위 기록의 lastSeen 은 약 1분마다 갱신(트래픽 절약) */
+      tick++;
+      if (tick % 3 === 0) refreshLbSeen();
+    }, 18000);
     if (watchTimer) { clearInterval(watchTimer); watchTimer = null; }
     watchTimer = setInterval(() => {
       if (!wantUp) return;
@@ -335,7 +351,8 @@
 
   function publishPresence(online) {
     if (!nick) return;
-    const body = { sid: SID, nick, ts: Date.now(), online: !!online, admin: !!adminFlag };
+    const now = Date.now();
+    const body = { sid: SID, nick, ts: now, lastSeen: now, online: !!online, admin: !!adminFlag };
     /* 내 presence 는 브로커가 나에게 되돌려 주지 않는다 — 로컬에도 적어 둔다 */
     knowPresence(Object.assign({}, body));
     publish(topic.presence(SID), body, { retain: true });
@@ -490,10 +507,14 @@
     /** 내 기록을 retained 로 올린다 — 접속을 끊어도 브로커에 남아 순위에 계속 보인다 */
     publishLb(rec) {
       if (!rec || !accId) return false;
-      const body = Object.assign({}, rec, { id: accId, online: true, at: Date.now() });
+      const now = Date.now();
+      const body = Object.assign({}, rec, { id: accId, online: true, lastSeen: now, at: now });
+      lastLb = body;
       knowBoard(body);
       return publish(topic.lb(accId), body, { retain: true });
     },
+    /** 내 순위 기록의 최근 접속 시각만 갱신(관리자 콘솔의 「N분 전」 표시용) */
+    refreshLbSeen,
     /** 내 기록 지우기(로그아웃 등) */
     clearLb() {
       if (!accId) return false;
@@ -502,6 +523,7 @@
         try { client.publish(topic.lb(accId), '', { qos: 0, retain: true }); ok = true; } catch (e) { /* ignore */ }
       }
       dropBoard(accId);
+      lastLb = null;
       return ok;
     },
     boardList: listBoard,
