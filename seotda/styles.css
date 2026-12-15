@@ -3797,7 +3797,7 @@ body[data-screen="scGame"] .verchip{display:none}
 .gz-top{display:flex;align-items:center;gap:9px}
 .gz-ic{
   width:40px;height:40px;flex:0 0 auto;border-radius:12px;display:grid;place-items:center;
-  font-size:19px;line-height:1;overflow:hidden;
+  font-size:19px;line-height:1.35;
   background:rgba(0,0,0,.3);border:1px solid rgba(255,255,255,.14);
 }
 .gzcard.gold .gz-ic{box-shadow:0 0 14px rgba(255,200,110,.28)}
