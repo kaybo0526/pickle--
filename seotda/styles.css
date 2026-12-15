@@ -4727,7 +4727,7 @@ body[data-screen="scGame"] .emotefab{display:inline-flex}
   border:1px solid rgba(120,210,255,.28);
 }
 .ev-clock{font-size:34px;font-weight:900;letter-spacing:-.02em;color:#e8f7ff;font-variant-numeric:tabular-nums;line-height:1.1}
-.ev-clock.hidden{color:rgba(232,247,255,.35);letter-spacing:.16em}
+.ev-clock.hidden{color:rgba(232,247,255,.42);letter-spacing:.06em;font-size:28px}
 .ev-clock small{font-size:13px;font-weight:800;color:#9ec6da;margin-left:2px}
 .ev-stage .ev-sub{font-size:10.5px;color:#9db4a7;text-align:center;line-height:1.4}
 .ev-res{font-size:12px;font-weight:900;text-align:center;line-height:1.45}

@@ -4000,6 +4000,15 @@
     return n;
   }
 
+  /** a210 — 떠 있는 말풍선들의 자리를 다시 계산(안내 상자가 닫힌 뒤 등) */
+  function reflowEmotes() {
+    const layer = $('#emoteLayer');
+    if (!layer) return;
+    [...layer.querySelectorAll('.em-bubble')].forEach((el) => {
+      if (el.__place) { try { el.__place(); } catch (e) { /* ignore */ } }
+    });
+  }
+
   /**
    * 한 판 기록 — res: 정산 결과 · ctx: { start, chips, mode, boss, handNo }
    *  · 승/패/기권승·연승, 누적 손익, 최대 수익/손실, 최대 판돈, 족보별 승리, 특수패 적중
@@ -7052,20 +7061,28 @@
     el.innerHTML = `<span class="em-nm">${escapeHTML(sender)}</span>${emoteFaceHTML(it, 'bub')}${it.img ? '' : `<b>${escapeHTML(it.text || '')}</b>`}`;
     host.appendChild(el);
     if (layer) {
-      const fr = felt.getBoundingClientRect();
-      const tr = target ? target.getBoundingClientRect() : null;
-      const w = el.offsetWidth || 96;
-      const h = el.offsetHeight || 60;
-      const ax = tr && tr.width ? tr.left - fr.left + tr.width / 2 : felt.clientWidth / 2;
-      const ay = tr && tr.height ? tr.top - fr.top + tr.height / 2 : felt.clientHeight / 2;
-      const slot = emoteSlot(felt, w, h, ax, ay);
-      el.style.setProperty('--ex', Math.round(slot.x) + 'px');
-      el.style.setProperty('--ey', Math.round(slot.y) + 'px');
-      /* 꼬리는 보낸 사람 자리 쪽을 가리킨다 */
-      const dx = clamp(ax - slot.x, -(w / 2 - 16), w / 2 - 16);
-      el.style.setProperty('--emax', Math.round(dx) + 'px');
-      el.classList.toggle('tail-up', ay < slot.y);
-      el.classList.toggle('tail-down', ay >= slot.y);
+      /* a210 — 자리 계산을 두 번 한다. 말풍선이 표·좌석 배치가 끝나기 전에 뜨면
+         엉뚱한 자리에 걸리기 때문에, 한 프레임 뒤에 한 번 더 잡아 준다. */
+      const place = () => {
+        if (!el.parentNode) return;
+        const fr = felt.getBoundingClientRect();
+        const tr = target ? target.getBoundingClientRect() : null;
+        const w = el.offsetWidth || 96;
+        const h = el.offsetHeight || 60;
+        const ax = tr && tr.width ? tr.left - fr.left + tr.width / 2 : felt.clientWidth / 2;
+        const ay = tr && tr.height ? tr.top - fr.top + tr.height / 2 : felt.clientHeight / 2;
+        const slot = emoteSlot(felt, w, h, ax, ay);
+        el.style.setProperty('--ex', Math.round(slot.x) + 'px');
+        el.style.setProperty('--ey', Math.round(slot.y) + 'px');
+        /* 꼬리는 보낸 사람 자리 쪽을 가리킨다 */
+        const dx = clamp(ax - slot.x, -(w / 2 - 16), w / 2 - 16);
+        el.style.setProperty('--emax', Math.round(dx) + 'px');
+        el.classList.toggle('tail-up', ay < slot.y);
+        el.classList.toggle('tail-down', ay >= slot.y);
+      };
+      place();
+      el.__place = place;
+      setTimeout(place, 240);
     } else if (felt) {
       /* 옛 방식(레이어가 없을 때) — 위/아래 중 넓은 쪽 */
       const sr = target.getBoundingClientRect();
@@ -8442,6 +8459,8 @@
     const f = $('#felt');
     if (f) f.classList.remove('checking');
     $('#checkOverlay').hidden = true;
+    /* 안내 상자가 걷히면 말풍선 자리를 다시 잡는다 */
+    setTimeout(reflowEmotes, 60);
   }
 
   /* ---------------------------------------------------------
@@ -8510,6 +8529,8 @@
   function hideChoice() {
     const el = $('#choiceOverlay');
     if (el) el.hidden = true;
+    /* a210 — 카드 선택 상자가 걷히면 떠 있던 말풍선을 빈 자리로 다시 옮긴다 */
+    setTimeout(reflowEmotes, 60);
   }
 
   /* ---------------------------------------------------------
@@ -14091,7 +14112,7 @@
       const el2 = (now - EVT.t0) / 1000;
       if (el2 >= 3) EVT.hide = true;           /* 3초가 지나면 숫자를 가린다 — 감으로 맞춰야 한다 */
       if (el) {
-        if (EVT.hide) { el.classList.add('hidden'); el.innerHTML = '● ●.<small>●●</small>'; }
+        if (EVT.hide) { el.classList.add('hidden'); el.innerHTML = '??.<small>??</small>'; }
         else { el.classList.remove('hidden'); el.innerHTML = `${el2.toFixed(2)}<small>초</small>`; }
       }
       if (el2 > 30) { evTimerStop(ev); return; }
@@ -14201,13 +14222,12 @@
     if (ev.kind === 'timer') {
       const running = EVT.on && EVT.id === ev.id;
       inner = `<div class="ev-stage">
-        <div class="ev-clock${running && EVT.hide ? ' hidden' : ''}" id="evClock">${running ? (EVT.hide ? '● ●.<small>●●</small>' : '0.00<small>초</small>') : ev.target.toFixed(2) + '<small>초</small>'}</div>
+        <div class="ev-clock${running && EVT.hide ? ' hidden' : ''}" id="evClock">${running ? (EVT.hide ? '??.<small>??</small>' : '0.00<small>초</small>') : ev.target.toFixed(2) + '<small>초</small>'}</div>
         <span class="ev-sub">${running ? '숫자가 가려졌습니다 — 감으로 멈춰 보세요!' : `시작하고 ${ev.target.toFixed(2)}초에 정확히 멈추면 성공 · 오차 ±${ev.tol.toFixed(2)}초`}</span>
         <div class="ev-foot">
           ${running
             ? '<button class="ev-btn" type="button" data-evstop="1">⏹ 지금 멈추기</button>'
             : `<button class="ev-btn" type="button" data-evstart="${ev.id}" ${done ? 'disabled' : ''}>▶ 도전 시작</button>`}
-          <button class="ev-btn ghost" type="button" data-evticket="${ev.id}">🎁 무료권 쓰기</button>
         </div></div>`;
     } else if (ev.kind === 'rps') {
       inner = `<div class="ev-rps">
@@ -14333,7 +14353,7 @@
         const t = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
         const sec = Math.max(0, (t - EVT.t0) / 1000);
         el.classList.toggle('hidden', sec >= 3);
-        el.innerHTML = sec >= 3 ? '● ●.<small>●●</small>' : `${sec.toFixed(2)}<small>초</small>`;
+        el.innerHTML = sec >= 3 ? '??.<small>??</small>' : `${sec.toFixed(2)}<small>초</small>`;
       }
     }
   }
