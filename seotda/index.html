@@ -12,12 +12,12 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="섯다">
 <meta name="application-name" content="섯다">
-<link rel="manifest" href="manifest.webmanifest?v=20261215s7">
-<link rel="apple-touch-icon" sizes="180x180" href="icons/icon-180.png?v=20261215s7">
-<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png?v=20261215s7">
-<link rel="icon" type="image/png" sizes="512x512" href="icons/icon-512.png?v=20261215s7">
+<link rel="manifest" href="manifest.webmanifest?v=20261216a1">
+<link rel="apple-touch-icon" sizes="180x180" href="icons/icon-180.png?v=20261216a1">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png?v=20261216a1">
+<link rel="icon" type="image/png" sizes="512x512" href="icons/icon-512.png?v=20261216a1">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2312240f'/%3E%3Ctext x='32' y='45' font-size='32' font-weight='900' text-anchor='middle' fill='%23e9c877' font-family='serif'%3E%E7%87%BB%3C/text%3E%3C/svg%3E">
-<link rel="stylesheet" href="styles.css?v=20261215s7">
+<link rel="stylesheet" href="styles.css?v=20261216a1">
 </head>
 <body>
 <!-- 서버 공지 · 점검 띠 (모든 화면 공통) -->
@@ -30,7 +30,7 @@
   <span class="sb-ico">🛠️</span>
   <span class="sb-txt" id="sysMaintText"></span>
 </div>
-<span class="verchip" id="verChip" aria-label="섯다 버전">v2.6.0</span>
+<span class="verchip" id="verChip" aria-label="섯다 버전">v2.7.0</span>
 <div id="app">
 
   <!-- ================= 계정 (로그인 · 새 계정) ================= -->
@@ -121,7 +121,7 @@
         <button class="btn charge bankout" id="btnBankOut" type="button" hidden>통장에서 출금해 오기</button>
       </section>
 
-      <section class="modes">
+      <section class="modes" id="homeModes">
         <button class="modecard m-online" id="btnOnline" type="button">
           <span class="mc-tag">멀티</span>
           <span class="mc-cards" aria-hidden="true"></span>
@@ -149,6 +149,17 @@
           <b>업적</b>
           <small>4개 챕터 <i id="homeAchPct">0%</i> · 장식 해금</small>
         </button>
+      </section>
+
+      <!-- 🛠️ 관리자 콘솔 — 관리자 모드일 때 홈 메인 자체가 운영 화면이 된다 -->
+      <section class="home-admin" id="homeAdmin" hidden>
+        <div class="ha-head">
+          <span class="ha-tag">🛠️ 관리자 콘솔</span>
+          <span class="ha-note">관리자 계정은 게임에 참가하지 않습니다 · 관전과 운영만</span>
+          <button class="btn ghost xs" id="haAch" type="button">🏆 업적 보기</button>
+          <button class="btn ghost xs" id="haLive" type="button">👥 실시간 접속자</button>
+        </div>
+        <div class="adm-body" id="adminBody"></div>
       </section>
 
       <section class="rankboard">
@@ -794,17 +805,7 @@
   <p class="gfx-tap" id="gfxTap" hidden>화면을 눌러 닫기</p>
 </div>
 
-<!-- 🛠️ 관리자 콘솔 — 공지·점검 · 라이브 설정 · 쿠폰 · 방/유저 관리 -->
-<div class="modal" id="modalAdmin" hidden>
-  <div class="sheet wide admsheet" role="dialog" aria-modal="true" aria-labelledby="adminTitle">
-    <div class="sheet-head">
-      <h2 id="adminTitle">🛠️ 관리자 콘솔</h2>
-      <span class="st-nick">실시간 운영</span>
-      <button class="xbtn" data-close="modalAdmin" type="button" aria-label="닫기">✕</button>
-    </div>
-    <div class="sheet-body adm-body" id="adminBody"></div>
-  </div>
-</div>
+<!-- 🛠️ 관리자 콘솔은 홈 메인(#homeAdmin)에 바로 펼쳐진다 — 별도 모달을 두지 않는다 -->
 
 <!-- 🛠️ 방 안 관리자 패널 — 관전 중인 관리자가 방을 손본다 -->
 <div class="modal" id="modalAdmRoom" hidden>
@@ -818,11 +819,11 @@
   </div>
 </div>
 
-<script src="mqtt.min.js?v=20261215s7"></script>
-<script src="accounts.js?v=20261215s7"></script>
-<script src="cards.js?v=20261215s7"></script>
-<script src="engine.js?v=20261215s7"></script>
-<script src="net.js?v=20261215s7"></script>
-<script src="app.js?v=20261215s7"></script>
+<script src="mqtt.min.js?v=20261216a1"></script>
+<script src="accounts.js?v=20261216a1"></script>
+<script src="cards.js?v=20261216a1"></script>
+<script src="engine.js?v=20261216a1"></script>
+<script src="net.js?v=20261216a1"></script>
+<script src="app.js?v=20261216a1"></script>
 </body>
 </html>

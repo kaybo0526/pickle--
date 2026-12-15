@@ -403,7 +403,7 @@
     aiLevel: 'auto', bossOpen: true,
     coupons: [],
     /* a44 — 운영 이벤트: 상점 할인·개별 가격·특가·잠금 · 업적 보상 배율 · 상점 배너 문구 */
-    shop: { off: 0, lock: false, prices: {}, promo: { id: '', price: 0 } },
+    shop: { off: 0, lock: false, prices: {}, gemPrices: {}, promo: { id: '', price: 0 } },
     /* a45 — 🎁 상자 뽑기 할인율 */
     gacha: { off: 0 },
     achMult: 1,
@@ -416,7 +416,7 @@
 
   /** 상점 운영 값 — 알 수 없는 값은 기본값으로 돌린다 */
   function normShopCfg(raw, base) {
-    const b = Object.assign({ off: 0, lock: false, prices: {}, promo: { id: '', price: 0 } }, base || {});
+    const b = Object.assign({ off: 0, lock: false, prices: {}, gemPrices: {}, promo: { id: '', price: 0 } }, base || {});
     if (!raw || typeof raw !== 'object') return b;
     if ('off' in raw) b.off = clamp(Math.round(Number(raw.off) || 0), 0, 95);
     if ('lock' in raw) b.lock = !!raw.lock;
@@ -429,6 +429,16 @@
         if (Number.isFinite(v) && v >= 0) out[k] = Math.min(1000000000, v);
       });
       b.prices = out;
+    }
+    if ('gemPrices' in raw) {
+      const out = {};
+      const src = raw.gemPrices && typeof raw.gemPrices === 'object' ? raw.gemPrices : {};
+      Object.keys(src).slice(0, 200).forEach((k) => {
+        if (!k || k.length > 16) return;
+        const v = Math.round(Number(src[k]));
+        if (Number.isFinite(v) && v > 0) out[k] = Math.min(1000000, v);
+      });
+      b.gemPrices = out;
     }
     if ('promo' in raw) {
       const p = raw.promo && typeof raw.promo === 'object' ? raw.promo : {};
@@ -510,7 +520,8 @@
   /** 다른 기기에서 설정이 바뀌었을 때 콘솔이 열려 있으면 안내만 갱신한다 (입력 중인 값을 덮지 않는다) */
   function refreshAdminRemote(kind) {
     const box = $('#adminBody');
-    if (!box || $('#modalAdmin').hidden) return;
+    const host = $('#homeAdmin');
+    if (!box || !host || host.hidden) return;
     const st = $('#admRemote');
     if (st) {
       st.textContent = (kind === 'notice' ? '서버 공지·점검' : '서버 설정') + '이(가) 다른 곳에서 갱신되었습니다 (' + new Date().toLocaleTimeString('ko-KR') + ')';
@@ -644,13 +655,37 @@
   /* ---------------------------------------------------------
      🛠️ 관리자 콘솔 — 코드 수정 없이 바로 서버를 돌린다
      --------------------------------------------------------- */
+  /* a46 — 관리자는 게임을 못 뛰므로 관리 탭(콘솔)을 홈 메인으로 끌어냈다.
+     콘솔은 모달이 아니라 홈 본문(#homeAdmin) 안에 바로 펼쳐지고,
+     헤더의 「🛠️ 관리」는 그 칸으로 내려가며 새로 고치는 역할만 한다. */
   function openAdminConsole() {
     if (!adminActive()) { toast('관리자 모드에서만 열 수 있습니다', true); return; }
+    if (screen !== 'scHome') { try { go('scHome'); } catch (e) { /* ignore */ } }
+    const host = $('#homeAdmin');
+    if (host) host.hidden = false;
     renderAdminConsole();
-    openModal('modalAdmin');
     if (!Net.connected) Net.connect();
     renderAdmRooms();
     renderAdmUsers();
+    syncAdminHome();
+    if (host) { try { host.scrollIntoView({ block: 'start', behavior: 'smooth' }); } catch (e) { /* ignore */ } }
+  }
+
+  /** 관리자 모드일 때 홈 메인을 콘솔 화면으로 — 일반 유저에게는 아무 흔적도 없다 */
+  function syncAdminHome() {
+    const adm = adminActive();
+    const host = $('#homeAdmin');
+    const sc = $('#scHome');
+    const modes = $('#homeModes');
+    if (sc) sc.classList.toggle('admhome', adm);
+    if (modes) modes.classList.toggle('admmodes', adm);
+    if (host) host.hidden = !adm;
+    const body = $('#adminBody');
+    if (adm) {
+      if (body && !body.querySelector('.adm-card')) renderAdminConsole();
+    } else if (body && body.innerHTML) {
+      body.innerHTML = '';
+    }
   }
 
   function renderAdminConsole() {
@@ -660,8 +695,16 @@
       <p class="adm-lead">관리자 계정은 게임에 <b>참가하지 않고</b> 관전·운영만 합니다. 여기서 바꾼 값은 <b>접속 중인 모든 화면</b>에 즉시 적용되고, 서버(retained)에 남아 새로 들어온 사람에게도 그대로 적용됩니다.</p>
       <div class="adm-live" id="admStatus"></div>
       <p class="adm-remote" id="admRemote" hidden></p>
+      <nav class="adm-nav" id="admNav" aria-label="관리자 콘솔 바로가기">
+        <button type="button" data-adm="sec" data-sec="admCardNotice">📢 공지·점검</button>
+        <button type="button" data-adm="sec" data-sec="admCardLive">⚙️ 라이브 설정</button>
+        <button type="button" data-adm="sec" data-sec="admShopCard">🛒 상점·이벤트</button>
+        <button type="button" data-adm="sec" data-sec="admCardCoupon">🎟️ 쿠폰</button>
+        <button type="button" data-adm="sec" data-sec="admCardRooms">🚪 열린 방</button>
+        <button type="button" data-adm="sec" data-sec="admCardUsers">💎 유저 관리</button>
+      </nav>
 
-      <section class="adm-card">
+      <section class="adm-card" id="admCardNotice">
         <h3>📢 공지 · 점검</h3>
         <div class="adm-row">
           <input id="admNoticeIn" class="adm-in grow" maxlength="120" placeholder="모든 화면 위에 띄울 공지 (예: 오늘 21시 점검)">
@@ -683,7 +726,7 @@
         <p class="adm-now" id="admNoticeNow"></p>
       </section>
 
-      <section class="adm-card">
+      <section class="adm-card" id="admCardLive">
         <h3>⚙️ 라이브 설정 <small>모든 유저에게 즉시 적용</small></h3>
         <div class="adm-grid">
           <label class="adm-f"><span>턴 제한 시간 <b id="admTurnOut">10초</b></span>
@@ -757,6 +800,9 @@
             <option value="bd">배경</option><option value="fr">테두리</option><option value="ti">칭호</option><option value="em">이모티콘</option>
           </select>
           <select id="admPriceItem" class="adm-in grow"></select>
+          <select id="admPriceCur" class="adm-in" title="가격을 매길 재화">
+            <option value="chips">🪙 쩐</option><option value="gem">💎 보석</option>
+          </select>
           <input id="admPriceVal" class="adm-in num" type="number" min="0" step="1000" placeholder="가격">
           <button class="btn primary sm" type="button" data-adm="priceSet">가격 지정</button>
           <button class="btn ghost sm" type="button" data-adm="priceClear">기본가 복원</button>
@@ -768,9 +814,10 @@
           <button class="btn ghost sm" type="button" data-adm="promoClear">특가 해제</button>
         </div>
         <p class="adm-hint">지정가 → 특가 → 전체 할인 순서로 계산됩니다. 할인 중에는 상점에 원가 취소선과 <b>N% OFF</b> 배지가 함께 뜨고, 결제되는 금액도 할인가입니다.</p>
+        <p class="adm-hint">🔒 비밀 사진 임티(<b>es1~es10</b>)도 이 목록에서 가격을 조종합니다 — 이모티콘을 고르고 <b>🪙 쩐</b> 또는 <b>💎 보석</b>으로 값을 넣으면 상점에 바로 반영됩니다. 보석 값을 매기면 그 상품은 보석으로 결제됩니다.</p>
       </section>
 
-      <section class="adm-card">
+      <section class="adm-card" id="admCardCoupon">
         <h3>🎟️ 즉석 이벤트 쿠폰</h3>
         <div class="adm-row">
           <input id="admCpCode" class="adm-in code" maxlength="20" placeholder="쿠폰 코드 (예: EVENT50K)">
@@ -780,13 +827,13 @@
         <ul class="adm-list" id="admCoupons"></ul>
       </section>
 
-      <section class="adm-card">
+      <section class="adm-card" id="admCardRooms">
         <h3>🚪 열린 방 <small>강제 폭파 · 관리자 관전</small></h3>
         <ul class="adm-list" id="admRooms"></ul>
         <div class="adm-row"><button class="btn ghost sm" type="button" data-adm="roomRefresh">방 목록 새로고침</button></div>
       </section>
 
-      <section class="adm-card">
+      <section class="adm-card" id="admCardUsers">
         <h3>💎 유저 관리 <small>보너스 쩐·보석 · 순위표 숨김</small></h3>
         <div class="adm-row">
           <select id="admUserSel" class="adm-in grow"></select>
@@ -835,6 +882,10 @@
     });
     EMOTES.filter((e) => e.tier === 'paid').forEach((it) => {
       out.push({ kind: 'em', id: it.id, name: it.text, price: listPriceOf(it) });
+    });
+    /* a46 — 🔒 비밀 임티도 관리자가 가격을 조종한다 (코드 전에도 목록에 보인다) */
+    EMOTES.filter((e) => e.tier === 'secret').forEach((it) => {
+      out.push({ kind: 'em', id: it.id, name: `🔒 ${it.text}`, price: listPriceOf(it), secret: true });
     });
     return out;
   }
@@ -896,12 +947,14 @@
       const pr = cfg.promo;
       const prIt = pr.id ? shopCatalog().find((x) => x.id === pr.id) : null;
       const ovN = Object.keys(cfg.prices || {}).length;
+      const gOvN = Object.keys(cfg.gemPrices || {}).length;
       now.innerHTML = [
         off ? `<b>전체 ${off}% 할인</b>` : '할인 없음',
         `업적 보상 <b>${achBoost()}배</b>`,
         gzOff ? `상자 <b>${gzOff}% 할인</b>` : '상자 할인 없음',
         cfg.lock ? '<b>상점 잠금</b>' : '상점 열림',
         ovN ? `개별 가격 <b>${ovN}</b>개` : '개별 가격 없음',
+        gOvN ? `💎 지정가 <b>${gOvN}</b>개` : '💎 지정가 없음',
         prIt ? `특가 <b>${escapeHTML(prIt.name)}</b> ${fmt(pr.price)}쩐` : '특가 없음',
         SYS.promoMsg ? `배너 “${escapeHTML(SYS.promoMsg)}”` : '배너 없음',
       ].join(' · ');
@@ -1083,6 +1136,13 @@
     const b = e.target.closest('[data-adm]');
     if (!b || b.disabled) return;
     const act = b.dataset.adm;
+    if (act === 'sec') {
+      /* 콘솔이 홈 메인에 길게 펼쳐지므로 바로가기 탭은 그 칸으로 스크롤한다 */
+      const target = document.getElementById(b.dataset.sec || '');
+      if (target) { try { target.scrollIntoView({ block: 'start', behavior: 'smooth' }); } catch (e) { target.scrollIntoView(); } }
+      $$('#admNav button').forEach((x) => x.classList.toggle('on', x === b));
+      return;
+    }
     if (act === 'noticeOn') {
       const v = ($('#admNoticeIn') || {}).value || '';
       if (!String(v).trim()) { toast('공지 문구를 입력해 주세요', true); return; }
@@ -1168,13 +1228,25 @@
     }
     if (act === 'priceSet') {
       const id = ($('#admPriceItem') || {}).value || '';
+      const cur = ($('#admPriceCur') || {}).value === 'gem' ? 'gem' : 'chips';
       const val = Math.round(Number((($('#admPriceVal') || {}).value) || 0));
       if (!id) { toast('상품을 고르지 못했습니다', true); return; }
       if (!(val >= 0)) { toast('가격을 입력해 주세요', true); return; }
+      const it = shopCatalog().find((x) => x.id === id);
+      /* a46 — 💎 보석 지정가는 따로 둔다(상품에 보석 값이 없으면 새로 매긴다) */
+      if (cur === 'gem') {
+        const gemPrices = Object.assign({}, shopCfg().gemPrices || {});
+        if (val > 0) gemPrices[id] = clamp(val, 1, 1000000);
+        else delete gemPrices[id];
+        publishLiveConfig({ shop: Object.assign({}, shopCfg(), { gemPrices }) });
+        if ($('#admPriceVal')) $('#admPriceVal').value = '';
+        renderAdmShop();
+        toast(val > 0 ? `‘${it ? it.name : id}’ 💎 가격을 ${fmt(val)}으로 지정했습니다` : `‘${it ? it.name : id}’ 💎 지정가를 지웠습니다`);
+        return;
+      }
       const prices = Object.assign({}, shopCfg().prices || {});
       prices[id] = clamp(val, 0, 1000000000);
       publishLiveConfig({ shop: Object.assign({}, shopCfg(), { prices }) });
-      const it = shopCatalog().find((x) => x.id === id);
       if ($('#admPriceVal')) $('#admPriceVal').value = '';
       renderAdmShop();
       toast(`‘${it ? it.name : id}’ 가격을 ${fmt(val)}쩐으로 지정했습니다`);
@@ -1185,7 +1257,9 @@
       if (!id) { toast('상품을 고르지 못했습니다', true); return; }
       const prices = Object.assign({}, shopCfg().prices || {});
       delete prices[id];
-      publishLiveConfig({ shop: Object.assign({}, shopCfg(), { prices }) });
+      const gemPrices = Object.assign({}, shopCfg().gemPrices || {});
+      delete gemPrices[id];
+      publishLiveConfig({ shop: Object.assign({}, shopCfg(), { prices, gemPrices }) });
       renderAdmShop();
       toast('기본 가격으로 돌렸습니다');
       return;
@@ -1236,7 +1310,6 @@
       const room = (Net.roomList() || []).find((r) => r.id === id) || (allRooms || []).find((r) => r.id === id);
       if (!room) { toast('방이 이미 닫혔습니다', true); renderAdmRooms(); return; }
       if (room.locked) { toast('비밀번호 방은 관리자 관전을 바로 할 수 없습니다', true); return; }
-      closeModal('modalAdmin');
       requestSpec(room, '');
       return;
     }
@@ -2110,7 +2183,7 @@
         toast(r.err, true);
         return;
       }
-      toast('관리자 모드 ON — 홈 위쪽 「🛠️ 관리」 버튼으로 콘솔을 엽니다');
+      toast('관리자 모드 ON — 홈 메인에 관리자 콘솔이 바로 펼쳐집니다');
       openAccountModal();
     };
     if (admIn) admIn.addEventListener('keydown', (e) => { if (e.key === 'Enter' && admGo) admGo.click(); });
@@ -2179,6 +2252,8 @@
     renderBossCard();
     renderAchCard();
     renderSysBars();
+    /* 관리자면 홈 메인 자체가 관리자 콘솔로 바뀐다 (일반 유저는 그대로) */
+    syncAdminHome();
   }
 
   /* ---- 쿠폰 코드 — 1회용, 대소문자·공백 구분 없이 입력 가능. 홈 상단 '쿠폰함' 모달에서 넣는다 ---- */
@@ -2243,7 +2318,7 @@
       if (r.err) { show(r.err, true); toast(r.err, true); return; }
       if (inp) inp.value = '';
       show(r.already ? '이미 관리자 모드입니다' : '관리자 인증 완료 · 관리자 모드가 켜졌습니다', false);
-      toast(r.already ? '이미 관리자 모드입니다' : '관리자 모드 ON · 홈의 「🛠️ 관리」로 콘솔을 엽니다');
+      toast(r.already ? '이미 관리자 모드입니다' : '관리자 모드 ON · 홈 메인에 관리자 콘솔이 펼쳐집니다');
       couponFlash();
       if (!W.muted && !r.already) sfx.win();
       return;
@@ -2255,8 +2330,8 @@
       if (em && em.ok) {
         if (inp) inp.value = '';
         const fresh = em.fresh || 0;
-        show(fresh ? `코드 확인 · 비밀 이모티콘 ${fresh}종이 열렸습니다 · 꾸미기 › 이모티콘` : '이미 열린 코드입니다 · 꾸미기 › 이모티콘에서 확인하세요', false);
-        toast(fresh ? `비밀 이모티콘 ${fresh}종 해금!` : '이미 해금된 코드입니다');
+        show(fresh ? `코드 확인 · 비밀 상점이 열렸습니다 · 꾸미기 › 이모티콘에서 구매` : '이미 열린 코드입니다 · 꾸미기 › 이모티콘에서 확인하세요', false);
+        toast(fresh ? `🔒 비밀 상점 개방 — 사진 임티 ${fresh}종이 드러났습니다` : '이미 해금된 코드입니다');
         couponFlash();
         if (!W.muted && fresh) sfx.win();
         return;
@@ -5333,6 +5408,8 @@
     const ownedPaid = paid.filter((e) => cosOwned(e.id)).length;
     const ownedGem = gemPaid.filter((e) => cosOwned(e.id)).length;
     const ownedBox = boxList.filter((e) => cosOwned(e.id)).length;
+    const ownedSecret = secret.filter((e) => cosOwned(e.id)).length;
+    const secretLeft = secret.length - ownedSecret;
     const sale = shopOffPct() ? `<em class="cos-sale">전체 ${shopOffPct()}% 할인</em>` : '';
     return `
       <div class="cos-sec" id="cosSecEm">
@@ -5352,9 +5429,11 @@
         <div class="cos-grid em-grid">${boxList.map((it) => emoteShopCellHTML(it, cosOwned(it.id))).join('')}</div>
         <p class="cos-hint">상자 한정 <b>${ownedBox}</b>/${boxList.length} 모음 · <b>🎁 상자 뽑기</b>에서 낮은 확률로 나옵니다</p>
       </div>
-      ${secret.length ? `<div class="cos-sec secret-sec">
-        <h3>비밀 이모티콘 <span>이 계정에만 드러난 ${secret.length}종</span></h3>
-        <div class="cos-grid em-grid">${secret.map((it) => emoteShopCellHTML(it, true)).join('')}</div>
+      ${secret.length ? `<div class="cos-sec secret-sec" id="cosSecEmSecret">
+        <h3>🔒 비밀 상점 <span>코드로만 열리는 ${secret.length}종 · 아주 비쌉니다</span>${sale}</h3>
+        <div class="cos-grid em-grid">${secret.map((it) => emoteShopCellHTML(it, cosOwned(it.id))).join('')}</div>
+        <p class="cos-hint">코드로 드러난 사진 임티는 <b>여기서 값을 치러야</b> 내가 쓸 수 있습니다 · 보유 <b>${ownedSecret}</b>/${secret.length}${secretLeft ? ` · 남은 ${secretLeft}종` : ' · 전종 수집!'}</p>
+        <p class="cos-hint">가격·할인은 관리자 콘솔 <b>🛒 상점 · 이벤트</b>에서 조종합니다.</p>
       </div>` : ''}`;
   }
 
@@ -5592,7 +5671,7 @@
         toast(r.err, true);
         return;
       }
-      toast('관리자 모드 ON — 홈 오른쪽 위 「🛠️ 관리」로 콘솔을 엽니다');
+      toast('관리자 모드 ON — 홈 메인에 관리자 콘솔이 펼쳐집니다');
       renderCos();
     };
     if (go) go.onclick = tryCode;
@@ -5616,8 +5695,9 @@
      ---------------------------------------------------------
      · 기본: 처음부터 누구나
      · 사는 임티: 꾸미기 상점 「이모티콘」에서 쩐으로 사면 영구 소장(W.cosOwned)
-     · 비밀 임티: 쿠폰함에 은밀한 코드(SHA-256 검증)를 넣어야만 열린다
+     · 비밀 임티: 쿠폰함에 은밀한 코드(SHA-256 검증)를 넣으면 「🔒 비밀 상점」이 열린다
        — 열리기 전에는 상점·팔레트·개수 어디에도 잠금 표시조차 없다(완전 비노출)
+       — 열린 뒤에도 공짜가 아니라 아주 비싼 값에 팔린다(관리자가 가격·할인을 조종)
      ========================================================= */
   const EMOTES = [
     /* ── 기본 (무료 · 6종) ── */
@@ -5643,11 +5723,30 @@
     { id: 'be2', tier: 'paid', box: true, rarity: 'advanced', e: '💚', text: '초록불', tone: 'mint' },
     { id: 'be3', tier: 'paid', box: true, rarity: 'rare', e: '🔮', text: '대박 예감', tone: 'violet' },
     { id: 'be4', tier: 'paid', box: true, rarity: 'legend', e: '👑', text: '전설 등장', tone: 'legend' },
-    /* ── 비밀 임티 (코드로만 열린다 · 이미지는 assets/emotes/ 에 넣으면 그대로 쓰인다) ── */
-    { id: 'es1', tier: 'secret', secret: true, img: 'assets/emotes/secret-1.png', e: '🥒', text: '피클 한 수', tone: 'secret' },
-    { id: 'es2', tier: 'secret', secret: true, img: 'assets/emotes/secret-2.png', e: '🍀', text: '너만 아는 비밀', tone: 'secret' },
+    /* ── 비밀 임티 10종 (a46)
+       · 코드를 넣기 전에는 상점·팔레트·개수 어디에도 흔적이 없다(완전 비노출)
+       · 코드로 드러나면 「🔒 비밀 상점」에 아주 비싼 값으로 등장하고, 사야 내가 쓸 수 있다
+       · 가격은 관리자 콘솔의 개별 지정가·특가·전체 할인·💎 지정가로 조종한다 */
+    { id: 'es1', tier: 'secret', secret: true, img: 'assets/emotes/es1.jpg', e: '🤔', text: '고민되네', tone: 'secret', price: 30000000 },
+    { id: 'es2', tier: 'secret', secret: true, img: 'assets/emotes/es2.jpg', e: '🙅', text: '안해', tone: 'secret', price: 35000000 },
+    { id: 'es3', tier: 'secret', secret: true, img: 'assets/emotes/es3.jpg', e: '😏', text: '나이쨔', tone: 'secret', price: 40000000 },
+    { id: 'es4', tier: 'secret', secret: true, img: 'assets/emotes/es4.jpg', e: '😒', text: '(언짢)', tone: 'secret', price: 45000000 },
+    { id: 'es5', tier: 'secret', secret: true, img: 'assets/emotes/es5.jpg', e: '😋', text: '우마이', tone: 'secret', price: 50000000 },
+    { id: 'es6', tier: 'secret', secret: true, img: 'assets/emotes/es6.jpg', e: '👌', text: '이거지', tone: 'secret', price: 55000000 },
+    { id: 'es7', tier: 'secret', secret: true, img: 'assets/emotes/es7.jpg', e: '😤', text: '(화남)', tone: 'secret', price: 60000000 },
+    { id: 'es8', tier: 'secret', secret: true, img: 'assets/emotes/es8.jpg', e: '🥁', text: '(두두등장)', tone: 'secret', price: 70000000 },
+    { id: 'es9', tier: 'secret', secret: true, img: 'assets/emotes/es9.jpg', e: '👀', text: '(불구경)', tone: 'secret', price: 85000000 },
+    { id: 'es10', tier: 'secret', secret: true, img: 'assets/emotes/es10.jpg', e: '🧠', text: '(기억삭제)', tone: 'secret', price: 100000000 },
   ];
   const EMOTE_BY_ID = EMOTES.reduce((o, e) => { o[e.id] = e; return o; }, {});
+  /* a46 — 예전에 비밀 코드를 넣어 둔 계정은 새로 늘어난 비밀 임티까지 그대로 드러나게 이어 준다 */
+  (function migrateSecretEmotes() {
+    if (!Array.isArray(W.secretEmotes) || !W.secretEmotes.length) return;
+    const fresh = EMOTES.filter((e) => e.tier === 'secret' && W.secretEmotes.indexOf(e.id) < 0);
+    if (!fresh.length) return;
+    fresh.forEach((e) => W.secretEmotes.push(e.id));
+    try { saveWallet(); } catch (e) { /* ignore */ }
+  })();
   /* 비밀 코드는 평문으로 두지 않는다 — SHA-256 해시로만 비교한다.
      코드를 바꾸려면 아래 배열의 해시를 새 코드의 SHA-256(대문자·공백/ - _ 제거 후)으로 갈아 넣으면 된다. */
   const SECRET_EMOTE_HASHES = [
@@ -5668,17 +5767,20 @@
   const achBoost = () => clamp(Math.round((Number(SYS.achMult) || 1) * 10) / 10, 1, 5);
   /** 상품의 원가(카탈로그 가격) */
   function listPriceOf(it) { return Math.max(0, Math.round(Number(it && it.price) || 0)); }
-  /* a45 — 💎 보석 가격(꾸미기 전용 재화) — 상자 한정 상품은 살 수 없다 */
+  /** 상품의 💎 원가(카탈로그 가격) — 상자 한정 상품은 살 수 없다 */
   function gemPriceOf(it) { return Math.max(0, Math.round(Number(it && it.gem) || 0)); }
-  /** 지금 결제되는 보석 가격 — 전체 할인만 적용된다(보석에는 개별 지정가를 두지 않는다) */
+  /** 지금 결제되는 보석 가격 — 개별 💎 지정가가 있으면 그것, 없으면 카탈로그 값에 전체 할인 */
   function shopGemPriceOf(it) {
-    const base = gemPriceOf(it);
+    if (!it) return 0;
+    const cfg = shopCfg();
+    const ov = cfg.gemPrices ? cfg.gemPrices[it.id] : null;
+    const base = ov != null && Number(ov) > 0 ? Math.round(Number(ov)) : gemPriceOf(it);
     if (!base) return 0;
     const off = shopOffPct();
     return off > 0 ? Math.max(1, Math.round((base * (100 - off)) / 100)) : base;
   }
   /** 상점에서 살 수 있는 상품인가 — 쩐이나 보석 중 하나라도 값이 있으면 */
-  function buyable(it) { return !!it && (listPriceOf(it) > 0 || gemPriceOf(it) > 0); }
+  function buyable(it) { return !!it && (listPriceOf(it) > 0 || gemPriceOf(it) > 0 || shopGemPriceOf(it) > 0); }
   /** 지금 실제로 결제되는 가격 — 개별 지정가 → 특가 → 전체 할인 순서 */
   function shopPriceOf(it) {
     const base = listPriceOf(it);
@@ -5709,16 +5811,19 @@
     if (!it) return false;
     if (it.tier === 'basic') return true;
     if (it.tier === 'paid') return cosOwned(it.id);
-    if (it.tier === 'secret') return secretUnlocked(it.id);
+    /* 비밀 임티도 코드로 드러난 뒤 상점에서 사야 내 것이 된다 */
+    if (it.tier === 'secret') return secretUnlocked(it.id) && cosOwned(it.id);
     return false;
   }
   /** 내가 지금 쓸 수 있는 이모티콘 — 비밀은 해금 전이면 목록에 존재조차 하지 않는다 */
   function myEmotes() { return EMOTES.filter(emoteOwned); }
-  /** 해금한 비밀 이모티콘 수 — 해금 전에는 0이라 어디에도 흔적이 없다 */
+  /** 코드로 드러난(상점에 보이는) 비밀 이모티콘 수 — 해금 전에는 0이라 어디에도 흔적이 없다 */
   function secretUnlockedCount() { return EMOTES.filter((e) => e.tier === 'secret' && secretUnlocked(e.id)).length; }
-  /** 팔레트에 보여 줄 탭 — 비밀이 하나도 안 열렸으면 탭 자체가 없다 */
+  /** 산 비밀 이모티콘 수 — 팔레트 「비밀」 탭은 하나라도 사야 생긴다 */
+  function secretOwnedCount() { return EMOTES.filter((e) => e.tier === 'secret' && emoteOwned(e)).length; }
+  /** 팔레트에 보여 줄 탭 — 비밀을 하나도 안 샀으면 탭 자체가 없다 */
   function emoteTabList() {
-    return EMOTE_TIERS.filter((t) => t.k !== 'secret' || secretUnlockedCount() > 0);
+    return EMOTE_TIERS.filter((t) => t.k !== 'secret' || secretOwnedCount() > 0);
   }
 
   /** 비밀 코드 검증 — 맞으면 지금까지 안 열린 비밀 이모티콘을 모두 연다 */
@@ -5744,7 +5849,9 @@
     if (!it) return '';
     const c = cls || '';
     if (it.img) {
-      return `<span class="em-face ${c}"><img src="${escapeHTML(it.img)}" alt="" loading="lazy" onerror="this.parentNode.classList.add('noimg');this.remove()"><i>${escapeHTML(it.e || '🕯️')}</i></span>`;
+      /* 사진 임티는 사진이 주인공 — 칸을 넓히고(photo) 말풍선에서는 바로 띄운다(eager) */
+      const lazy = c.indexOf('bub') >= 0 ? 'eager' : 'lazy';
+      return `<span class="em-face photo ${c}"><img src="${escapeHTML(it.img)}" alt="" loading="${lazy}" decoding="async" onerror="this.parentNode.classList.add('noimg');this.remove()"><i>${escapeHTML(it.e || '🕯️')}</i></span>`;
     }
     return `<span class="em-face ${c}"><i>${escapeHTML(it.e || '🙏')}</i></span>`;
   }
@@ -5754,20 +5861,29 @@
     /* 같은 자리에 이전 말풍선이 떠 있으면 걷어내고 새로 띄운다 */
     [...target.querySelectorAll(':scope > .em-bubble')].forEach((old) => { if (old.parentNode) old.parentNode.removeChild(old); });
     const felt = $('#felt');
+    /* 사진 임티는 크게 뜨는 만큼 조금 더 오래 보여 준다 */
+    const life = it.img ? 3600 : EMOTE_MS;
     const el = document.createElement('div');
-    el.className = 'em-bubble' + (mine ? ' mine' : '') + ' tone-' + (it.tone || 'gold') + (it.tier === 'secret' ? ' secret' : '');
-    el.innerHTML = `${emoteFaceHTML(it, 'bub')}<b>${escapeHTML(it.text || '')}</b><span class="em-nm">${escapeHTML(mine ? '나' : (target.dataset.nick || ''))}</span>`;
-    /* 좌석이 화면 위쪽이면 말풍선을 아래로 — 표 밖으로 잘리지 않게 */
-    let below = false;
+    el.className = 'em-bubble' + (mine ? ' mine' : '') + ' tone-' + (it.tone || 'gold') + (it.tier === 'secret' ? ' secret' : '') + (it.img ? ' photo' : '');
+    /* 사진 임티는 사진 안에 문구가 이미 들어 있어 글자를 겹쳐 쓰지 않는다 */
+    el.innerHTML = `${emoteFaceHTML(it, 'bub')}${it.img ? '' : `<b>${escapeHTML(it.text || '')}</b>`}<span class="em-nm">${escapeHTML(mine ? '나' : (target.dataset.nick || ''))}</span>`;
+    target.appendChild(el);
+    /* 말풍선이 표 밖으로 잘리지 않게 — 위/아래 중 넓은 쪽에 두고, 좌우는 안쪽으로 밀어 넣는다 */
     if (felt) {
       const sr = target.getBoundingClientRect();
       const fr = felt.getBoundingClientRect();
-      below = (sr.top - fr.top) < 86;
+      const need = (el.offsetHeight || 90) + 14;
+      const above = sr.top - fr.top;
+      const belowRoom = fr.bottom - sr.bottom;
+      el.classList.toggle('below', above < need && belowRoom > above);
+      const br = el.getBoundingClientRect();
+      let dx = 0;
+      if (br.left < fr.left + 6) dx = (fr.left + 6) - br.left;
+      else if (br.right > fr.right - 6) dx = (fr.right - 6) - br.right;
+      if (dx) el.style.setProperty('--emdx', Math.round(dx) + 'px');
     }
-    el.classList.toggle('below', below);
-    target.appendChild(el);
-    setTimeout(() => { try { el.classList.add('out'); } catch (e) { /* ignore */ } }, EMOTE_MS - 340);
-    setTimeout(() => { if (el.parentNode) el.parentNode.removeChild(el); }, EMOTE_MS + 60);
+    setTimeout(() => { try { el.classList.add('out'); } catch (e) { /* ignore */ } }, life - 340);
+    setTimeout(() => { if (el.parentNode) el.parentNode.removeChild(el); }, life + 60);
   }
   /** 좌석 찾기 — 내 자리(.mezone) · 상대 좌석(.seat) · 관전자(화면 아래) */
   function emoteTargetOf(sid) {
@@ -5806,7 +5922,7 @@
   function sendEmote(id) {
     const it = EMOTE_BY_ID[id];
     if (!it) return { err: '없는 이모티콘입니다' };
-    if (!emoteOwned(it)) return { err: it.tier === 'paid' ? '먼저 꾸미기 상점에서 사야 합니다' : '아직 열리지 않은 이모티콘입니다' };
+    if (!emoteOwned(it)) return { err: it.tier === 'secret' ? '🔒 비밀 상점에서 먼저 사야 합니다' : it.tier === 'paid' ? '먼저 꾸미기 상점에서 사야 합니다' : '아직 열리지 않은 이모티콘입니다' };
     const now = Date.now();
     if (now - (sendEmote.last || 0) < 900) return { err: '조금 천천히 보내 주세요' };
     sendEmote.last = now;
@@ -5867,7 +5983,9 @@
       const ownedN = EMOTES.filter((e) => e.tier === 'paid' && cosOwned(e.id)).length;
       foot.innerHTML = `<span class="ep-tip">${emoteTab === 'paid'
         ? `상점 이모티콘 <b>${ownedN}</b>/${paidN} 보유 · <b>꾸미기 › 이모티콘</b>에서 쩐으로 삽니다`
-        : '내 자리 위에 2.8초 떠서 방 안 모두에게 함께 보입니다'}</span>
+        : emoteTab === 'secret'
+          ? `비밀 사진 임티 <b>${secretOwnedCount()}</b>/${secretUnlockedCount()} 구매 · 내 자리 위에 <b>크게</b> 떠서 방 안 모두에게 보입니다`
+          : '내 자리 위에 2.8초 떠서 방 안 모두에게 함께 보입니다'}</span>
         <button class="btn ghost xs" type="button" id="epShop">상점</button>`;
       const go = foot.querySelector('#epShop');
       if (go) go.onclick = () => { closeEmotePal(); openCos(); setTimeout(() => setCosTab('em'), 60); };
@@ -11507,6 +11625,11 @@
     /* 관리자 콘솔 · 방 안 관리자 패널 · 공지 닫기 */
     const admBtn = $('#btnAdminConsole');
     if (admBtn) admBtn.onclick = openAdminConsole;
+    /* 관리자 홈 머리말 — 업적·접속자는 콘솔 위에서 바로 */
+    const haAch = $('#haAch');
+    if (haAch) haAch.onclick = () => openAch();
+    const haLive = $('#haLive');
+    if (haLive) haLive.onclick = () => openLive();
     const admBody = $('#adminBody');
     if (admBody) {
       admBody.addEventListener('click', onAdminConsoleClick);
@@ -12120,21 +12243,31 @@
     },
     /* a44 — 이모티콘 · 상점 이벤트 검증 훅 */
     emotes: () => ({
-      catalog: EMOTES.map((e) => ({ id: e.id, tier: e.tier, text: e.text, price: listPriceOf(e), guide: shopPriceOf(e), off: shopOffOf(e), owned: emoteOwned(e), img: e.img || '' })),
+      catalog: EMOTES.map((e) => ({ id: e.id, tier: e.tier, text: e.text, price: listPriceOf(e), guide: shopPriceOf(e), gem: gemPriceOf(e), gemNow: shopGemPriceOf(e), off: shopOffOf(e), owned: emoteOwned(e), img: e.img || '', revealed: e.tier === 'secret' ? secretUnlocked(e.id) : undefined, secret: !!e.secret })),
       mine: myEmotes().map((e) => e.id),
       tabs: emoteTabList().map((t) => t.k),
-      secretOwned: secretUnlockedCount(),
+      secretRevealed: secretUnlockedCount(),
+      secretOwned: secretOwnedCount(),
       paletteItems: [...document.querySelectorAll('#epGrid [data-emote]')].map((b) => b.dataset.emote),
       shopHasSecret: (() => { const b = $('#cosBody'); return !!(b && b.querySelector('.secret-sec')); })(),
       shopSecretCards: [...document.querySelectorAll('#cosBody .secret-sec .em-item')].length,
       ownCountText: ($('.cw-owned') || {}).textContent || '',
     }),
     emoteSend: (id) => sendEmote(id),
-    emoteBubbles: () => [...document.querySelectorAll('.em-bubble')].map((b) => ({
-      text: String(b.querySelector('b') ? b.querySelector('b').textContent : ''),
-      mine: b.classList.contains('mine'),
-      parent: b.parentElement ? (b.parentElement.id || b.parentElement.className) : '',
-    })),
+    emoteBubbles: () => [...document.querySelectorAll('.em-bubble')].map((b) => {
+      const img = b.querySelector('.em-face img');
+      return {
+        text: String(b.querySelector('b') ? b.querySelector('b').textContent : ''),
+        mine: b.classList.contains('mine'),
+        photo: b.classList.contains('photo'),
+        secret: b.classList.contains('secret'),
+        img: img ? img.getAttribute('src') : '',
+        imgW: img ? img.naturalWidth : 0,
+        w: Math.round(b.getBoundingClientRect().width), h: Math.round(b.getBoundingClientRect().height),
+        faceW: img ? Math.round(img.getBoundingClientRect().width) : 0,
+        parent: b.parentElement ? (b.parentElement.id || b.parentElement.className) : '',
+      };
+    }),
     openEmotePal, closeEmotePal,
     emotePalOpen: () => emotePalOpen(),
     unlockSecret: (code) => unlockSecretEmotes(code),
@@ -12144,7 +12277,7 @@
       const it = x.kind === 'em' ? EMOTE_BY_ID[x.id] : cosItemOf(x.kind, x.id);
       return { kind: x.kind, id: x.id, name: x.name, list: listPriceOf(it), price: shopPriceOf(it), off: shopOffOf(it), owned: cosOwned(x.id) };
     }),
-    shopState: () => ({ off: shopOffPct(), lock: shopLockedNow(), achMult: achBoost(), promo: Object.assign({}, shopCfg().promo), promoMsg: SYS.promoMsg || '', prices: Object.assign({}, shopCfg().prices), gachaOff: gachaOffPct() }),
+    shopState: () => ({ off: shopOffPct(), lock: shopLockedNow(), achMult: achBoost(), promo: Object.assign({}, shopCfg().promo), promoMsg: SYS.promoMsg || '', prices: Object.assign({}, shopCfg().prices), gemPrices: Object.assign({}, shopCfg().gemPrices || {}), gachaOff: gachaOffPct() }),
     /* a45 — 💎 보석 · 🎁 상자 뽑기 검증 훅 */
     gems: () => gemsVal(),
     gemSet: (n) => { W.gems = Math.max(0, Math.round(Number(n) || 0)); saveWallet(); renderGemBits(); renderHome(); return gemsVal(); },
