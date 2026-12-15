@@ -38,7 +38,7 @@
     playSec: 0, achRw: {}, chRw: {},
     /* a43 — 쩐으로 산 유료 꾸미기(영구 소장) · 마지막 활동 시각 */
     cosOwned: [], lastSeen: 0,
-    day: { d: '', a: 0 }, friends: [], frIn: [], frOut: [], hideRank: false, sysDone: [] };
+    day: { d: '', a: 0, s: 0 }, friends: [], frIn: [], frOut: [], hideRank: false, sysDone: [] };
   let W = loadWallet();
   /* 전적의 기준은 stats — 예전 승·패 카운터는 통계와 같은 숫자로 맞춰 둔다 */
   function applyWalletState() {
@@ -224,7 +224,12 @@
   }
   function normDay(raw) {
     const d = raw && typeof raw === 'object' ? raw : {};
-    return { d: typeof d.d === 'string' ? d.d : '', a: Math.max(0, Math.round(Number(d.a) || 0)) };
+    return {
+      d: typeof d.d === 'string' ? d.d : '',
+      a: Math.max(0, Math.round(Number(d.a) || 0)),
+      /* 오늘 꾸미기 상점에 쓴 손 쩐 — 순위 손익에서 소비를 빼기 위한 값 */
+      s: Math.max(0, Math.round(Number(d.s) || 0)),
+    };
   }
   /** 보상 수령 기록 — { 업적/챕터 id: 받은 시각 } 만 남긴다 */
   function normStampMap(raw) {
@@ -3061,16 +3066,23 @@
   function dayBase() {
     const k = dayKey();
     if (!W.day || W.day.d !== k) {
-      W.day = { d: k, a: Math.max(0, Math.round(W.chips)) };
+      W.day = { d: k, a: Math.max(0, Math.round(W.chips)), s: 0 };
       saveWallet();
     }
     return W.day;
   }
+  /** 오늘 상점에 쓴 손 쩐 — 오늘 손익은 이 소비를 빼고 계산한다 */
+  function spentToday() {
+    const d = dayBase();
+    return Math.max(0, Math.round(Number(d.s) || 0));
+  }
   function todayProfit() {
     const d = dayBase();
-    const total = Math.max(0, Math.round(W.chips));
+    const spent = Math.max(0, Math.round(Number(d.s) || 0));
+    /* 꾸미기 구매는 소비이므로 손익에서 빼고 본다 — 사면 순위가 폭락하거나 부풀지 않는다 */
+    const total = Math.max(0, Math.round(W.chips)) + spent;
     const base = Math.max(0, Math.round(Number(d.a) || 0));
-    return { pct: base > 0 ? ((total - base) / base) * 100 : null, total, base, mult: base > 0 ? total / base : null };
+    return { pct: base > 0 ? ((total - base) / base) * 100 : null, total, base, spent, mult: base > 0 ? total / base : null };
   }
   function fmtPct(pct) {
     if (pct == null || !Number.isFinite(pct)) return '—';
@@ -3591,14 +3603,15 @@
     const cap0 = Math.max(1, Math.round(Number(w && w.cap0) || 20000));
     const total = chips + bank;
     const base = Math.max(0, Math.round(Number(day.a) || 0));
+    const spent = Math.max(0, Math.round(Number(day.s) || 0));
     const sameDay = !day.d || day.d === dayKey();
     return {
       id, nick, chips, bank, total,
-      base, day: String(day.d || ''),
+      base, spent, day: String(day.d || ''),
       cap0, mult: total / cap0,
-      /* 오늘 순위 — 오늘 첫 기록 때 손에 들고 있던 쩐 대비 */
-      dpct: base > 0 && sameDay ? ((chips - base) / base) * 100 : null,
-      dmult: base > 0 && sameDay ? chips / base : null,
+      /* 오늘 순위 — 오늘 첫 기록 때 손에 들고 있던 쩐 대비(꾸미기 소비는 빼고) */
+      dpct: base > 0 && sameDay ? (((chips + spent) - base) / base) * 100 : null,
+      dmult: base > 0 && sameDay ? (chips + spent) / base : null,
       av: cos.av || 'a0', fr: cos.fr || 'f0', ti: cos.ti || '',
       title: titleName(cos.ti || ''),
       admin: !!adm,
@@ -3661,20 +3674,21 @@
     const d = dayBase();
     const total = myAssets();
     const base = Math.max(0, Math.round(d.a || 0));
+    const spent = Math.max(0, Math.round(Number(d.s) || 0));
     const hand = Math.max(0, Math.round(W.chips));
     /* 순위표·통계 모달에 보유 자금을 그대로 싣는다(관리자 계정은 순위에서 제외) */
     return {
       nick: W.nick || '',
       chips: hand,
       total: Math.max(0, Math.round(total)),
-      base,
+      base, spent,
       maxTotal: Math.max(0, Math.round(Number(st.maxTotal) || 0)),
       admin: adminActive() || undefined,
       /* 관리자가 순위표에서 숨긴 계정 — 본인 화면·다른 사람 순위표 모두에서 빠진다 */
       hidden: W.hideRank ? true : undefined,
       mult: Math.round(capMult(total) * 100) / 100,
-      dpct: base > 0 ? Math.round(((hand - base) / base) * 1000) / 10 : null,
-      dmult: base > 0 ? Math.round((hand / base) * 100) / 100 : null,
+      dpct: base > 0 ? Math.round((((hand + spent) - base) / base) * 1000) / 10 : null,
+      dmult: base > 0 ? Math.round(((hand + spent) / base) * 100) / 100 : null,
       day: d.d,
       av: c.av, fr: c.fr, ti: c.ti, bd: c.bd, title: titleName(c.ti),
       played: st.played, wins: st.wins, losses: st.losses, draws: st.draws,
@@ -3762,8 +3776,9 @@
         r.total = Math.max(0, Math.round(Number(r.total) || 0));
         r.chips = Math.max(0, Math.round(Number(r.chips) || 0));
         r.mult = capMult(r.total);
-        r.dmult = base > 0 ? r.chips / base : null;
-        r.pct = base > 0 && r.sameDay ? ((r.chips - base) / base) * 100 : null;
+        const spent = Math.max(0, Math.round(Number(r.spent) || 0));
+        r.dmult = base > 0 ? (r.chips + spent) / base : null;
+        r.pct = base > 0 && r.sameDay ? (((r.chips + spent) - base) / base) * 100 : null;
         r.abs = r.chips - base;
       } else {
         /* 남의 기록 — 서버가 올린 금액·배율을 그대로 쓴다 */
@@ -4694,7 +4709,9 @@
     const d = dayBase();
     W.chips = hand - fromHand;
     if (fromBank > 0) W.bank = bank - fromBank;
-    if (fromHand > 0) d.a = Math.max(0, Math.round(Number(d.a) || 0) - fromHand);
+    /* 오늘 쓴 손 쩐을 따로 적어 둔다 — 오늘 순위 기준금은 그대로 두고 소비만 손익에서 뺀다
+       (기준금을 낮추면 오히려 손익 퍼센트가 부풀 수 있어 이렇게 처리한다) */
+    if (fromHand > 0) d.s = Math.max(0, Math.round(Number(d.s) || 0) + fromHand);
     saveWallet();
     return { ok: true, total: need, fromHand, fromBank };
   }
