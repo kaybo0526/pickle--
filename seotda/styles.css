@@ -2458,3 +2458,58 @@ body[data-screen="scWait"] .chatdock{display:flex}
   .bar{padding-top:calc(10px + env(safe-area-inset-top,0px));padding-left:calc(12px + env(safe-area-inset-left,0px));padding-right:calc(12px + env(safe-area-inset-right,0px))}
   .gbar{padding-top:calc(8px + env(safe-area-inset-top,0px));padding-left:calc(10px + env(safe-area-inset-left,0px));padding-right:calc(10px + env(safe-area-inset-right,0px))}
 }
+
+/* =========================================================
+   5인 탁 · 중도 참가 대기 (a37)
+   ========================================================= */
+/* 자리가 많아지면 좌석 카드를 조금 줄여 겹치지 않게 한다 */
+.seats.crowded .seat{width:clamp(132px,13.6vw,186px);padding:8px 9px 7px}
+.seats.crowded .seat .nm{max-width:78px}
+.seats.crowded5 .seat{width:clamp(118px,12vw,168px)}
+@media (max-width:470px){
+  .seats.crowded .seat{width:122px;padding:7px 8px 6px;border-radius:12px}
+  .seats.crowded5 .seat{width:104px;padding:6px 6px 5px}
+  .seats.crowded .seat .nm{max-width:64px;font-size:11px}
+  .seats.crowded .seat .ch{font-size:10px}
+  .seats.crowded .seat-top{gap:5px}
+  .seats.crowded .seat-av{width:22px;height:22px;font-size:13px}
+}
+@media (max-width:360px){
+  .seats.crowded .seat{width:108px}
+  .seats.crowded5 .seat{width:100px}
+}
+
+/* 중도 참가 대기 배너 — 진행 중인 판을 관전하는 동안 다음 판 참가를 예고한다 */
+.queuebar{
+  display:flex;align-items:center;gap:8px;flex-wrap:wrap;
+  margin:8px 10px 0;padding:9px 12px;border-radius:12px;
+  background:linear-gradient(100deg,rgba(64,140,255,.16),rgba(30,90,190,.1));
+  border:1px solid rgba(110,170,255,.35);
+  color:#cfe2ff;font-size:12px;font-weight:700;line-height:1.35;
+}
+.queuebar[hidden]{display:none}
+.queuebar.game{margin:8px 10px 6px}
+.queuebar .qb-ico{font-size:14px}
+.queuebar .qb-txt{flex:1 1 180px;min-width:0}
+.queuebar .qb-btn{
+  flex:0 0 auto;font-size:11px;font-weight:800;padding:6px 10px;border-radius:999px;
+  background:rgba(255,255,255,.1);color:#dce9ff;border:1px solid rgba(160,200,255,.4);
+}
+.queuebar .qb-btn:hover{background:rgba(255,255,255,.18)}
+@media (max-width:470px){
+  .queuebar{margin:6px 8px 0;padding:8px 10px;font-size:11px}
+  .gbar .netpill{font-size:10px;padding:4px 7px}
+}
+
+/* 게임 상단 연결 배지 — 휴대폰에서는 점 하나로 줄여 상단 바가 넘치지 않게 */
+@media (max-width:760px){
+  #gNet{
+    font-size:0;line-height:0;padding:0;width:11px;height:11px;min-width:11px;
+    border-radius:50%;background:#43514a;border-color:transparent;
+  }
+  #gNet.on{background:#3ecb82;box-shadow:0 0 0 2px rgba(62,203,130,.18)}
+  #gNet.off{background:#e0603c;box-shadow:0 0 0 2px rgba(224,96,60,.18)}
+  #gNet::before{content:"" !important}
+  .gbar{gap:8px}
+  .gbar-right{gap:6px}
+}

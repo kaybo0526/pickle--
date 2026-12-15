@@ -104,7 +104,7 @@
       wins: s.wins | 0, losses: s.losses | 0, draws: s.draws | 0,
       muted: !!s.muted,
       mode: s.mode === 3 ? 3 : 2,
-      aiCount: [1, 2, 3].includes(s.aiCount) ? s.aiCount : 2,
+      aiCount: [1, 2, 3, 4].includes(s.aiCount) ? s.aiCount : 2,
       usedCoupons: Array.isArray(s.usedCoupons) ? s.usedCoupons.filter((c) => typeof c === 'string') : [],
       aiRoster: Array.isArray(s.aiRoster) ? s.aiRoster.filter((r) => r && r.prof && typeof r.prof.name === 'string') : [],
       aiSent: Number.isFinite(s.aiSent) ? Math.max(0, Math.floor(s.aiSent)) : 0,
@@ -1039,7 +1039,9 @@
     if (!el) return;
     if (status === 'on') { el.textContent = '실시간 연결됨'; el.className = 'netpill on'; }
     else if (status === 'connecting') { el.textContent = '연결 중…'; el.className = 'netpill'; }
+    else if (status === 'retry') { el.textContent = '재연결 중…'; el.className = 'netpill off'; }
     else if (status === 'fail') { el.textContent = '연결 실패'; el.className = 'netpill off'; }
+    else if (status === 'off') { el.textContent = '오프라인'; el.className = 'netpill off'; }
     else { el.textContent = '오프라인'; el.className = 'netpill off'; }
   }
 
@@ -1216,23 +1218,19 @@
     const f = $('#felt');
     const narrow = !!f && f.clientWidth > 0 && f.clientWidth < 470;   // 휴대폰 세로
     const tall = narrow && !!f && f.clientHeight >= 520;               // 세로로 길게 잡은 판
-    if (n === 1) return [{ x: 50, y: 12 }];
-    if (tall) {
-      /* 세로 판 — 위쪽 HUD 띠와 겹치지 않게 좌석을 조금 내리고, 가운데 판돈을 아래로 */
-      if (n === 2) return [{ x: 26, y: 12 }, { x: 74, y: 12 }];
-      if (n === 3) return [{ x: 17, y: 15 }, { x: 50, y: 6 }, { x: 83, y: 15 }];
-      return [{ x: 14, y: 18 }, { x: 40, y: 6 }, { x: 66, y: 6 }, { x: 90, y: 18 }].slice(0, n);
+    if (n === 1) return [{ x: 50, y: tall ? 12 : 14 }];
+    if (narrow) {
+      /* 휴대폰 — 자리가 늘면 두 줄로 나눠 겹치지 않게 (좌석 카드는 CSS .crowded 로 좁힌다) */
+      if (n === 2) return [{ x: 26, y: tall ? 12 : 18 }, { x: 74, y: tall ? 12 : 18 }];
+      if (n === 3) return [{ x: 17, y: tall ? 15 : 24 }, { x: 50, y: 5 }, { x: 83, y: tall ? 15 : 24 }];
+      if (n === 4) return [{ x: 26, y: 4 }, { x: 74, y: 4 }, { x: 19, y: 33 }, { x: 81, y: 33 }];
+      return [{ x: 20, y: 3 }, { x: 50, y: 3 }, { x: 80, y: 3 }, { x: 30, y: 30 }, { x: 70, y: 30 }].slice(0, n);
     }
-    if (n === 2) return narrow ? [{ x: 26, y: 20 }, { x: 74, y: 20 }] : [{ x: 20, y: 20 }, { x: 80, y: 20 }];
-    if (n === 3) {
-      return narrow
-        ? [{ x: 17, y: 26 }, { x: 50, y: 8 }, { x: 83, y: 26 }]
-        : [{ x: 13, y: 27 }, { x: 50, y: 9 }, { x: 87, y: 27 }];
-    }
-    /* 4명(=관전자 화면) */
-    return narrow
-      ? [{ x: 15, y: 24 }, { x: 50, y: 6 }, { x: 85, y: 24 }, { x: 50, y: 40 }]
-      : [{ x: 12, y: 24 }, { x: 38, y: 7 }, { x: 62, y: 7 }, { x: 88, y: 24 }];
+    if (n === 2) return [{ x: 20, y: 20 }, { x: 80, y: 20 }];
+    if (n === 3) return [{ x: 13, y: 27 }, { x: 50, y: 9 }, { x: 87, y: 27 }];
+    if (n === 4) return [{ x: 12, y: 27 }, { x: 34, y: 7 }, { x: 66, y: 7 }, { x: 88, y: 27 }];
+    /* 5명(=관전자 화면) */
+    return [{ x: 8, y: 27 }, { x: 28, y: 6 }, { x: 50, y: 4 }, { x: 72, y: 6 }, { x: 92, y: 27 }].slice(0, n);
   }
 
   let seatMap = new Map();
@@ -1263,6 +1261,8 @@
       [...host.children].forEach((el) => seatMap.set(el.dataset.id, el));
     }
     const pos = seatPositions(opps.length);
+    host.classList.toggle('crowded', opps.length >= 4);
+    host.classList.toggle('crowded5', opps.length >= 5);
     const feltH = $('#felt') ? $('#felt').clientHeight : 600;
     const short = feltH > 0 && feltH < 360;
     opps.forEach((p, i) => {
@@ -1624,6 +1624,8 @@
     if (gh) gh.hidden = !isHost();
     placeChatDock();
     $('#gSound').textContent = W.muted ? '🔇' : '🔊';
+    setNetPill($('#gNet'), Net.status);
+    renderQueueBar();
     const me = myPlayer();
     if (me) updateWallet(me.chips);
   }
@@ -3189,10 +3191,13 @@
     }
   }
 
+  let stateRev = 0;
+  let stateRevRoom = '';
+  let stateRevSeen = 0;
   function publishState() {
     if (VIEW.role !== 'host') return;
     const snap = {
-      t: 'state',
+      t: 'state', rev: ++stateRev,
       handNo: T.handNo, mode: T.mode, phase: T.phase, base: T.base, round: T.round,
       highestBet: T.highestBet, raises: T.raises, turnId: T.turnId,
       revealAll: T.revealAll, result: T.result, log: T.log.slice(-30),
@@ -4161,6 +4166,8 @@
     if (G.stop) return;
     hideResultCard();
     if (VIEW.role === 'host' && ROOM.status !== 'playing') return;
+    /* 기다리던 중도 참가자를 새 판에 앉힌다 — 딜링 전에 자리·쩐이 정해진다 */
+    if (VIEW.role === 'host') promoteQueue();
     await runHand(false);
   }
 
@@ -4327,6 +4334,13 @@
   let showBest = -1;
   function applyState(s) {
     if (!s || !Array.isArray(s.players)) return;
+    /* 오래된 스냅샷이 새 상태를 덮지 않게 — 재연결·중복 수신 방어 */
+    const sKey = (ROOM.id || '') + '|' + (ROOM.hostId || '');
+    if (stateRevRoom !== sKey) { stateRevRoom = sKey; stateRevSeen = 0; }
+    if (s.rev) {
+      if (s.rev <= stateRevSeen) return;
+      stateRevSeen = s.rev;
+    }
     lastStateAt = Date.now();
     const prev = T;
     T = {
@@ -4435,11 +4449,14 @@
   const SPEC_MAX = 10;          /* 방 하나에 들어올 수 있는 관전자 수 */
   const ROOM_TTL_MS = 75000;    /* 방장 하트비트가 이보다 오래되면 죽은 방 */
   const ROOM_HB_MS = 10000;     /* 방장 하트비트 주기 */
-  const HOST_GONE_MS = 15000;   /* 방장 연결이 끊긴 걸 확인한 뒤 기다리는 시간 */
+  const HOST_GONE_MS = 30000;   /* 방장 연결이 끊긴 걸 확인한 뒤 기다리는 유예(끊겨도 자리·칩·패가 살아있다) */
+  const HOST_DEAD_MS = 90000;   /* 이만큼 지나도 방장이 안 돌아오면 남은 참가자에게 방장을 넘긴다 */
 
   const ROOM = {
-    id: null, name: '', mode: 2, max: 4, locked: false, pwHash: '',
+    id: null, name: '', mode: 2, max: 5, locked: false, pwHash: '',
     hostId: null, host: '', status: 'waiting', players: [],
+    /* queue — 진행 중인 방에 들어온 중도 참가자. 이번 판이 끝나면 자동으로 자리에 앉는다 */
+    queue: [], pending: false,
     specs: [], specAllow: true, banned: [], at: 0,
   };
   const isHost = () => VIEW.role === 'host';
@@ -4458,7 +4475,10 @@
       locked: ROOM.locked, status: ROOM.status, count: ROOM.players.length,
       spec: ROOM.specs.length, specMax: SPEC_MAX, specAllow: !!ROOM.specAllow,
       host: ROOM.host, hostId: ROOM.hostId, pwHash: ROOM.pwHash,
-      at: ROOM.at || Date.now(), hb: Date.now(),
+      queue: ROOM.queue.length,
+      /* 방장이 사라졌을 때 남은 참가자가 방을 이어받을 수 있게 명단·쩐을 함께 남긴다 */
+      roster: ROOM.players.map((p) => ({ id: p.id, nick: p.nick, chips: p.chips })),
+      at: ROOM.at || (ROOM.at = Date.now()), hb: Date.now(),
     };
   }
   function syncRoom() {
@@ -4477,14 +4497,21 @@
       id: ROOM.id, name: ROOM.name, mode: ROOM.mode, max: ROOM.max,
       locked: ROOM.locked, status: ROOM.status, hostId: ROOM.hostId, host: ROOM.host,
       specAllow: !!ROOM.specAllow, specMax: SPEC_MAX, banned: ROOM.banned.slice(0, 40),
+      queue: ROOM.queue.map((q) => ({ id: q.id, nick: q.nick })),
       players: ROOM.players.map((p) => ({
         id: p.id, nick: p.nick, chips: p.chips, ready: !!p.ready, connected: p.connected !== false,
       })),
-      specs: ROOM.specs.map((s) => ({ id: s.id, nick: s.nick, connected: s.connected !== false })),
+      specs: ROOM.specs.map((s) => ({ id: s.id, nick: s.nick, connected: s.connected !== false, pending: !!s.pending })),
+      rev: ++roomRev,
     };
   }
+  let roomRev = 0;
+  let roomRevSeen = 0;
   function applyRoomPayload(r) {
     if (!r) return;
+    /* 오래된 방 상태가 새 상태를 덮지 않게 — 같은 방 안에서 rev 가 뒤로 가면 버린다 */
+    if (r.id && r.id === ROOM.id && r.hostId === ROOM.hostId && r.rev && roomRevSeen && r.rev < roomRevSeen) return;
+    if (r.rev) roomRevSeen = r.rev;
     ROOM.id = r.id; ROOM.name = r.name; ROOM.mode = r.mode; ROOM.max = r.max;
     ROOM.locked = r.locked; ROOM.status = r.status; ROOM.hostId = r.hostId; ROOM.host = r.host;
     ROOM.specAllow = r.specAllow !== false;
@@ -4492,7 +4519,20 @@
     ROOM.players = (r.players || []).map((p) => ({
       id: p.id, nick: p.nick, chips: p.chips, ready: !!p.ready, connected: p.connected !== false,
     }));
-    ROOM.specs = (r.specs || []).map((s) => ({ id: s.id, nick: s.nick, connected: s.connected !== false }));
+    ROOM.specs = (r.specs || []).map((s) => ({ id: s.id, nick: s.nick, connected: s.connected !== false, pending: !!s.pending }));
+    if (Array.isArray(r.queue)) {
+      ROOM.queue = r.queue.map((q) => ({ id: q.id, nick: q.nick }));
+    }
+    {
+      const meS = ROOM.specs.find((s) => s.id === VIEW.myId);
+      ROOM.pending = !!(meS && meS.pending);
+    }
+    /* 다른 사람이 방장을 이어받았다 — 나는 참가자로 내려간다 */
+    if (VIEW.role === 'host' && ROOM.hostId && ROOM.hostId !== Net.SID) {
+      VIEW.role = 'guest';
+      stopRoomHeartbeat();
+      toast('다른 참가자가 방장을 이어받았습니다');
+    }
     VIEW.room = { id: ROOM.id, name: ROOM.name, mode: ROOM.mode };
     /* 내가 명단에 없는데 방 상태가 왔다 = 내보내짐·자리에서 빼짐 — 스스로 나간다 */
     if (VIEW.role !== 'host' && ROOM.id) {
@@ -4505,6 +4545,54 @@
     }
     renderWait();
     if ($('#modalHost') && !$('#modalHost').hidden) renderHostPanel();
+  }
+
+  /** 중도 참가 — 진행 중인 판에서는 관전만, 다음 판이 시작될 때 자동으로 자리에 앉는다 */
+  function queueJoin(from, msg, why) {
+    if (!isHost() || !from) return;
+    if (ROOM.banned.indexOf(from) >= 0) {
+      Net.sendRoom({ t: 'reject', to: from, reason: 'kicked', roomId: ROOM.id });
+      return;
+    }
+    if (ROOM.players.some((p) => p.id === from)) return;
+    const nick = String(msg.nick || '익명').slice(0, 10);
+    const chips = Math.max(100, Number(msg.chips) || 20000);
+    ROOM.queue = ROOM.queue.filter((q) => q.id !== from);
+    ROOM.queue.push({ id: from, nick, chips, at: Date.now() });
+    ROOM.specs = ROOM.specs.filter((s) => s.id !== from);
+    ROOM.specs.push({ id: from, nick, connected: true, lostAt: 0, at: Date.now(), pending: true });
+    syncRoom();
+    Net.sendRoom({ t: 'joined', to: from, as: 'spec', pending: true, roomId: ROOM.id, room: roomPayload() });
+    logSys(`${nick} 중도 참가 대기 — 다음 판부터`);
+    chatSys(`${nick}님 중도 참가 — 이번 판을 관전하고 다음 판부터 함께합니다`, true);
+    if (T) sync();
+    renderWait();
+  }
+
+  /** 판이 끝나 다음 판을 시작할 때 — 대기 중인 중도 참가자를 빈자리에 앉힌다 */
+  function promoteQueue() {
+    if (!isHost() || !ROOM.queue.length) return 0;
+    const seated = [];
+    const keep = [];
+    for (const q of ROOM.queue) {
+      if (ROOM.players.length + seated.length >= ROOM.max) { keep.push(q); continue; }
+      const p = Net.presenceOf(q.id);
+      if (p && p.online === false) { keep.push(q); continue; }   /* 아직 안 돌아온 사람은 다음 판에 */
+      seated.push(q);
+    }
+    ROOM.queue = keep;
+    for (const q of seated) {
+      const nick = q.nick || '참가자';
+      const chips = Math.max(100, Number(q.chips) || 20000);
+      ROOM.players.push({ id: q.id, nick, chips, ready: false, connected: true });
+      ROOM.specs = ROOM.specs.filter((s) => s.id !== q.id);
+      if (T) T.players.push(newPlayer({ id: q.id, nick, chips }));
+      Net.sendRoom({ t: 'joined', to: q.id, as: 'player', roomId: ROOM.id, room: roomPayload() });
+      chatSys(`${nick}님 다음 판부터 참가합니다`, true);
+      logSys(`${nick} 합류 — ${fmt(chips)}쩐`);
+    }
+    if (seated.length) { syncRoom(); if (T) sync(); renderWait(); }
+    return seated.length;
   }
 
   /* ---- 방장 하트비트 / 죽은 방 정리 / 방장 연결 감시 ---- */
@@ -4589,10 +4677,13 @@
       const max = r.max || 4;
       const full = count >= max;
       const playing = r.status === 'playing';
+      const freeSeat = Math.max(0, max - count);
       const specN = r.spec || 0;
       const specFull = specN >= SPEC_MAX;
       const specOff = r.specAllow === false;
       const banned = isBanned(r.id);
+      /* 진행 중이어도 빈자리가 있으면 들어가서 관전하다 다음 판부터 참가할 수 있다 */
+      const canQueue = playing && !full && !banned;
       return `<li class="roomrow" data-id="${r.id}">
         <div class="rname">
           ${r.locked ? '<span class="lock">🔒</span>' : ''}
@@ -4601,9 +4692,9 @@
         </div>
         <span class="rc">${count}/${max}</span>
         <span class="rsp">관전 ${specN}/${SPEC_MAX}</span>
-        <span class="rs ${playing ? 'playing' : 'waiting'}">${playing ? '게임 중' : '대기'}</span>
+        <span class="rs ${playing ? 'playing' : 'waiting'}">${playing ? (freeSeat ? `진행 중 · 빈자리 ${freeSeat}석` : '게임 중') : '대기'}</span>
         <div class="rbtns">
-          <button type="button" data-act="join" ${(full || playing || banned) ? 'disabled' : ''}>${banned ? '입장 불가' : full ? '가득' : playing ? '게임 중' : '참가'}</button>
+          <button type="button" data-act="join" ${(full || banned) ? 'disabled' : ''} class="${canQueue ? 'queue' : ''}">${banned ? '입장 불가' : full ? '가득' : canQueue ? '다음 판 참가' : '참가'}</button>
           <button type="button" class="spec" data-act="spec" ${(specFull || specOff || banned) ? 'disabled' : ''}>${specOff ? '관전 안함' : specFull ? '관전 가득' : '관전'}</button>
         </div>
       </li>`;
@@ -4638,8 +4729,7 @@
       requestSpec(room, '');
       return;
     }
-    if (room.status === 'playing') { toast('이미 게임이 시작된 방입니다 · 관전으로 들어갈 수 있습니다'); return; }
-    if ((room.count || 0) >= (room.max || 4)) { toast('방이 가득 찼습니다', true); return; }
+    if ((room.count || 0) >= (room.max || 5)) { toast('방이 가득 찼습니다 · 관전으로는 들어갈 수 있습니다', true); return; }
     if (room.locked) {
       askPassword(room, 'join');
       return;
@@ -4677,8 +4767,9 @@
     VIEW.myId = Net.SID;
     Net.enterRoom(room.id);
     pendingJoin = { id: room.id, at: Date.now() };
-    Net.sendRoom({ t: 'join', from: Net.SID, nick: W.nick, chips: W.chips, pw: pw || '' });
-    toast('방에 참가하는 중…');
+    /* 진행 중인 방이면 방장이 '다음 판 대기'로 받아 준다 — 이번 판은 관전, 다음 판부터 참가 */
+    Net.sendRoom({ t: 'join', from: Net.SID, nick: W.nick, chips: W.chips, pw: pw || '', queue: true });
+    toast(room.status === 'playing' ? '진행 중인 방 — 이번 판을 관전하고 다음 판부터 참가합니다…' : '방에 참가하는 중…');
     setTimeout(() => {
       if (pendingJoin && pendingJoin.id === room.id && screen !== 'scWait') {
         pendingJoin = null;
@@ -4726,7 +4817,7 @@
     ROOM.id = 'r' + Net.rid(8);
     ROOM.name = name.slice(0, 16);
     ROOM.mode = lobbyMode;
-    ROOM.max = clamp(max, 2, 4);
+    ROOM.max = clamp(max, 2, 5);
     ROOM.locked = !!pw;
     ROOM.pwHash = pw ? hashPw(pw) : '';
     ROOM.hostId = Net.SID;
@@ -4782,6 +4873,7 @@
         : '<span class="wsp-empty">아직 관전자가 없습니다</span>';
     }
 
+    renderQueueBar();
     const me = ROOM.players.find((p) => p.id === VIEW.myId);
     const guests = ROOM.players.filter((p) => p.id !== ROOM.hostId);
     const allReady = guests.length > 0 && guests.every((p) => p.ready);
@@ -4830,6 +4922,22 @@
   $('#btnHostPanel').onclick = () => { renderHostPanel(); openModal('modalHost'); };
   $('#gHost').onclick = () => { if (!isHost()) return; renderHostPanel(); openModal('modalHost'); };
 
+  ['#queueCancel', '#queueCancelWait'].forEach((sel) => {
+    const b = $(sel);
+    if (b) b.onclick = () => cancelQueue();
+  });
+  /* 연결 배지 — 눌러서 바로 다시 연결 */
+  [['#netPill', 'label'], ['#lobbyNet', 'label'], ['#waitNet', 'label'], ['#gNet', 'game']].forEach(([sel]) => {
+    const el = $(sel);
+    if (!el) return;
+    el.style.cursor = 'pointer';
+    el.title = '클릭하면 지금 다시 연결합니다';
+    el.onclick = () => {
+      if (Net.connected) { toast('실시간 연결됨 · ' + (Net.broker || '')); return; }
+      toast('다시 연결하는 중…');
+      Net.forceReconnect ? Net.forceReconnect('manual') : Net.connect();
+    };
+  });
   $('#btnReady').onclick = () => {
     const me = ROOM.players.find((p) => p.id === VIEW.myId);
     if (!me) return;
@@ -4865,6 +4973,8 @@
   function backToWaiting(tip) {
     ROOM.status = 'waiting';
     if (T) T.phase = 'idle';
+    /* 판이 멈추면 기다리던 참가자를 바로 대기석에 앉힌다 */
+    promoteQueue();
     ROOM.players.forEach((p) => { p.ready = p.id === ROOM.hostId; });
     // 게임 플레이어 → 방 플레이어 쩐 동기화
     syncPlayersToRoom();
@@ -5081,7 +5191,8 @@
     RESERVE.on = false;
     stopRoomHeartbeat();
     ROOM.id = null; ROOM.name = ''; ROOM.status = 'waiting';
-    ROOM.players = []; ROOM.specs = []; ROOM.banned = [];
+    ROOM.players = []; ROOM.specs = []; ROOM.banned = []; ROOM.queue = [];
+    ROOM.pending = false; roomRevSeen = 0;
     ROOM.hostId = null; ROOM.host = ''; ROOM.at = 0;
     ROOM.locked = false; ROOM.pwHash = '';
     pendingJoin = null; pendingSpec = null; pendingRoom = null;
@@ -5363,7 +5474,7 @@
       title: '한 판은 이렇게 흘러갑니다',
       html: `
         <div class="tuto-b">
-          <p class="tuto-lead">2~4명이 한 탁에 앉아 <b>족보</b>로 겨룹니다. 2장 패방과 3장 패방이 있습니다.</p>
+          <p class="tuto-lead">2~5명이 한 탁에 앉아 <b>족보</b>로 겨룹니다. 2장 패방과 3장 패방이 있습니다.</p>
           <div class="tuto-flow">
             <div class="tf"><i>2장 패방</i><b>패 2장 → 공개 카드 1장 선택(5초) → 베팅 1회 → 쇼다운</b></div>
             <div class="tf"><i>3장 패방</i><b>패 2장 → 공개 카드 1장 선택 → 1차 베팅 → 세 번째 장 쪼기 → 2차 베팅 → 3장 중 쓸 2장 선택(5초) → 쇼다운</b></div>
@@ -5523,7 +5634,7 @@
         recentAi: Array.isArray(obj.ra) ? obj.ra.filter((x) => typeof x === 'string').slice(-8) : [],
         aiRoster: Array.isArray(obj.ro) ? obj.ro.filter((r) => r && r.prof && typeof r.prof.name === 'string').slice(0, 8) : [],
         mode: obj.mo === 3 ? 3 : 2,
-        aiCount: [1, 2, 3].includes(obj.ac) ? obj.ac : 2,
+        aiCount: [1, 2, 3, 4].includes(obj.ac) ? obj.ac : 2,
       },
     };
   }
@@ -5711,6 +5822,25 @@
       return;
     }
     if (msg.t === 'notice') { if (!msg.to || msg.to === Net.SID) toast(msg.msg); return; }
+    if (msg.t === 'hosted') {
+      if (msg.hostId === Net.SID) return;              /* 내가 새 방장 — 이미 처리했다 */
+      if (msg.room) applyRoomPayload(msg.room);
+      if (VIEW.role === 'host') { VIEW.role = 'guest'; stopRoomHeartbeat(); }
+      else if (VIEW.role === 'guest') { /* 그대로 참가자 */ }
+      toast(`${msg.host || '새 방장'}님이 방장을 이어받았습니다`);
+      return;
+    }
+    if (msg.t === 'toWait') {
+      if (amIHost) return;
+      if (msg.reason === 'host-takeover') {
+        T = null; G.stop = true;
+        hideResultCard();
+        go('scWait');
+        renderWait();
+        toast('방장이 끊겨 새 방장이 방을 이어받았습니다 — 새 판을 기다립니다');
+      }
+      return;
+    }
     if (msg.t === 'chat') { acceptChat(msg); return; }
     if (msg.t === 'closed') {
       if (!amIHost) roomClosedByHost(msg);
@@ -5722,20 +5852,47 @@
       const same = ROOM.id && msg.roomId === ROOM.id;
       pendingJoin = null;
       pendingSpec = null;
-      if (same && (screen === 'scWait' || screen === 'scGame')) { applyRoomPayload(msg.room); return; }
+      /* 중도 참가자가 드디어 자리에 앉았다 — 관전에서 플레이어로 */
+      if (!asSpec && VIEW.role === 'spec') {
+        VIEW.role = 'guest';
+        ROOM.pending = false;
+        applyRoomPayload(msg.room);
+        renderQueueBar();
+        if (ROOM.status === 'playing') {
+          hideResultCard();
+          go('scGame');
+          toast('다음 판부터 참가합니다 — 자리에 앉았습니다');
+        } else {
+          go('scWait');
+          toast('자리에 앉았습니다 — 준비를 눌러 주세요');
+        }
+        renderWait();
+        return;
+      }
+      if (same && (screen === 'scWait' || screen === 'scGame')) {
+        applyRoomPayload(msg.room);
+        ROOM.pending = !!msg.pending;
+        if (msg.pending && ROOM.status === 'playing') { hideResultCard(); go('scGame'); }
+        renderQueueBar();
+        return;
+      }
       Net.leaveRoom();
       VIEW.role = asSpec ? 'spec' : 'guest';
       VIEW.myId = Net.SID;
       Net.enterRoom(msg.roomId);
       applyRoomPayload(msg.room);
+      ROOM.pending = !!msg.pending;
       if (asSpec && ROOM.status === 'playing') {
         hideResultCard();
         go('scGame');
-        toast(`${ROOM.host}님의 방을 관전합니다`);
+        toast(msg.pending
+          ? `${ROOM.host}님의 방 — 이번 판을 관전하고 다음 판부터 참가합니다`
+          : `${ROOM.host}님의 방을 관전합니다`);
       } else {
         go('scWait');
       }
       renderWait();
+      renderQueueBar();
       return;
     }
     if (msg.t === 'reject') {
@@ -5807,17 +5964,27 @@
         Net.sendRoom({ t: 'reject', to: from, reason: 'kicked', roomId: ROOM.id });
         return;
       }
-      if (!already && ROOM.status === 'playing') {
-        Net.sendRoom({ t: 'reject', to: from, reason: 'playing', roomId: ROOM.id });
+      if (ROOM.pwHash && hashPw(msg.pw) !== ROOM.pwHash) {
+        Net.sendRoom({ t: 'reject', to: from, reason: 'pw', roomId: ROOM.id });
         return;
       }
       if (!already && ROOM.players.length >= ROOM.max) {
         Net.sendRoom({ t: 'reject', to: from, reason: 'full', roomId: ROOM.id });
         return;
       }
-      if (ROOM.pwHash && hashPw(msg.pw) !== ROOM.pwHash) {
-        Net.sendRoom({ t: 'reject', to: from, reason: 'pw', roomId: ROOM.id });
+      if (!already && ROOM.status === 'playing') {
+        /* 진행 중 — 빈자리가 있으면 '다음 판 대기'로 받아 관전시킨다 */
+        if (!msg.queue) {
+          Net.sendRoom({ t: 'reject', to: from, reason: 'playing', roomId: ROOM.id });
+          return;
+        }
+        queueJoin(from, msg, 'playing');
         return;
+      }
+      if (!already && ROOM.queue.some((q) => q.id === from)) {
+        /* 대기 중이던 사람이 다음 판을 기다리지 않고 바로 들어왔다 */
+        ROOM.queue = ROOM.queue.filter((q) => q.id !== from);
+        ROOM.specs = ROOM.specs.filter((s) => s.id !== from);
       }
       const nick = String(msg.nick || '익명').slice(0, 10);
       if (already) {
@@ -5873,10 +6040,15 @@
       renderWait();
       return;
     }
+    if (msg.t === 'queueJoin') {
+      queueJoin(msg.from, msg, 'again');
+      return;
+    }
     if (msg.t === 'leaveSpec') {
       const s = ROOM.specs.find((q) => q.id === msg.from);
-      if (s) {
+      if (s || ROOM.queue.some((q) => q.id === msg.from)) {
         ROOM.specs = ROOM.specs.filter((q) => q.id !== msg.from);
+        ROOM.queue = ROOM.queue.filter((q) => q.id !== msg.from);
         logSys(`${s.nick} 관전 나감`);
         chatSys(`${s.nick}님 관전 나감`, true);
         syncRoom();
@@ -6004,6 +6176,31 @@
   }
 
   /* ---- 관전 모드 화면 표시 ---- */
+  /** 중도 참가 대기 안내 — 관전 중이면 '다음 판부터 참가' 배너를 띄운다 */
+  function renderQueueBar() {
+    const on = isSpec() && !!ROOM.pending;
+    const txt = on && ROOM.status === 'playing'
+      ? `진행 중인 판 관전 중 · 이번 판이 끝나면 다음 판부터 자동 참가됩니다`
+      : `자리를 기다리는 중 · 방장이 다음 판을 시작하면 함께합니다`;
+    ['#queueBar', '#queueBarWait'].forEach((sel) => {
+      const el = $(sel);
+      if (el) el.hidden = !on;
+    });
+    ['#queueTxt', '#queueTxtWait'].forEach((sel) => {
+      const el = $(sel);
+      if (el) el.textContent = txt;
+    });
+  }
+  function cancelQueue() {
+    if (!ROOM.id) return;
+    const mode = ROOM.mode || lobbyMode || 2;
+    Net.sendRoom({ t: 'leaveSpec', from: Net.SID });
+    Net.leaveRoom();
+    resetRoomState();
+    openLobby(mode);
+    notice('참가 대기를 취소했습니다.');
+  }
+
   function applySpecUi() {
     const zone = $('#meZone');
     if (!zone) return;
@@ -6128,7 +6325,7 @@
       <div class="setrow">
         <label>AI 상대</label>
         <div class="seg" id="segAi">
-          ${[1, 2, 3].map((n) => `<button type="button" data-ai="${n}" class="${W.aiCount === n ? 'on' : ''}">${n}명</button>`).join('')}
+          ${[1, 2, 3, 4].map((n) => `<button type="button" data-ai="${n}" class="${W.aiCount === n ? 'on' : ''}">${n}명</button>`).join('')}
         </div>
         <div class="setnote">나 포함 ${W.aiCount + 1}명이 한 탁에서 겨룹니다 · 캐릭터마다 성향(대범형·안전형·블러퍼·계산형·눈치형)이 달라 베팅이 다릅니다.</div>
       </div>
@@ -6764,14 +6961,12 @@
     Net.init({
       onStatus: (s) => {
         setNetPill($('#netPill'), s);
+        setNetPill($('#gNet'), s);
         if (screen === 'scLobby') setNetPill($('#lobbyNet'), s);
         if (screen === 'scWait') setNetPill($('#waitNet'), s);
         if (s === 'on') {
           Net.setNick(W.nick);
           Net.publishPresence(true);
-        }
-        if (s === 'fail') {
-          setTimeout(() => { if (!Net.connected) Net.connect(); }, 3500);
         }
       },
       onPresence: (list) => {
@@ -6785,13 +6980,22 @@
       },
       onRoomEvent,
       onDirect,
-      onUp: () => {
-        // 재접속: 방에 있으면 hello
+      onUp: (info) => {
+        // 재접속: 방에 있으면 hello — 방장은 최신 방 상태·테이블 스냅샷을 다시 뿌린다
         if ((VIEW.role === 'host' || VIEW.role === 'guest' || isSpec()) && ROOM.id) {
           Net.enterRoom(ROOM.id);
           Net.sendRoom({ t: isSpec() ? 'helloSpec' : 'hello', from: Net.SID });
-          if (isHost()) Net.publishRegistry(registryPayload());
+          if (isHost()) { Net.publishRegistry(registryPayload()); syncRoom(); if (T) sync(); }
         }
+        if (info && info.reconnect) toast('다시 연결되었습니다');
+      },
+      onResume: () => {
+        /* 백그라운드에서 돌아옴 — 방 상태를 즉시 다시 맞춘다 */
+        if (!ROOM.id) return;
+        Net.enterRoom(ROOM.id);
+        Net.sendRoom({ t: isSpec() ? 'helloSpec' : 'hello', from: Net.SID });
+        if (isHost()) { Net.publishRegistry(registryPayload()); syncRoom(); if (T) sync(); }
+        if (screen === 'scGame' && T) renderGame();
       },
     });
 
@@ -6821,17 +7025,13 @@
     }, 12000);
     /* 방장·관전자 연결 감시 — 방장이 사라지면 방을 정리하고 로비로 */
     setInterval(watchRoomHost, 3000);
-    window.addEventListener('pagehide', () => {
-      try {
-        if (isHost() && ROOM.id) {
-          Net.sendRoom({ t: 'closed', reason: 'host-left', roomId: ROOM.id });
-          Net.clearRegistry(ROOM.id);
-        }
-      } catch (e) { /* ignore */ }
-    });
+    /* 화면을 잠깐 벗어나거나 앱을 전환해도 방을 없애지 않는다 — 유예 안에 돌아오면 그대로 이어진다.
+       정말로 나갈 때는 '나가기' 버튼이 방을 닫는다. */
   }
 
-  /* 참가자·관전자: 방장이 죽었는지 감시 */
+  /* 참가자·관전자: 방장이 죽었는지 감시 — 끊겨도 유예(30초) 동안은 자리·칩·패가 그대로 살아 있다.
+     유예가 지나도 안 돌아오면 살아 있는 참가자 중 첫 번째가 방장을 이어받고,
+     그마저 안 되면(혼자 남았거나 모두 끊김) 방을 정리한다. */
   let hostGoneAt = 0;
   function watchRoomHost() {
     if (!ROOM.id || (VIEW.role !== 'guest' && !isSpec()) || !Net.connected) { hostGoneAt = 0; return; }
@@ -6840,10 +7040,24 @@
     const hb = reg ? (reg._hb || reg._ts || 0) : 0;
     const stale = hb > 0 && Date.now() - hb > ROOM_TTL_MS;
     const gone = (p && p.online === false) || stale;
-    if (!gone) { hostGoneAt = 0; return; }
+    if (!gone) {
+      if (hostGoneAt) { hostGoneAt = 0; toast('방장이 돌아왔습니다'); }
+      return;
+    }
     if (!hostGoneAt) hostGoneAt = Date.now();
-    if (Date.now() - hostGoneAt < HOST_GONE_MS) return;
+    const away = Date.now() - hostGoneAt;
+    if (away < HOST_GONE_MS) return;
+    /* 30초 유예가 지났다 — 살아 있는 참가자에게 방장을 넘긴다 */
+    if (tryTakeoverHost(reg)) return;
+    if (away < HOST_DEAD_MS) {
+      if (!watchRoomHost._warned) {
+        watchRoomHost._warned = true;
+        toast('방장의 연결이 끊겼습니다 — 잠시 기다리는 중입니다', true);
+      }
+      return;
+    }
     hostGoneAt = 0;
+    watchRoomHost._warned = false;
     const mode = ROOM.mode || lobbyMode || 2;
     const id = ROOM.id;
     const wasSpec = isSpec();
@@ -6855,7 +7069,49 @@
     Net.leaveRoom();
     resetRoomState();
     openLobby(mode);
-    notice('방장의 연결이 끊겨 방이 닫혔습니다.');
+    notice('방장이 돌아오지 않아 방이 닫혔습니다.');
+  }
+
+  /** 방장 승계 — 남은 참가자 중 입장 순서가 가장 앞선 사람이 방을 이어받는다 */
+  function tryTakeoverHost(reg) {
+    if (isHost() || !ROOM.id) return false;
+    const roster = (reg && Array.isArray(reg.roster) && reg.roster.length)
+      ? reg.roster
+      : ROOM.players.map((p) => ({ id: p.id, nick: p.nick, chips: p.chips }));
+    const online = (id) => {
+      if (id === Net.SID) return true;
+      const pr = Net.presenceOf(id);
+      return !!(pr && pr.online !== false);
+    };
+    const alive = roster.filter((q) => q && q.id && q.id !== ROOM.hostId && online(q.id));
+    if (alive.length < 2) return false;             /* 혼자 남았으면 방을 살릴 이유가 없다 */
+    const cand = alive[0];
+    if (!cand || cand.id !== VIEW.myId) return false;
+    const keep = alive.map((q) => ({
+      id: q.id, nick: q.nick || '참가자', chips: Math.max(100, Number(q.chips) || 20000),
+      ready: q.id === VIEW.myId, connected: true,
+    }));
+    ROOM.hostId = VIEW.myId;
+    ROOM.host = W.nick;
+    ROOM.status = 'waiting';
+    ROOM.players = keep;
+    ROOM.specs = ROOM.specs.filter((sp) => sp.id !== VIEW.myId && online(sp.id));
+    ROOM.queue = ROOM.queue.filter((q) => online(q.id));
+    VIEW.role = 'host';
+    T = null;
+    hostGoneAt = 0;
+    watchRoomHost._warned = false;
+    const myChips = (keep.find((k) => k.id === VIEW.myId) || {}).chips;
+    if (myChips) { W.chips = myChips; updateWallet(W.chips); }
+    startRoomHeartbeat();
+    syncRoom();
+    go('scWait');
+    renderWait();
+    Net.sendRoom({ t: 'hosted', hostId: Net.SID, host: W.nick, room: roomPayload() });
+    Net.sendRoom({ t: 'toWait', reason: 'host-takeover' });
+    chatSys('방장이 끊겨 내가 방장을 이어받았습니다', true);
+    toast('방장을 이어받았습니다 — 남은 참가자와 계속합니다');
+    return true;
   }
 
   function emberLoop() {

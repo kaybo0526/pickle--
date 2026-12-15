@@ -539,12 +539,34 @@
 
   function setNetPill(el, s) {
    if (!el) return;
-    const label = s === 'on' ? '연결됨' : s === 'connecting' ? '연결 중…' : s === 'fail' ? '연결 실패' : s === 'off' ? '끊김' : '대기';
+    const label = s === 'on' ? '연결됨' : s === 'connecting' ? '연결 중…' : s === 'retry' ? '재연결 중…' : s === 'fail' ? '연결 실패' : s === 'off' ? '끊김' : '대기';
     el.textContent = label;
     el.className = 'netpill ' + (s === 'on' ? 'on' : s === 'connecting' ? '' : 'off');
   }
   function renderNetPills(s) {
     ['#netPill', '#duelNet', '#lobbyNet', '#waitNet'].forEach((id) => setNetPill($(id), s));
+    /* 게임 화면 상단에도 같은 배지 — 실제 상태를 보여 주고 누르면 다시 연결한다 */
+    document.querySelectorAll('[data-netpill]').forEach((el) => setNetPill(el, s));
+  }
+  function installGameNetPills() {
+    ['scGame', 'scMa', 'scSp', 'scTa', 'scHs', 'scHw', 'scDp', 'scTg'].forEach((id) => {
+      const scr = document.getElementById(id);
+      if (!scr) return;
+      const right = scr.querySelector('.gbar-right');
+      if (!right || right.querySelector('[data-netpill]')) return;
+      const el = document.createElement('span');
+      el.className = 'netpill gamepill';
+      el.setAttribute('data-netpill', '1');
+      el.title = '클릭하면 지금 다시 연결합니다';
+      el.style.cursor = 'pointer';
+      el.onclick = () => {
+        if (Net.connected) { toast('실시간 연결됨 · ' + (Net.broker || '')); return; }
+        toast('다시 연결하는 중…');
+        Net.forceReconnect ? Net.forceReconnect('manual') : Net.connect();
+      };
+      right.appendChild(el);
+    });
+    renderNetPills(Net.status);
   }
 
   /* ---------------------------------------------------------
@@ -4855,6 +4877,7 @@
   function boot() {
     bind();
     bindMulti();
+    installGameNetPills();
     renderNetPills('idle');
     Net.init({
       onStatus: (s) => {
@@ -4866,7 +4889,7 @@
           if (MP.role === 'host') publishRegistry();
           if (MP.role === 'guest' && MP.room) Net.sendRoom({ t: 'hello', from: Net.SID, nick: ACC ? ACC.nick : '' });
         }
-        if (s === 'fail') setTimeout(() => { if (!Net.connected) Net.connect(); }, 3500);
+
       },
       onPresence: (list) => {
         MP.presence = list;
@@ -4880,15 +4903,29 @@
         if (MP.role === 'host') hostOnRoom(Object.assign({}, msg, { from: msg.from || msg.sid || '' }));
         else guestOnRoom(msg);
       },
-      onUp: () => {
+      onUp: (info) => {
         if (MP.role === 'host' && MP.room) publishRegistry();
         if (MP.role === 'guest' && MP.room) Net.sendRoom({ t: 'hello', from: Net.SID, nick: ACC ? ACC.nick : '' });
+        /* 다인전 — 다시 붙으면 방 상태를 즉시 새로 받는다 */
+        if (MAR.room) {
+          Net.enterRoom(MAR.room.id);
+          if (MAR.host) { mBroadcast(); mPublishRegistry(); }
+          else Net.sendRoom({ t: 'mhello', from: Net.SID });
+        }
+        if (info && info.reconnect) toast('다시 연결되었습니다');
+      },
+      onResume: () => {
+        if (!MAR.room) return;
+        Net.enterRoom(MAR.room.id);
+        if (MAR.host) { mBroadcast(); mPublishRegistry(); }
+        else Net.sendRoom({ t: 'mhello', from: Net.SID });
       },
     });
     setInterval(mRealtimeTick, 100);
     setInterval(() => {
       hostTick();
       mHostTick();
+      mWatchHost();
       if (screen === 'scGame' && !AIG.on) updateCountdown();
       if (screen === 'scDp' && !DPA.on) tickDpTurn();
       /* 손님: 내 패나 공개 상태를 못 받아 멈춰 있으면 방장에게 다시 청한다 */
@@ -4932,19 +4969,46 @@
       if (alive) { MP.missSince = 0; return; }
       if (MP.status !== 'playing') return;
       if (!MP.missSince) MP.missSince = Date.now();
-      /* 브로커가 잠깐 끊겼다 붙는 경우가 있어 8초 이상 사라졌을 때만 알린다 */
-      if (Date.now() - MP.missSince > 8000 && !MP.hostGone) {
+      const away = Date.now() - MP.missSince;
+      /* 브로커가 잠깐 끊겼다 붙는 경우가 있어 바로 끝내지 않는다 — 30초 유예 뒤에 정리한다 */
+      if (away > 8000 && !MP.missWarn) {
+        MP.missWarn = true;
+        toast('방장의 연결이 끊겼습니다 — 잠시 기다리는 중입니다', true);
+      }
+      if (away > 30000 && !MP.hostGone) {
         MP.hostGone = true;
         notice('방장과 연결이 끊겨 경기가 중단되었습니다.', () => { leaveRoom(); go('scLobby'); });
       }
     }
   }
 
-  window.addEventListener('pagehide', () => {
-    try {
-      if (MP.role === 'host' && MP.room) Net.clearRegistry(MP.room.id);
-    } catch (e) { /* ignore */ }
-  });
+  /* 다인전 방장 감시 — 잠깐 끊긴 방장은 유예(30초) 동안 기다린다 */
+  let mHostGoneAt = 0;
+  function mWatchHost() {
+    if (!MAR.room || MAR.host || !Net.connected) { mHostGoneAt = 0; return; }
+    const st = MAR.pub || {};
+    const hostSid = (st.seats && st.seats[0] && st.seats[0].sid) || null;
+    const reg = Net.registryOf ? Net.registryOf(MAR.room.id) : null;
+    const hb = reg ? (reg._hb || reg._ts || 0) : 0;
+    const stale = hb > 0 && Date.now() - hb > 45000;
+    const p = hostSid ? Net.presenceOf(hostSid) : null;
+    const gone = (p && p.online === false) || (!hostSid && stale);
+    if (!gone) {
+      if (mHostGoneAt) { mHostGoneAt = 0; mWatchHost.warned = false; toast('방장이 돌아왔습니다'); }
+      return;
+    }
+    if (!mHostGoneAt) mHostGoneAt = Date.now();
+    const away = Date.now() - mHostGoneAt;
+    if (away > 12000 && !mWatchHost.warned) {
+      mWatchHost.warned = true;
+      toast('방장의 연결이 끊겼습니다 — 잠시 기다리는 중입니다', true);
+    }
+    if (away > 90000) {
+      mHostGoneAt = 0;
+      mWatchHost.warned = false;
+      notice('방장이 돌아오지 않아 방에서 나갑니다.', () => { mLeave(); go('scMLobby'); });
+    }
+  }
 
   /* 테스트/디버그용 */
   window.MG = {
@@ -4998,6 +5062,8 @@
     auth: null, pub: null, seats: [], ready: {}, specs: new Map(), hb: null,
     status: 'idle', joining: false, recorded: false, myHand: null,
     deadline: 0, count: 4, lastSeatCount: 0,
+    /* pending — 진행 중인 경기에는 관전으로 들어가 다음 판 시작 때 자동으로 자리에 앉는다 */
+    pending: false,
   };
   const MAA = { on: false, game: null, level: 'normal', ai: 3, recorded: false, ended: false, timer: null, busy: false };
   const SPA = { on: false, game: null, level: 'normal', ai: 3, recorded: false, ended: false, timer: null, busy: false };
@@ -5024,6 +5090,8 @@
     MAR.deadline = 0; MAR.lastSeatCount = 0;
     MAR.myTime = null; MAR.taSkew = 0; MAR.lastTaPub = 0; MAR.lastTaPriv = 0;
     MAR.hcTile = null; MAR.hcSent = false; MAR.myPending = null; MAR.bonus = {};
+    MAR.pending = false;
+    mQueueBar();
     MPREV.ma = null; MPREV.sp = null; MPREV.ta = null; MPREV.hs = null; MPREV.hw = null;
   }
   function mIsOn() { return !!(MAR.room || MAA.on || SPA.on || TAA.on || HSA.on || HWA.on); }
@@ -5052,22 +5120,24 @@
     ul.innerHTML = list.map((r) => {
       const playing = r.state === 'playing';
       const full = (r.players | 0) >= (r.max | 0);
+      /* 진행 중이어도 빈자리가 있으면 들어가 관전하다 다음 판부터 참가할 수 있다 */
+      const canQueue = playing && !full;
       return `<li class="roomrow" data-id="${esc(r.id)}">
         <span class="rr-main">
           <b>${esc(r.name || '방')}</b>
           <small>${esc(r.host || '')} · ${r.players | 0}/${r.max | 0}명${r.specs ? ' · 관전 ' + (r.specs | 0) : ''}${playing ? ' · 진행 중' : ''}</small>
         </span>
         ${r.locked ? '<span class="rr-tag lock">🔒</span>' : ''}
-        <span class="rr-tag ${full ? 'full' : ''}">${playing ? '진행 중' : full ? '가득' : '대기'}</span>
+        <span class="rr-tag ${full ? 'full' : ''}">${playing ? (canQueue ? `진행 중 · 빈자리 ${(r.max | 0) - (r.players | 0)}석` : '진행 중') : full ? '가득' : '대기'}</span>
         <span class="rr-btns">
-          <button class="join" type="button" data-mjoin="${esc(r.id)}" data-locked="${r.locked ? '1' : ''}" ${full || playing ? 'disabled' : ''}>참가</button>
+          <button class="join" type="button" data-mjoin="${esc(r.id)}" data-locked="${r.locked ? '1' : ''}" data-play="${playing ? '1' : ''}" ${full ? 'disabled' : ''}>${canQueue ? '다음 판 참가' : '참가'}</button>
           <button type="button" data-mspec="${esc(r.id)}" data-locked="${r.locked ? '1' : ''}">관전</button>
         </span>
       </li>`;
     }).join('');
     if ($('#mRlEmpty')) $('#mRlEmpty').hidden = list.length > 0;
     ul.querySelectorAll('[data-mjoin]').forEach((b) => {
-      b.onclick = () => mAskJoin(b.dataset.mjoin, b.dataset.locked === '1', 'player');
+      b.onclick = () => mAskJoin(b.dataset.mjoin, b.dataset.locked === '1', 'player', b.dataset.play === '1');
     });
     ul.querySelectorAll('[data-mspec]').forEach((b) => {
       b.onclick = () => mAskJoin(b.dataset.mspec, b.dataset.locked === '1', 'spec');
@@ -5075,11 +5145,11 @@
   }
 
   let mPendingJoin = null;
-  function mAskJoin(id, locked, role) {
+  function mAskJoin(id, locked, role, playing) {
     const room = (Net.roomList() || []).find((r) => r.id === id);
     if (!room) { toast('방이 이미 닫혔습니다', true); renderMLobby(); return; }
-    if (!locked) { mJoinRoom(room, '', role); return; }
-    mPendingJoin = { room, role };
+    if (!locked) { mJoinRoom(room, '', role, playing); return; }
+    mPendingJoin = { room, role, playing };
     $('#pwLead').textContent = `「${room.name || '방'}」 비밀번호를 입력하세요.`;
     $('#pwInput').value = '';
     $('#pwErr').textContent = '';
@@ -5093,7 +5163,8 @@
     Net.publishRegistry({
       id: MAR.room.id, name: MAR.room.name, mode: MAR.game, host: ACC ? ACC.nick : '',
       players: a.seats.filter(Boolean).length, max: a.seats.length,
-      locked: !!MAR.room.pw, state: a.status, specs: a.specs.size, multi: true, at: Date.now(),
+      locked: !!MAR.room.pw, state: a.status, specs: a.specs.size, multi: true,
+      queue: (a.queue || []).length, at: Date.now(),
     });
   }
 
@@ -5110,7 +5181,7 @@
     MAR.room = { id: Net.rid(6), name, pw };
     const seats = new Array(max).fill(null);
     seats[0] = { seat: 's1', sid: Net.SID, nick: ACC.nick };
-    MAR.auth = { game: MGO, status: 'waiting', seats, ready: { s1: true }, specs: new Map(), g: null, deadline: 0 };
+    MAR.auth = { game: MGO, status: 'waiting', seats, ready: { s1: true }, specs: new Map(), g: null, deadline: 0, queue: [] };
     MAR.seats = seats; MAR.ready = { s1: true }; MAR.status = 'waiting';
     Net.setHostRoom(MAR.room.id);
     Net.enterRoom(MAR.room.id);
@@ -5122,7 +5193,7 @@
     chatSys('방을 만들었습니다. 친구가 참가하면 시작할 수 있습니다.');
   }
 
-  async function mJoinRoom(room, pw, role) {
+  async function mJoinRoom(room, pw, role, wantPlay) {
     if (!ACC) return showAccountScreen();
     const ok = await ensureNet();
     if (!ok) { toast('서버 연결에 실패했습니다. 잠시 후 다시 시도해 주세요.', true); return; }
@@ -5135,7 +5206,10 @@
     Net.enterRoom(room.id);
     go('scMWait');
     renderMWait();
-    Net.sendRoom({ t: 'mjoin', from: Net.SID, nick: ACC.nick, pw: pw || '', role: role === 'spec' ? 'spec' : 'player' });
+    Net.sendRoom({
+      t: 'mjoin', from: Net.SID, nick: ACC.nick, pw: pw || '',
+      role: role === 'spec' ? 'spec' : 'player', queue: role === 'spec' ? false : !!wantPlay,
+    });
     clearTimeout(mJoinRoom._t);
     mJoinRoom._t = setTimeout(() => {
       if (MAR.joining && !MAR.seat && !MAR.spec) {
@@ -5232,6 +5306,53 @@
     return i < 0 ? null : a.seats[i];
   }
 
+  /** 진행 중인 경기에 들어온 중도 참가자 — 관전으로 앉혀 두고 다음 판 시작 때 자리에 앉힌다 */
+  function mQueueJoin(msg) {
+    const a = MAR.auth;
+    if (!a || !MAR.room) return;
+    const sid = String(msg.from || '');
+    if (!sid || sid === Net.SID) return;
+    a.queue = a.queue || [];
+    a.queue = a.queue.filter((q) => q.sid !== sid);
+    a.queue.push({ sid, nick: msg.nick || '참가자', at: Date.now() });
+    if (a.specs.size >= 10 && !a.specs.has(sid)) { Net.sendDirect(sid, { t: 'mdenied', reason: 'spec-full' }); return; }
+    a.specs.set(sid, msg.nick || '참가자');
+    Net.sendDirect(sid, {
+      t: 'mwelcome', role: 'spec', pending: true, seat: null,
+      room: { id: MAR.room.id, name: MAR.room.name, game: a.game, max: a.seats.length },
+    });
+    mBroadcast(); mPublishRegistry();
+    chatSys((msg.nick || '참가자') + '님이 중도 참가 — 이번 판을 관전하고 다음 판부터 함께합니다');
+  }
+
+  /** 다음 판을 시작하기 직전 — 대기 중인 중도 참가자를 빈자리에 앉힌다 */
+  function mPromoteQueue() {
+    const a = MAR.auth;
+    if (!a) return 0;
+    a.queue = (a.queue || []).filter((q) => {
+      const p = Net.presenceOf(q.sid);
+      return !(p && p.online === false);         /* 아직 안 돌아온 사람은 다음 판에 */
+    });
+    let n = 0;
+    for (const q of a.queue.slice()) {
+      const idx = a.seats.findIndex((s) => !s);
+      if (idx < 0) break;
+      const seat = 's' + (idx + 1);
+      a.seats[idx] = { seat, sid: q.sid, nick: q.nick };
+      a.ready[seat] = true;                      /* 이미 참가를 눌렀으니 준비 완료로 앉힌다 */
+      a.specs.delete(q.sid);
+      a.queue = a.queue.filter((x) => x.sid !== q.sid);
+      Net.sendDirect(q.sid, {
+        t: 'mwelcome', role: 'player', seat, pending: false,
+        room: { id: MAR.room.id, name: MAR.room.name, game: a.game, max: a.seats.length },
+      });
+      chatSys(q.nick + '님이 다음 판부터 함께합니다');
+      n++;
+    }
+    if (n) { mBroadcast(); mPublishRegistry(); }
+    return n;
+  }
+
   function mHostOnRoom(msg) {
     const a = MAR.auth;
     if (!a || !MAR.room) return;
@@ -5247,9 +5368,16 @@
         return;
       }
       if (mFindSeat(a, sid)) { Net.sendDirect(sid, { t: 'mwelcome', role: 'player', seat: mFindSeat(a, sid).seat, room: { id: MAR.room.id, name: MAR.room.name, game: a.game, max: a.seats.length } }); mBroadcast(); return; }
-      if (a.status === 'playing') { Net.sendDirect(sid, { t: 'mdenied', reason: 'playing' }); return; }
       if ((msg.pw || '') !== (MAR.room.pw || '')) { Net.sendDirect(sid, { t: 'mdenied', reason: 'pw' }); return; }
-      const idx = a.seats.findIndex((s) => !s);
+      const freeIdx = a.seats.findIndex((s) => !s);
+      if (a.status === 'playing') {
+        /* 진행 중 — 빈자리가 있으면 관전으로 받아 두고 다음 판 시작 때 자리에 앉힌다 */
+        if (freeIdx < 0) { Net.sendDirect(sid, { t: 'mdenied', reason: 'full' }); return; }
+        if (!msg.queue) { Net.sendDirect(sid, { t: 'mdenied', reason: 'playing' }); return; }
+        mQueueJoin(msg);
+        return;
+      }
+      const idx = freeIdx;
       if (idx < 0) { Net.sendDirect(sid, { t: 'mdenied', reason: 'full' }); return; }
       const seat = 's' + (idx + 1);
       a.seats[idx] = { seat, sid, nick: msg.nick || ('플레이어 ' + (idx + 1)) };
@@ -5294,7 +5422,13 @@
         mBroadcast(); mPublishRegistry();
         return;
       }
-      if (a.specs.has(sid)) { a.specs.delete(sid); mBroadcast(); }
+      if (a.specs.has(sid)) { a.specs.delete(sid); }
+      if (a.queue && a.queue.some((q) => q.sid === sid)) {
+        a.queue = a.queue.filter((q) => q.sid !== sid);
+        mBroadcast(); mPublishRegistry();
+        return;
+      }
+      if (a.specs.has(sid)) { mBroadcast(); }
     }
   }
 
@@ -5303,8 +5437,14 @@
       MAR.joining = false;
       MAR.spec = msg.role === 'spec';
       MAR.seat = msg.seat || null;
+      MAR.pending = !!msg.pending;
       if (msg.room) { MAR.room.name = msg.room.name || MAR.room.name; MAR.game = msg.room.game || MAR.game; }
-      go('scMWait'); renderMWait();
+      if (MAR.pending) {
+        toast('진행 중인 판을 관전합니다 — 이번 판이 끝나면 다음 판부터 참가합니다');
+      } else if (!MAR.spec && msg.seat && MAR.pub && MAR.pub.status === 'playing') {
+        toast('자리에 앉았습니다 — 이번 판부터 함께합니다');
+      }
+      go('scMWait'); renderMWait(); mQueueBar();
       return;
     }
     if (msg.t === 'mdenied') {
@@ -5369,7 +5509,7 @@
     MAR.ready = st.ready || {};
     MAR.deadline = st.remain ? Date.now() + (st.remain | 0) : 0;
     MAR.bonus = st.bonus || MAR.bonus;
-    if (st.status === 'playing' && !MAR.spec) {
+    if (st.status === 'playing' && (!MAR.spec || MAR.pending)) {
       const want = mScreenOf(MAR.game);
       if (screen !== want) go(want);
     }
@@ -5386,6 +5526,7 @@
 
   function renderInMulti() {
     if (MAR.host) MAR.pub = mHostPub();
+    mQueueBar();
     if (screen === 'scMWait') renderMWait();
     if (screen === 'scMa') renderMa();
     if (screen === 'scSp') renderSp();
@@ -5410,6 +5551,8 @@
   function mHostStart() {
     const a = MAR.auth;
     if (!MAR.host || !a) return;
+    /* 기다리던 중도 참가자를 먼저 자리에 앉힌다 — 이번 판부터 함께한다 */
+    if (a.queue && a.queue.length) mPromoteQueue();
     const list = mSeatList(a);
     if (list.length < mMin(a.game)) { toast(`${mMin(a.game)}명 이상 모여야 시작할 수 있습니다.`, true); return; }
     if (a.game === 'ma') a.g = MAE.createGame(list);
@@ -5635,6 +5778,28 @@
   /* ---------------------------------------------------------
      대기실 렌더
      --------------------------------------------------------- */
+  /** 중도 참가 대기 안내 — 지금 화면(대기실·경기) 위에 붙여 보여 준다 */
+  function mQueueBar() {
+    const el = $('#mQueueBar');
+    if (!el) return;
+    const on = !!MAR.pending && !!MAR.room;
+    el.hidden = !on;
+    el.classList.toggle('on', on);
+    if (!on) return;
+    const txt = $('#mQueueTxt');
+    if (txt) {
+      txt.textContent = (MAR.pub && MAR.pub.status === 'playing')
+        ? `${mName(MAR.game)} 진행 중 · 이번 판이 끝나면 다음 판부터 자동 참가됩니다`
+        : '다음 판을 기다리는 중 · 방장이 시작하면 자동으로 자리에 앉습니다';
+    }
+    const scr = document.getElementById(screen);
+    if (scr && el.parentNode !== scr) {
+      const hdr = scr.querySelector('header');
+      if (hdr && hdr.parentNode === scr) hdr.after(el);
+      else scr.insertBefore(el, scr.firstChild);
+    }
+  }
+
   function renderMWait() {
     if (!MAR.room) return;
     const st = MAR.pub || (MAR.host ? mHostPub() : null) || {};
@@ -5671,6 +5836,7 @@
     }
     if ($('#mwaitTip')) {
       if (MAR.joining && !MAR.seat) $('#mwaitTip').textContent = '방에 참가하는 중…';
+      else if (MAR.pending) $('#mwaitTip').textContent = '중도 참가 대기 — 이번 판을 관전하고 다음 판부터 자동으로 참가합니다.';
       else if (MAR.spec) $('#mwaitTip').textContent = '관전 중입니다 · 경기 화면에서 모든 공개 정보를 볼 수 있습니다.';
       else if (MAR.host) $('#mwaitTip').textContent = cnt < mMin() ? `${mMin()}명 이상 모이면 시작할 수 있습니다 · 지금 ${cnt}명` : (cnt < max ? '지금 인원으로 시작하거나, 더 기다릴 수 있습니다.' : '모두 모였습니다. 시작을 누르세요.');
       else $('#mwaitTip').textContent = ready[MAR.seat] ? '방장이 시작하기를 기다리는 중입니다.' : '준비를 누르면 방장이 시작할 수 있습니다.';
@@ -9455,6 +9621,10 @@
       sfx.tap();
     };
     if ($('#mBtnStart')) $('#mBtnStart').onclick = () => mHostStart();
+    if ($('#mQueueCancel')) $('#mQueueCancel').onclick = () => {
+      if (!MAR.room) return;
+      notice('참가 대기를 취소하고 나갑니다.', () => { mLeave(); go('scMLobby'); });
+    };
     if ($('#mBtnGuide')) $('#mBtnGuide').onclick = () => openMGuide(MAR.game || MGO);
     if ($('#mBtnPiece')) $('#mBtnPiece').onclick = () => {
       if (!MAR.seat || MAR.spec) return;
@@ -9661,7 +9831,7 @@
           if (!pw) { $('#pwErr').textContent = '비밀번호를 입력해 주세요.'; return; }
           const pj = mPendingJoin; mPendingJoin = null;
           closeModal('modalPw');
-          mJoinRoom(pj.room, pw, pj.role);
+          mJoinRoom(pj.room, pw, pj.role, pj.playing);
           return;
         }
         if (old) old();
