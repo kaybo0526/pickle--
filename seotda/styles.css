@@ -2742,7 +2742,7 @@ body[data-screen="scWait"] .chatdock{display:flex}
 .ach-hero span{font-size:11px;font-weight:800;color:var(--dim)}
 .ach-bar{flex:1;height:8px;border-radius:999px;background:rgba(0,0,0,.4);overflow:hidden;min-width:60px}
 .ach-bar i{display:block;height:100%;border-radius:999px;background:linear-gradient(90deg,#8ff0b6,#f2d68b)}
-.ach-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(228px,1fr));gap:6px;margin-top:10px}
+.ach-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(248px,1fr));gap:6px;margin-top:10px}
 .ach-card{
   display:flex;align-items:center;gap:9px;padding:9px 11px;border-radius:12px;
   background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);
@@ -3055,8 +3055,6 @@ body[data-screen='scHome'].has-invite .toast{bottom:258px}
 /* =========================================================
    🛠️ 관리자 콘솔
    ========================================================= */
-.modecard.admconsole{grid-column:1/-1;--mc:rgba(255,132,96,.3);border-color:rgba(255,150,120,.38)}
-.modecard.admconsole b{font-size:clamp(16px,1.8vw,20px)}
 .admsheet .sheet-body{padding:14px 14px 18px}
 .adm-lead{font-size:12px;line-height:1.55;color:#bfd6c9;margin:0 0 10px}
 .adm-live{display:flex;flex-wrap:wrap;gap:8px;font-size:11px;color:#9db8ab;align-items:center}
@@ -3098,4 +3096,130 @@ body[data-screen='scHome'].has-invite .toast{bottom:258px}
   .adm-grid{grid-template-columns:1fr}
   .admsheet .sheet-body{padding:11px 11px 16px}
   .adm-list{max-height:none}
+}
+
+/* =========================================================
+   a42 — 관리자 콘솔 진입 축소(작은 「🛠️ 관리」 버튼)
+   ========================================================= */
+.home-tools .admtool{
+  font-size:10.5px;font-weight:900;letter-spacing:-.01em;
+  padding:0 8px;height:24px;line-height:1;border-radius:999px;
+  color:#ffe6ab;border-color:rgba(255,206,110,.5);background:rgba(255,206,110,.12);
+}
+.home-tools .admtool:hover{background:rgba(255,206,110,.22)}
+.home-tools .admtool[hidden]{display:none}
+@media (max-width:470px){
+  .home-tools .admtool{font-size:9.5px;padding:0 7px;height:22px}
+}
+
+/* =========================================================
+   a42 — 업적 4챕터 (탭 · 진행도 · 챕터 보상 · 보상 받기)
+   ========================================================= */
+.ach-tabs{display:flex;gap:5px;margin-top:10px;overflow-x:auto;padding-bottom:2px;-webkit-overflow-scrolling:touch}
+.ach-tabs button{
+  flex:1 1 0;min-width:74px;display:flex;align-items:center;justify-content:center;gap:4px;
+  padding:7px 6px;border-radius:11px;cursor:pointer;
+  background:rgba(255,255,255,.045);border:1px solid rgba(255,255,255,.1);color:#9dbcb0;
+  font-size:10.5px;font-weight:900;white-space:nowrap;transition:background .15s,border-color .15s,color .15s;
+}
+.ach-tabs button i{font-style:normal;font-size:13px;line-height:1;filter:grayscale(.5);opacity:.85}
+.ach-tabs button b{font-size:10.5px}
+.ach-tabs button span{font-size:8.5px;font-weight:800;color:#7c978a}
+.ach-tabs button:hover{background:rgba(255,255,255,.08)}
+.ach-tabs button.on{background:rgba(242,214,139,.18);border-color:rgba(242,214,139,.5);color:#ffe9b8}
+.ach-tabs button.on i{filter:none;opacity:1}
+.ach-tabs button.clear{box-shadow:inset 0 0 0 1px rgba(110,235,170,.4)}
+.ach-tabs button.clear span{color:#8ff0b6}
+
+.ach-ch{margin-top:10px;padding:11px 12px 12px;border-radius:14px;background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.09)}
+.ach-ch.easy{border-color:rgba(143,240,182,.3);background:linear-gradient(160deg,rgba(143,240,182,.1),rgba(255,255,255,.02))}
+.ach-ch.mid1{border-color:rgba(126,200,255,.3);background:linear-gradient(160deg,rgba(126,200,255,.1),rgba(255,255,255,.02))}
+.ach-ch.mid2{border-color:rgba(201,162,255,.3);background:linear-gradient(160deg,rgba(201,162,255,.1),rgba(255,255,255,.02))}
+.ach-ch.hard{border-color:rgba(255,154,92,.36);background:linear-gradient(160deg,rgba(255,154,92,.13),rgba(255,255,255,.02))}
+.ach-chhead{display:flex;align-items:center;gap:9px}
+.ach-chic{
+  width:34px;height:34px;flex:0 0 auto;border-radius:11px;display:grid;place-items:center;font-size:18px;
+  background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.12);
+}
+.ach-chtxt{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}
+.ach-chtxt b{font-size:13px;font-weight:900;display:flex;align-items:center;gap:5px;flex-wrap:wrap}
+.ach-chtxt b em{
+  font-style:normal;font-size:8.5px;font-weight:900;letter-spacing:.02em;
+  padding:1px 6px;border-radius:999px;color:#0c1f16;background:linear-gradient(160deg,#cfe9d8,#8ff0b6);
+}
+.ach-ch.hard .ach-chtxt b em{background:linear-gradient(160deg,#ffd27a,#ff9a5c);color:#2a0d05}
+.ach-chtxt span{font-size:9.5px;font-weight:700;color:#8aa79b;line-height:1.45;word-break:keep-all}
+.ach-chtxt span b{color:#cfe0d5}
+.ach-chpct{flex:0 0 auto;font-size:11px;font-weight:900;color:#9dbcb0;letter-spacing:-.01em}
+.ach-chpct b{font-size:16px;color:#ffe9b8}
+.ach-bar.wide{margin-top:9px;height:7px}
+.ach-chrw{
+  display:flex;align-items:center;gap:6px;flex-wrap:wrap;
+  margin-top:10px;padding:9px 10px;border-radius:11px;
+  background:linear-gradient(120deg,rgba(242,214,139,.14),rgba(255,255,255,.03));
+  border:1px dashed rgba(242,214,139,.4);
+}
+.ach-rwtop{font-size:9px;font-weight:900;letter-spacing:.05em;color:#e5c98a;text-transform:uppercase}
+.ach-rwmoney{font-size:13px;font-weight:900;color:#ffe9b8;letter-spacing:-.01em}
+.ach-rwcos{flex:1 1 140px;min-width:0;font-size:9.5px;font-weight:800;color:#cfe0d5;line-height:1.4;word-break:keep-all}
+.ach-chdone{font-size:10px;font-weight:900;color:#8ff0b6;background:rgba(110,235,170,.14);border:1px solid rgba(110,235,170,.36);padding:5px 9px;border-radius:999px}
+.ach-chrw .btn.sm{flex:0 0 auto;padding:7px 12px;font-size:10.5px;border-radius:999px;white-space:nowrap}
+.ach-chrw .btn.sm:disabled{opacity:.6;cursor:not-allowed}
+
+.ach-card{position:relative;align-items:flex-start}
+.ach-card .ach-txt{gap:3px}
+.ach-txt > span{white-space:normal;overflow:visible;text-overflow:clip;line-height:1.4;word-break:keep-all}
+.ach-txt > span.ach-mini{white-space:nowrap;overflow:hidden}
+.ach-card .ach-pct{align-self:flex-start;margin-top:1px}
+.ach-rew{font-size:9px;font-weight:900;color:#d8c08a;overflow:visible;white-space:normal;line-height:1.35;word-break:keep-all}
+.ach-pct.done{color:#8ff0b6}
+.ach-claim{
+  flex:0 0 auto;align-self:center;border:0;border-radius:999px;cursor:pointer;
+  padding:7px 10px;font-size:10px;font-weight:900;letter-spacing:-.01em;white-space:nowrap;
+  color:#2a0d05;background:linear-gradient(160deg,#ffe9a8,#ffb35c);
+  box-shadow:0 4px 12px rgba(255,170,90,.25);
+}
+.ach-claim:hover{filter:brightness(1.06)}
+.ach-claim:active{transform:translateY(1px)}
+@media (max-width:470px){
+  .ach-tabs button{min-width:0;padding:6px 3px;gap:1px 3px;flex-wrap:wrap}
+  .ach-tabs button i{font-size:12px}
+  .ach-tabs button b{display:block;font-size:9.5px}
+  .ach-tabs button span{flex:0 0 100%;font-size:8px}
+  .ach-ch{padding:9px 9px 10px}
+  .ach-chic{width:30px;height:30px;font-size:16px;border-radius:10px}
+  .ach-chtxt b{font-size:12px}
+  .ach-chrw{gap:5px}
+  .ach-rwcos{flex-basis:100%}
+  .ach-claim{padding:6px 8px;font-size:9.5px}
+}
+
+/* a42 — 챕터 올클리어 보상 테두리 */
+.f10{box-shadow:inset 0 0 0 2px #8ff0b6,0 0 8px rgba(143,240,182,.35)}
+.f11{
+  box-shadow:inset 0 0 0 2px #9fd2ff,0 0 10px rgba(126,200,255,.4);
+  background:radial-gradient(circle at 30% 25%,#1b2f52,#08101c);
+}
+.f12{
+  box-shadow:inset 0 0 0 2px #ffb35c,0 0 11px rgba(255,154,92,.45);
+  background:radial-gradient(circle at 32% 26%,#4a1d0b,#140603);
+}
+.f13{
+  box-shadow:inset 0 0 0 2px #ffd76a,0 0 0 3px rgba(201,162,255,.5),0 0 16px rgba(255,196,110,.6);
+  background:conic-gradient(from 30deg,rgba(255,214,120,.55),rgba(201,162,255,.5),rgba(143,240,182,.45),rgba(255,214,120,.55));
+}
+
+/* a42 — 전적의 플레이 시간 칸 */
+.st-play{
+  display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px;padding:9px 12px;border-radius:12px;
+  background:linear-gradient(120deg,rgba(126,200,255,.15),rgba(255,255,255,.03));
+  border:1px solid rgba(126,200,255,.3);
+}
+.st-play span{font-size:10px;font-weight:900;color:#9dbcb0;letter-spacing:.02em}
+.st-play b{font-size:17px;font-weight:900;color:#bde9ff;letter-spacing:-.01em}
+.st-play i{flex:1 1 110px;font-style:normal;text-align:right;font-size:9px;font-weight:700;color:#8aa79b;line-height:1.3}
+@media (max-width:470px){
+  .st-play{gap:6px;padding:8px 10px}
+  .st-play b{font-size:15px}
+  .st-play i{text-align:left;flex-basis:100%}
 }

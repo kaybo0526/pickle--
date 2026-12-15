@@ -34,6 +34,8 @@
   const BOSS_MAX_LV = 6;
   const DEF = { nick: '', chips: 20000, bank: 0, cap0: 20000, wins: 0, losses: 0, draws: 0, muted: false, mode: 2, aiCount: 2, usedCoupons: [], aiRoster: [], aiSent: 0, aiRating: 1000, aiHist: [], recentAi: [], stats: null, tutoSeen: false, chatOpen: null,
     cos: { av: 'a0', fr: 'f0', ti: '' }, achAt: {}, prog: { boss: [], rescue: false, rescueAt: 0, ver: 2 },
+    /* a42 — 누적 플레이 시간(초) · 업적 보상 수령 기록 · 챕터 보상 수령 기록 */
+    playSec: 0, achRw: {}, chRw: {},
     day: { d: '', a: 0 }, friends: [], frIn: [], frOut: [], hideRank: false, sysDone: [] };
   let W = loadWallet();
   /* 전적의 기준은 stats — 예전 승·패 카운터는 통계와 같은 숫자로 맞춰 둔다 */
@@ -53,14 +55,64 @@
   }
   applyWalletState();
 
-  /* ---- 내 전적 통계 (localStorage 영구 저장) ---- */
+  /* ---------------------------------------------------------
+     a42 — 누적 플레이 시간(초, W.playSec)
+     · 탭이 보이는 동안 1초씩 센다. 탭을 숨기면 세지 않고,
+       5분 넘게 손대지 않으면 유휴로 보고 멈춘다(집계 왜곡 방지).
+     · 10초마다, 탭을 숨기거나 닫을 때 지갑에 적는다.
+     --------------------------------------------------------- */
+  const PLAY = { sec: 0, lastInput: Date.now(), timer: 0 };
+  const PLAY_IDLE_MS = 5 * 60 * 1000;
+  /** 1시간 24분 · 12분 35초 · 35초 */
+  function fmtPlay(sec) {
+    const s = Math.max(0, Math.round(Number(sec) || 0));
+    const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), ss = s % 60;
+    if (h > 0) return `${h}시간 ${m}분`;
+    if (m > 0) return `${m}분 ${ss}초`;
+    return `${ss}초`;
+  }
+  /** 세는 중인가 — 탭이 보이고 최근 5분 안에 손댔다면 */
+  function playAwake() {
+    if (typeof document !== 'undefined' && document.hidden) return false;
+    return Date.now() - PLAY.lastInput < PLAY_IDLE_MS;
+  }
+  /** 모아 둔 초를 지갑에 적는다 */
+  function flushPlay() {
+    if (!PLAY.sec) return 0;
+    const add = PLAY.sec;
+    PLAY.sec = 0;
+    W.playSec = Math.max(0, Math.round(Number(W.playSec) || 0)) + add;
+    try { saveWallet(); } catch (e) { /* ignore */ }
+    return add;
+  }
+  function tickPlay() {
+    if (!playAwake()) return;
+    PLAY.sec += 1;
+    if (PLAY.sec >= 10) flushPlay();
+  }
+  function watchPlay() {
+    const bump = () => { PLAY.lastInput = Date.now(); };
+    ['pointerdown', 'touchstart', 'keydown', 'wheel'].forEach((ev) => {
+      window.addEventListener(ev, bump, { passive: true, capture: true });
+    });
+    document.addEventListener('visibilitychange', () => { if (document.hidden) flushPlay(); });
+    window.addEventListener('pagehide', flushPlay);
+    window.addEventListener('beforeunload', flushPlay);
+    if (!PLAY.timer) PLAY.timer = setInterval(tickPlay, 1000);
+  }
+  watchPlay();
+
   function emptyStats() {
     return {
       played: 0, wins: 0, losses: 0, draws: 0, byFoldWins: 0,
       profit: 0, streak: 0, bestStreak: 0,
       maxWin: 0, maxLoss: 0, maxPot: 0, maxTotal: 0,
       byName: {},
-      special: { jabi: 0, jabiWin: 0, amhaeng: 0, amhaengWin: 0, gusa: 0, gusaWin: 0, gusaLose: 0 },
+      special: { jabi: 0, jabiWin: 0, amhaeng: 0, amhaengWin: 0, gusa: 0, gusaWin: 0, gusaLose: 0, gusaMeong: 0, gusaMeongWin: 0 },
+      /* a42 — 업적 판정용 연속·횟수 카운터 */
+      streak38: 0, bestStreak38: 0, jabiStreak: 0, bestJabiStreak: 0,
+      jabiHit: 0, amhaengHit: 0,
+      kill0: 0, allInWins: 0, maxAllInWin: 0, fiveWins: 0, bigPotWins: 0, bankIn: 0,
       boss: { played: 0, wins: 0 },
       carried: 0, since: 0, lastAt: 0,
     };
@@ -100,6 +152,19 @@
     }
     const sp = raw.special && typeof raw.special === 'object' ? raw.special : {};
     Object.keys(s.special).forEach((k) => { s.special[k] = Math.max(0, num(sp[k])); });
+    /* a42 — 연속·횟수 카운터 */
+    s.streak38 = Math.max(0, num(raw.streak38));
+    s.bestStreak38 = Math.max(s.streak38, num(raw.bestStreak38));
+    s.jabiStreak = Math.max(0, num(raw.jabiStreak));
+    s.bestJabiStreak = Math.max(s.jabiStreak, num(raw.bestJabiStreak));
+    s.jabiHit = Math.max(0, num(raw.jabiHit));
+    s.amhaengHit = Math.max(0, num(raw.amhaengHit));
+    s.kill0 = Math.max(0, num(raw.kill0));
+    s.allInWins = Math.max(0, num(raw.allInWins));
+    s.maxAllInWin = Math.max(0, num(raw.maxAllInWin));
+    s.fiveWins = Math.max(0, num(raw.fiveWins));
+    s.bigPotWins = Math.max(0, num(raw.bigPotWins));
+    s.bankIn = Math.max(0, num(raw.bankIn));
     const bs = raw.boss && typeof raw.boss === 'object' ? raw.boss : {};
     s.boss.played = Math.max(0, num(bs.played));
     s.boss.wins = Math.min(s.boss.played, Math.max(0, num(bs.wins)));
@@ -148,6 +213,17 @@
     const d = raw && typeof raw === 'object' ? raw : {};
     return { d: typeof d.d === 'string' ? d.d : '', a: Math.max(0, Math.round(Number(d.a) || 0)) };
   }
+  /** 보상 수령 기록 — { 업적/챕터 id: 받은 시각 } 만 남긴다 */
+  function normStampMap(raw) {
+    const out = {};
+    if (!raw || typeof raw !== 'object') return out;
+    Object.keys(raw).forEach((k) => {
+      if (!k || k.length > 16) return;
+      const v = Math.round(Number(raw[k]) || 0);
+      if (v > 0) out[k] = v;
+    });
+    return out;
+  }
 
   function loadWallet() {
     let s = null;
@@ -174,6 +250,9 @@
       chatOpen: (s.chatOpen === true || s.chatOpen === false) ? s.chatOpen : null,
       cos: normCos(s.cos),
       achAt: (s.achAt && typeof s.achAt === 'object') ? s.achAt : {},
+      playSec: Math.max(0, Math.round(Number(s.playSec) || 0)),
+      achRw: normStampMap(s.achRw),
+      chRw: normStampMap(s.chRw),
       prog: normProg(s.prog),
       day: normDay(s.day),
       friends: normFrList(s.friends),
@@ -1595,7 +1674,7 @@
         toast(r.err, true);
         return;
       }
-      toast('관리자 모드 ON — 「관리자」 배지가 붙고 순위표에서 빠집니다');
+      toast('관리자 모드 ON — 홈 위쪽 「🛠️ 관리」 버튼으로 콘솔을 엽니다');
       openAccountModal();
     };
     if (admIn) admIn.addEventListener('keydown', (e) => { if (e.key === 'Enter' && admGo) admGo.click(); });
@@ -1727,7 +1806,7 @@
       if (r.err) { show(r.err, true); toast(r.err, true); return; }
       if (inp) inp.value = '';
       show(r.already ? '이미 관리자 모드입니다' : '관리자 인증 완료 · 관리자 모드가 켜졌습니다', false);
-      toast(r.already ? '이미 관리자 모드입니다' : '관리자 모드 ON · 순위표에서 제외됩니다');
+      toast(r.already ? '이미 관리자 모드입니다' : '관리자 모드 ON · 홈의 「🛠️ 관리」로 콘솔을 엽니다');
       couponFlash();
       if (!W.muted && !r.already) sfx.win();
       return;
@@ -1821,6 +1900,8 @@
       if (amt > W.chips) { setBankMsg(`손에 든 쩐이 ${fmt(W.chips)}쩐뿐입니다.`, 'bad'); return; }
       W.chips -= amt;
       W.bank = bankVal() + amt;
+      const stB = statsOf();
+      stB.bankIn = (stB.bankIn || 0) + 1;
       saveWallet();
       renderBank(); renderHome();
       setBankMsg(`통장에 ${fmt(amt)}쩐을 넣었습니다.`, 'ok');
@@ -2702,9 +2783,48 @@
     if (SP_PEND.amhaeng) { st.special.amhaeng += SP_PEND.amhaeng; if (won) st.special.amhaengWin += 1; }
     if (SP_PEND.gusa) {
       st.special.gusa += SP_PEND.gusa;
-      if (won) st.special.gusaWin += 1; else st.special.gusaLose += 1;
+      if (SP_PEND.gusaMeong) st.special.gusaMeong = (st.special.gusaMeong || 0) + 1;
+      if (won) {
+        st.special.gusaWin += 1;
+        if (SP_PEND.gusaMeong) st.special.gusaMeongWin = (st.special.gusaMeongWin || 0) + 1;
+      } else st.special.gusaLose += 1;
     }
     clearSpecialPending();
+
+    /* ---- a42 — 새 업적용 카운터 ----
+       공개된 패(res.showHands)로만 판정한다. 기권승·무효판·동점은 새 카운터에서 뺀다. */
+    const reveal = Array.isArray(res.showHands) ? res.showHands : [];
+    const mineR = reveal.find((x) => x && x.pid === VIEW.myId) || null;
+    const oppR = reveal.filter((x) => x && x.pid !== VIEW.myId);
+    const wonIt = won && !foldWin;
+    const myName = mineR ? String(mineR.name || '') : (wonIt && myWin ? String(myWin.hand || '') : '');
+    /* 3·8광땡 연속 — 38광땡으로 이긴 판이 이어지는가 */
+    const is38 = wonIt && (myName === '38광땡' || (mineR && Number(mineR.value) >= 2000));
+    st.streak38 = is38 ? (Math.max(0, Math.round(Number(st.streak38) || 0)) + 1) : 0;
+    if (st.streak38 > (st.bestStreak38 || 0)) st.bestStreak38 = st.streak38;
+    /* 연속 땡잡이 적중 — 땡잡이로 잡아 이긴 판이 이어지는가 */
+    const jabiHit = wonIt && !!mineR && mineR.flag === 'ttaengjabi';
+    if (jabiHit) st.jabiHit = (st.jabiHit || 0) + 1;
+    st.jabiStreak = jabiHit ? (Math.max(0, Math.round(Number(st.jabiStreak) || 0)) + 1) : 0;
+    if (st.jabiStreak > (st.bestJabiStreak || 0)) st.bestJabiStreak = st.jabiStreak;
+    /* 암행어사로 광땡을 잡고 이긴 판 */
+    if (wonIt && mineR && mineR.flag === 'amhaeng' && Number(mineR.value) >= 1920) {
+      st.amhaengHit = (st.amhaengHit || 0) + 1;
+    }
+    /* 1끗으로 0끗(망통) 이기기 */
+    if (wonIt && myName === '1끗' && oppR.some((x) => String(x.name || '') === '망통')) {
+      st.kill0 = (st.kill0 || 0) + 1;
+    }
+    /* 올인 승리 — 올인한 판에서 이겨 얼마를 따는가 */
+    if (wonIt && ctx && ctx.allIn) {
+      st.allInWins = (st.allInWins || 0) + 1;
+      const gain = Math.max(0, delta);
+      if (gain > (st.maxAllInWin || 0)) st.maxAllInWin = gain;
+    }
+    /* 5인전 승리 · 큰 판 승리 */
+    const seats = ids && ids.length ? ids.length : (reveal.length || 0);
+    if (wonIt && seats >= 5) st.fiveWins = (st.fiveWins || 0) + 1;
+    if (wonIt && pot >= 300000) st.bigPotWins = (st.bigPotWins || 0) + 1;
     st.lastAt = Date.now();
     if (hno != null) statHandDone = hno;
     syncHomeRecord();
@@ -2789,6 +2909,12 @@
         ${statCell('현재 연승', fmt(st.streak) + (st.streak ? '연승' : ''), st.streak ? '달리는 중' : '—', st.streak >= 3 ? 'hot' : '')}
         ${statCell('최다 연승', fmt(st.bestStreak) + '연승', st.bestStreak >= 3 ? '최고 기록' : '')}
         ${boss.played ? statCell('보스전', fmt(boss.wins) + '승 ' + fmt(Math.max(0, boss.played - boss.wins)) + '패', `${fmt(boss.played)}판 · 단두대`, 'boss') : ''}
+      </div>
+
+      <div class="st-play">
+        <span>총 플레이 시간</span>
+        <b>${fmtPlay(Math.max(0, Math.round(Number(W.playSec) || 0)) + PLAY.sec)}</b>
+        <i>이 계정으로 섯다를 켜 둔 시간</i>
       </div>
 
       <div class="st-sec-title">한 판 기록</div>
@@ -2954,6 +3080,9 @@
     { id: 'a9', e: '💀', name: '해골', req: 'streak7' },
     { id: 'a10', e: '👽', name: '외계인', req: 'play100' },
     { id: 'a11', e: '🎩', name: '신사', req: 'rich10m' },
+    /* 챕터 올클리어 보상 — 보상을 받은 챕터만 열린다 */
+    { id: 'a12', e: '🐺', name: '늑대', ch: 2 },
+    { id: 'a13', e: '🦄', name: '유니콘', ch: 4 },
     /* 관리자 전용 — 비밀코드로 인증한 계정만 열린다 */
     { id: 'a20', e: '🛡️', name: '운영자', admin: true },
     { id: 'a21', e: '👑', name: 'GM', admin: true },
@@ -2968,6 +3097,11 @@
     { id: 'f6', name: '무지개', req: 'bossAll' },
     { id: 'f7', name: '용비늘', req: 'boss5' },
     { id: 'f8', name: '무쇠', req: 'play50' },
+    /* 챕터 올클리어 보상 테두리 */
+    { id: 'f10', name: '새싹', ch: 1 },
+    { id: 'f11', name: '은하', ch: 2 },
+    { id: 'f12', name: '용광로', ch: 3 },
+    { id: 'f13', name: '전설', ch: 4 },
     /* 관리자 전용 테두리 — 네온 그라데이션 */
     { id: 'fa', name: '관리자', admin: true },
   ];
@@ -2987,6 +3121,10 @@
     { id: 't12', name: '멋쟁이', req: 'dressup' },
     { id: 't13', name: '최종 격파자', req: 'boss6' },
     { id: 't14', name: '첫 관문', req: 'boss1' },
+    /* 챕터 올클리어 보상 칭호 */
+    { id: 't15', name: '입문 졸업', ch: 1 },
+    { id: 't16', name: '고수', ch: 3 },
+    { id: 't17', name: '전설', ch: 4 },
     /* 관리자 전용 칭호 */
     { id: 'ta', name: '관리자', admin: true },
     { id: 'tb', name: '총괄 운영자', admin: true },
@@ -3001,22 +3139,36 @@
     const sp = st.special || {};
     const bn = st.byName || {};
     switch (id) {
-      case 'win1': return st.wins;
-      case 'play10': case 'play50': case 'play100': return st.played;
-      case 'win10': case 'win30': return st.wins;
+      case 'play1': case 'play5': case 'play10': case 'play50': case 'play100': return st.played;
+      case 'win1': case 'win3': case 'win10': case 'win30': return st.wins;
       case 'streak3': case 'streak5': case 'streak7': return st.bestStreak;
+      case 'ttaengAny': return TTAENG_NAMES.reduce((s, n) => s + (bn[n] || 0), 0);
+      case 'gwangAny': return GWANG_NAMES.reduce((s, n) => s + (bn[n] || 0), 0);
+      case 'bankIn': return st.bankIn || 0;
+      case 'friend1': return (W.friends || []).length;
+      case 'mult2': return Math.round(capMult(myAssets()) * 100) / 100;
+      case 'allin1': return st.allInWins || 0;
+      case 'allinBig': return st.maxAllInWin || 0;
+      case 'fiveWin': return st.fiveWins || 0;
+      case 'bigpot': return st.bigPotWins || 0;
+      case 'gwang38x2': return st.bestStreak38 || 0;
+      case 'gwang38x3': return bn['38광땡'] || 0;
+      case 'jabiStreak2': return st.bestJabiStreak || 0;
+      case 'kill0': return st.kill0 || 0;
+      case 'meongWin': return sp.gusaMeongWin || 0;
       case 'gwang38': return bn['38광땡'] || 0;
       case 'gwang18': return (bn['13광땡'] || 0) + (bn['18광땡'] || 0);
       case 'ttaeng': return bn['장땡'] || 0;
       case 'mid10': return MID_HANDS.reduce((s, n) => s + (bn[n] || 0), 0);
-      case 'jabi': return sp.jabiWin || 0;
-      case 'amhaeng': return sp.amhaengWin || 0;
+      case 'jabi': return Math.max(sp.jabiWin || 0, st.jabiHit || 0);
+      case 'amhaeng': return Math.max(sp.amhaengWin || 0, st.amhaengHit || 0);
       case 'gusa': return sp.gusa || 0;
       case 'gusawin': return sp.gusaWin || 0;
       case 'foldwin': return st.byFoldWins || 0;
       case 'bigwin': return st.maxWin || 0;
       case 'rich1m': return myAssets() >= 1000000 ? 1 : 0;
       case 'rich10m': return myAssets() >= 10000000 ? 1 : 0;
+      case 'rich100m': return myAssets() >= 100000000 ? 1 : 0;
       case 'dressup': return dressupDone() ? 1 : 0;
       case 'boss1': case 'boss2': case 'boss3': case 'boss4': case 'boss5': case 'boss6':
         return bossCleared().indexOf(Number(id.slice(4))) >= 0 ? 1 : 0;
@@ -3025,47 +3177,83 @@
       default: return 0;
     }
   }
-  /* 업적으로 연 장식(자유 해금이 아닌 것)을 하나라도 장착했는가 */
+  /* 땡·광땡 이름 — '첫 땡 · 첫 광땡' 업적의 합계를 낸다 */
+  const TTAENG_NAMES = ['장땡', '9땡', '8땡', '7땡', '6땡', '5땡', '4땡', '3땡', '2땡', '1땡'];
+  const GWANG_NAMES = ['38광땡', '18광땡', '13광땡'];
+  /* 업적으로 연 장식(자유 해금이 아닌 것) 또는 챕터 보상 장식을 장착했는가 */
   function dressupDone() {
     const c = cosOf();
     const items = [
       AVATARS.find((a) => a.id === c.av),
-      FRAMES.find((f) => f.id === c.fr),
+      FRAMES.find((a) => a.id === c.fr),
       TITLES.find((t) => t.id === c.ti),
     ];
-    return items.some((it) => !!(it && it.req && !it.free));
+    return items.some((it) => !!(it && ((it.req && !it.free) || it.ch)));
   }
+  /* ---- 업적 챕터 (a42) ----
+     Chapter 1 입문(쉬움) · 2 숙련(보통 I) · 3 고수(보통 II) · 4 전설(어려움)
+     챕터를 모두 깨면 챕터 보상(많은 쩐 + 전용 희귀 꾸미기)을 한 번 받는다. */
+  const ACH_CH = [
+    { n: 1, ic: '🌱', name: '입문', lv: '쉬움', tone: 'easy', chips: 50000, cos: { fr: 'f10', ti: 't15' }, note: '처음 섯다를 잡는 사람이 하루 안에 깨는 것들' },
+    { n: 2, ic: '⚔️', name: '숙련', lv: '보통 I', tone: 'mid1', chips: 150000, cos: { av: 'a12', fr: 'f11' }, note: '베팅과 족보가 손에 붙는 단계' },
+    { n: 3, ic: '🏹', name: '고수', lv: '보통 II', tone: 'mid2', chips: 300000, cos: { ti: 't16', fr: 'f12' }, note: '족보·보스·다인전을 넘나드는 단계' },
+    { n: 4, ic: '👑', name: '전설', lv: '어려움', tone: 'hard', chips: 500000, cos: { av: 'a13', fr: 'f13', ti: 't17' }, note: '한 번 나오기 힘든 판을 실제로 잡아야 하는 단계' },
+  ];
   const ACH = [
-    { id: 'win1', ic: '🥇', name: '첫 승리', desc: '한 판을 이깁니다', goal: 1, reward: '칭호 「첫 승」 · 아바타 호랑이' },
-    { id: 'play10', ic: '🎴', name: '10판 플레이', desc: '모든 모드 합쳐 10판', goal: 10, reward: '테두리 청동 · 아바타 여우' },
-    { id: 'play50', ic: '🎯', name: '50판 플레이', desc: '모든 모드 합쳐 50판', goal: 50, reward: '테두리 무쇠' },
-    { id: 'play100', ic: '🏅', name: '100판 플레이', desc: '모든 모드 합쳐 100판', goal: 100, reward: '아바타 외계인' },
-    { id: 'win10', ic: '✌️', name: '10승', desc: '누적 10승', goal: 10, reward: '칭호 「열 번의 승리」' },
-    { id: 'win30', ic: '🏆', name: '30승', desc: '누적 30승', goal: 30, reward: '아바타 사자' },
-    { id: 'streak3', ic: '⚡', name: '3연승', desc: '3판 연속 승리', goal: 3, reward: '테두리 황금 · 아바타 악마' },
-    { id: 'streak5', ic: '🔥', name: '5연승', desc: '5판 연속 승리', goal: 5, reward: '칭호 「연승의 화신」 · 아바타 불꽃' },
-    { id: 'streak7', ic: '🚀', name: '7연승', desc: '7판 연속 승리', goal: 7, reward: '아바타 해골' },
-    { id: 'gwang38', ic: '🌟', name: '38광땡 승리', desc: '38광땡으로 한 판 승리', goal: 1, reward: '아바타 광대 · 칭호 「광땡 사냥꾼」' },
-    { id: 'gwang18', ic: '💫', name: '1·3 · 1·8 광땡 승리', desc: '13광땡이나 18광땡으로 한 판 승리', goal: 1, reward: '기록 장식' },
-    { id: 'ttaeng', ic: '💎', name: '장땡 승리', desc: '장땡으로 한 판 승리', goal: 1, reward: '테두리 은빛' },
-    { id: 'mid10', ic: '🃏', name: '특수 족보 10승', desc: '알리·독사·구붥·장붥·장사·세륙으로 10승', goal: 10, reward: '칭호 「족보 장인」' },
-    { id: 'jabi', ic: '🪝', name: '땡잡이 적중', desc: '땡잡이로 땡을 잡아 이깁니다', goal: 1, reward: '기록 장식' },
-    { id: 'amhaeng', ic: '🕵️', name: '암행어사 적중', desc: '암행어사로 광땡을 잡아 이깁니다', goal: 1, reward: '기록 장식' },
-    { id: 'gusa', ic: '🔄', name: '구사 뒤집기', desc: '구사로 판을 재경기로 넘깁니다', goal: 1, reward: '테두리 보랏빛 · 칭호 「구사 명인」' },
-    { id: 'gusawin', ic: '♻️', name: '재경기 승리', desc: '구사·멍텅구리 구사로 엎은 판을 이깁니다', goal: 1, reward: '칭호 「판을 뒤집은 자」' },
-    { id: 'foldwin', ic: '🤝', name: '기권승 5회', desc: '모두 다이해서 이기는 판 5번', goal: 5, reward: '기록 장식' },
-    { id: 'bigwin', ic: '💥', name: '한 판 대박', desc: '한 판에 500,000쩐 넘게 땁니다', goal: 500000, reward: '칭호 「큰손」' },
-    { id: 'rich1m', ic: '💰', name: '100만 쩐', desc: '손+통장 합쳐 100만 쩐', goal: 1, reward: '기록 장식' },
-    { id: 'rich10m', ic: '🏦', name: '1,000만 쩐', desc: '손+통장 합쳐 1,000만 쩐', goal: 1, reward: '아바타 신사' },
-    { id: 'boss1', ic: '①', name: '1단계 보스 클리어', desc: '입장료 20,000쩐 · 첫 관문', goal: 1, reward: '칭호 「첫 관문」' },
-    { id: 'boss2', ic: '②', name: '2단계 보스 클리어', desc: '입장료 50,000쩐', goal: 1, reward: '아바타 용' },
-    { id: 'boss3', ic: '③', name: '3단계 보스 클리어', desc: '입장료 150,000쩐', goal: 1, reward: '칭호 「보스 헌터」' },
-    { id: 'boss4', ic: '④', name: '4단계 보스 클리어', desc: '입장료 400,000쩐 · 보스 자금 1.5배', goal: 1, reward: '테두리 핏빛' },
-    { id: 'boss5', ic: '⑤', name: '5단계 보스 클리어', desc: '입장료 700,000쩐 · 보스 자금 2배', goal: 1, reward: '테두리 용비늘' },
-    { id: 'boss6', ic: '⑥', name: '6단계 최종 보스 클리어', desc: '입장료 1,000,000쩐 · 보스 자금 2배', goal: 1, reward: '칭호 「최종 격파자」' },
-    { id: 'bossAll', ic: '🏆', name: '보스 올클리어', desc: '1~6단계 보스를 모두 격파', goal: 1, reward: '아바타 왕관 · 테두리 무지개 · 칭호 「정상」' },
-    { id: 'rescue', ic: '🪂', name: '최종 문턱 구제', desc: '6단계 보스에게 한 번 넘어지면 열립니다', goal: 1, reward: '칭호 「살아난 자」 · 100만 쩐 지급' },
-    { id: 'dressup', ic: '🎩', name: '꾸미기 장착', desc: '업적으로 연 아바타·테두리·칭호를 장착', goal: 1, reward: '칭호 「멋쟁이」' },
+    /* ── Chapter 1 · 입문 (쉬움) ── */
+    { id: 'play1', ch: 1, ic: '🎬', name: '첫 판', desc: '아무 모드에서나 한 판을 치릅니다', goal: 1, chips: 5000 },
+    { id: 'win1', ch: 1, ic: '🥇', name: '첫 승리', desc: '한 판을 이깁니다', goal: 1, chips: 8000, reward: '칭호 「첫 승」 · 아바타 호랑이' },
+    { id: 'play5', ch: 1, ic: '🃏', name: '5판 플레이', desc: '모든 모드 합쳐 5판', goal: 5, chips: 5000 },
+    { id: 'win3', ch: 1, ic: '🎖️', name: '3승', desc: '누적 3승', goal: 3, chips: 8000 },
+    { id: 'play10', ch: 1, ic: '🎴', name: '10판 플레이', desc: '모든 모드 합쳐 10판', goal: 10, chips: 10000, reward: '테두리 청동 · 아바타 여우' },
+    { id: 'ttaengAny', ch: 1, ic: '💠', name: '첫 땡', desc: '땡(같은 월 두 장)으로 한 판 승리', goal: 1, chips: 8000 },
+    { id: 'gwangAny', ch: 1, ic: '✨', name: '첫 광땡', desc: '13·18·38광땡 중 하나로 한 판 승리', goal: 1, chips: 10000 },
+    { id: 'bankIn', ch: 1, ic: '🏦', name: '통장 입금', desc: '홈 통장에 쩐을 한 번 넣어 봅니다', goal: 1, chips: 5000 },
+    { id: 'friend1', ch: 1, ic: '👥', name: '친구 추가', desc: '친구를 한 명 맺습니다', goal: 1, chips: 5000 },
+    { id: 'dressup', ch: 1, ic: '🎩', name: '꾸미기 장착', desc: '업적으로 연 아바타·테두리·칭호를 장착', goal: 1, chips: 5000, reward: '칭호 「멋쟁이」' },
+
+    /* ── Chapter 2 · 숙련 (보통 I) ── */
+    { id: 'win10', ch: 2, ic: '✌️', name: '10승', desc: '누적 10승', goal: 10, chips: 20000, reward: '칭호 「열 번의 승리」' },
+    { id: 'streak3', ch: 2, ic: '⚡', name: '3연승', desc: '3판 연속 승리', goal: 3, chips: 20000, reward: '테두리 황금 · 아바타 악마' },
+    { id: 'play50', ch: 2, ic: '🎯', name: '50판 플레이', desc: '모든 모드 합쳐 50판', goal: 50, chips: 20000, reward: '테두리 무쇠' },
+    { id: 'boss1', ch: 2, ic: '①', name: '1단계 보스 클리어', desc: '입장료 20,000쩐 · 첫 관문', goal: 1, chips: 25000, reward: '칭호 「첫 관문」' },
+    { id: 'boss2', ch: 2, ic: '②', name: '2단계 보스 클리어', desc: '입장료 50,000쩐', goal: 1, chips: 30000, reward: '아바타 용' },
+    { id: 'gusa', ch: 2, ic: '🔄', name: '구사 뒤집기', desc: '구사로 판을 재경기로 넘깁니다', goal: 1, chips: 25000, reward: '테두리 보랏빛 · 칭호 「구사 명인」' },
+    { id: 'mult2', ch: 2, ic: '📈', name: '자본 2배', desc: '손+통장이 계정 기준 자본의 2배가 됩니다', goal: 2, chips: 25000 },
+    { id: 'allin1', ch: 2, ic: '💣', name: '올인 승리', desc: '올인한 판에서 이깁니다', goal: 1, chips: 25000 },
+    { id: 'ttaeng', ch: 2, ic: '💎', name: '장땡 승리', desc: '장땡으로 한 판 승리', goal: 1, chips: 30000, reward: '테두리 은빛' },
+    { id: 'foldwin', ch: 2, ic: '🤝', name: '기권승 5회', desc: '모두 다이해서 이기는 판 5번', goal: 5, chips: 20000 },
+
+    /* ── Chapter 3 · 고수 (보통 II) ── */
+    { id: 'win30', ch: 3, ic: '🏆', name: '30승', desc: '누적 30승', goal: 30, chips: 45000, reward: '아바타 사자' },
+    { id: 'streak5', ch: 3, ic: '🔥', name: '5연승', desc: '5판 연속 승리', goal: 5, chips: 50000, reward: '칭호 「연승의 화신」 · 아바타 불꽃' },
+    { id: 'play100', ch: 3, ic: '🏅', name: '100판 플레이', desc: '모든 모드 합쳐 100판', goal: 100, chips: 40000, reward: '아바타 외계인' },
+    { id: 'boss3', ch: 3, ic: '③', name: '3단계 보스 클리어', desc: '입장료 150,000쩐', goal: 1, chips: 45000, reward: '칭호 「보스 헌터」' },
+    { id: 'boss4', ch: 3, ic: '④', name: '4단계 보스 클리어', desc: '입장료 400,000쩐 · 보스 자금 1.5배', goal: 1, chips: 55000, reward: '테두리 핏빛' },
+    { id: 'gwang38', ch: 3, ic: '🌟', name: '38광땡 승리', desc: '38광땡으로 한 판 승리', goal: 1, chips: 50000, reward: '아바타 광대 · 칭호 「광땡 사냥꾼」' },
+    { id: 'gwang18', ch: 3, ic: '💫', name: '1·3 · 1·8 광땡 승리', desc: '13광땡이나 18광땡으로 한 판 승리', goal: 1, chips: 50000 },
+    { id: 'mid10', ch: 3, ic: '🃏', name: '특수 족보 10승', desc: '알리·독사·구붥·장붥·장사·세륙으로 10승', goal: 10, chips: 50000, reward: '칭호 「족보 장인」' },
+    { id: 'jabi', ch: 3, ic: '🪝', name: '땡잡이 적중', desc: '땡잡이로 땡을 잡아 이깁니다', goal: 1, chips: 50000 },
+    { id: 'gusawin', ch: 3, ic: '♻️', name: '재경기 승리', desc: '구사·멍텅구리 구사로 엎은 판을 이깁니다', goal: 1, chips: 45000, reward: '칭호 「판을 뒤집은 자」' },
+    { id: 'fiveWin', ch: 3, ic: '🖐️', name: '5인전 승리', desc: '5명이 앉은 판에서 승리', goal: 1, chips: 55000 },
+    { id: 'bigpot', ch: 3, ic: '🪙', name: '큰 판 승리', desc: '판돈 300,000쩐 이상인 판에서 승리', goal: 1, chips: 50000 },
+
+    /* ── Chapter 4 · 전설 (어려움) ── */
+    { id: 'gwang38x2', ch: 4, ic: '🌠', name: '연속 3·8광땡', desc: '38광땡으로 2판 연속 승리', goal: 2, chips: 200000 },
+    { id: 'amhaeng', ch: 4, ic: '🕵️', name: '암행어사 적중', desc: '암행어사로 상대 광땡을 잡아 이깁니다', goal: 1, chips: 120000 },
+    { id: 'jabiStreak2', ch: 4, ic: '🪝', name: '연속 땡잡이 적중', desc: '땡잡이 적중으로 2판 연속 승리', goal: 2, chips: 150000 },
+    { id: 'kill0', ch: 4, ic: '🩹', name: '1끗으로 0끗 이기기', desc: '내 1끗으로 상대 망통(0끗)을 꺾고 승리', goal: 1, chips: 130000 },
+    { id: 'boss5', ch: 4, ic: '⑤', name: '5단계 보스 클리어', desc: '입장료 700,000쩐 · 보스 자금 2배', goal: 1, chips: 150000, reward: '테두리 용비늘' },
+    { id: 'boss6', ch: 4, ic: '⑥', name: '6단계 최종 보스 클리어', desc: '입장료 1,000,000쩐 · 보스 자금 2배', goal: 1, chips: 200000, reward: '칭호 「최종 격파자」' },
+    { id: 'bossAll', ch: 4, ic: '🏆', name: '보스 올클리어', desc: '1~6단계 보스를 모두 격파', goal: 1, chips: 200000, reward: '아바타 왕관 · 테두리 무지개 · 칭호 「정상」' },
+    { id: 'streak7', ch: 4, ic: '🚀', name: '7연승', desc: '7판 연속 승리', goal: 7, chips: 120000, reward: '아바타 해골' },
+    { id: 'gwang38x3', ch: 4, ic: '🌟', name: '38광땡 3회 승리', desc: '38광땡으로 3판 승리', goal: 3, chips: 150000 },
+    { id: 'allinBig', ch: 4, ic: '☄️', name: '초특급 올인 승리', desc: '올인 승리로 한 판에 500,000쩐 이상 법니다', goal: 500000, chips: 150000 },
+    { id: 'meongWin', ch: 4, ic: '🌀', name: '멍텅구리 구사 역전승', desc: '멍텅구리 구사로 판을 엎고 그 재경기를 이깁니다', goal: 1, chips: 150000 },
+    { id: 'bigwin', ch: 4, ic: '💥', name: '한 판 대박', desc: '한 판에 500,000쩐 넘게 땁니다', goal: 500000, chips: 120000, reward: '칭호 「큰손」' },
+    { id: 'rich10m', ch: 4, ic: '🏦', name: '1,000만 쩐', desc: '손+통장 합쳐 1,000만 쩐', goal: 1, chips: 120000, reward: '아바타 신사' },
+    { id: 'rich100m', ch: 4, ic: '💰', name: '1억 쩐', desc: '손+통장 합쳐 1억 쩐', goal: 1, chips: 200000 },
+    { id: 'rescue', ch: 4, ic: '🪂', name: '최종 문턱 구제', desc: '6단계 보스에게 한 번 넘어지면 열립니다', goal: 1, chips: 0, reward: '칭호 「살아난 자」 · 구제금 100만 쩐은 보스전에서 지급' },
   ];
   function achList() {
     return ACH.map((a) => {
@@ -3082,6 +3270,101 @@
     const l = achList();
     return { done: l.filter((x) => x.done).length, total: l.length };
   }
+
+  /* =========================================================
+     a42 — 챕터 진행 · 업적 보상 · 챕터 올클리어 보상
+     · 업적 보상은 업적 카드의 「보상 받기」로 한 번만 받는다
+       (예전 버전에서 이미 깨 둔 업적도 소급 수령 가능)
+     · 챕터를 다 깨면 많은 쩐 + 전용 희귀 꾸미기를 한 번 지급
+     · 지급한 쩐은 오늘 기준금(day.a)과 계정 기준 자본(cap0)도
+       같이 올려 순위 배율이 부풀지 않게 한다
+     ========================================================= */
+  function chapterMeta(n) { return ACH_CH.find((c) => c.n === n) || ACH_CH[0]; }
+  /** 챕터 보상(쩐 + 꾸미기)까지 받은 챕터인가 — 챕터 장식 해금 조건 */
+  function chapRewarded(n) { return !!(W.chRw && W.chRw[n]); }
+  function chapterInfo(n) {
+    const meta = chapterMeta(n);
+    const list = achList().filter((a) => a.ch === meta.n);
+    const done = list.filter((a) => a.done).length;
+    const claimed = chapRewarded(meta.n);
+    return Object.assign({}, meta, {
+      list, done, total: list.length,
+      cleared: list.length > 0 && done === list.length,
+      claimed,
+    });
+  }
+  /** 챕터 보상 꾸미기 이름 — 카드·힌트에 쓴다 */
+  function chapCosText(meta) {
+    const c = (meta && meta.cos) || {};
+    const nm = (list, id) => {
+      const it = list.find((x) => x.id === id);
+      return it ? it.name : '';
+    };
+    const out = [];
+    if (c.av) out.push(`아바타 ${avEmoji(c.av)} ${nm(AVATARS, c.av)}`);
+    if (c.fr) out.push(`테두리 ${nm(FRAMES, c.fr)}`);
+    if (c.ti) out.push(`칭호 「${nm(TITLES, c.ti)}」`);
+    return out.join(' · ');
+  }
+  function avEmoji(id) { const a = AVATARS.find((x) => x.id === id); return a ? a.e : ''; }
+  /** 보상 쩐 지급 — 순위 왜곡 방지를 위해 기준금도 함께 올린다 */
+  function payRewardChips(amount) {
+    const amt = Math.max(0, Math.round(Number(amount) || 0));
+    if (!amt) return 0;
+    const d = dayBase();                                   /* 오늘 기준금이 먼저 있어야 한다 */
+    W.chips = Math.max(0, Math.round(Number(W.chips) || 0)) + amt;
+    d.a = Math.max(0, Math.round(Number(d.a) || 0)) + amt;  /* 오늘 손익은 그대로 */
+    W.cap0 = Math.max(1, Math.round(Number(W.cap0) || 20000)) + amt;  /* 전체 배율 분모 */
+    if (!W.stats) W.stats = emptyStats();
+    saveWallet();
+    return amt;
+  }
+  /** 업적 하나의 쩐 보상 수령 — 1회만 */
+  function achClaim(id) {
+    const a = achList().find((x) => x.id === id);
+    if (!a) return { err: '없는 업적입니다' };
+    if (!a.done) return { err: '아직 달성하지 못한 업적입니다' };
+    if (!(Number(a.chips) > 0)) return { err: '쩐 보상이 없는 업적입니다' };
+    if (!W.achRw || typeof W.achRw !== 'object') W.achRw = {};
+    if (W.achRw[id]) return { err: '이미 받은 보상입니다', already: true };
+    W.achRw[id] = Date.now();
+    const paid = payRewardChips(a.chips);
+    if (!W.muted) sfx.chips();
+    toast(`업적 보상 +${fmt(paid)}쩐 — ${a.name}`);
+    try { renderAch(); } catch (e) { /* ignore */ }
+    renderHome();
+    publishLb(true);
+    return { ok: true, paid, chips: W.chips };
+  }
+  /** 챕터 안에서 아직 안 받은 업적 보상을 몽니 받는다 */
+  function achClaimAll(n) {
+    const list = achList().filter((a) => a.ch === n && a.done && Number(a.chips) > 0 && !(W.achRw || {})[a.id]);
+    if (!list.length) return { err: '받을 보상이 없습니다' };
+    let paid = 0;
+    if (!W.achRw || typeof W.achRw !== 'object') W.achRw = {};
+    list.forEach((a) => { W.achRw[a.id] = Date.now(); paid += payRewardChips(a.chips); });
+    if (!W.muted) sfx.chips();
+    toast(`업적 보상 ${list.length}건 · +${fmt(paid)}쩐`);
+    try { renderAch(); } catch (e) { /* ignore */ }
+    renderHome();
+    publishLb(true);
+    return { ok: true, paid, count: list.length };
+  }
+  /** 챕터 올클리어 보상 — 많은 쩐 + 전용 희귀 꾸미기 해금 (1회) */
+  function achClaimChapter(n) {
+    const c = chapterInfo(n);
+    if (!c.cleared) return { err: `Chapter ${c.n} 업적을 모두 깨야 받을 수 있습니다 (${c.done}/${c.total})` };
+    if (c.claimed) return { err: '이미 받은 챕터 보상입니다', already: true };
+    if (!W.chRw || typeof W.chRw !== 'object') W.chRw = {};
+    W.chRw[c.n] = Date.now();
+    const paid = payRewardChips(c.chips);
+    if (!W.muted) { sfx.chips(); setTimeout(() => { try { sfx.cheer(); } catch (e) { /* ignore */ } }, 160); }
+    toast(`Chapter ${c.n} ${c.name} 올클리어 · +${fmt(paid)}쩐 · ${chapCosText(c)} 해금!`);
+    try { renderAch(); } catch (e) { /* ignore */ }
+    renderHome();
+    publishLb(true);
+    return { ok: true, paid, chips: W.chips, cos: c.cos };
+  }
   /** 새로 달성한 업적을 알리고 해금 시각을 남긴다 */
   function announceAchievements() {
     if (!W.achAt || typeof W.achAt !== 'object') W.achAt = {};
@@ -3092,9 +3375,16 @@
     if (!fresh.length) return [];
     saveWallet();
     if (!W.muted) { sfx.ding(); setTimeout(() => sfx.cheer(), 160); }
+    const money = fresh.filter((a) => Number(a.chips) > 0).length;
     toast(fresh.length === 1
-      ? `업적 달성 — ${fresh[0].name}`
-      : `업적 ${fresh.length}개 달성 — 업적 탭에서 확인하세요`);
+      ? `업적 달성 — ${fresh[0].name}${Number(fresh[0].chips) > 0 ? ' · 업적에서 보상 받기' : ''}`
+      : `업적 ${fresh.length}개 달성${money ? ' · 보상 받을 수 있습니다' : ''}`);
+    /* 방금 다 깬 챕터가 있으면 한 번 더 알린다 */
+    const clearedNow = ACH_CH.filter((c) => chapterInfo(c.n).cleared && !chapRewarded(c.n));
+    if (clearedNow.length) {
+      const c = clearedNow[clearedNow.length - 1];
+      setTimeout(() => toast(`Chapter ${c.n} ${c.name} 올클리어! · +${fmt(c.chips)}쩐 + ${chapCosText(c)}`), 900);
+    }
     if (screen === 'scHome') { renderHome(); }
     if ($('#modalAch') && !$('#modalAch').hidden) renderAch();
     return fresh;
@@ -3104,6 +3394,7 @@
   function cosUnlocked(it) {
     if (!it) return false;
     if (it.admin) return adminActive();      /* 관리자 전용 — 인증한 계정만 */
+    if (it.ch) return chapRewarded(it.ch);   /* 챕터 올클리어 보상 — 보상을 받은 챕터만 */
     return !!(it.free || !it.req || achDone(it.req));
   }
   function cosOf() {
@@ -3207,6 +3498,7 @@
       hidden: !!(w && w.hideRank),
       maxTotal: Math.max(0, Math.round(Number(st.maxTotal) || 0)),
       played: Math.max(0, Math.round(Number(st.played) || 0)),
+      playSec: Math.max(0, Math.round(Number(w && w.playSec) || 0)),
       wins: Math.max(0, Math.round(Number(st.wins) || 0)),
       losses: Math.max(0, Math.round(Number(st.losses) || 0)),
       draws: Math.max(0, Math.round(Number(st.draws) || 0)),
@@ -3244,6 +3536,7 @@
       day: d.d,
       av: c.av, fr: c.fr, ti: c.ti, title: titleName(c.ti),
       played: st.played, wins: st.wins, losses: st.losses, draws: st.draws,
+      playSec: Math.max(0, Math.round(Number(W.playSec) || 0)),
       bestStreak: st.bestStreak, maxWin: st.maxWin,
       gwang38: st.byName['38광땡'] || 0, ttaeng: st.byName['장땡'] || 0,
       jabi: st.special.jabiWin || 0, amhaeng: st.special.amhaengWin || 0, gusa: st.special.gusa || 0,
@@ -3430,6 +3723,7 @@
       ${isAdm ? '<p class="ad-note"><b>관리자 계정</b><span>오늘 순위·전체 순위 경쟁에서 제외됩니다.</span></p>' : ''}
       <div class="ugrid">
         ${cell('총 판수', fmt(played) + '판')}
+        ${cell('총 플레이 시간', fmtPlay(r.playSec), '이 계정이 섯다를 즐긴 시간')}
         ${cell('승률', rate + '%', `${fmt(wins)}승 ${fmt(losses)}패`)}
         ${moneyCell}
         ${cell('자본 배율', fmtMultBadge(mult), '계정 기준 자본 대비')}
@@ -3990,14 +4284,55 @@
   }
 
   /* ---- 업적 화면 ---- */
-  function renderAch() {
+  /* ---- 업적 화면 — 4개 챕터 탭 + 진행도·보상 수령 ---- */
+  let achTab = 1;
+  function renderAch(reset) {
     const body = $('#achBody');
     if (!body) return;
-    const list = achList();
+    const keepScroll = reset ? 0 : body.scrollTop;
     const p = achProgress();
     const pct = p.total ? Math.round((p.done / p.total) * 100) : 0;
     const sub = $('#achSub');
     if (sub) sub.textContent = `${p.done}/${p.total} 달성`;
+    if (!ACH_CH.some((c) => c.n === achTab)) achTab = 1;
+    const c = chapterInfo(achTab);
+    const cpct = c.total ? Math.round((c.done / c.total) * 100) : 0;
+    const rw = W.achRw || {};
+    const claimableN = c.list.filter((a) => a.done && Number(a.chips) > 0 && !rw[a.id]).length;
+    const tabs = ACH_CH.map((m) => {
+      const info = chapterInfo(m.n);
+      return `<button type="button" data-achtab="${m.n}" class="${m.n === c.n ? 'on' : ''} ${info.cleared ? 'clear' : ''}" title="Chapter ${m.n} · ${m.name}">
+        <i>${m.ic}</i><b>${m.name}</b><span>${info.done}/${info.total}</span>
+      </button>`;
+    }).join('');
+    const cards = c.list.map((a) => {
+      const got = !!rw[a.id];
+      const can = a.done && Number(a.chips) > 0 && !got;
+      const right = can
+        ? `<button class="ach-claim" type="button" data-achclaim="${a.id}">+${fmtShort(a.chips)} 받기</button>`
+        : a.done
+          ? `<span class="ach-pct done">${Number(a.chips) > 0 ? (got ? '수령 완료' : '완료') : '달성'}</span>`
+          : `<span class="ach-pct">${Math.round(a.cur * 10) / 10}/${Math.round(a.goal * 10) / 10}</span>`;
+      return `
+        <div class="ach-card${a.done ? ' on' : ''}">
+          <span class="ach-ic">${a.ic}</span>
+          <span class="ach-txt">
+            <b>${escapeHTML(a.name)}${a.done ? '<em>달성</em>' : ''}</b>
+            <span>${escapeHTML(a.desc)}</span>
+            <span class="ach-mini"><i style="width:${Math.max(0, Math.min(100, Math.round((a.cur / a.goal) * 100)))}%"></i></span>
+            <span class="ach-rew">보상 · ${fmt(a.chips)}쩐${a.reward ? ' · ' + escapeHTML(a.reward) : ''}</span>
+          </span>
+          ${right}
+        </div>`;
+    }).join('');
+    const claimAll = claimableN > 0
+      ? `<button class="btn ghost sm" id="achClaimAll" type="button">안 받은 보상 ${claimableN}건 한 번에 받기</button>`
+      : '';
+    const chBtn = c.claimed
+      ? '<span class="ach-chdone">✔ 올클리어 보상 수령 완료</span>'
+      : c.cleared
+        ? `<button class="btn primary sm" id="achClaimCh" type="button" data-chclaim="${c.n}">올클리어 보상 받기 · +${fmt(c.chips)}쩐</button>`
+        : `<button class="btn ghost sm" id="achClaimCh" type="button" data-chclaim="${c.n}" disabled>${c.total - c.done}개 더 깨면 올클리어</button>`;
     body.innerHTML = `
       <div class="ach-hero">
         <b>${pct}%</b>
@@ -4005,25 +4340,51 @@
         <div class="ach-bar"><i style="width:${pct}%"></i></div>
       </div>
       ${adminActive() ? '<p class="ad-note"><b>관리자 계정</b><span>업적은 그대로 쌓이지만 오늘·전체 순위 경쟁에서는 제외됩니다. 관리자 전용 장식은 꾸미기의 「관리자 전용」 칸에 따로 있습니다.</span></p>' : ''}
-      <p class="cos-hint">업적을 깨면 아바타 · 테두리 · 칭호가 열립니다. 이미 기록이 조건을 넘긴 업적은 자동으로 달성 처리됩니다.</p>
-      <div class="ach-grid">
-        ${list.map((a) => `
-          <div class="ach-card${a.done ? ' on' : ''}">
-            <span class="ach-ic">${a.ic}</span>
-            <span class="ach-txt">
-              <b>${escapeHTML(a.name)}${a.done ? '<em>달성</em>' : ''}</b>
-              <span>${escapeHTML(a.desc)}</span>
-              <span class="ach-mini"><i style="width:${Math.round((a.cur / a.goal) * 100)}%"></i></span>
-              <span>보상 · ${escapeHTML(a.reward)}</span>
-            </span>
-            <span class="ach-pct">${a.done ? '완료' : `${a.cur}/${a.goal}`}</span>
-          </div>`).join('')}
-      </div>
+      <div class="ach-tabs">${tabs}</div>
+      <section class="ach-ch ${c.tone}">
+        <div class="ach-chhead">
+          <span class="ach-chic">${c.ic}</span>
+          <span class="ach-chtxt">
+            <b>Chapter ${c.n} · ${c.name} <em>${c.lv}</em></b>
+            <span>${escapeHTML(c.note)}</span>
+          </span>
+          <span class="ach-chpct"><b>${c.done}</b>/${c.total}</span>
+        </div>
+        <div class="ach-bar wide"><i style="width:${cpct}%"></i></div>
+        <div class="ach-chrw">
+          <span class="ach-rwtop">챕터 올클리어 보상</span>
+          <span class="ach-rwmoney">${fmt(c.chips)}쩐</span>
+          <span class="ach-rwcos">+ ${escapeHTML(chapCosText(c))}</span>
+          ${chBtn}
+        </div>
+        <div class="ach-grid">${cards}</div>
+      </section>
+      <div class="rowbtns">${claimAll}</div>
+      <p class="cos-hint">업적 하나를 깨면 그 카드의 <b>「+쩐 받기」</b>로 보상을 받습니다(업적마다 1회, 예전에 이미 깬 업적도 소급 수령). 챕터를 모두 깨면 위의 <b>올클리어 보상</b>(많은 쩐 + 전용 희귀 꾸미기)을 받습니다. 보상 쩐은 오늘·전체 순위 기준금에도 함께 반영되어 배율이 부풀지 않습니다.</p>
       <div class="rowbtns"><button class="btn primary" id="achToCos" type="button">꾸미기 하러 가기</button></div>`;
+    /* 탭 */
+    body.querySelectorAll('[data-achtab]').forEach((b) => {
+      b.onclick = () => { achTab = Number(b.dataset.achtab) || 1; renderAch(true); };
+    });
+    /* 개별 업적 보상 */
+    body.querySelectorAll('[data-achclaim]').forEach((b) => {
+      b.onclick = () => {
+        const r = achClaim(b.dataset.achclaim);
+        if (r.err) toast(r.err, true);
+      };
+    });
+    const all = $('#achClaimAll');
+    if (all) all.onclick = () => { const r = achClaimAll(c.n); if (r.err) toast(r.err, true); };
+    const chb = $('#achClaimCh');
+    if (chb) chb.onclick = () => {
+      const r = achClaimChapter(c.n);
+      if (r.err) toast(r.err, true);
+    };
     const go = $('#achToCos');
     if (go) go.onclick = () => { closeModal('modalAch'); openCos(); };
+    body.scrollTop = keepScroll;
   }
-  function openAch() { renderAch(); openModal('modalAch'); }
+  function openAch() { renderAch(true); openModal('modalAch'); }
 
   /* ---- 꾸미기 화면 ---- */
   function renderCos() {
@@ -4038,10 +4399,10 @@
     const avCards = AVATARS.filter((a) => !a.admin).map((a) => {
       const on = a.id === cur.av;
       const ok = cosUnlocked(a);
-      return `<button type="button" class="cos-item${on ? ' on' : ''}${ok ? '' : ' lock'}" data-cos="av" data-id="${a.id}" ${ok ? '' : 'disabled'} title="${ok ? a.name : '업적 필요'}${a.req && !ok ? ` · ${escapeHTML(achName(a.req))}` : ''}">
+      return `<button type="button" class="cos-item${on ? ' on' : ''}${ok ? '' : ' lock'}" data-cos="av" data-id="${a.id}" ${ok ? '' : 'disabled'} title="${ok ? a.name : (a.ch ? 'Chapter ' + a.ch + ' 올클리어 보상' : '업적 필요')}${cosLockText(a) && !ok ? ` · ${escapeHTML(cosLockText(a))}` : ''}">
         <span class="cos-av ${a.id === cur.av ? info.frameCls : ''}">${a.e}</span>
         <span class="cos-nm">${escapeHTML(a.name)}</span>
-        ${ok ? '' : `<span class="cos-lock">🔒 ${escapeHTML(achName(a.req))}</span>`}
+        ${ok ? '' : `<span class="cos-lock">🔒 ${escapeHTML(cosLockText(a))}</span>`}
       </button>`;
     }).join('');
     const frCards = FRAMES.filter((f) => !f.admin).map((f) => {
@@ -4050,7 +4411,7 @@
       return `<button type="button" class="cos-item${on ? ' on' : ''}${ok ? '' : ' lock'}" data-cos="fr" data-id="${f.id}" ${ok ? '' : 'disabled'}>
         <span class="cos-av ${f.id}">${info.emoji}</span>
         <span class="cos-nm">${escapeHTML(f.name)}</span>
-        ${ok ? '' : `<span class="cos-lock">🔒 ${escapeHTML(achName(f.req))}</span>`}
+        ${ok ? '' : `<span class="cos-lock">🔒 ${escapeHTML(cosLockText(f))}</span>`}
       </button>`;
     }).join('');
     const tiCards = TITLES.filter((t) => !t.admin).map((t) => {
@@ -4058,7 +4419,7 @@
       const ok = cosUnlocked(t);
       return `<button type="button" class="cos-item cos-title-item${on ? ' on' : ''}${ok ? '' : ' lock'}" data-cos="ti" data-id="${t.id}" ${ok ? '' : 'disabled'}>
         <span class="cos-nm">${escapeHTML(t.name)}</span>
-        ${ok ? '' : `<span class="cos-lock">🔒 ${escapeHTML(achName(t.req))}</span>`}
+        ${ok ? '' : `<span class="cos-lock">🔒 ${escapeHTML(cosLockText(t))}</span>`}
       </button>`;
     }).join('');
     /* 관리자 전용 꾸미기 — 일반 유저는 잠금, 인증하면 해금 */
@@ -4118,7 +4479,7 @@
         toast(r.err, true);
         return;
       }
-      toast('관리자 모드 ON — 「관리자」 배지와 전용 장식이 적용됐습니다');
+      toast('관리자 모드 ON — 홈 오른쪽 위 「🛠️ 관리」로 콘솔을 엽니다');
       renderCos();
     };
     if (go) go.onclick = tryCode;
@@ -4129,6 +4490,12 @@
   function achName(id) {
     const a = ACH.find((x) => x.id === id);
     return a ? a.name : '';
+  }
+  /** 잠긴 장식의 열림 조건 문구 — 업적 이름 또는 챕터 올클리어 */
+  function cosLockText(it) {
+    if (!it) return '';
+    if (it.ch) return `Ch.${it.ch} 올클리어`;
+    return achName(it.req);
   }
   function equipCos(kind, id) {
     const c = cosOf();
@@ -6129,6 +6496,7 @@
           mode: T.mode,
           boss: !!T.boss,
           handNo: T.handNo,
+          allIn: !!(meNow && meNow.allIn),
         });
       }
       saveWallet();
@@ -6695,6 +7063,7 @@
             chips: mineP ? mineP.chips : NaN,
             mode: s.mode,
             handNo: s.handNo,
+            allIn: !!(mineP && mineP.allIn),
           });
           if (RESERVE.on) scheduleGuestReserveLeave();
           if (INVITE.accepted) scheduleGuestInviteMove();
@@ -7892,6 +8261,9 @@
       n: (ACC && ACC.nick) || W.nick || '', c: Math.round(W.chips), b: Math.round(bankVal()),
       w: W.wins | 0, l: W.losses | 0, d: W.draws | 0,
       uc: W.usedCoupons || [], st: statsOf(),
+      /* 누적 플레이 시간과 업적·챕터 보상 수령 기록도 함께 옮긴다 */
+      ps: Math.max(0, Math.round(Number(W.playSec) || 0)),
+      arw: normStampMap(W.achRw), crw: normStampMap(W.chRw),
       as: W.aiSent | 0, ar: W.aiRating | 0, ah: W.aiHist || [], ra: W.recentAi || [], ro: W.aiRoster || [],
       mo: W.mode, ac: W.aiCount,
       /* 계정 정보 — 다른 기기에서 같은 계정으로 이어서 로그인할 수 있게 */
@@ -7927,6 +8299,8 @@
         wins: Math.max(0, num(obj.w, 0)), losses: Math.max(0, num(obj.l, 0)), draws: Math.max(0, num(obj.d, 0)),
         usedCoupons: Array.isArray(obj.uc) ? obj.uc.filter((c) => typeof c === 'string').slice(0, 50) : [],
         stats: normStats(obj.st, { wins: num(obj.w, 0), losses: num(obj.l, 0), draws: num(obj.d, 0) }),
+        playSec: Math.min(1e9, Math.max(0, num(obj.ps, 0))),
+        achRw: normStampMap(obj.arw), chRw: normStampMap(obj.crw),
         aiSent: Math.max(0, num(obj.as, 0)),
         aiRating: Math.max(0, num(obj.ar, 1000)),
         aiHist: Array.isArray(obj.ah) ? obj.ah.filter((x) => x === 'w' || x === 'l' || x === 'd').slice(-10) : [],
@@ -7982,6 +8356,7 @@
       chips: d.chips, bank: d.bank,
       wins: d.wins, losses: d.losses, draws: d.draws,
       usedCoupons: d.usedCoupons, stats: d.stats,
+      playSec: d.playSec || 0, achRw: d.achRw || {}, chRw: d.chRw || {},
       aiSent: d.aiSent, aiRating: d.aiRating,
       aiHist: d.aiHist, recentAi: d.recentAi, aiRoster: d.aiRoster,
       mode: d.mode, aiCount: d.aiCount,
@@ -9586,7 +9961,11 @@
       dayBase();
       announceAchievements();
       publishLb(true);
-      setInterval(() => { if (screen === 'scHome') { dayBase(); publishLb(true); } }, 60000);
+      setInterval(() => {
+        /* 플레이 시간은 1분마다 지갑에 적고, 홈이면 오늘 기준 자산과 순위도 맞춘다 */
+        flushPlay();
+        if (screen === 'scHome') { dayBase(); publishLb(true); }
+      }, 60000);
     } else {
       goNick();
     }
@@ -9776,6 +10155,35 @@
     /* a38 — 랭킹·꾸미기·업적·친구·단계별 보스 검증 훅 */
     openAch, openCos, openFriends, openLive, openUserStats, openAccountModal, openStats,
     lbRows: () => rankRows(), achList: () => achList(), prog: () => progOf(),
+    /* a42 — 4챕터 업적 · 보상 · 플레이 시간 검증 훅 */
+    achChapters: () => ACH_CH.map((c) => chapterInfo(c.n)).map((c) => ({
+      n: c.n, name: c.name, lv: c.lv, chips: c.chips, cos: c.cos,
+      done: c.done, total: c.total, cleared: c.cleared, claimed: c.claimed,
+    })),
+    achTab: (n) => { achTab = Number(n) || 1; renderAch(); return achTab; },
+    achRewards: () => achList().map((a) => ({
+      id: a.id, ch: a.ch, chips: a.chips, done: a.done, cur: a.cur, goal: a.goal,
+      claimed: !!(W.achRw || {})[a.id],
+    })),
+    achClaim: (id) => achClaim(id),
+    achClaimAll: (n) => achClaimAll(n),
+    achClaimChapter: (n) => achClaimChapter(n),
+    playSec: () => Math.max(0, Math.round(Number(W.playSec) || 0)) + PLAY.sec,
+    playTick: (n) => {
+      PLAY.lastInput = Date.now();
+      PLAY.sec += Math.max(1, Math.round(Number(n) || 1));
+      flushPlay();
+      return Math.max(0, Math.round(Number(W.playSec) || 0));
+    },
+    fmtPlay,
+    myPlaySec: () => lbRecord().playSec,
+    capBase: () => capBase(),
+    recordHand: (res, ctx) => ({ ok: recordHandStats(res, ctx || {}), stats: JSON.parse(JSON.stringify(statsOf())) }),
+    clearSpecialPending: () => clearSpecialPending(),
+    noteSpecialHit: (t, m) => noteSpecialHit(t, m),
+    specialPending: () => Object.assign({}, SP_PEND),
+    grantReward: (n) => payRewardChips(n),
+    achVal: (id) => achVal(id),
     equipCos, friendRequest, friendAccept, publishLb, renderRankBoard,
     /* a40 — 관리자 모드 · 자금 공개 · 역대 최고 자금 검증 훅 */
     admin: () => ({

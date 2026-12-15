@@ -12,12 +12,12 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="섯다">
 <meta name="application-name" content="섯다">
-<link rel="manifest" href="manifest.webmanifest?v=20261215h">
-<link rel="apple-touch-icon" sizes="180x180" href="icons/icon-180.png?v=20261215h">
-<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png?v=20261215h">
-<link rel="icon" type="image/png" sizes="512x512" href="icons/icon-512.png?v=20261215h">
+<link rel="manifest" href="manifest.webmanifest?v=20261215i">
+<link rel="apple-touch-icon" sizes="180x180" href="icons/icon-180.png?v=20261215i">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png?v=20261215i">
+<link rel="icon" type="image/png" sizes="512x512" href="icons/icon-512.png?v=20261215i">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2312240f'/%3E%3Ctext x='32' y='45' font-size='32' font-weight='900' text-anchor='middle' fill='%23e9c877' font-family='serif'%3E%E7%87%BB%3C/text%3E%3C/svg%3E">
-<link rel="stylesheet" href="styles.css?v=20261215h">
+<link rel="stylesheet" href="styles.css?v=20261215i">
 </head>
 <body>
 <!-- 서버 공지 · 점검 띠 (모든 화면 공통) -->
@@ -93,6 +93,7 @@
       </button>
       <div class="home-tools">
         <span class="netpill" id="netPill">연결 중…</span>
+        <button class="ghostbtn admtool" id="btnAdminConsole" type="button" hidden title="관리자 콘솔" aria-label="관리자 콘솔">🛠️ 관리</button>
         <button class="iconbtn" id="btnSound" type="button" aria-label="효과음">🔊</button>
         <button class="ghostbtn" id="btnChangeNick" type="button">계정 ▾</button>
       </div>
@@ -138,12 +139,7 @@
           <span class="mc-tag blue">기록</span>
           <span class="mc-cards acharts" aria-hidden="true"></span>
           <b>업적</b>
-          <small>달성 <i id="homeAchPct">0%</i> · 장식 해금</small>
-        </button>
-        <button class="modecard admconsole" id="btnAdminConsole" type="button" hidden>
-          <span class="mc-tag red">운영</span>
-          <b>🛠️ 관리자 콘솔</b>
-          <small>공지·점검 · 라이브 설정 · 이벤트 쿠폰 · 방/유저 관리</small>
+          <small>4개 챕터 <i id="homeAchPct">0%</i> · 장식 해금</small>
         </button>
       </section>
 
@@ -766,11 +762,11 @@
   </div>
 </div>
 
-<script src="mqtt.min.js?v=20261215h"></script>
-<script src="accounts.js?v=20261215h"></script>
-<script src="cards.js?v=20261215h"></script>
-<script src="engine.js?v=20261215h"></script>
-<script src="net.js?v=20261215h"></script>
-<script src="app.js?v=20261215h"></script>
+<script src="mqtt.min.js?v=20261215i"></script>
+<script src="accounts.js?v=20261215i"></script>
+<script src="cards.js?v=20261215i"></script>
+<script src="engine.js?v=20261215i"></script>
+<script src="net.js?v=20261215i"></script>
+<script src="app.js?v=20261215i"></script>
 </body>
 </html>
