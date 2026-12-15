@@ -88,6 +88,9 @@
     sys: `${NS}/sys/config`,
     sysNotice: `${NS}/sys/notice`,
     sysCmd: (id) => `${NS}/sys/cmd/${id}`,
+    /* a210 — 🎁 전체 뿌리기(retained · 1인 1회 수령)와 🎉 이벤트 목록(retained) */
+    sysGift: `${NS}/sys/broadcast`,
+    sysEvents: `${NS}/sys/events`,
   };
 
   const brokerKey = () => (BROKERS[brokerIdx % BROKERS.length] || BROKERS[0]).key;
@@ -222,9 +225,10 @@
       if (DBG.topics.length > 40) DBG.topics.shift();
       lastRx = Date.now();
       /* 관리자 콘솔 — 설정·공지(retained)와 내 계정 명령 */
-      if (t === topic.sys || t === topic.sysNotice || t.startsWith(`${NS}/sys/cmd/`)) {
+      if (t === topic.sys || t === topic.sysNotice || t === topic.sysGift || t === topic.sysEvents || t.startsWith(`${NS}/sys/cmd/`)) {
         const txt = payload.toString();
-        const kind = t === topic.sys ? 'config' : t === topic.sysNotice ? 'notice' : 'cmd';
+        const kind = t === topic.sys ? 'config' : t === topic.sysNotice ? 'notice'
+          : t === topic.sysGift ? 'gift' : t === topic.sysEvents ? 'events' : 'cmd';
         const data = txt ? decode(payload) : null;
         if (cb.onSys) { try { cb.onSys(kind, data, t); } catch (e) { /* ignore */ } }
         return;
@@ -270,7 +274,7 @@
       lastRx = Date.now();
       setStatus('on', { broker: brokerKey() });
       subs.clear();
-      for (const s of [topic.presenceAll, topic.rooms, topic.lbAll, topic.sys, topic.sysNotice]) sub(s);
+      for (const s of [topic.presenceAll, topic.rooms, topic.lbAll, topic.sys, topic.sysNotice, topic.sysGift, topic.sysEvents]) sub(s);
       if (accId) sub(topic.fr(accId));
       sub(topic.sysCmd(SID));
       if (accId) sub(topic.sysCmd(accId));
@@ -595,7 +599,23 @@
     /** 로컬 목록에서만 지운다(브로커 retained 는 그대로) */
     forgetRoom(roomId) { dropRoom(roomId); },
     /* ---- 관리자 콘솔 — retained 설정·공지·개인 명령 ---- */
-    get sysTopics() { return { config: topic.sys, notice: topic.sysNotice, cmd: topic.sysCmd('{id}') }; },
+    get sysTopics() { return { config: topic.sys, notice: topic.sysNotice, cmd: topic.sysCmd('{id}'), gift: topic.sysGift, events: topic.sysEvents }; },
+    /** a210 — 🎁 전체 뿌리기(retained) — 접속 중인 모두가 즉시, 새 접속자도 1회 받는다 */
+    publishSysGift(obj) {
+      return publish(topic.sysGift, Object.assign({}, obj, { at: Date.now(), src: SID }), { qos: 1, retain: true });
+    },
+    /** 뿌리기 지우기 — retained 를 비워 새로 들어온 사람에게 더 이상 지급되지 않게 */
+    clearSysGift() {
+      let ok = false;
+      if (client && client.connected) {
+        try { client.publish(topic.sysGift, '', { qos: 0, retain: true }); ok = true; } catch (e) { /* ignore */ }
+      }
+      return ok;
+    },
+    /** a210 — 🎉 이벤트 목록(retained) */
+    publishSysEvents(obj) {
+      return publish(topic.sysEvents, Object.assign({}, obj, { at: Date.now(), src: SID }), { qos: 1, retain: true });
+    },
     /** 라이브 설정 발행(retained) — 접속 중인 모두가 즉시, 새 접속자도 받는다 */
     publishSysConfig(obj) {
       return publish(topic.sys, Object.assign({}, obj, { at: Date.now(), src: SID }), { qos: 1, retain: true });

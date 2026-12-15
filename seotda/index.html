@@ -12,12 +12,12 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="섯다">
 <meta name="application-name" content="섯다">
-<link rel="manifest" href="manifest.webmanifest?v=20261216a6">
-<link rel="apple-touch-icon" sizes="180x180" href="icons/icon-180.png?v=20261216a6">
-<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png?v=20261216a6">
-<link rel="icon" type="image/png" sizes="512x512" href="icons/icon-512.png?v=20261216a6">
+<link rel="manifest" href="manifest.webmanifest?v=20261216a7">
+<link rel="apple-touch-icon" sizes="180x180" href="icons/icon-180.png?v=20261216a7">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png?v=20261216a7">
+<link rel="icon" type="image/png" sizes="512x512" href="icons/icon-512.png?v=20261216a7">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2312240f'/%3E%3Ctext x='32' y='45' font-size='32' font-weight='900' text-anchor='middle' fill='%23e9c877' font-family='serif'%3E%E7%87%BB%3C/text%3E%3C/svg%3E">
-<link rel="stylesheet" href="styles.css?v=20261216a6">
+<link rel="stylesheet" href="styles.css?v=20261216a7">
 </head>
 <body>
 <!-- 서버 공지 · 점검 띠 (모든 화면 공통) -->
@@ -34,7 +34,7 @@
   <span class="sb-ico">⛔</span>
   <span class="sb-txt" id="sysSuspText"></span>
 </div>
-<span class="verchip" id="verChip" aria-label="섯다 버전">v2.9.0</span>
+<span class="verchip" id="verChip" aria-label="섯다 버전">v2.10.0</span>
 <div id="app">
 
   <!-- ================= 계정 (로그인 · 새 계정) ================= -->
@@ -112,15 +112,20 @@
           <b id="homeBankWallet">0</b><i>쩐</i>
           <span class="wb-go">입출금 ›</span>
         </button>
-        <div class="wallet-today" id="homeToday">오늘 <b>0%</b></div>
+        <div class="wallet-line">
+          <div class="wallet-today" id="homeToday">오늘 <b>0%</b></div>
+          <button class="eventbtn" id="btnEvent" type="button" title="🎉 진행 중인 이벤트">🎉 이벤트<b class="ev-dot" id="evDot" hidden></b></button>
+        </div>
         <button class="dealad" id="homeDeal" type="button" hidden aria-label="오늘의 특가 상품">
-          <span class="da-tag"><i>⚡</i>오늘의 특가</span>
+          <span class="da-top">
+            <span class="da-tag"><i>⚡</i>오늘의 특가</span>
+            <span class="da-off" id="dealOff">0%</span>
+            <span class="da-go">상점 ›</span>
+          </span>
           <span class="da-main">
             <b class="da-name" id="dealName">—</b>
             <span class="da-price" id="dealPrice">—</span>
           </span>
-          <span class="da-off" id="dealOff">0%</span>
-          <span class="da-go">상점 ›</span>
         </button>
         <button class="btn charge" id="btnCharge" type="button" hidden>+ 20,000쩐 충전</button>
         <button class="btn charge bankout" id="btnBankOut" type="button" hidden>통장에서 출금해 오기</button>
@@ -814,6 +819,18 @@
   </div>
 </div>
 
+<!-- 🎉 이벤트 — 관리자가 정한 미션·미니게임, 시크릿 코드 감사 이벤트 -->
+<div class="modal" id="modalEvent" hidden>
+  <div class="sheet wide evsheet" role="dialog" aria-modal="true" aria-labelledby="evTitle">
+    <div class="sheet-head">
+      <h2 id="evTitle">🎉 이벤트</h2>
+      <span class="st-nick" id="evSub">진행 중</span>
+      <button class="xbtn" data-close="modalEvent" type="button" aria-label="닫기">✕</button>
+    </div>
+    <div class="sheet-body" id="eventBody"></div>
+  </div>
+</div>
+
 <!-- 🎁 상자 뽑기 — 💎 보석 · 3티어 상자(일반·고급·전설) -->
 <div class="modal" id="modalGacha" hidden>
   <div class="sheet wide gzsheet" role="dialog" aria-modal="true" aria-labelledby="gzTitle">
@@ -859,11 +876,11 @@
   </div>
 </div>
 
-<script src="mqtt.min.js?v=20261216a6"></script>
-<script src="accounts.js?v=20261216a6"></script>
-<script src="cards.js?v=20261216a6"></script>
-<script src="engine.js?v=20261216a6"></script>
-<script src="net.js?v=20261216a6"></script>
-<script src="app.js?v=20261216a6"></script>
+<script src="mqtt.min.js?v=20261216a7"></script>
+<script src="accounts.js?v=20261216a7"></script>
+<script src="cards.js?v=20261216a7"></script>
+<script src="engine.js?v=20261216a7"></script>
+<script src="net.js?v=20261216a7"></script>
+<script src="app.js?v=20261216a7"></script>
 </body>
 </html>

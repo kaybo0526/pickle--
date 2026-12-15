@@ -48,7 +48,9 @@
     favEmotes: [], newCos: [],
     day: { d: '', a: 0, s: 0 }, friends: [], frIn: [], frOut: [], hideRank: false, sysDone: [],
     /* a47 — 관리자 정지 명령으로 이 기기에 남은 정지 상태(서버 정지 목록과 함께 본다) */
-    suspLocal: null };
+    suspLocal: null,
+    /* a210 — 🎁 상자 무료 뽑기권(상자 id → 장수) · 🎉 이벤트 진행도 · 도전 횟수(하루) · 받은 전체 뿌리기 · 시크릿 감사 이벤트 수령 */
+    tickets: {}, evProg: {}, evTries: {}, claimedBroadcasts: [], secretBoxFreeUsed: false };
   let W = loadWallet();
   /* 전적의 기준은 stats — 예전 승·패 카운터는 통계와 같은 숫자로 맞춰 둔다 */
   function applyWalletState() {
@@ -64,6 +66,11 @@
     if (!Array.isArray(W.newCos)) W.newCos = [];
     if (!W.gemRw || typeof W.gemRw !== 'object') W.gemRw = {};
     if (!W.chGemRw || typeof W.chGemRw !== 'object') W.chGemRw = {};
+    /* a210 — 무료 뽑기권 · 이벤트 진행도 · 전체 뿌리기 기록은 항상 쓸 수 있는 모양으로 */
+    W.tickets = normTicketMap(W.tickets);
+    W.evProg = normEvProg(W.evProg);
+    W.evTries = normEvTries(W.evTries);
+    if (!Array.isArray(W.claimedBroadcasts)) W.claimedBroadcasts = [];
     /* 역대 최고 자금 — 처음 보는 지갑은 지금 자산(손+통장)에서 출발한다 */
     if (!Number(W.stats.maxTotal || 0)) {
       W.stats.maxTotal = Math.max(0, Math.round(W.chips)) + bankVal();
@@ -295,6 +302,43 @@
     return out;
   }
 
+  /* a210 — 🎁 무료 뽑기권 · 🎉 이벤트 진행도 · 도전 횟수 */
+  function normTicketMap(raw) {
+    const out = {};
+    if (!raw || typeof raw !== 'object') return out;
+    Object.keys(raw).slice(0, 20).forEach((k) => {
+      if (!k || k.length > 16) return;
+      const v = Math.max(0, Math.round(Number(raw[k]) || 0));
+      if (v > 0) out[k] = Math.min(99, v);
+    });
+    return out;
+  }
+  function normEvProg(raw) {
+    const out = {};
+    if (!raw || typeof raw !== 'object') return out;
+    Object.keys(raw).slice(0, 40).forEach((k) => {
+      if (!k || k.length > 40) return;
+      const v = raw[k] && typeof raw[k] === 'object' ? raw[k] : {};
+      out[k] = {
+        n: Math.max(0, Math.round(Number(v.n) || 0)),
+        claimed: v.claimed ? 1 : 0,
+        played: Math.max(0, Math.round(Number(v.played) || 0)),
+        at: Number(v.at) || 0,
+      };
+    });
+    return out;
+  }
+  function normEvTries(raw) {
+    const out = {};
+    if (!raw || typeof raw !== 'object') return out;
+    Object.keys(raw).slice(0, 40).forEach((k) => {
+      if (!k || k.length > 40) return;
+      const v = raw[k] && typeof raw[k] === 'object' ? raw[k] : {};
+      out[k] = { d: typeof v.d === 'string' ? v.d.slice(0, 10) : '', n: Math.max(0, Math.round(Number(v.n) || 0)) };
+    });
+    return out;
+  }
+
   function loadWallet() {
     let s = null;
     try { s = JSON.parse(localStorage.getItem(WKEY) || 'null'); } catch (e) { s = null; }
@@ -346,6 +390,12 @@
         ? { on: true, reason: String(s.suspLocal.reason || '').slice(0, 80), at: Number(s.suspLocal.at) || 0 }
         : null,
       sysDone: Array.isArray(s.sysDone) ? s.sysDone.filter((x) => typeof x === 'string').slice(-40) : [],
+      /* a210 — 무료 뽑기권 · 이벤트 진행도 · 전체 뿌리기 수령 기록 */
+      tickets: normTicketMap(s.tickets),
+      evProg: normEvProg(s.evProg),
+      evTries: normEvTries(s.evTries),
+      claimedBroadcasts: Array.isArray(s.claimedBroadcasts) ? s.claimedBroadcasts.filter((x) => typeof x === 'string' && x.length <= 40).slice(-60) : [],
+      secretBoxFreeUsed: !!s.secretBoxFreeUsed,
     };
   }
   function saveWallet() {
@@ -727,9 +777,53 @@
       applySys(kind, data, { remote: !(data && data.src && data.src === Net.SID) });
       return;
     }
+    if (kind === 'gift') {
+      applyGift(data);
+      return;
+    }
+    if (kind === 'events') {
+      applyEvents(data);
+      return;
+    }
     if (kind === 'cmd') {
       applySysCmd(data);
     }
+  }
+
+  /* a210 — 꾸미기 한 종류를 지갑에 넣는다(관리자 지급 · 이벤트 보상 · 전체 뿌리기 공통) */
+  function grantCosItem(kind, id) {
+    const k = String(kind || '').slice(0, 4);
+    const iid = String(id || '').slice(0, 16);
+    if (!k || !iid) return { err: '상품을 고르지 못했습니다' };
+    const it = cosItemOf(k, iid);
+    if (!it) return { err: '없는 상품입니다' };
+    if (!Array.isArray(W.cosOwned)) W.cosOwned = [];
+    /* 비밀 임티는 코드를 몰라도 쓸 수 있게 같이 드러낸다 */
+    if (it.tier === 'secret' && !Array.isArray(W.secretEmotes)) W.secretEmotes = [];
+    if (it.tier === 'secret' && W.secretEmotes.indexOf(it.id) < 0) W.secretEmotes.push(it.id);
+    const dup = W.cosOwned.indexOf(it.id) >= 0;
+    if (!dup) W.cosOwned.push(it.id);
+    markNewCos([it.id]);
+    saveWallet();
+    return { ok: true, dup, name: it.name || it.text || it.id, kind: k, id: it.id };
+  }
+  /** 무료 뽑기권 지급 · 사용 */
+  function ticketCount(boxId) { return Math.max(0, Math.round(Number((W.tickets || {})[boxId]) || 0)); }
+  function addTicket(boxId, n) {
+    const id = String(boxId || '').slice(0, 16);
+    if (!id) return 0;
+    if (!W.tickets || typeof W.tickets !== 'object') W.tickets = {};
+    W.tickets[id] = clamp(ticketCount(id) + Math.max(1, Math.round(Number(n) || 1)), 0, 99);
+    saveWallet();
+    return W.tickets[id];
+  }
+  function useTicket(boxId) {
+    const id = String(boxId || '').slice(0, 16);
+    const have = ticketCount(id);
+    if (have <= 0) return { err: '무료 뽑기권이 없습니다' };
+    W.tickets[id] = have - 1;
+    saveWallet();
+    return { ok: true, left: W.tickets[id] };
   }
 
   function applySysCmd(cmd) {
@@ -829,6 +923,31 @@
       notice(String(cmd.text || '').slice(0, 200) || '관리자 안내');
       return;
     }
+    /* a210 — 관리자 · 이벤트가 특정 계정에 꾸미기 한 종류를 직접 지급 */
+    if (cmd.act === 'giveItem') {
+      const r = grantCosItem(cmd.kind, cmd.id);
+      if (r.err) { toast(r.err, true); return; }
+      renderHome();
+      renderHomeCos();
+      if ($('#modalCos') && !$('#modalCos').hidden) renderCos();
+      if ($('#modalShop') && !$('#modalShop').hidden) renderShop();
+      if ($('#modalGacha') && !$('#modalGacha').hidden) renderGacha();
+      toast(r.dup
+        ? `관리자 지급 · ‘${r.name}’ — 이미 가지고 있습니다(중복)`
+        : `관리자 지급 · ‘${r.name}’ 획득!${cmd.note ? ' · ' + String(cmd.note).slice(0, 60) : ''}`);
+      return;
+    }
+    /* a210 — 무료 뽑기권 지급 */
+    if (cmd.act === 'ticket') {
+      const id = String(cmd.box || 'secretbox').slice(0, 16);
+      const n = Math.max(1, Math.min(5, Math.round(Number(cmd.n) || 1)));
+      addTicket(id, n);
+      renderHome();
+      if ($('#modalGacha') && !$('#modalGacha').hidden) renderGacha();
+      if ($('#modalEvent') && !$('#modalEvent').hidden) renderEvent();
+      toast(`🎁 무료 뽑기권 ${n}장 도착 — 🛒 상점 › 🎁 상자에서 바로 열 수 있습니다`);
+      return;
+    }
   }
 
   /* ---- 동적 쿠폰 — 관리자가 콘솔에서 발급한 쿠폰도 쿠폰함에서 쓴다 ---- */
@@ -893,10 +1012,12 @@
       <nav class="adm-nav" id="admNav" aria-label="관리자 콘솔 바로가기">
         <button type="button" data-adm="sec" data-sec="admCardNotice">📢 공지·점검</button>
         <button type="button" data-adm="sec" data-sec="admCardLive">⚙️ 라이브 설정</button>
+        <button type="button" data-adm="sec" data-sec="admCardEvent">🎉 이벤트</button>
         <button type="button" data-adm="sec" data-sec="admShopCard">🛒 상점·이벤트</button>
         <button type="button" data-adm="sec" data-sec="admCardCoupon">🎟️ 쿠폰</button>
         <button type="button" data-adm="sec" data-sec="admCardRooms">🚪 열린 방</button>
         <button type="button" data-adm="sec" data-sec="admCardUsers">👥 유저 관리</button>
+        <button type="button" data-adm="sec" data-sec="admCardGift">🎁 전체 뿌리기</button>
       </nav>
 
       <section class="adm-card" id="admCardNotice">
@@ -944,6 +1065,66 @@
           <button class="btn primary sm" type="button" data-adm="cfgApply">적용</button>
           <button class="btn ghost sm" type="button" data-adm="cfgReset">기본값 복원</button>
         </div>
+      </section>
+
+      <section class="adm-card" id="admCardEvent">
+        <h3>🎉 이벤트 <small>미션 · 미니게임 만들기</small></h3>
+        <div class="adm-ev-grid">
+          <label class="adm-f wide"><span>이벤트 제목</span>
+            <input id="admEvTitle" class="adm-in grow" maxlength="40" placeholder="예: 10판 플레이하고 5만쩐 받기"></label>
+          <label class="adm-f"><span>종류</span>
+            <select id="admEvKind" class="adm-in">
+              <option value="mission">🎯 섯다 미션</option>
+              <option value="timer">⏱️ 10초 정확히 맞추기</option>
+              <option value="rps">✊ 가위바위보 연승</option>
+              <option value="lucky">🎲 행운 숫자 뽑기</option>
+            </select></label>
+          <label class="adm-f"><span>미션 (섯다 미션일 때)</span>
+            <select id="admEvMission" class="adm-in">
+              <option value="play">🎴 판수 플레이</option>
+              <option value="win">🏆 승리</option>
+              <option value="streak">🔥 연승 달성</option>
+              <option value="ttaeng">🃏 땡 승리</option>
+              <option value="gwang">💡 광땡 승리</option>
+              <option value="allin">💥 올인 승리</option>
+            </select></label>
+          <label class="adm-f"><span>목표 (판·승·연승·횟수)</span>
+            <input id="admEvGoal" class="adm-in num" type="number" min="1" max="999" step="1" value="10"></label>
+          <label class="adm-f"><span>⏱️ 목표 시간(초)</span>
+            <input id="admEvTarget" class="adm-in num" type="number" min="1" max="60" step="0.01" value="10"></label>
+          <label class="adm-f"><span>⏱️ 허용 오차</span>
+            <select id="admEvTol" class="adm-in">
+              <option value="0.1">±0.10초</option>
+              <option value="0.25" selected>±0.25초</option>
+              <option value="0.5">±0.50초</option>
+              <option value="1">±1.00초</option>
+            </select></label>
+          <label class="adm-f"><span>하루 도전 횟수 (0=무제한)</span>
+            <input id="admEvTries" class="adm-in num" type="number" min="0" max="50" step="1" value="0"></label>
+          <label class="adm-f"><span>기간</span>
+            <select id="admEvDays" class="adm-in">
+              <option value="0">무기한</option>
+              <option value="1">1일</option>
+              <option value="3">3일</option>
+              <option value="7" selected>7일</option>
+              <option value="30">30일</option>
+            </select></label>
+          <label class="adm-f"><span>보상 쩐</span>
+            <input id="admEvChips" class="adm-in num" type="number" min="0" step="10000" placeholder="0"></label>
+          <label class="adm-f"><span>보상 💎 보석</span>
+            <input id="admEvGems" class="adm-in num" type="number" min="0" step="1" placeholder="0"></label>
+          <label class="adm-f"><span>보상 꾸미기</span>
+            <select id="admEvCosKind" class="adm-in">${admKindOptions('')}</select></label>
+          <label class="adm-f"><span>꾸미기 상품</span>
+            <select id="admEvCosItem" class="adm-in grow"><option value="">없음</option></select></label>
+          <label class="adm-check wide"><input type="checkbox" id="admEvTicket"> 보상으로 🤫 비밀 임티 상자 무료권 1장 주기</label>
+        </div>
+        <div class="adm-row">
+          <button class="btn primary sm" type="button" data-adm="evAdd">🎉 이벤트 등록</button>
+          <button class="btn ghost sm" type="button" data-adm="evClear">모든 이벤트 내리기</button>
+        </div>
+        <p class="adm-hint">등록한 이벤트는 <b>접속 중인 모든 화면</b>의 「🎉 이벤트」 탭에 뜨고, 기간이 지나면 자동으로 사라집니다. 목표를 채우면 유저가 <b>보상 받기</b>를 누려 수령합니다.</p>
+        <ul class="adm-list" id="admEvents"></ul>
       </section>
 
       <section class="adm-card" id="admShopCard">
@@ -1054,12 +1235,42 @@
           <button class="btn ghost sm" type="button" data-adm="gems" data-sign="-1">차감</button>
           <button class="btn ghost sm" type="button" data-adm="gemsSet">설정</button>
         </div>
+        <div class="adm-row u3">
+          <select id="admItemKind" class="adm-in">${admKindOptions('')}</select>
+          <select id="admItemId" class="adm-in grow"></select>
+          <button class="btn primary sm" type="button" data-adm="giveItem">꾸미기 지급</button>
+          <button class="btn ghost sm" type="button" data-adm="giveTicket">🎁 상자 무료권</button>
+        </div>
         <div class="adm-row u1b">
           <button class="btn ghost sm" type="button" data-adm="hideRankSel">순위표 숨김/해제</button>
           <button class="btn danger sm" type="button" data-adm="purge">기록 삭제 · 내보내기</button>
         </div>
         <p class="adm-now" id="admUserNow"></p>
         <ul class="adm-list" id="admUsers"></ul>
+      </section>
+
+      <section class="adm-card" id="admCardGift">
+        <h3>🎁 전체 뿌리기 <small>접속 중인 모두 + 나중에 오는 사람도 1회</small></h3>
+        <div class="adm-row">
+          <input id="admGiftTitle" class="adm-in grow" maxlength="40" placeholder="제목 (예: 주말 보너스! 모두 5만쩐)">
+        </div>
+        <div class="adm-row">
+          <input id="admGiftChips" class="adm-in num" type="number" min="0" step="10000" placeholder="쩐">
+          <input id="admGiftGems" class="adm-in num" type="number" min="0" step="1" placeholder="💎 보석">
+        </div>
+        <div class="adm-row">
+          <select id="admGiftKind" class="adm-in">${admKindOptions('')}</select>
+          <select id="admGiftItem" class="adm-in grow"><option value="">없음</option></select>
+        </div>
+        <div class="adm-row">
+          <label class="adm-check"><input type="checkbox" id="admGiftTicket"> 🤫 비밀 임티 상자 무료권 1장</label>
+        </div>
+        <div class="adm-row">
+          <button class="btn primary sm" type="button" data-adm="giftAll">🎁 뿌리기</button>
+          <button class="btn ghost sm" type="button" data-adm="giftClear">뿌리기 내리기</button>
+        </div>
+        <p class="adm-hint">뿌린 선물은 서버(retained)에 남아 <b>지금 접속한 사람은 즉시</b>, <b>나중에 접속한 사람도 1회</b> 받습니다. 이미 받은 사람은 다시 받지 않습니다(계정별 수령 기록).</p>
+        <p class="adm-now" id="admGiftNow"></p>
       </section>`;
     renderAdmStatus();
     renderAdmNoticeNow();
@@ -1068,6 +1279,8 @@
     renderAdmCoupons();
     renderAdmRooms();
     renderAdmUsers();
+    renderAdmEvent();
+    renderAdmGift();
   }
 
   /** 현재 설정값을 콘솔 입력칸에 채운다 (콘솔을 열 때만 — 입력 중 덮지 않게) */
@@ -1207,6 +1420,78 @@
         <span class="adm-dim">${escapeHTML(c.name || '')}</span>
         <button class="btn ghost xs" type="button" data-adm="cpDel" data-code="${escapeHTML(c.code)}">삭제</button>
       </li>`).join('');
+  }
+
+  /* a210 — 관리자 콘솔의 꾸미기 선택칸(종류 → 상품) — 배경·테두리·칭호·이름표·아바타·이모티콘·비밀 임티 */
+  const ADM_COS_KINDS = [['bd', '🌌 배경'], ['fr', '🖼️ 테두리'], ['ti', '🏷️ 칭호'], ['nt', '🔖 이름표'], ['av', '🙂 아바타'], ['em', '😀 이모티콘'], ['se', '🤫 비밀 임티']];
+  function admKindOptions(sel) {
+    return ADM_COS_KINDS.map(([k, n]) => `<option value="${k}"${k === sel ? ' selected' : ''}>${n}</option>`).join('');
+  }
+  /** 관리자 선택칸의 종류(se = 비밀 임티) → 실제 꾸미기 종류 */
+  function admRealKind(k) { return k === 'se' ? 'em' : k; }
+  function admCosList(kind) {
+    if (kind === 'em') return EMOTES.filter((e) => e.tier === 'paid' && !e.secret).map((e) => ({ id: e.id, name: e.text || e.id }));
+    if (kind === 'se') return EMOTES.filter((e) => e.tier === 'secret').map((e) => ({ id: e.id, name: `🤫 ${e.text || e.id}` }));
+    return (COS_LISTS[kind] || []).map((it) => ({ id: it.id, name: it.name || it.id }));
+  }
+  function admCosOptions(kind, sel) {
+    return admCosList(kind).map((x) => `<option value="${escapeHTML(x.id)}"${x.id === sel ? ' selected' : ''}>${escapeHTML(x.name)}</option>`).join('');
+  }
+  /** 세 칸(유저 관리 · 이벤트 · 뿌리기)의 종류/상품 선택을 맞춘다 */
+  function syncAdmItemSelects() {
+    [['#admItemKind', '#admItemId'], ['#admEvCosKind', '#admEvCosItem'], ['#admGiftKind', '#admGiftItem']].forEach(([ks, is]) => {
+      const kEl = $(ks);
+      const iEl = $(is);
+      if (!kEl || !iEl) return;
+      const fill = () => {
+        const want = iEl.value;
+        const list = admCosList(kEl.value);
+        iEl.innerHTML = (iEl.id === 'admItemId' ? '' : '<option value="">없음</option>')
+          + list.map((x) => `<option value="${escapeHTML(x.id)}">${escapeHTML(x.name)}</option>`).join('');
+        if (want && list.some((x) => x.id === want)) iEl.value = want;
+      };
+      kEl.onchange = fill;
+      if (!iEl.dataset.filled || kEl.value !== iEl.dataset.kind) { fill(); iEl.dataset.filled = '1'; iEl.dataset.kind = kEl.value; }
+    });
+  }
+
+  /** 콘솔 「🎉 이벤트」 — 등록된 이벤트 목록 */
+  function renderAdmEvent() {
+    syncAdmItemSelects();
+    const ul = $('#admEvents');
+    if (!ul) return;
+    const list = EVS.list || [];
+    if (!list.length) { ul.innerHTML = '<li class="adm-empty">등록된 이벤트가 없습니다 — 유저의 🎉 이벤트 탭에 「진행 중인 이벤트가 없습니다.」가 뜨는 상태입니다.</li>'; return; }
+    ul.innerHTML = list.map((ev) => {
+      const k = evKindOf(ev.kind);
+      const live = evLive(ev);
+      const rw = evRewardBits(ev.reward);
+      return `<li class="adm-li adm-ev-row">
+        <span class="ev-kind">${k.ic} ${escapeHTML(k.name)}</span>
+        <b>${escapeHTML(ev.title)}</b>
+        <span class="adm-dim">${escapeHTML(evMissionLine(ev))}${ev.to ? ` · ${new Date(ev.to).toLocaleDateString('ko-KR')}까지` : ' · 무기한'}${live ? '' : ' · 종료/꺼짐'}</span>
+        <span class="adm-dim">보상 ${rw.length ? escapeHTML(rw.join(' · ')) : '없음'}</span>
+        <span class="adm-act">
+          <button class="btn ghost xs" type="button" data-adm="evToggle" data-id="${escapeHTML(ev.id)}">${ev.on ? '끄기' : '켜기'}</button>
+          <button class="btn danger xs" type="button" data-adm="evDel" data-id="${escapeHTML(ev.id)}">삭제</button>
+        </span>
+      </li>`;
+    }).join('');
+  }
+
+  /** 콘솔 「🎁 전체 뿌리기」 — 마지막으로 뿌린 내용 */
+  function renderAdmGift() {
+    syncAdmItemSelects();
+    const el = $('#admGiftNow');
+    if (!el) return;
+    const g = GIFT.last;
+    if (!g || !g.broadcastId) { el.innerHTML = '아직 뿌린 선물이 없습니다.'; return; }
+    const bits = [];
+    if (Number(g.chips) > 0) bits.push(`${fmt(Number(g.chips))}쩐`);
+    if (Number(g.gems) > 0) bits.push(`💎${fmt(Number(g.gems))}`);
+    if (g.cosKind && g.cosId) { const it = cosItemOf(g.cosKind, g.cosId); bits.push(`‘${it ? (it.name || it.text || it.id) : g.cosId}’`); }
+    if (Number(g.ticket) > 0) bits.push(`🎁 무료권 ${Number(g.ticket)}장`);
+    el.innerHTML = `마지막 뿌리기 — <b>${escapeHTML(String(g.title || ''))}</b>${bits.length ? ' · ' + escapeHTML(bits.join(' · ')) : ''}${g.at ? ' · ' + new Date(g.at).toLocaleTimeString('ko-KR') : ''}`;
   }
 
   function renderAdmRooms() {
@@ -1669,6 +1954,115 @@
       const on = !t.hidden;
       const cid = sendSysCmd(t.accId, { act: 'hideRank', on });
       if (cid) { t.hidden = on; renderAdmUsers(); toast(`${t.nick} — 순위표 ${on ? '숨김' : '다시 올리기'} 명령 전송`); }
+      return;
+    }
+    /* a210 — 특정 유저에게 꾸미기 아이템/무료권 지급 */
+    if (act === 'giveItem') {
+      const key = ($('#admUserSel') || {}).value || '';
+      const t = admTargets().find((x) => x.key === key);
+      if (!t) { toast('대상 유저를 고르지 못했습니다', true); return; }
+      const kindSel = ($('#admItemKind') || {}).value || 'bd';
+      const kind = admRealKind(kindSel);
+      const id = ($('#admItemId') || {}).value || '';
+      if (!id) { toast('지급할 꾸미기를 고르지 못했습니다', true); return; }
+      const it = cosItemOf(kind, id);
+      if (!it) { toast('없는 상품입니다', true); return; }
+      const targetId = t.accId || t.sid || '';
+      const cid = sendSysCmd(targetId, { act: 'giveItem', kind, id });
+      if (cid) toast(`${t.nick}에게 ‘${it.name || it.text || it.id}’ 지급${t.online ? ' — 상대 화면에 바로 들어갑니다' : ' — 다음 접속할 때 들어갑니다'}`);
+      return;
+    }
+    if (act === 'giveTicket') {
+      const key = ($('#admUserSel') || {}).value || '';
+      const t = admTargets().find((x) => x.key === key);
+      if (!t) { toast('대상 유저를 고르지 못했습니다', true); return; }
+      const targetId = t.accId || t.sid || '';
+      const cid = sendSysCmd(targetId, { act: 'ticket', box: 'secretbox', n: 1 });
+      if (cid) toast(`${t.nick}에게 🤫 비밀 임티 상자 무료권 1장 지급`);
+      return;
+    }
+    /* a210 — 🎉 이벤트 만들기 · 삭제 */
+    if (act === 'evAdd') {
+      const title = String((($('#admEvTitle') || {}).value) || '').trim();
+      if (!title) { toast('이벤트 제목을 입력해 주세요', true); return; }
+      const kind = ($('#admEvKind') || {}).value || 'mission';
+      const goal = clamp(Math.round(Number((($('#admEvGoal') || {}).value) || 1)), 1, 999);
+      const target = clamp(Math.round((Number((($('#admEvTarget') || {}).value) || 10) * 100)) / 100, 1, 60);
+      const tol = clamp(Math.round((Number((($('#admEvTol') || {}).value) || 0.25) * 100)) / 100, 0.05, 5);
+      const tries = clamp(Math.round(Number((($('#admEvTries') || {}).value) || 0)), 0, 50);
+      const days = Math.round(Number((($('#admEvDays') || {}).value) || 0));
+      const chips = Math.max(0, Math.round(Number((($('#admEvChips') || {}).value) || 0)));
+      const gems = Math.max(0, Math.round(Number((($('#admEvGems') || {}).value) || 0)));
+      const cosKindSel = ($('#admEvCosKind') || {}).value || '';
+      const cosId = ($('#admEvCosItem') || {}).value || '';
+      const ticket = !!($('#admEvTicket') || {}).checked;
+      if (!chips && !gems && !cosId && !ticket) { toast('보상을 하나 이상 정해 주세요 (쩐 · 보석 · 꾸미기 · 무료권)', true); return; }
+      const ev = normEvent({
+        id: 'e' + Date.now().toString(36) + Net.rid(2), on: true, kind,
+        mission: (($('#admEvMission') || {}).value) || 'play',
+        title, goal, target, tol, tries,
+        reward: { chips, gems, cosKind: cosId ? admRealKind(cosKindSel) : '', cosId, ticket: ticket ? 1 : 0 },
+        from: Date.now(), to: days > 0 ? Date.now() + days * 86400000 : 0,
+        at: Date.now(), by: W.nick || '',
+      });
+      if (!ev) { toast('이벤트를 만들지 못했습니다', true); return; }
+      const ok = publishEvents([ev].concat(EVS.list).slice(0, EV_MAX));
+      if (!ok) return;
+      const ti = $('#admEvTitle'); if (ti) ti.value = '';
+      const ci = $('#admEvChips'); if (ci) ci.value = '';
+      const gi = $('#admEvGems'); if (gi) gi.value = '';
+      const tk = $('#admEvTicket'); if (tk) tk.checked = false;
+      renderAdmEvent();
+      toast(`🎉 이벤트 등록 — ${title} · 유저 화면의 🎉 이벤트 탭에 바로 뜽니다`);
+      return;
+    }
+    if (act === 'evDel' || act === 'evToggle') {
+      const id = b.dataset.id || '';
+      const list = (EVS.list || []).slice();
+      const i = list.findIndex((x) => x.id === id);
+      if (i < 0) return;
+      if (act === 'evDel') list.splice(i, 1);
+      else list[i] = Object.assign({}, list[i], { on: !list[i].on });
+      publishEvents(list);
+      renderAdmEvent();
+      toast(act === 'evDel' ? '이벤트를 삭제했습니다' : `이벤트 ${list[i] && list[i].on ? '다시 열었습니다' : '잠시 꼽습니다'}`);
+      return;
+    }
+    if (act === 'evClear') {
+      publishEvents([]);
+      renderAdmEvent();
+      toast('모든 이벤트를 내렸습니다 — 유저 화면에는 「진행 중인 이벤트가 없습니다.」가 뜽니다');
+      return;
+    }
+    /* a210 — 🎁 전체 뿌리기 */
+    if (act === 'giftAll') {
+      const title = String((($('#admGiftTitle') || {}).value) || '').trim().slice(0, 40) || '전체 선물';
+      const chips = Math.max(0, Math.round(Number((($('#admGiftChips') || {}).value) || 0)));
+      const gems = Math.max(0, Math.round(Number((($('#admGiftGems') || {}).value) || 0)));
+      const kindSel = ($('#admGiftKind') || {}).value || 'bd';
+      const cosId = ($('#admGiftItem') || {}).value || '';
+      const ticket = !!($('#admGiftTicket') || {}).checked;
+      if (!chips && !gems && !cosId && !ticket) { toast('뿌릴 내용을 하나 이상 정해 주세요 (쩐 · 보석 · 꾸미기 · 무료권)', true); return; }
+      const payload = {
+        broadcastId: 'b' + Date.now().toString(36) + Net.rid(3), title, chips, gems,
+        cosKind: cosId ? admRealKind(kindSel) : '', cosId,
+        ticket: ticket ? 1 : 0, ticketBox: 'secretbox', by: W.nick || '',
+      };
+      if (!Net.publishSysGift(payload)) { toast('뿌리기를 보내지 못했습니다 — 실시간 연결을 확인해 주세요', true); return; }
+      GIFT.last = Object.assign({ at: Date.now() }, payload);
+      renderAdmGift();
+      const ti = $('#admGiftTitle'); if (ti) ti.value = '';
+      const ci = $('#admGiftChips'); if (ci) ci.value = '';
+      const gi = $('#admGiftGems'); if (gi) gi.value = '';
+      const tk = $('#admGiftTicket'); if (tk) tk.checked = false;
+      toast(`🎁 전체 뿌리기 — ${title} · 접속 중인 모두에게 지금, 새로 오는 사람에게도 1회`);
+      return;
+    }
+    if (act === 'giftClear') {
+      if (!Net.clearSysGift()) { toast('실시간 연결을 확인해 주세요', true); return; }
+      GIFT.last = null;
+      renderAdmGift();
+      toast('뿌리기를 내렸습니다 — 새로 접속하는 사람에게는 더 이상 지급되지 않습니다');
       return;
     }
   }
@@ -2514,14 +2908,20 @@
     publishLb(true);
   }
 
-  /* 금액이 길어도(10억 = 1,000,000,000 등) 카드 폭을 넘지 않게 폰트를 줄여 맞춘다 */
+  /* 금액이 길어도(10억 = 1,000,000,000 등) 카드 폭을 넘지 않게 폰트를 줄여 맞춘다.
+     a210 — 오른쪽에 붙는 💎 보석 배지(Math.max)까지 자리를 비워 두고 계산한다. */
   function fitChips(el) {
     if (!el) return;
     el.style.fontSize = '';
     const box = el.parentElement;
     if (!box) return;
-    const unit = box.querySelector('span');
-    const avail = box.clientWidth - (unit ? unit.getBoundingClientRect().width + 6 : 0);
+    let used = 0;
+    [...box.children].forEach((c) => {
+      if (c === el) return;
+      const r = c.getBoundingClientRect();
+      if (r.width > 0) used += r.width + 6;
+    });
+    const avail = box.clientWidth - used;
     const natural = el.getBoundingClientRect().width;
     if (avail > 0 && natural > avail) {
       const base = parseFloat(getComputedStyle(el).fontSize) || 30;
@@ -2557,6 +2957,7 @@
     renderGemBits();
     renderHomeCos();
     renderAttBadge();
+    renderEventBadge();
     renderDeal();
     renderFreeBoxBadges();
     renderRankBits();
@@ -3711,6 +4112,15 @@
     if (hno != null) statHandDone = hno;
     syncHomeRecord();
     saveWallet();
+    /* a210 — 🎉 이벤트 미션 진행도(판수·승리·연승·땡·광땡·올인) */
+    try {
+      const nm = String(myName || '');
+      evOnHand({
+        won: wonIt, allin: !!(ctx && ctx.allIn), streak: st.streak,
+        ttaeng: wonIt && /땡$/.test(nm) && nm !== '38광땡' && nm !== '18광땡' && nm !== '13광땡',
+        gwang: wonIt && (nm === '38광땡' || nm === '18광땡' || nm === '13광땡'),
+      });
+    } catch (e) { /* ignore */ }
     return true;
   }
 
@@ -6166,10 +6576,11 @@
     } else if (tab === 'em') {
       content = emoteShopHTML();
     } else if (tab === 'gacha') {
-      const boxes = visibleGachas().map((b) => `<button class="shop-gzcard" type="button" data-gz="${b.id}">
+      const boxes = visibleGachas().map((b) => `<button class="shop-gzcard${ticketCount(b.id) > 0 ? ' has-tk' : ''}" type="button" data-gz="${b.id}">
           <span class="gzc-ic">🎁</span>
           <b>${escapeHTML(b.name)}</b>
           <small>1회 ${fmt(gachaPrice(b))}${gachaOffPct() ? ` <s>${fmt(b.price)}</s>` : ''}</small>
+          ${ticketCount(b.id) > 0 ? `<em class="gzc-tk">🎁 무료권 ${ticketCount(b.id)}장</em>` : ''}
         </button>`).join('');
       const catBoxes = visibleGachas().filter((b) => b.cat);
       content = `<div class="cos-sec" id="shopSecGacha">
@@ -6636,7 +7047,9 @@
     const el = document.createElement('div');
     el.className = 'em-bubble' + (layer ? ' slot' : '') + (mine ? ' mine' : '') + ' tone-' + (it.tone || 'gold') + (it.tier === 'secret' ? ' secret' : '') + (it.img ? ' photo' : '');
     /* 사진 임티는 사진 안에 문구가 이미 들어 있어 글자를 겹쳐 쓰지 않는다 */
-    el.innerHTML = `${emoteFaceHTML(it, 'bub')}${it.img ? '' : `<b>${escapeHTML(it.text || '')}</b>`}<span class="em-nm">${escapeHTML(mine ? '나' : ((target && target.dataset.nick) || ''))}</span>`;
+    /* 보낸 사람 이름 — 내가 보낸 것이면 내 닉네임, 남이 보낸 것이면 그 사람 닉네임 */
+    const sender = (mine ? (W.nick || '나') : ((target && target.dataset.nick) || '')).toString().slice(0, 10) || '나';
+    el.innerHTML = `<span class="em-nm">${escapeHTML(sender)}</span>${emoteFaceHTML(it, 'bub')}${it.img ? '' : `<b>${escapeHTML(it.text || '')}</b>`}`;
     host.appendChild(el);
     if (layer) {
       const fr = felt.getBoundingClientRect();
@@ -7071,10 +7484,16 @@
     if (box.secret && secretUnlockedCount() <= 0) return { err: '없는 상자입니다' };
     if (shopLockedNow()) return { err: '지금은 상점이 잠겨 있습니다 — 운영자 공지를 확인해 주세요' };
     const free = !!(opts && opts.free) && !!BOX_FREE[box.id];
+    /* a210 — 관리자·이벤트로 받은 무료 뽑기권 — 어떤 상자든 1회 무료 */
+    const byTicket = !!(opts && opts.ticket) && ticketCount(box.id) > 0;
     let n = Number(count) === 5 ? 5 : 1;
     let total = 0;
     let pay = { total: 0, fromHand: 0, fromBank: 0 };
-    if (free) {
+    if (byTicket) {
+      const use = useTicket(box.id);
+      if (use.err) return use;
+      n = 1;
+    } else if (free) {
       if (!boxFreeReady(box)) return { err: `아직 무료 시간이 아닙니다 — ${fmtCoolLeft(boxFreeLeft(box))} 후에 무료로 열 수 있습니다` };
       n = 1;
       if (!W.bx || typeof W.bx !== 'object') W.bx = {};
@@ -7095,7 +7514,7 @@
     const best = bestRarityOf(rolls);
     GZ.last = {
       box: box.id, boxName: box.name, count: n, at: Date.now(), best,
-      gained, items, paid: total, free,
+      gained, items, paid: total, free: free || byTicket, ticket: byTicket,
       rolls: rolls.map((r) => ({
         kind: r.kind, rarity: r.rarity, gems: r.gems || 0, gainGems: r.gainGems || 0,
         dup: !!r.dup, refund: r.refund || 0,
@@ -7107,8 +7526,8 @@
     renderHome();
     if ($('#modalGacha') && !$('#modalGacha').hidden) renderGacha();
     publishLb(true);
-    openGachaFx(box, rolls, { paid: total, fromHand: pay.fromHand, fromBank: pay.fromBank, free });
-    return { ok: true, box: box.id, count: n, paid: total, free, gems: gemsVal(), chips: W.chips, best, rolls: rolls.map((r) => ({ kind: r.kind, rarity: r.rarity, gems: r.gems || 0, gainGems: r.gainGems || 0, dup: !!r.dup, name: r.kind === 'item' ? r.item.name : `보석 ${r.gems}개` })) };
+    openGachaFx(box, rolls, { paid: total, fromHand: pay.fromHand, fromBank: pay.fromBank, free: free || byTicket, ticket: byTicket });
+    return { ok: true, box: box.id, count: n, paid: total, free: free || byTicket, ticket: byTicket, ticketsLeft: ticketCount(box.id), gems: gemsVal(), chips: W.chips, best, rolls: rolls.map((r) => ({ kind: r.kind, rarity: r.rarity, gems: r.gems || 0, gainGems: r.gainGems || 0, dup: !!r.dup, name: r.kind === 'item' ? r.item.name : `보석 ${r.gems}개` })) };
   }
 
   /* ---- 오픈 연출 ---- */
@@ -7286,6 +7705,13 @@
           <span class="gz-freetxt" data-freebox="${box.id}">${fmtCoolLeft(freeLeft)} 후 무료</span>
           <span class="gz-freecool">⏳ ${BOX_FREE_LABEL[box.id] || ''} 1회 무료</span>
         </div>`;
+    /* a210 — 이벤트·관리자로 받은 무료 뽑기권 */
+    const tk = ticketCount(box.id);
+    const ticketBlock = tk > 0
+      ? `<div class="gz-free on gz-ticket">
+          <button class="btn primary sm gz-freebtn" type="button" data-gzticket="${box.id}">🎁 무료 뽑기권 1회 사용!</button>
+          <span class="gz-freetxt">보유 ${tk}장 · 쩐을 받지 않고 바로 1회 오픈</span>
+        </div>` : '';
     return `<section class="gzcard ${box.tone}">
       <div class="gz-top">
         <span class="gz-ic">${box.ic}</span>
@@ -7297,6 +7723,7 @@
         <i>5연차 ${fmt(five)}쩐</i>
       </div>
       ${freeBlock}
+      ${ticketBlock}
       <div class="gz-btns">
         <button class="btn primary sm" type="button" data-gz="1" data-box="${box.id}" ${can1 ? '' : 'disabled'}>1회 뽑기</button>
         <button class="btn ghost sm" type="button" data-gz="5" data-box="${box.id}" ${can5 ? '' : 'disabled'}>5연차</button>
@@ -7329,7 +7756,7 @@
       </div>
       <p class="gz-lead">상자를 열면 <b>💎 보석</b>과 <b>🎁 상자 한정 꾸미기</b>가 나옵니다. 같은 꾸미기가 또 나오면 등급에 따라 <b>💎 보석으로 환급</b>됩니다.</p>
       <p class="gz-free-lead">🎁 <b>무료 열기</b> — 일반 상자 3시간 · 고급 상자 하루 · 전설 상자 5일마다 쩐 없이 1회!<br>
-        🎯 <b>전용 상자</b> — 테두리 · 이모티콘 · 이름표 · 배경은 그 종류 1종이 확정으로 나옵니다.</p>
+        🎯 <b>전용 상자</b> — 테두리 · 이모티콘 · 이름표 · 배경은 그 종류 1종이 확정으로 나옵니다.${ticketCount('secretbox') > 0 ? '<br>🤫 <b>비밀 임티 무료권</b> — 이벤트에서 받은 무료권으로 비밀 임티 상자를 쩐 없이 1회 열 수 있습니다.' : ''}</p>
       ${visibleGachas().map(gachaBoxHTML).join('')}
       ${gachaLastHTML()}
       <p class="cos-hint">상자 값은 손에 든 쩐 → 통장 순서로 빠져나갑니다. 뽑기 지출은 <b>오늘 손익</b>에서 소비로 따로 빼서 순위 퍼센트가 왜곡되지 않습니다. 보석은 🛒 상점에서 씁니다.</p>
@@ -7346,6 +7773,12 @@
     body.querySelectorAll('[data-gzfree]').forEach((b) => {
       b.onclick = () => {
         const r = runGacha(b.dataset.gzfree, 1, { free: true });
+        if (r.err) toast(r.err, true);
+      };
+    });
+    body.querySelectorAll('[data-gzticket]').forEach((b) => {
+      b.onclick = () => {
+        const r = runGacha(b.dataset.gzticket, 1, { ticket: true });
         if (r.err) toast(r.err, true);
       };
     });
@@ -12919,6 +13352,9 @@
     /* a48 — 📅 출석 · ⚡ 오늘의 특가 배너 */
     const attBtn = $('#btnAttend');
     if (attBtn) attBtn.onclick = () => openAttend();
+    /* a210 — 🎉 이벤트 탭 */
+    const evBtn = $('#btnEvent');
+    if (evBtn) evBtn.onclick = () => openEvent();
     const dealBtn = $('#homeDeal');
     if (dealBtn) dealBtn.onclick = () => openShopDeal();
     const btnShop = $('#btnShop');
@@ -13151,6 +13587,7 @@
      --------------------------------------------------------- */
   function boot() {
     loadSys();
+    loadEvents();
     bind();
     fillModeCards();
     Net.init({
@@ -13382,6 +13819,556 @@
     }
   }
 
+  /* =========================================================
+     a210 — 🎉 이벤트 · 🎁 전체 뿌리기 · 무료 뽑기권
+     ---------------------------------------------------------
+     · 관리자가 콘솔에서 이벤트를 만든다 — 섯다 미션(판수·승리·연승·땡·광땡·올인) 또는
+       이벤트 탭 안에서 바로 노는 미니게임(⏱️ 10초 맞추기 · ✊ 가위바위보 연승 · 🎲 행운 숫자)
+     · 이벤트 목록은 sys/events retained 로 모두에게 내려간다(진행도는 각자 지갑에 쌓인다)
+     · 시크릿 코드(PICKLESECRET)를 넣은 계정에는 「🤫 시크릿 코드 감사 이벤트」가 보이고,
+       이벤트 탭에서 카드를 눌러야 비밀 임티 전용 상자 1회 무료 뽑기권을 받는다
+     · 🎁 전체 뿌리기는 sys/broadcast retained — 접속 중인 모두가 즉시, 나중에 온 사람도 1회
+     ========================================================= */
+  const EVKEY = 'seotda.events';
+  const EV_MISSIONS = [
+    { k: 'play', name: '판수 플레이', unit: '판', ic: '🎴' },
+    { k: 'win', name: '승리', unit: '승', ic: '🏆' },
+    { k: 'streak', name: '연승 달성', unit: '연승', ic: '🔥' },
+    { k: 'ttaeng', name: '땡 승리', unit: '회', ic: '🃏' },
+    { k: 'gwang', name: '광땡 승리', unit: '회', ic: '💡' },
+    { k: 'allin', name: '올인 승리', unit: '회', ic: '💥' },
+  ];
+  const EV_KINDS = [
+    { k: 'mission', name: '섯다 미션', ic: '🎯', tone: 'mission' },
+    { k: 'timer', name: '10초 정확히 맞추기', ic: '⏱️', tone: 'timer' },
+    { k: 'rps', name: '가위바위보 연승', ic: '✊', tone: 'rps' },
+    { k: 'lucky', name: '행운 숫자 뽑기', ic: '🎲', tone: 'lucky' },
+  ];
+  const SECRET_EV_ID = 'secret-free';
+  const EV_MAX = 12;
+  let EVS = { list: [], at: 0 };
+  let GIFT = { last: null };
+
+  function evKindOf(k) { return EV_KINDS.find((x) => x.k === k) || EV_KINDS[0]; }
+  function evMissionOf(k) { return EV_MISSIONS.find((x) => x.k === k) || EV_MISSIONS[0]; }
+
+  /** 이벤트 한 건을 안전한 모양으로 — 모르는 값은 기본값으로 */
+  function normEvent(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    const kind = EV_KINDS.some((x) => x.k === raw.kind) ? raw.kind : 'mission';
+    const title = String(raw.title || '').trim().slice(0, 40);
+    if (!title) return null;
+    const mission = EV_MISSIONS.some((x) => x.k === raw.mission) ? raw.mission : 'play';
+    const rw = raw.reward && typeof raw.reward === 'object' ? raw.reward : {};
+    const kindOk = ['bd', 'fr', 'ti', 'nt', 'av', 'em'].indexOf(String(rw.cosKind || '')) >= 0;
+    const cosId = kindOk ? String(rw.cosId || '').slice(0, 16) : '';
+    return {
+      id: String(raw.id || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 24) || ('e' + Date.now().toString(36)),
+      on: raw.on !== false,
+      kind,
+      mission,
+      title,
+      desc: String(raw.desc || '').slice(0, 80),
+      goal: clamp(Math.round(Number(raw.goal) || 1), 1, 999),
+      target: clamp(Math.round((Number(raw.target) || 10) * 100) / 100, 1, 60),
+      tol: clamp(Math.round((Number(raw.tol) || 0.25) * 100) / 100, 0.05, 5),
+      tries: clamp(Math.round(Number(raw.tries) || 0), 0, 50),
+      reward: {
+        chips: clamp(Math.round(Number(rw.chips) || 0), 0, 1000000000),
+        gems: clamp(Math.round(Number(rw.gems) || 0), 0, 100000),
+        cosKind: cosId ? String(rw.cosKind) : '',
+        cosId,
+        ticket: Math.max(0, Math.min(5, Math.round(Number(rw.ticket) || 0))),
+      },
+      from: Math.max(0, Math.round(Number(raw.from) || 0)),
+      to: Math.max(0, Math.round(Number(raw.to) || 0)),
+      at: Math.max(0, Math.round(Number(raw.at) || 0)),
+      by: String(raw.by || '').slice(0, 10),
+    };
+  }
+  function normEventsPayload(raw) {
+    const list = raw && Array.isArray(raw.list) ? raw.list : [];
+    return {
+      list: list.map(normEvent).filter(Boolean).slice(0, EV_MAX),
+      at: Math.max(0, Math.round(Number(raw && raw.at) || 0)),
+    };
+  }
+  function loadEvents() {
+    try { EVS = normEventsPayload(JSON.parse(localStorage.getItem(EVKEY) || 'null')); }
+    catch (e) { EVS = { list: [], at: 0 }; }
+  }
+  function saveEvents() { try { localStorage.setItem(EVKEY, JSON.stringify(EVS)); } catch (e) { /* ignore */ } }
+  /** 다른 기기·다른 유저에게도 같은 이벤트가 내려가게 retained 로 발행 */
+  function publishEvents(list) {
+    EVS = normEventsPayload({ list, at: Date.now() });
+    saveEvents();
+    const ok = Net.publishSysEvents({ list: EVS.list });
+    if (!ok) toast('이벤트를 서버로 보내지 못했습니다 — 실시간 연결을 확인해 주세요', true);
+    renderAdmEvent();
+    renderEventBadge();
+    if ($('#modalEvent') && !$('#modalEvent').hidden) renderEvent();
+    return ok;
+  }
+  function applyEvents(data) {
+    if (!data || typeof data !== 'object') return;
+    const at = Math.max(0, Math.round(Number(data.at) || 0));
+    /* 이미 더 새로운 목록을 받았으면 늦게 도착한 옛 소식은 버린다 */
+    if (at && EVS.at && at < EVS.at) return;
+    EVS = normEventsPayload(data);
+    saveEvents();
+    renderEventBadge();
+    if ($('#modalEvent') && !$('#modalEvent').hidden) renderEvent();
+    if (adminActive()) renderAdmEvent();
+  }
+
+  /* ---- 이벤트 상태 ---- */
+  function evNow() { return Date.now(); }
+  function evLive(ev) {
+    if (!ev || !ev.on) return false;
+    const now = evNow();
+    if (ev.from && now < ev.from) return false;
+    if (ev.to && now > ev.to) return false;
+    return true;
+  }
+  function evProgOf(id) {
+    if (!W.evProg || typeof W.evProg !== 'object') W.evProg = {};
+    if (!W.evProg[id] || typeof W.evProg[id] !== 'object') W.evProg[id] = { n: 0, claimed: 0, played: 0, at: 0 };
+    return W.evProg[id];
+  }
+  /** 목표 달성인가 — 미션·연승형은 n >= goal, 한 번 성공형(⏱·🎲)은 n >= 1 */
+  function evReached(ev) {
+    if (!ev) return false;
+    const n = Math.max(0, Math.round(Number(evProgOf(ev.id).n) || 0));
+    if (ev.kind === 'timer' || ev.kind === 'lucky') return n >= 1;
+    return n >= ev.goal;
+  }
+  function evClaimed(ev) { return !!evProgOf(ev.id).claimed; }
+  function evClaimable(ev) { return evLive(ev) && evReached(ev) && !evClaimed(ev); }
+  function evTriesToday(ev) {
+    const t = (W.evTries || {})[ev.id];
+    const today = dayKeyKST();
+    if (!t || t.d !== today) return 0;
+    return Math.max(0, Math.round(Number(t.n) || 0));
+  }
+  function evTriesLeft(ev) {
+    if (!ev || !ev.tries) return Infinity;
+    return Math.max(0, ev.tries - evTriesToday(ev));
+  }
+  function evCountTry(ev) {
+    if (!W.evTries || typeof W.evTries !== 'object') W.evTries = {};
+    const today = dayKeyKST();
+    const cur = evTriesToday(ev);
+    W.evTries[ev.id] = { d: today, n: cur + 1 };
+    saveWallet();
+  }
+  function evRewardBits(rw) {
+    const out = [];
+    if (!rw) return out;
+    if (rw.chips > 0) out.push(`${fmt(rw.chips)}쩐`);
+    if (rw.gems > 0) out.push(`💎${fmt(rw.gems)}`);
+    if (rw.cosKind && rw.cosId) {
+      const it = cosItemOf(rw.cosKind, rw.cosId);
+      if (it) out.push(`${COS_KIND_LABEL[rw.cosKind] || '꾸미기'} ‘${it.name || it.text || it.id}’`);
+    }
+    if (rw.ticket > 0) out.push(`🤫 비밀 임티 상자 무료권 ${rw.ticket}장`);
+    return out;
+  }
+
+  /** 이벤트 목록에 보이는 카드 — 시크릿 코드 감사 이벤트가 맨 앞 */
+  function evCards() {
+    const out = [];
+    if (secretUnlockedCount() > 0) out.push({ builtin: 'secret', id: SECRET_EV_ID });
+    EVS.list.filter(evLive).forEach((ev) => out.push(ev));
+    return out;
+  }
+  function evHasClaim() {
+    if (secretUnlockedCount() > 0 && !W.secretBoxFreeUsed) return true;
+    return EVS.list.some(evClaimable);
+  }
+  function renderEventBadge() {
+    const dot = $('#evDot');
+    const btn = $('#btnEvent');
+    const on = evHasClaim();
+    if (dot) dot.hidden = !on;
+    if (btn) btn.classList.toggle('has-claim', on);
+  }
+
+  /* ---- 섯다 미션 진행 — 한 판이 끝날 때마다 ---- */
+  function evOnHand(info) {
+    if (!info) return;
+    const list = EVS.list.filter(evLive);
+    if (!list.length) return;
+    let changed = false;
+    const inc = (ev, amount, replace) => {
+      const p = evProgOf(ev.id);
+      const next = replace != null ? Math.max(0, Math.round(replace)) : p.n + Math.max(0, Math.round(amount));
+      if (next !== p.n) { p.n = next; p.at = Date.now(); changed = true; }
+    };
+    list.forEach((ev) => {
+      if (ev.kind !== 'mission') return;
+      if (ev.mission === 'play') inc(ev, 1);
+      else if (ev.mission === 'win') { if (info.won) inc(ev, 1); }
+      else if (ev.mission === 'streak') inc(ev, 0, Math.max(evProgOf(ev.id).n, Number(info.streak) || 0));
+      else if (ev.mission === 'ttaeng') { if (info.ttaeng) inc(ev, 1); }
+      else if (ev.mission === 'gwang') { if (info.gwang) inc(ev, 1); }
+      else if (ev.mission === 'allin') { if (info.allin) inc(ev, 1); }
+    });
+    if (changed) {
+      saveWallet();
+      renderEventBadge();
+      if ($('#modalEvent') && !$('#modalEvent').hidden) renderEvent();
+    }
+  }
+
+  /** 이벤트 보상 수령 */
+  function evClaim(id) {
+    if (id === SECRET_EV_ID) return evSecretClaim();
+    const ev = EVS.list.find((x) => x.id === id);
+    if (!ev) return { err: '없는 이벤트입니다' };
+    if (!evLive(ev)) return { err: '지금은 진행 중인 이벤트가 아닙니다' };
+    if (!evReached(ev)) return { err: '아직 목표를 채우지 못했습니다' };
+    if (evClaimed(ev)) return { err: '이미 보상을 받았습니다' };
+    const p = evProgOf(ev.id);
+    p.claimed = 1; p.at = Date.now();
+    const got = applyEventReward(ev.reward);
+    saveWallet();
+    renderHome();
+    renderGemBits();
+    renderEventBadge();
+    if ($('#modalEvent') && !$('#modalEvent').hidden) renderEvent();
+    if ($('#modalCos') && !$('#modalCos').hidden) renderCos();
+    toast(`🎉 이벤트 보상 수령 — ${ev.title}${got.length ? ' · ' + got.join(' · ') : ''}`);
+    if (!W.muted) { try { sfx.win(); } catch (e) { /* ignore */ } }
+    return { ok: true, id: ev.id, reward: got };
+  }
+  /** 보상 지급 — 쩐은 payRewardChips(오늘 손익·배율 보정), 보석은 payGems */
+  function applyEventReward(rw) {
+    const got = [];
+    if (!rw) return got;
+    if (rw.chips > 0) { const n = payRewardChips(rw.chips); if (n) got.push(`+${fmt(n)}쩐`); }
+    if (rw.gems > 0) { const n = payGems(rw.gems); if (n) got.push(`+💎${fmt(n)}`); }
+    if (rw.cosKind && rw.cosId) { const r = grantCosItem(rw.cosKind, rw.cosId); if (r.ok) got.push(`‘${r.name}’`); }
+    if (rw.ticket > 0) { addTicket('secretbox', rw.ticket); got.push(`🎁 비밀 임티 상자 무료권 ${rw.ticket}장`); }
+    return got;
+  }
+
+  /* ---- 🤫 시크릿 코드 감사 이벤트 — 코드를 넣은 계정만 보인다 ---- */
+  function evSecretClaim() {
+    if (secretUnlockedCount() <= 0) return { err: '지금은 진행 중인 이벤트가 없습니다' };
+    if (W.secretBoxFreeUsed) return { err: '이미 무료 뽑기권을 받았습니다' };
+    W.secretBoxFreeUsed = true;
+    addTicket('secretbox', 1);
+    saveWallet();
+    renderHome();
+    renderEventBadge();
+    if ($('#modalEvent') && !$('#modalEvent').hidden) renderEvent();
+    if ($('#modalGacha') && !$('#modalGacha').hidden) renderGacha();
+    toast('🤫 비밀 임티 전용 상자 1회 무료 뽑기권을 받았습니다 — 🛒 상점 › 🎁 상자에서 무료로 열어 보세요');
+    if (!W.muted) { try { sfx.win(); } catch (e) { /* ignore */ } }
+    return { ok: true, ticket: ticketCount('secretbox'), secretBoxFreeUsed: true };
+  }
+
+  /* ---- ⏱️ 10초 정확히 맞추기 ---- */
+  const EVT = { id: '', on: false, t0: 0, raf: 0, hide: false, last: null };
+  function evTimerReset() {
+    if (EVT.raf) { try { cancelAnimationFrame(EVT.raf); } catch (e) { /* ignore */ } }
+    EVT.id = ''; EVT.on = false; EVT.t0 = 0; EVT.raf = 0; EVT.hide = false; EVT.last = null;
+  }
+  function evTimerStart(ev) {
+    if (!ev) return { err: '없는 이벤트입니다' };
+    if (!evLive(ev)) return { err: '지금은 진행 중인 이벤트가 아닙니다' };
+    if (evReached(ev)) return { err: '이미 성공했습니다 — 보상을 받아 주세요' };
+    if (evTriesLeft(ev) <= 0) return { err: `오늘 도전 횟수를 다 썼습니다 — 내일 다시 도전할 수 있습니다` };
+    evCountTry(ev);
+    evTimerReset();
+    EVT.id = ev.id;
+    EVT.on = true;
+    EVT.t0 = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+    const tick = () => {
+      if (!EVT.on) return;
+      const el = $('#evClock');
+      const now = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+      const el2 = (now - EVT.t0) / 1000;
+      if (el2 >= 3) EVT.hide = true;           /* 3초가 지나면 숫자를 가린다 — 감으로 맞춰야 한다 */
+      if (el) {
+        if (EVT.hide) { el.classList.add('hidden'); el.innerHTML = '● ●.<small>●●</small>'; }
+        else { el.classList.remove('hidden'); el.innerHTML = `${el2.toFixed(2)}<small>초</small>`; }
+      }
+      if (el2 > 30) { evTimerStop(ev); return; }
+      EVT.raf = requestAnimationFrame(tick);
+    };
+    EVT.raf = requestAnimationFrame(tick);
+    renderEvent();
+    return { ok: true, target: ev.target, tol: ev.tol, triesLeft: evTriesLeft(ev) };
+  }
+  function evTimerStop(ev) {
+    const e = ev || EVS.list.find((x) => x.id === EVT.id);
+    if (!e || !EVT.on) return { err: '진행 중인 도전이 없습니다' };
+    const now = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+    const took = Math.max(0, (now - EVT.t0) / 1000);
+    if (EVT.raf) { try { cancelAnimationFrame(EVT.raf); } catch (err) { /* ignore */ } }
+    EVT.on = false; EVT.raf = 0; EVT.hide = false;
+    const diff = Math.abs(took - e.target);
+    const ok = diff <= e.tol + 1e-9;
+    EVT.last = { took: Math.round(took * 1000) / 1000, diff: Math.round(diff * 1000) / 1000, ok };
+    if (ok) {
+      const p = evProgOf(e.id);
+      p.n = 1; p.at = Date.now();
+      saveWallet();
+      if (!W.muted) { try { sfx.win(); } catch (err) { /* ignore */ } }
+    } else if (!W.muted) { try { sfx.tick(); } catch (err) { /* ignore */ } }
+    renderEventBadge();
+    renderEvent();
+    return { ok, took: EVT.last.took, target: e.target, tol: e.tol, diff: EVT.last.diff };
+  }
+
+  /* ---- ✊ 가위바위보 연승 ---- */
+  const RPS = ['✊', '✌️', '✋'];
+  function evRpsPlay(ev, pick) {
+    if (!ev) return { err: '없는 이벤트입니다' };
+    if (!evLive(ev)) return { err: '지금은 진행 중인 이벤트가 아닙니다' };
+    if (evReached(ev)) return { err: '이미 성공했습니다 — 보상을 받아 주세요' };
+    if (evTriesLeft(ev) <= 0) return { err: '오늘 도전 횟수를 다 썼습니다 — 내일 다시 도전할 수 있습니다' };
+    evCountTry(ev);
+    const me = clamp(Math.round(Number(pick) || 0), 0, 2);
+    const foe = Math.floor(Math.random() * 3);
+    const win = (me - foe + 3) % 3 === 1;      /* ✊>✌️>✋>✊ */
+    const draw = me === foe;
+    const p = evProgOf(ev.id);
+    p.played = (p.played || 0) + 1;
+    if (win) p.n = Math.max(0, Math.round(p.n || 0)) + 1;
+    else if (!draw) p.n = 0;                    /* 비기면 유지, 지면 연승 끊김 */
+    p.at = Date.now();
+    saveWallet();
+    if (win && !W.muted) { try { sfx.ding(); } catch (e) { /* ignore */ } }
+    renderEventBadge();
+    renderEvent();
+    return { ok: true, me: RPS[me], foe: RPS[foe], win, draw, streak: p.n, goal: ev.goal, done: evReached(ev) };
+  }
+
+  /* ---- 🎲 행운 숫자 뽑기 ---- */
+  function evLuckyPlay(ev, pick) {
+    if (!ev) return { err: '없는 이벤트입니다' };
+    if (!evLive(ev)) return { err: '지금은 진행 중인 이벤트가 아닙니다' };
+    if (evReached(ev)) return { err: '이미 성공했습니다 — 보상을 받아 주세요' };
+    if (evTriesLeft(ev) <= 0) return { err: '오늘 도전 횟수를 다 썼습니다 — 내일 다시 도전할 수 있습니다' };
+    evCountTry(ev);
+    const me = clamp(Math.round(Number(pick) || 0), 1, 10);
+    const roll = 1 + Math.floor(Math.random() * 10);
+    const hit = me === roll;
+    const p = evProgOf(ev.id);
+    p.played = (p.played || 0) + 1;
+    if (hit) p.n = 1;
+    p.at = Date.now();
+    saveWallet();
+    if (hit && !W.muted) { try { sfx.win(); } catch (e) { /* ignore */ } }
+    renderEventBadge();
+    renderEvent();
+    return { ok: true, pick: me, roll, hit, done: evReached(ev) };
+  }
+
+  /* ---- 이벤트 화면 ---- */
+  function evDday(ev) {
+    if (!ev || !ev.to) return '';
+    const left = ev.to - Date.now();
+    if (left <= 0) return '종료';
+    const d = Math.ceil(left / 86400000);
+    return d >= 1 ? `D-${d}` : '오늘 종료';
+  }
+  function evMissionLine(ev) {
+    if (ev.kind === 'mission') {
+      const m = evMissionOf(ev.mission);
+      return `${m.ic} ${m.name} ${fmt(ev.goal)}${m.unit} 달성`;
+    }
+    if (ev.kind === 'timer') return `⏱️ ${ev.target.toFixed(2)}초에 정확히 멈추기 · ±${ev.tol.toFixed(2)}초`;
+    if (ev.kind === 'rps') return `✊ ${fmt(ev.goal)}연승 하기 · 지면 연승이 끊깁니다`;
+    if (ev.kind === 'lucky') return `🎲 1~10 중 한 숫자를 골라 맞히기`;
+    return '';
+  }
+  function evCardHTML(ev) {
+    if (ev && ev.builtin === 'secret') return evSecretCardHTML();
+    const k = evKindOf(ev.kind);
+    const p = evProgOf(ev.id);
+    const done = evReached(ev);
+    const claimed = evClaimed(ev);
+    const cls = `ev-card ${k.tone}${done && !claimed ? ' done' : ''}${claimed ? ' claimed' : ''}`;
+    const rw = evRewardBits(ev.reward);
+    const goal = ev.goal;
+    const cur = Math.min(goal, Math.max(0, Math.round(Number(p.n) || 0)));
+    const pct = ev.kind === 'timer' || ev.kind === 'lucky' ? (done ? 100 : 0) : Math.round((cur / goal) * 100);
+    const dday = evDday(ev);
+    let inner = '';
+    if (ev.kind === 'timer') {
+      const running = EVT.on && EVT.id === ev.id;
+      inner = `<div class="ev-stage">
+        <div class="ev-clock${running && EVT.hide ? ' hidden' : ''}" id="evClock">${running ? (EVT.hide ? '● ●.<small>●●</small>' : '0.00<small>초</small>') : ev.target.toFixed(2) + '<small>초</small>'}</div>
+        <span class="ev-sub">${running ? '숫자가 가려졌습니다 — 감으로 멈춰 보세요!' : `시작하고 ${ev.target.toFixed(2)}초에 정확히 멈추면 성공 · 오차 ±${ev.tol.toFixed(2)}초`}</span>
+        <div class="ev-foot">
+          ${running
+            ? '<button class="ev-btn" type="button" data-evstop="1">⏹ 지금 멈추기</button>'
+            : `<button class="ev-btn" type="button" data-evstart="${ev.id}" ${done ? 'disabled' : ''}>▶ 도전 시작</button>`}
+          <button class="ev-btn ghost" type="button" data-evticket="${ev.id}">🎁 무료권 쓰기</button>
+        </div></div>`;
+    } else if (ev.kind === 'rps') {
+      inner = `<div class="ev-rps">
+        ${RPS.map((s, i) => `<button type="button" data-evrps="${ev.id}" data-pick="${i}">${s}<small>${['바위', '보', '가위'][i]}</small></button>`).join('')}
+      </div>`;
+    } else if (ev.kind === 'lucky') {
+      inner = `<div class="ev-pick">${Array.from({ length: 10 }, (_, i) => i + 1).map((n) => `<button type="button" data-evlucky="${ev.id}" data-num="${n}">${n}</button>`).join('')}</div>`;
+    }
+    const triesLeft = evTriesLeft(ev);
+    return `<section class="${cls}" data-evcard="${ev.id}">
+      <div class="ev-head">
+        <span class="ev-ic">${k.ic}</span>
+        <span class="ev-tt"><b>${escapeHTML(ev.title)}</b><i>${escapeHTML(evMissionLine(ev))}</i></span>
+        ${claimed ? '<span class="ev-tag gray">수령 완료</span>' : done ? '<span class="ev-tag">보상 준비!</span>' : (dday ? `<span class="ev-tag gray">${dday}</span>` : '')}
+      </div>
+      ${ev.desc ? `<p class="ev-body">${escapeHTML(ev.desc)}</p>` : ''}
+      ${ev.kind === 'mission' || ev.kind === 'rps' ? `<div class="ev-prog"><div class="ev-bar"><i style="width:${clamp(pct, 0, 100)}%"></i></div><b>${fmt(cur)} / ${fmt(goal)}</b></div>` : ''}
+      ${rw.length ? `<div class="ev-reward">${rw.map((t) => `<span>${escapeHTML(t)}</span>`).join('')}</div>` : ''}
+      ${inner}
+      <div class="ev-foot">
+        ${done && !claimed
+          ? `<button class="ev-btn" type="button" data-evclaim="${ev.id}">🎁 보상 받기</button>`
+          : claimed ? '<span class="ev-hint">보상을 받았습니다 · 다음 이벤트를 기다려 주세요</span>' : ''}
+        ${!claimed && !done && ev.kind !== 'mission' ? `<span class="ev-hint">${ev.tries ? `오늘 남은 도전 ${triesLeft === Infinity ? '∞' : fmt(triesLeft)}회` : '도전 횟수 제한 없음'}</span>` : ''}
+        ${!claimed && !done && ev.kind === 'mission' ? '<span class="ev-hint">게임을 하면 진행도가 저절로 쌓입니다</span>' : ''}
+      </div>
+    </section>`;
+  }
+  function evSecretCardHTML() {
+    const claimed = !!W.secretBoxFreeUsed;
+    const tickets = ticketCount('secretbox');
+    return `<section class="ev-card secret${claimed ? ' claimed' : ' done'}" data-evcard="${SECRET_EV_ID}">
+      <div class="ev-head">
+        <span class="ev-ic">🤫</span>
+        <span class="ev-tt"><b>🤫 시크릿 코드 감사 이벤트</b><i>비밀 임티 전용 상자 1회 무료 뽑기권</i></span>
+        ${claimed ? '<span class="ev-tag gray">수령 완료</span>' : '<span class="ev-tag">받을 수 있어요</span>'}
+      </div>
+      <p class="ev-body">시크릿 코드를 넣어 <b>🔒 비밀 상점</b>을 연 계정에게 드리는 감사 선물입니다.<br>
+        아래 버튼을 누르면 <b>🤫 비밀 임티 전용 상자 1회 무료 뽑기권</b>을 받습니다. 상자 값(3,000만 쩐) 없이 바로 1회 열 수 있습니다.</p>
+      <div class="ev-reward"><span>🤫 비밀 임티 1종 확정</span><span>3,000만 쩐 없이 무료</span></div>
+      <div class="ev-foot">
+        ${claimed
+          ? `<button class="ev-btn" type="button" data-evsecret="go">🎁 상점 › 상자에서 열기${tickets ? ` (보유 ${tickets}장)` : ''}</button><span class="ev-hint">무료권은 한 번만 드립니다</span>`
+          : '<button class="ev-btn" type="button" data-evsecret="claim">🎁 무료 뽑기권 받기</button><span class="ev-hint">이 카드를 눌러야 지급됩니다</span>'}
+      </div>
+    </section>`;
+  }
+  /** 이벤트 탭 안내(튜토리얼) — 처음 연 사람에게 무엇을 하는 곳인지 알려 준다 */
+  function evTutorialHTML() {
+    return `<p class="ev-lead">🎉 <b>이벤트</b>는 운영자가 여는 미션·미니게임입니다.<br>
+      · <b>섯다 미션</b>은 게임을 하면 진행도가 저절로 쌓이고, 목표를 채우면 <b>보상 받기</b>를 누르면 됩니다.<br>
+      · <b>미니게임</b>(⏱️ 10초 맞추기 · ✊ 가위바위보 연승 · 🎲 행운 숫자)은 이 화면에서 바로 도전합니다.<br>
+      · 보상은 <b>쩐 · 💎 보석 · 꾸미기 아이템</b> 중 운영자가 정한 것입니다.</p>`;
+  }
+  function renderEvent() {
+    const body = $('#eventBody');
+    if (!body) return;
+    const cards = evCards();
+    const sub = $('#evSub');
+    if (sub) sub.textContent = cards.length ? `진행 중 ${cards.length}개` : '진행 중인 이벤트 없음';
+    const giftLine = GIFT.last && GIFT.last.title && !adminActive()
+      ? `<p class="ev-lead">🎁 최근 전체 지급 — <b>${escapeHTML(String(GIFT.last.title).slice(0, 40))}</b>${GIFT.last.at ? ' · ' + new Date(GIFT.last.at).toLocaleTimeString('ko-KR') : ''}</p>`
+      : '';
+    const list = cards.length
+      ? `<div class="ev-list">${cards.map(evCardHTML).join('')}</div>`
+      : `<div class="ev-empty"><b>진행 중인 이벤트가 없습니다.</b>새 이벤트가 열리면 이 화면에 카드가 뜨고, 받을 보상이 있으면 🎉 버튼에 빨간 점이 붙습니다.</div>`;
+    body.innerHTML = `${evTutorialHTML()}${giftLine}${list}
+      <div class="rowbtns">
+        <button class="btn ghost" id="evToShop" type="button">🛒 상점</button>
+        <button class="btn primary" data-close="modalEvent" type="button">닫기</button>
+      </div>`;
+    const toShop = $('#evToShop');
+    if (toShop) toShop.onclick = () => { closeModal('modalEvent'); openShop(); setTimeout(() => setShopTab('gacha'), 60); };
+    body.querySelectorAll('[data-evclaim]').forEach((b) => {
+      b.onclick = () => { const r = evClaim(b.dataset.evclaim); if (r.err) toast(r.err, true); };
+    });
+    body.querySelectorAll('[data-evstart]').forEach((b) => {
+      b.onclick = () => {
+        const ev = EVS.list.find((x) => x.id === b.dataset.evstart);
+        const r = evTimerStart(ev);
+        if (r.err) toast(r.err, true);
+      };
+    });
+    body.querySelectorAll('[data-evstop]').forEach((b) => {
+      b.onclick = () => {
+        const ev = EVS.list.find((x) => x.id === EVT.id) || EVS.list.find((x) => x.kind === 'timer');
+        const r = evTimerStop(ev);
+        if (r.err) { toast(r.err, true); return; }
+        if (r.ok) toast(`⏱️ 성공! ${r.took.toFixed(2)}초 (목표 ${r.target.toFixed(2)}초 · 오차 ${r.diff.toFixed(2)}초)`);
+        else toast(`⏱️ ${r.took.toFixed(2)}초 — 목표에서 ${r.diff.toFixed(2)}초 벗어났습니다`, true);
+      };
+    });
+    body.querySelectorAll('[data-evrps]').forEach((b) => {
+      b.onclick = () => {
+        const ev = EVS.list.find((x) => x.id === b.dataset.evrps);
+        const r = evRpsPlay(ev, Number(b.dataset.pick));
+        if (r.err) { toast(r.err, true); return; }
+        toast(r.draw ? `✊ 비겼습니다 (${r.me} vs ${r.foe}) — 연승은 그대로` : r.win ? `✊ 이겼습니다! (${r.me} vs ${r.foe}) · ${r.streak}연승` : `✊ 졌습니다 (${r.me} vs ${r.foe}) — 연승이 끊겼습니다`, !r.win && !r.draw);
+      };
+    });
+    body.querySelectorAll('[data-evlucky]').forEach((b) => {
+      b.onclick = () => {
+        const ev = EVS.list.find((x) => x.id === b.dataset.evlucky);
+        const r = evLuckyPlay(ev, Number(b.dataset.num));
+        if (r.err) { toast(r.err, true); return; }
+        toast(r.hit ? `🎲 ${r.roll}! 정답입니다 — 보상을 받아 가세요` : `🎲 나온 숫자는 ${r.roll} — 아쉽습니다`, !r.hit);
+      };
+    });
+    body.querySelectorAll('[data-evsecret]').forEach((b) => {
+      b.onclick = () => {
+        if (b.dataset.evsecret === 'go') { closeModal('modalEvent'); openShop(); setTimeout(() => setShopTab('gacha'), 60); return; }
+        const r = evSecretClaim();
+        if (r.err) { toast(r.err, true); return; }
+        closeModal('modalEvent');
+        openShop();
+        setTimeout(() => setShopTab('gacha'), 60);
+      };
+    });
+    /* ⏱ 진행 중이면 숫자를 계속 갱신한다 */
+    if (EVT.on) {
+      const el = $('#evClock');
+      if (el) {
+        const t = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+        const sec = Math.max(0, (t - EVT.t0) / 1000);
+        el.classList.toggle('hidden', sec >= 3);
+        el.innerHTML = sec >= 3 ? '● ●.<small>●●</small>' : `${sec.toFixed(2)}<small>초</small>`;
+      }
+    }
+  }
+  function openEvent() {
+    renderEvent();
+    openModal('modalEvent');
+    if (!W.muted) { try { sfx.tick(); } catch (e) { /* ignore */ } }
+  }
+
+  /* ---- 🎁 전체 뿌리기 — retained 로 모두에게 1회씩 ---- */
+  function applyGift(b) {
+    if (!b || !b.broadcastId) return;
+    GIFT.last = b;
+    /* 운영자 계정은 대상이 아니다 */
+    if (adminActive()) { if ($('#modalEvent') && !$('#modalEvent').hidden) renderEvent(); return; }
+    const id = String(b.broadcastId).slice(0, 40);
+    if (!Array.isArray(W.claimedBroadcasts)) W.claimedBroadcasts = [];
+    if (W.claimedBroadcasts.indexOf(id) >= 0) return;          /* 이미 받은 뿌리기 — 두 번 주지 않는다 */
+    W.claimedBroadcasts.push(id);
+    if (W.claimedBroadcasts.length > 60) W.claimedBroadcasts = W.claimedBroadcasts.slice(-60);
+    const got = [];
+    if (Number(b.chips) > 0) { const n = payRewardChips(Number(b.chips)); if (n) got.push(`+${fmt(n)}쩐`); }
+    if (Number(b.gems) > 0) { const n = payGems(Number(b.gems)); if (n) got.push(`+💎${fmt(n)}`); }
+    if (b.cosKind && b.cosId) { const r = grantCosItem(b.cosKind, b.cosId); if (r.ok) got.push(`‘${r.name}’`); }
+    if (Number(b.ticket) > 0) { addTicket(String(b.ticketBox || 'secretbox'), Number(b.ticket)); got.push(`🎁 무료권 ${Number(b.ticket)}장`); }
+    saveWallet();
+    renderHome();
+    renderGemBits();
+    if ($('#modalShop') && !$('#modalShop').hidden) renderShop();
+    if ($('#modalGacha') && !$('#modalGacha').hidden) renderGacha();
+    if ($('#modalEvent') && !$('#modalEvent').hidden) renderEvent();
+    toast(`🎁 ${String(b.title || '전체 지급').slice(0, 40)}${got.length ? ' · ' + got.join(' · ') : ''}`);
+    if (!W.muted) { try { sfx.win(); } catch (e) { /* ignore */ } }
+  }
+
   /* ---------------------------------------------------------
      테스트 훅
      --------------------------------------------------------- */
@@ -13606,8 +14593,15 @@
     },
     emoteBubbles: () => [...document.querySelectorAll('.em-bubble')].map((b) => {
       const img = b.querySelector('.em-face img');
+      const nm = b.querySelector('.em-nm');
+      const nmr = nm ? nm.getBoundingClientRect() : null;
       return {
         text: String(b.querySelector('b') ? b.querySelector('b').textContent : ''),
+        nick: nm ? String(nm.textContent || '') : '',
+        nickSize: nm ? parseFloat(getComputedStyle(nm).fontSize) || 0 : 0,
+        nickW: nmr ? Math.round(nmr.width) : 0,
+        nickH: nmr ? Math.round(nmr.height) : 0,
+        nickOrder: nm ? getComputedStyle(nm).order : '',
         mine: b.classList.contains('mine'),
         photo: b.classList.contains('photo'),
         secret: b.classList.contains('secret'),
@@ -13696,6 +14690,50 @@
     },
     suspState: () => ({ me: iAmSuspended(), list: suspList(), renames: Object.assign({}, SYS.renames || {}) }),
     applyCmd: (cmd) => { applySysCmd(cmd); return true; },
+    /* a210 — 🎉 이벤트 · 🎁 전체 뿌리기 · 🎁 무료 뽑기권 검증 훅 */
+    openEvent: () => { openEvent(); return true; },
+    eventState: () => ({
+      open: !!($('#modalEvent') && !$('#modalEvent').hidden),
+      cards: evCards().map((e) => (e && e.builtin === 'secret' ? SECRET_EV_ID : (e && e.id) || '')),
+      cardTitles: [...document.querySelectorAll('#eventBody .ev-card .ev-tt b')].map((b) => String(b.textContent || '').trim()),
+      empty: !!document.querySelector('#eventBody .ev-empty'),
+      emptyText: document.querySelector('#eventBody .ev-empty') ? String(document.querySelector('#eventBody .ev-empty').textContent || '').trim() : '',
+      badge: { dot: !!($('#evDot') && !$('#evDot').hidden), cls: $('#btnEvent') ? String($('#btnEvent').className) : '' },
+      secret: { revealed: secretUnlockedCount(), used: !!W.secretBoxFreeUsed, card: !!document.querySelector('#eventBody .ev-card.secret') },
+      list: (EVS.list || []).map((e) => ({ id: e.id, kind: e.kind, title: e.title, goal: e.goal, target: e.target, tol: e.tol, on: e.on, live: evLive(e), reached: evReached(e), claimed: evClaimed(e), tries: e.tries, reward: Object.assign({}, e.reward) })),
+      prog: JSON.parse(JSON.stringify(W.evProg || {})),
+      triesToday: JSON.parse(JSON.stringify(W.evTries || {})),
+      claimButtons: [...document.querySelectorAll('#eventBody [data-evclaim]')].map((b) => b.dataset.evclaim),
+    }),
+    evPublish: (list) => { publishEvents(list || []); return EVS.list.map((e) => e.id); },
+    evMake: (raw) => { const ev = normEvent(Object.assign({ id: 'e' + Date.now().toString(36), at: Date.now() }, raw || {})); return ev; },
+    evAdd: (raw) => {
+      const ev = normEvent(Object.assign({ id: 'e' + Date.now().toString(36), at: Date.now() }, raw || {}));
+      if (!ev) return null;
+      publishEvents([ev].concat(EVS.list).slice(0, EV_MAX));
+      return ev;
+    },
+    evClear: () => { publishEvents([]); return true; },
+    evClaim: (id) => evClaim(id),
+    evHand: (info) => { evOnHand(info || {}); return JSON.parse(JSON.stringify(W.evProg || {})); },
+    evTimerStart: (id) => evTimerStart(EVS.list.find((x) => x.id === id)),
+    evTimerStop: (id) => evTimerStop(EVS.list.find((x) => x.id === id)),
+    evTimerState: () => ({ on: EVT.on, id: EVT.id, hide: EVT.hide, last: EVT.last ? Object.assign({}, EVT.last) : null }),
+    evRps: (id, pick) => evRpsPlay(EVS.list.find((x) => x.id === id), pick),
+    evLucky: (id, n) => evLuckyPlay(EVS.list.find((x) => x.id === id), n),
+    tickets: () => Object.assign({}, W.tickets || {}),
+    ticketGive: (box, n) => addTicket(box || 'secretbox', n || 1),
+    ticketOpen: (box) => runGacha(box || 'secretbox', 1, { ticket: true }),
+    giftSend: (payload) => {
+      const body = Object.assign({ broadcastId: 'b' + Date.now().toString(36) + Net.rid(3), title: '테스트 선물', at: Date.now() }, payload || {});
+      GIFT.last = body;
+      return { ok: Net.publishSysGift(body), body };
+    },
+    giftClear: () => Net.clearSysGift(),
+    giftState: () => ({ claimed: (W.claimedBroadcasts || []).slice(), last: GIFT.last ? Object.assign({}, GIFT.last) : null }),
+    giveItemCmd: (kind, id) => { applySysCmd({ act: 'giveItem', kind, id, cid: 't' + Date.now().toString(36) }); return { owned: (W.cosOwned || []).slice(), newCos: (W.newCos || []).slice() }; },
+    admEventRender: () => { renderAdmEvent(); return true; },
+    admGiftRender: () => { renderAdmGift(); return true; },
     suspBlock: (what) => suspBlock(what),
     streakOf: (pid) => { const p = T ? T.players.find((x) => x.id === pid) : null; return p ? streakOfSeat(p) : null; },
     shopPrices: () => shopCatalog().map((x) => {

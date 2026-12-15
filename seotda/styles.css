@@ -254,14 +254,16 @@ b,strong{font-weight:800}
   padding:18px;display:flex;flex-direction:column;justify-content:center;position:relative;overflow:hidden;
 }
 .wallet::after{
-  content:"";position:absolute;inset:auto -20% -40% auto;width:220px;height:220px;border-radius:50%;
-  background:radial-gradient(circle,rgba(242,214,139,.14),transparent 65%);
+  content:"";position:absolute;right:0;bottom:0;width:min(220px,72%);aspect-ratio:1/1;border-radius:50%;
+  pointer-events:none;
+  background:radial-gradient(circle at 68% 68%,rgba(242,214,139,.16),transparent 64%);
 }
 .wallet-lab{font-size:12px;font-weight:800;letter-spacing:.14em;color:var(--dim)}
-.wallet-val{display:flex;align-items:baseline;gap:6px;margin:6px 0 4px;min-width:0}
+.wallet-val{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 6px;margin:6px 0 4px;min-width:0}
 .wallet-val b{
   font-size:clamp(30px,4.6vw,44px);font-weight:900;letter-spacing:-.02em;white-space:nowrap;
   color:#fff3d0;text-shadow:0 6px 30px rgba(242,214,139,.22);
+  min-width:0;max-width:100%;flex:0 1 auto;
 }
 .wallet-val span{flex:0 0 auto;font-size:14px;color:var(--dim);font-weight:800}
 .wallet-sub{font-size:12px;color:var(--dim)}
@@ -3585,7 +3587,17 @@ body[data-screen="scGame"] .verchip{display:none}
 .em-bubble.mine{background:linear-gradient(170deg,#fff8dd,#f6e6b0)}
 .em-bubble .em-face.bub{width:34px;height:34px;background:rgba(0,0,0,.06);border-color:rgba(0,0,0,.08)}
 .em-bubble b{font-size:11.5px;font-weight:900;line-height:1.2;text-align:center;word-break:keep-all}
-.em-nm{font-size:9px;font-weight:800;opacity:.62;letter-spacing:.02em}
+/* a210 — 보낸 사람 이름을 큼직하고 선명한 배지로 (말풍선 위) */
+.em-bubble .em-nm{
+  order:-1;display:inline-flex;align-items:center;justify-content:center;gap:3px;
+  max-width:100%;margin-bottom:1px;padding:2px 9px;border-radius:999px;
+  font-size:12px;font-weight:900;line-height:1.45;letter-spacing:-.01em;color:#241803;
+  background:linear-gradient(160deg,#ffeaa6,#f3c469);border:1px solid rgba(90,60,10,.38);
+  box-shadow:0 2px 7px rgba(0,0,0,.3),inset 0 1px 0 rgba(255,255,255,.65);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+.em-bubble.secret .em-nm{color:#241046;background:linear-gradient(160deg,#f3ebff,#c7aeff);border-color:rgba(80,40,170,.45)}
+.em-bubble.mine .em-nm{color:#2a1c00;background:linear-gradient(160deg,#fffdf0,#ffd987)}
 .em-bubble.secret{background:linear-gradient(170deg,#efe7ff,#d7cbff);box-shadow:0 10px 26px rgba(90,60,200,.4),0 0 0 2px rgba(120,90,230,.35)}
 .em-bubble.secret::after{background:#d7cbff}
 .em-bubble.out{opacity:0;transform:translateX(calc(-50% + var(--emdx,0px))) translateY(-7px) scale(.94);transition:opacity .3s,transform .3s}
@@ -3648,13 +3660,14 @@ body[data-screen="scGame"] .verchip{display:none}
   .em-item .em-face.shop.photo{width:58px;height:58px}
 }
 .em-mini .em-face.photo{width:26px;height:26px;border-radius:9px}
-/* 게임 말풍선 — 일반 임티보다 훨씬 크게 */
-.em-bubble.photo{max-width:min(76vw,214px);padding:7px 7px 5px;gap:3px;border-radius:16px}
-.em-bubble .em-face.bub.photo{width:136px;height:136px;border-radius:14px;background:#0b140f;border-color:rgba(255,255,255,.5);box-shadow:0 4px 14px rgba(0,0,0,.42)}
-.em-bubble.photo .em-nm{font-size:9.5px;opacity:.72}
+/* 게임 말풍선 — 일반 임티보다 크게, a210 에서 136 → 96px 로 줄여 자리를 덜 차지하게 */
+.em-bubble.photo{max-width:min(72vw,180px);padding:6px 6px 5px;gap:3px;border-radius:15px}
+.em-bubble .em-face.bub.photo{width:96px;height:96px;border-radius:13px;background:#0b140f;border-color:rgba(255,255,255,.5);box-shadow:0 4px 14px rgba(0,0,0,.42)}
+.em-bubble.photo .em-nm{font-size:12px;padding:2px 10px}
 @media (max-width:430px){
-  .em-bubble .em-face.bub.photo{width:124px;height:124px;border-radius:13px}
-  .em-bubble.photo{padding:6px 6px 4px}
+  .em-bubble .em-face.bub.photo{width:88px;height:88px;border-radius:12px}
+  .em-bubble.photo{padding:5px 5px 4px}
+  .em-bubble .em-nm{font-size:11.5px;padding:2px 8px}
 }
 
 /* ---- 관리자 콘솔 — 상점·이벤트 카드 ---- */
@@ -4316,21 +4329,42 @@ body[data-screen="scGame"] .emotefab{display:inline-flex}
 
 /* ---------- 홈 지갑 — 쩐 사이에 작게 끼는 💎 ---------- */
 .wallet-val .wallet-gemmini{
-  align-self:center;display:inline-flex;align-items:center;gap:3px;margin-left:4px;
-  padding:2px 8px;border-radius:999px;flex:0 0 auto;
+  align-self:center;display:inline-flex;align-items:center;gap:3px;margin-left:2px;
+  padding:2px 8px;border-radius:999px;flex:0 0 auto;max-width:100%;
   background:linear-gradient(150deg,rgba(126,200,255,.2),rgba(255,255,255,.04));
   border:1px solid rgba(126,200,255,.42);color:#dff2ff;
 }
 .wallet-val .wallet-gemmini i{font-style:normal;font-size:11px;line-height:1;filter:drop-shadow(0 0 6px rgba(140,220,255,.8))}
 .wallet-val .wallet-gemmini b{
-  font-size:12.5px;font-weight:900;letter-spacing:-.01em;color:#eaf8ff;
-  text-shadow:none;white-space:nowrap;
+  font-size:12.5px;font-weight:900;letter-spacing:-.01em;color:#eaf8ff;line-height:1.35;
+  text-shadow:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:14ch;
 }
 @media (max-width:380px){ .wallet-val .wallet-gemmini b{font-size:11.5px} }
 
+/* ---------- 지갑 — 오늘 손익 줄 + 🎉 이벤트 버튼 ---------- */
+.wallet-line{display:flex;align-items:center;gap:8px;margin-top:8px;position:relative;z-index:1;min-width:0}
+.wallet-line .wallet-today{margin-top:0;flex:1 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.eventbtn{
+  flex:0 0 auto;display:inline-flex;align-items:center;gap:4px;position:relative;
+  padding:5px 10px;border-radius:999px;font-size:11px;font-weight:900;letter-spacing:-.01em;
+  color:#ffe9c0;background:linear-gradient(150deg,rgba(255,198,92,.24),rgba(255,116,64,.16));
+  border:1px solid rgba(255,198,110,.5);box-shadow:0 4px 14px rgba(255,150,60,.16);
+  font-family:inherit;white-space:nowrap;
+}
+.eventbtn:hover{filter:brightness(1.08);border-color:rgba(255,218,150,.85)}
+.eventbtn:active{transform:translateY(1px)}
+.eventbtn.has-claim{color:#fff6df;border-color:rgba(255,150,120,.85);box-shadow:0 0 0 1px rgba(255,90,70,.45),0 6px 18px rgba(200,40,30,.35)}
+.ev-dot{
+  position:absolute;top:-3px;right:-3px;width:9px;height:9px;border-radius:50%;
+  background:#ff5a44;box-shadow:0 0 8px rgba(255,80,60,.9);border:1px solid rgba(255,255,255,.5);
+}
+.ev-dot[hidden]{display:none}
+.ev-dot::after{content:"";position:absolute;inset:-3px;border-radius:50%;border:1px solid rgba(255,90,70,.5);animation:attPulse 1.8s ease-out infinite}
+@media (prefers-reduced-motion:reduce){ .ev-dot::after{animation:none} }
+
 /* ---------- ⚡ 오늘의 특가 광고 배너 ---------- */
 .dealad{
-  position:relative;z-index:1;margin-top:9px;width:100%;display:flex;align-items:center;gap:8px;
+  position:relative;z-index:1;margin-top:9px;width:100%;display:flex;flex-direction:column;align-items:stretch;gap:5px;
   padding:9px 11px;border-radius:13px;text-align:left;cursor:pointer;overflow:hidden;
   font-family:inherit;color:#ffe9c8;
   background:linear-gradient(115deg,rgba(255,198,92,.26),rgba(255,116,64,.18) 58%,rgba(52,18,10,.5));
@@ -4342,12 +4376,14 @@ body[data-screen="scGame"] .emotefab{display:inline-flex}
 .dealad:hover{filter:brightness(1.07);border-color:rgba(255,218,150,.85)}
 .dealad:active{transform:translateY(1px)}
 .dealad::after{
-  content:"";position:absolute;top:0;bottom:0;left:-40%;width:34%;pointer-events:none;
-  background:linear-gradient(100deg,transparent,rgba(255,255,255,.3),transparent);
+  content:"";position:absolute;inset:0;pointer-events:none;
+  background:linear-gradient(100deg,transparent 42%,rgba(255,255,255,.3) 50%,transparent 58%);
+  background-size:260% 100%;background-repeat:no-repeat;background-position:150% 0;
   animation:dealShine 3.6s ease-in-out infinite;
 }
-@keyframes dealShine{0%{left:-45%}55%{left:120%}100%{left:120%}}
+@keyframes dealShine{0%{background-position:150% 0}55%{background-position:-60% 0}100%{background-position:-60% 0}}
 @media (prefers-reduced-motion:reduce){ .dealad::after{animation:none;display:none} }
+.da-top{display:flex;align-items:center;gap:6px;min-width:0}
 .da-tag{
   flex:0 0 auto;display:inline-flex;align-items:center;gap:3px;
   font-size:9.5px;font-weight:900;letter-spacing:.02em;color:#3a1c02;
@@ -4355,16 +4391,22 @@ body[data-screen="scGame"] .emotefab{display:inline-flex}
   box-shadow:0 2px 8px rgba(255,160,60,.35);
 }
 .da-tag i{font-style:normal;font-size:10px}
-.da-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
-.da-name{font-size:12.5px;font-weight:900;color:#fff4dc;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.da-price{font-size:10.5px;font-weight:800;color:#ffd9a2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.da-main{display:flex;flex-direction:column;gap:2px;min-width:0}
+.da-name{
+  font-size:12.5px;font-weight:900;line-height:1.25;color:#fff4dc;min-width:0;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+.da-price{
+  font-size:10.5px;font-weight:800;line-height:1.3;color:#ffd9a2;min-width:0;
+  white-space:normal;word-break:keep-all;overflow-wrap:anywhere;
+}
 .da-price s{opacity:.55;margin-right:3px;font-weight:700}
 .da-off{
-  flex:0 0 auto;font-size:11px;font-weight:900;color:#2a1200;letter-spacing:-.02em;
+  flex:0 0 auto;margin-left:auto;font-size:11px;font-weight:900;color:#2a1200;letter-spacing:-.02em;
   padding:3px 8px;border-radius:999px;background:linear-gradient(150deg,#fff0b8,#ff9f4d);
-  box-shadow:0 0 12px rgba(255,170,70,.5);
+  box-shadow:0 0 12px rgba(255,170,70,.5);white-space:nowrap;
 }
-.da-go{flex:0 0 auto;font-size:10px;font-weight:900;color:rgba(255,236,205,.85)}
+.da-go{flex:0 0 auto;font-size:10px;font-weight:900;color:rgba(255,236,205,.85);white-space:nowrap}
 @media (max-width:380px){
   .da-tag{display:none}
   .da-name{font-size:12px}
@@ -4619,3 +4661,105 @@ body[data-screen="scGame"] .emotefab{display:inline-flex}
 /* a48b — 카드 안 NEW 배지가 카드 모서리에 붙도록 (position 기준) */
 .cos-item{position:relative}
 .cos-cell{position:relative}
+
+/* =========================================================
+   a210 — 🎉 이벤트 탭 · 관리자 이벤트/뿌리기 카드
+   ========================================================= */
+.evsheet .sheet-body{display:block}
+.ev-lead{
+  margin:0 0 10px;padding:10px 12px;border-radius:13px;font-size:11.5px;line-height:1.5;color:#d7e6dc;
+  background:linear-gradient(160deg,rgba(242,214,139,.14),rgba(255,255,255,.03));
+  border:1px solid rgba(242,214,139,.3);
+}
+.ev-lead b{color:#ffe6ab}
+.ev-list{display:grid;gap:10px}
+.ev-empty{
+  text-align:center;padding:30px 14px;border-radius:16px;color:#9cb3a6;font-size:12.5px;
+  background:rgba(255,255,255,.03);border:1px dashed rgba(255,255,255,.14);
+}
+.ev-empty b{display:block;font-size:14px;color:#d9e8df;margin-bottom:5px}
+.ev-card{
+  position:relative;border-radius:16px;padding:12px 13px;overflow:hidden;
+  background:linear-gradient(160deg,rgba(255,255,255,.07),rgba(255,255,255,.02));
+  border:1px solid rgba(255,255,255,.12);
+}
+.ev-card.mission{--ev:rgba(255,205,110,.5)}
+.ev-card.timer{--ev:rgba(120,210,255,.5)}
+.ev-card.rps{--ev:rgba(255,150,170,.5)}
+.ev-card.lucky{--ev:rgba(160,230,150,.5)}
+.ev-card.secret{--ev:rgba(170,140,255,.6)}
+.ev-card{border-color:var(--ev,rgba(255,255,255,.12))}
+.ev-card.done{border-color:rgba(140,240,180,.6);box-shadow:0 0 0 1px rgba(140,240,180,.25) inset}
+.ev-card.claimed{opacity:.72}
+.ev-head{display:flex;align-items:center;gap:8px;min-width:0}
+.ev-ic{font-size:20px;line-height:1;flex:0 0 auto;filter:drop-shadow(0 3px 8px rgba(0,0,0,.4))}
+.ev-tt{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.ev-tt b{font-size:13.5px;font-weight:900;color:#fff4dd;line-height:1.25;word-break:keep-all}
+.ev-tt i{font-style:normal;font-size:10.5px;color:#9db4a7}
+.ev-tag{
+  flex:0 0 auto;font-size:9.5px;font-weight:900;padding:3px 7px;border-radius:999px;white-space:nowrap;
+  color:#1a1204;background:linear-gradient(150deg,#ffe6a8,#ffb35e);
+}
+.ev-tag.gray{color:#dfe9e3;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.16)}
+.ev-body{margin-top:9px;font-size:11.5px;line-height:1.5;color:#c8dad0}
+.ev-prog{display:flex;align-items:center;gap:8px;margin-top:8px}
+.ev-prog .ev-bar{flex:1;height:8px;border-radius:5px;background:rgba(0,0,0,.4);overflow:hidden}
+.ev-prog .ev-bar i{display:block;height:100%;border-radius:5px;background:linear-gradient(90deg,#f2d68b,#ffa45c);transition:width .3s}
+.ev-prog b{font-size:11px;font-weight:900;color:#ffe3a6;white-space:nowrap}
+.ev-reward{margin-top:9px;display:flex;flex-wrap:wrap;gap:5px}
+.ev-reward span{
+  font-size:10.5px;font-weight:900;padding:3px 8px;border-radius:999px;color:#fff0c8;
+  background:rgba(242,214,139,.14);border:1px solid rgba(242,214,139,.34);
+}
+.ev-foot{margin-top:10px;display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.ev-btn{
+  padding:7px 13px;border-radius:11px;font-size:12px;font-weight:900;color:#0e2216;
+  background:linear-gradient(160deg,#ffe9a8,#f5bf61);box-shadow:0 5px 16px rgba(240,180,80,.3);
+}
+.ev-btn:hover{filter:brightness(1.06)}
+.ev-btn[disabled]{opacity:.45;filter:grayscale(.4)}
+.ev-btn.ghost{color:#dfe9e3;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.16);box-shadow:none}
+.ev-hint{font-size:10px;color:#8fa79a;flex:1 1 100%}
+/* ⏱️ 10초 맞추기 */
+.ev-stage{
+  margin-top:10px;display:flex;flex-direction:column;align-items:center;gap:6px;padding:12px 10px 10px;
+  border-radius:14px;background:radial-gradient(circle at 50% 20%,rgba(120,210,255,.16),rgba(0,0,0,.34));
+  border:1px solid rgba(120,210,255,.28);
+}
+.ev-clock{font-size:34px;font-weight:900;letter-spacing:-.02em;color:#e8f7ff;font-variant-numeric:tabular-nums;line-height:1.1}
+.ev-clock.hidden{color:rgba(232,247,255,.35);letter-spacing:.16em}
+.ev-clock small{font-size:13px;font-weight:800;color:#9ec6da;margin-left:2px}
+.ev-stage .ev-sub{font-size:10.5px;color:#9db4a7;text-align:center;line-height:1.4}
+.ev-res{font-size:12px;font-weight:900;text-align:center;line-height:1.45}
+.ev-res.ok{color:#8ef0b8}
+.ev-res.bad{color:#ff9d8b}
+.ev-rps{display:flex;gap:7px;margin-top:9px}
+.ev-rps button{
+  flex:1;padding:9px 4px;border-radius:12px;font-size:19px;line-height:1.1;
+  background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.14);
+}
+.ev-rps button:hover{background:rgba(255,255,255,.12)}
+.ev-rps button small{display:block;font-size:9px;font-weight:800;color:#b8cdc1;margin-top:2px}
+.ev-pick{display:flex;flex-wrap:wrap;gap:5px;margin-top:9px}
+.ev-pick button{
+  width:32px;height:32px;border-radius:9px;font-size:12px;font-weight:900;color:#dfeae3;
+  background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.14);
+}
+.ev-pick button.picked{color:#1a1204;background:linear-gradient(160deg,#ffe6a8,#ffb35e);border-color:rgba(255,200,120,.7)}
+/* 관리자 — 이벤트 만들기 · 전체 뿌리기 */
+.adm-ev-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.adm-ev-grid .wide{grid-column:1/-1}
+@media (max-width:560px){ .adm-ev-grid{grid-template-columns:1fr} }
+.adm-list .adm-ev-row{flex-wrap:wrap}
+.adm-list .adm-ev-row .ev-kind{
+  font-style:normal;font-size:9.5px;font-weight:900;padding:2px 6px;border-radius:999px;
+  color:#1a1204;background:linear-gradient(150deg,#ffe6a8,#ffb35e);
+}
+
+/* a210 — 상점 「🎁 상자」 카드의 무료 뽑기권 표시 */
+.shop-gzcard .gzc-tk{
+  font-style:normal;font-size:9px;font-weight:900;letter-spacing:-.01em;padding:2px 6px;border-radius:999px;
+  color:#1a1204;background:linear-gradient(150deg,#ffe9a8,#f5bf61);margin-top:1px;
+}
+.shop-gzcard.has-tk{border-color:rgba(255,225,150,.75);box-shadow:0 0 0 1px rgba(255,210,120,.35),0 8px 20px rgba(140,90,0,.3)}
+.gz-ticket{border-color:rgba(255,225,150,.6)!important}
