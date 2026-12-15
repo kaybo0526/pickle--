@@ -12,12 +12,12 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="섯다">
 <meta name="application-name" content="섯다">
-<link rel="manifest" href="manifest.webmanifest?v=20261216a5">
-<link rel="apple-touch-icon" sizes="180x180" href="icons/icon-180.png?v=20261216a5">
-<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png?v=20261216a5">
-<link rel="icon" type="image/png" sizes="512x512" href="icons/icon-512.png?v=20261216a5">
+<link rel="manifest" href="manifest.webmanifest?v=20261216a6">
+<link rel="apple-touch-icon" sizes="180x180" href="icons/icon-180.png?v=20261216a6">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png?v=20261216a6">
+<link rel="icon" type="image/png" sizes="512x512" href="icons/icon-512.png?v=20261216a6">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2312240f'/%3E%3Ctext x='32' y='45' font-size='32' font-weight='900' text-anchor='middle' fill='%23e9c877' font-family='serif'%3E%E7%87%BB%3C/text%3E%3C/svg%3E">
-<link rel="stylesheet" href="styles.css?v=20261216a5">
+<link rel="stylesheet" href="styles.css?v=20261216a6">
 </head>
 <body>
 <!-- 서버 공지 · 점검 띠 (모든 화면 공통) -->
@@ -34,7 +34,7 @@
   <span class="sb-ico">⛔</span>
   <span class="sb-txt" id="sysSuspText"></span>
 </div>
-<span class="verchip" id="verChip" aria-label="섯다 버전">v2.8.0</span>
+<span class="verchip" id="verChip" aria-label="섯다 버전">v2.9.0</span>
 <div id="app">
 
   <!-- ================= 계정 (로그인 · 새 계정) ================= -->
@@ -91,8 +91,10 @@
         <span class="pm-av" id="homeAv">🙂</span>
         <span class="pm-txt"><span class="pm-nmrow"><b id="homeNick">—</b><span class="ad-badge" id="homeAdminBadge" hidden>관리자</span></span><i id="homeTitle" hidden></i></span>
         <span class="pm-go">꾸미기</span>
+        <b class="pm-new" id="profileNew" hidden>NEW</b>
       </button>
       <div class="home-tools">
+        <button class="ghostbtn attbtn" id="btnAttend" type="button" title="7일 출석 체크">📅 출석<b class="at-dot" id="attDot" hidden></b></button>
         <span class="netpill" id="netPill">연결 중…</span>
         <button class="ghostbtn admtool" id="btnAdminConsole" type="button" hidden title="관리자 콘솔" aria-label="관리자 콘솔">🛠️ 관리</button>
         <button class="iconbtn" id="btnSound" type="button" aria-label="효과음">🔊</button>
@@ -103,7 +105,7 @@
     <div class="home-body">
       <section class="wallet">
         <div class="wallet-lab">손에 든 쩐</div>
-        <div class="wallet-val"><b id="homeChips">20,000</b><span>쩐</span></div>
+        <div class="wallet-val"><b id="homeChips">20,000</b><span>쩐</span><span class="wallet-gemmini" id="walletGems" title="💎 보석 — 상점·꾸미기에서 씁니다"><i>💎</i><b id="homeGemsVal">0</b></span></div>
         <div class="wallet-sub" id="homeRecord">0승 0패</div>
         <button class="wallet-bank" id="btnBankWallet" type="button">
           <span class="wb-lab">통장</span>
@@ -111,12 +113,15 @@
           <span class="wb-go">입출금 ›</span>
         </button>
         <div class="wallet-today" id="homeToday">오늘 <b>0%</b></div>
-        <div class="wallet-gemrow">
-          <button class="wallet-gem" id="btnGems" type="button" title="💎 보석 — 🛒 상점과 상자 뽑기에 씁니다">
-            <i>💎</i><b id="homeGemsVal">0</b><span>보석</span>
-          </button>
-          <button class="wallet-gacha" id="btnGacha" type="button"><i>🎁</i> 상자 뽑기</button>
-        </div>
+        <button class="dealad" id="homeDeal" type="button" hidden aria-label="오늘의 특가 상품">
+          <span class="da-tag"><i>⚡</i>오늘의 특가</span>
+          <span class="da-main">
+            <b class="da-name" id="dealName">—</b>
+            <span class="da-price" id="dealPrice">—</span>
+          </span>
+          <span class="da-off" id="dealOff">0%</span>
+          <span class="da-go">상점 ›</span>
+        </button>
         <button class="btn charge" id="btnCharge" type="button" hidden>+ 20,000쩐 충전</button>
         <button class="btn charge bankout" id="btnBankOut" type="button" hidden>통장에서 출금해 오기</button>
       </section>
@@ -153,6 +158,7 @@
           <button class="modecard shopmode minicard" id="btnShop" type="button">
             <span class="mc-tag gold">상점</span>
             <span class="mc-art" aria-hidden="true">🛒</span>
+            <span class="mc-badge freebox" id="shopFreeBadge" hidden>🎁 무료</span>
             <b>🛒 상점</b>
             <small>사고팔기</small>
           </button>
@@ -305,7 +311,6 @@
       <div class="gbar-right">
         <span class="gmychip"><i>내 쩐</i><b id="gMyChips">20,000</b></span>
         <span class="netpill" id="gNet" title="클릭하면 다시 연결합니다">연결 중…</span>
-        <button class="iconbtn emote-btn" id="gEmote" type="button" aria-label="이모티콘" title="이모티콘">😀</button>
         <button class="iconbtn" id="gSound" type="button" aria-label="효과음">🔊</button>
         <button class="ghostbtn" id="gStats" type="button" title="내 전적">전적</button>
         <button class="ghostbtn" id="gRules" type="button">족보표</button>
@@ -442,6 +447,9 @@
       <span class="lb-txt">이번 판이 끝나면 자동으로 나갑니다</span>
       <button class="lb-x" id="btnCancelReserve" type="button">예약 취소</button>
     </div>
+
+    <!-- 이모티콘 — 엄지가 닿는 하단(내 자리·베팅 버튼 옆)에 크게 -->
+    <button class="emotefab" id="gEmote" type="button" aria-label="이모티콘" title="이모티콘">😀</button>
 
     <div class="actionbar" id="actionBar">
       <div class="turnmeter" id="turnMeter" hidden><i id="turnFill"></i><b id="turnNum">10</b></div>
@@ -794,6 +802,18 @@
   </div>
 </div>
 
+<!-- 📅 7일 출석 체크 -->
+<div class="modal" id="modalAttend" hidden>
+  <div class="sheet wide attsheet" role="dialog" aria-modal="true" aria-labelledby="attTitle">
+    <div class="sheet-head">
+      <h2 id="attTitle">📅 출석 체크</h2>
+      <span class="st-nick" id="attSub">7일</span>
+      <button class="xbtn" data-close="modalAttend" type="button" aria-label="닫기">✕</button>
+    </div>
+    <div class="sheet-body" id="attendBody"></div>
+  </div>
+</div>
+
 <!-- 🎁 상자 뽑기 — 💎 보석 · 3티어 상자(일반·고급·전설) -->
 <div class="modal" id="modalGacha" hidden>
   <div class="sheet wide gzsheet" role="dialog" aria-modal="true" aria-labelledby="gzTitle">
@@ -839,11 +859,11 @@
   </div>
 </div>
 
-<script src="mqtt.min.js?v=20261216a5"></script>
-<script src="accounts.js?v=20261216a5"></script>
-<script src="cards.js?v=20261216a5"></script>
-<script src="engine.js?v=20261216a5"></script>
-<script src="net.js?v=20261216a5"></script>
-<script src="app.js?v=20261216a5"></script>
+<script src="mqtt.min.js?v=20261216a6"></script>
+<script src="accounts.js?v=20261216a6"></script>
+<script src="cards.js?v=20261216a6"></script>
+<script src="engine.js?v=20261216a6"></script>
+<script src="net.js?v=20261216a6"></script>
+<script src="app.js?v=20261216a6"></script>
 </body>
 </html>

@@ -33,15 +33,19 @@
   /* 보스전 단계 수 — normProg 가 BOSS_STAGES 보다 먼저 돌기 때문에 숫자만 먼저 둔다 */
   const BOSS_MAX_LV = 6;
   const DEF = { nick: '', chips: 20000, bank: 0, cap0: 20000, wins: 0, losses: 0, draws: 0, muted: false, mode: 2, aiCount: 2, usedCoupons: [], aiRoster: [], aiSent: 0, aiRating: 1000, aiHist: [], recentAi: [], stats: null, tutoSeen: false, chatOpen: null,
-    cos: { av: 'a0', fr: 'f0', ti: '', bd: 'b0' }, achAt: {}, prog: { boss: [], rescue: false, rescueAt: 0, ver: 2 },
+    cos: { av: 'a0', fr: 'f0', ti: '', bd: 'b0', nt: 'nt0' }, achAt: {}, prog: { boss: [], rescue: false, rescueAt: 0, ver: 2 },
     /* a42 — 누적 플레이 시간(초) · 업적 보상 수령 기록 · 챕터 보상 수령 기록 */
     playSec: 0, achRw: {}, chRw: {},
     /* a45 — 💎 보석(꾸미기 전용 재화) · 보석 보상 수령 기록(업적/챕터) */
     gems: 0, gemRw: {}, chGemRw: {}, gachaAt: {},
     /* a43 — 쩐으로 산 유료 꾸미기(영구 소장) · 마지막 활동 시각 */
     cosOwned: [], lastSeen: 0,
+    /* a48 — 📅 7일 출석(한국 시간 1일 1회) · ⚡ 오늘의 특가 · 🎁 무료 상자 수령 시각 */
+    att: { day: 0, last: '', cyc: 1 }, bx: {}, deal: null,
     /* a44 — 비밀 코드로 해금한 이모티콘(해금 전에는 어디에도 드러나지 않는다) */
     secretEmotes: [],
+    /* a48b — ⭐ 즐겨찾는 이모티콘 · 새로 얻은 꾸미기(NEW 배지) */
+    favEmotes: [], newCos: [],
     day: { d: '', a: 0, s: 0 }, friends: [], frIn: [], frOut: [], hideRank: false, sysDone: [],
     /* a47 — 관리자 정지 명령으로 이 기기에 남은 정지 상태(서버 정지 목록과 함께 본다) */
     suspLocal: null };
@@ -52,6 +56,12 @@
     W.wins = W.stats.wins; W.losses = W.stats.losses; W.draws = W.stats.draws;
     /* a45 — 보석은 항상 0 이상의 정수 — 예전 지갑에는 없는 값이다 */
     W.gems = Math.max(0, Math.round(Number(W.gems) || 0));
+    /* a48 — 출석·무료 상자·특가는 항상 쓸 수 있는 모양으로 맞춰 둔다 */
+    if (!W.att || typeof W.att !== 'object') W.att = { day: 0, last: '', cyc: 1 };
+    if (!W.bx || typeof W.bx !== 'object') W.bx = {};
+    if (!W.cos || typeof W.cos !== 'object') W.cos = normCos(null);
+    if (!Array.isArray(W.favEmotes)) W.favEmotes = [];
+    if (!Array.isArray(W.newCos)) W.newCos = [];
     if (!W.gemRw || typeof W.gemRw !== 'object') W.gemRw = {};
     if (!W.chGemRw || typeof W.chGemRw !== 'object') W.chGemRw = {};
     /* 역대 최고 자금 — 처음 보는 지갑은 지금 자산(손+통장)에서 출발한다 */
@@ -124,6 +134,8 @@
       /* a42 — 업적 판정용 연속·횟수 카운터 */
       streak38: 0, bestStreak38: 0, jabiStreak: 0, bestJabiStreak: 0,
       jabiHit: 0, amhaengHit: 0,
+      /* a48 — 족보별 연속 승리(땡·광땡·알리) 현재/최고 */
+      hstreak: { ttaeng: 0, gwang: 0, ali: 0 }, hbest: { ttaeng: 0, gwang: 0, ali: 0 },
       kill0: 0, allInWins: 0, maxAllInWin: 0, fiveWins: 0, bigPotWins: 0, bankIn: 0,
       boss: { played: 0, wins: 0 },
       carried: 0, since: 0, lastAt: 0,
@@ -180,6 +192,13 @@
     const bs = raw.boss && typeof raw.boss === 'object' ? raw.boss : {};
     s.boss.played = Math.max(0, num(bs.played));
     s.boss.wins = Math.min(s.boss.played, Math.max(0, num(bs.wins)));
+    /* a48 — 족보별 연속 승리(땡·광땡·알리) */
+    ['ttaeng', 'gwang', 'ali'].forEach((k) => {
+      const hs = raw.hstreak && typeof raw.hstreak === 'object' ? raw.hstreak : {};
+      s.hstreak[k] = Math.max(0, num(hs[k]));
+      const hb = raw.hbest && typeof raw.hbest === 'object' ? raw.hbest : {};
+      s.hbest[k] = Math.max(s.hstreak[k], num(hb[k]));
+    });
     s.carried = Math.max(0, num(raw.carried));
     s.since = num(raw.since) || Date.now();
     s.lastAt = num(raw.lastAt);
@@ -208,7 +227,30 @@
       fr: typeof c.fr === 'string' ? c.fr.slice(0, 8) : 'f0',
       ti: typeof c.ti === 'string' ? c.ti.slice(0, 8) : '',
       bd: typeof c.bd === 'string' ? c.bd.slice(0, 8) : 'b0',
+      /* a48 — 🏷️ 이름표 */
+      nt: typeof c.nt === 'string' ? c.nt.slice(0, 10) : 'nt0',
     };
+  }
+  /** a48 — 📅 출석 상태 정리 — { 마친 일차(0~7), 마지막 수령일(KST), 사이클 번호 } */
+  function normAtt(raw) {
+    const a = raw && typeof raw === 'object' ? raw : {};
+    const day = clamp(Math.round(Number(a.day) || 0), 0, 7);
+    return {
+      day,
+      last: typeof a.last === 'string' ? a.last.slice(0, 10) : '',
+      cyc: Math.max(1, Math.round(Number(a.cyc) || 1)),
+    };
+  }
+  /** a48 — ⚡ 오늘의 특가 — { 날짜, [{ kind, id, off }] } */
+  function normDeal(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    const items = (Array.isArray(raw.items) ? raw.items : [])
+      .filter((x) => x && x.id && x.kind)
+      .map((x) => ({ kind: String(x.kind).slice(0, 4), id: String(x.id).slice(0, 10), off: clamp(Math.round(Number(x.off) || 0), 0, 90) }))
+      .filter((x) => x.off > 0)
+      .slice(0, 3);
+    if (!items.length) return null;
+    return { d: typeof raw.d === 'string' ? raw.d.slice(0, 10) : '', items };
   }
   /** 보유한 유료 꾸미기 — 문자열 id 만, 중복 없이 */
   function normCosOwned(raw) {
@@ -278,7 +320,12 @@
       chatOpen: (s.chatOpen === true || s.chatOpen === false) ? s.chatOpen : null,
       cos: normCos(s.cos),
       cosOwned: normCosOwned(s.cosOwned),
+      att: normAtt(s.att),
+      bx: normStampMap(s.bx),
+      deal: normDeal(s.deal),
       secretEmotes: Array.isArray(s.secretEmotes) ? s.secretEmotes.filter((x) => typeof x === 'string').slice(0, 60) : [],
+      favEmotes: Array.isArray(s.favEmotes) ? s.favEmotes.filter((x) => typeof x === 'string' && x.length <= 10).slice(0, 40) : [],
+      newCos: Array.isArray(s.newCos) ? s.newCos.filter((x) => typeof x === 'string' && x.length <= 10).slice(0, 200) : [],
       lastSeen: Math.max(0, Math.round(Number(s.lastSeen) || 0)),
       achAt: (s.achAt && typeof s.achAt === 'object') ? s.achAt : {},
       playSec: Math.max(0, Math.round(Number(s.playSec) || 0)),
@@ -945,7 +992,7 @@
         <p class="adm-now" id="admShopNow"></p>
         <div class="adm-row">
           <select id="admPriceKind" class="adm-in">
-            <option value="bd">배경</option><option value="fr">테두리</option><option value="ti">칭호</option><option value="em">이모티콘</option>
+            <option value="bd">배경</option><option value="fr">테두리</option><option value="ti">칭호</option><option value="nt">이름표</option><option value="em">이모티콘</option>
           </select>
           <select id="admPriceItem" class="adm-in grow"></select>
           <select id="admPriceCur" class="adm-in" title="가격을 매길 재화">
@@ -1041,7 +1088,7 @@
   /** 콘솔에서 가격을 다루는 상품 목록 — 유료 꾸미기와 상점 이모티콘 */
   function shopCatalog() {
     const out = [];
-    ['bd', 'fr', 'ti'].forEach((k) => {
+    ['bd', 'fr', 'ti', 'nt'].forEach((k) => {
       (COS_LISTS[k] || []).forEach((it) => {
         if (listPriceOf(it)) out.push({ kind: k, id: it.id, name: it.name, price: listPriceOf(it) });
       });
@@ -2210,7 +2257,14 @@
     $('#noticeOk').onclick = () => { $('#modalNotice').hidden = true; if (cb) cb(); };
   }
   function openModal(id) { const m = document.getElementById(id); if (m) m.hidden = false; }
-  function closeModal(id) { const m = document.getElementById(id); if (m) m.hidden = true; }
+  function closeModal(id) {
+    const m = document.getElementById(id);
+    if (m) m.hidden = true;
+    /* a48b — 꾸미기를 닫을 때 그 탭을 본 것으로 치고 NEW 를 지운다 */
+    if (id === 'modalCos' && typeof clearNewKind === 'function') {
+      try { if (clearNewKind(COS_TAB)) { renderHomeCos(); renderHome(); } } catch (e) { /* ignore */ }
+    }
+  }
 
   /* ---------------------------------------------------------
      닉네임 / 홈
@@ -2502,6 +2556,9 @@
     renderOnline();
     renderGemBits();
     renderHomeCos();
+    renderAttBadge();
+    renderDeal();
+    renderFreeBoxBadges();
     renderRankBits();
     renderBossCard();
     renderAchCard();
@@ -2976,7 +3033,8 @@
       el.style.top = Math.max(1, pt.y - (short ? 15 : 0)) + '%';
       el.querySelector('.ch').innerHTML = fmt(p.chips) + '쩐'
         + (p.isBot && p.prof ? `<i class="sttag">${escapeHTML(SD.styleNameOf(p.prof))}</i>` : '');
-      el.querySelector('.nm').innerHTML = `<b class="nm-name">${escapeHTML(p.nick)}</b>`
+      const ci = p.isBot ? null : cosOfNick(p.nick);
+      el.querySelector('.nm').innerHTML = `<b class="nm-name${ci && ci.plateCls ? ' ' + ci.plateCls : ''}">${escapeHTML(p.nick)}</b>`
         + streakBadgeHTML(streakOfSeat(p), 'sm')
         + adminBadgeHTML(!p.isBot && (!!p.isAdmin || adminOfNick(p.nick)), 'sm');
       const avEl = el.querySelector('.seat-av');
@@ -2985,7 +3043,6 @@
           avEl.textContent = (p.prof && p.prof.face) || '🤖';
           avEl.className = 'seat-av';
         } else {
-          const ci = cosOfNick(p.nick);
           avEl.textContent = ci.emoji;
           avEl.className = 'seat-av ' + ci.frameCls;
         }
@@ -3051,12 +3108,12 @@
     }
     clearSpecUi();
     const iAmFirst = T.dealer >= 0 && T.players.indexOf(me) === firstPlayerIdx();
-    $('#meNick').innerHTML = escapeHTML(me.nick)
+    const ci = cosOfNick(me.nick);
+    $('#meNick').innerHTML = `<span class="me-nick${ci.plateCls ? ' ' + ci.plateCls : ''}">${escapeHTML(me.nick)}</span>`
       + streakBadgeHTML(streakOfSeat(me))
       + adminBadgeHTML(!!me.isAdmin || adminActive(), 'sm')
       + (iAmFirst ? ' · 선' : '') + (VIEW.role === 'host' ? ' (방장)' : '');
     const myAv = $('#meAv');
-    const ci = cosOfNick(me.nick);
     if (myAv) {
       myAv.textContent = ci.emoji;
       myAv.className = 'me-av ' + ci.frameCls;
@@ -3525,7 +3582,17 @@
     else if (type === 'gusa') { SP_PEND.gusa++; if (meong) SP_PEND.gusaMeong = true; }
   }
 
-  /* 족보별 집계에 넣을 이름 — 특수패(땡잡이·암행어사·구사)는 특수패 칸에서 따로 센다 */
+  /* 족보 묶음 — 연속 승리 업적이 보는 단위(광땡 · 땡 · 알리) */
+  function handGroupOf(name) {
+    const n = String(name || '').trim();
+    if (!n) return '';
+    if (n === '38광땡' || n === '18광땡' || n === '13광땡') return 'gwang';
+    if (n === '알리') return 'ali';
+    if (/^(장|[1-9])땡$/.test(n)) return 'ttaeng';
+    return '';
+  }
+
+  /** 족보별 집계에 넣을 이름 — 특수패(땡잡이·암행어사·구사)는 특수패 칸에서 따로 센다 */
   function statHandKey(name) {
     const n = String(name || '').trim();
     if (!n || SPECIAL_NAMES.includes(n)) return '';
@@ -3631,6 +3698,15 @@
     const seats = ids && ids.length ? ids.length : (reveal.length || 0);
     if (wonIt && seats >= 5) st.fiveWins = (st.fiveWins || 0) + 1;
     if (wonIt && pot >= 300000) st.bigPotWins = (st.bigPotWins || 0) + 1;
+    /* a48 — 족보별 연속 승리 — 같은 묶음(땡·광땡·알리)으로 이기면 이어지고, 다른 족보로 이기거나 지면 끊긴다 */
+    const grp = wonIt ? handGroupOf(myName) : '';
+    if (!st.hstreak || typeof st.hstreak !== 'object') st.hstreak = { ttaeng: 0, gwang: 0, ali: 0 };
+    if (!st.hbest || typeof st.hbest !== 'object') st.hbest = { ttaeng: 0, gwang: 0, ali: 0 };
+    ['ttaeng', 'gwang', 'ali'].forEach((k) => {
+      const cur = Math.max(0, Math.round(Number(st.hstreak[k]) || 0));
+      st.hstreak[k] = k === grp ? cur + 1 : 0;
+      if (st.hstreak[k] > (Number(st.hbest[k]) || 0)) st.hbest[k] = st.hstreak[k];
+    });
     st.lastAt = Date.now();
     if (hno != null) statHandDone = hno;
     syncHomeRecord();
@@ -3953,6 +4029,8 @@
     { id: 't15', name: '입문 졸업', ch: 1 },
     { id: 't16', name: '고수', ch: 3 },
     { id: 't17', name: '전설', ch: 4 },
+    /* a48 — 땡 5연속 승리 업적 보상 칭호 */
+    { id: 't18', name: '땡의 지배자', req: 'ttaengStreak5' },
     /* a43 — 쩐으로 사는 프리미엄 칭호(영구 소장) */
     { id: 'tp1', name: '타짜의 후예', price: 200000 },
     { id: 'tp2', name: '밤의 승부사', price: 800000 },
@@ -3992,6 +4070,24 @@
     { id: 'bb4', name: '황금 신전의 보물창고', gacha: true, rarity: 'legend', note: '황금빛 신전에 쌓인 보물' },
   ];
 
+  /* a48 — 🏷️ 이름표(닉네임 명패) — 닉네임 글자·배경·테두리·글로우가 실제로 바뀐다
+     · nt0 은 기본(아무 장식 없음)
+     · price = 쩐 · gem = 💎 보석 · ch = 챕터 올클리어 · attend = 7일 출석 한정(팔지 않는다) */
+  const NAMEPLATES = [
+    { id: 'nt0', name: '기본', free: true, note: '아무 장식 없는 기본 닉네임' },
+    { id: 'ntp1', name: '골드 그라데이션', price: 400000, note: '금빛이 흐르는 명패' },
+    { id: 'ntp2', name: '네온 사이버', gem: 70, note: '시안·마젠타 네온' },
+    { id: 'ntp3', name: '블러드 루비', price: 1500000, note: '핏빛 루비와 붉은 글로우' },
+    { id: 'ntp4', name: '에메랄드 배지', gem: 120, note: '초록 보석 배지' },
+    { id: 'ntp5', name: '로열 다크 명패', price: 5000000, note: '흑금 테두리의 왕실 명패' },
+    { id: 'ntp6', name: '오로라 홀로그램', price: 12000000, note: '각도마다 색이 흐르는 홀로그램' },
+    /* 챕터 올클리어 보상 */
+    { id: 'nt-ch2', name: '숙련의 명패', ch: 2, note: 'Chapter 2 올클리어' },
+    { id: 'nt-ch4', name: '전설의 명패', ch: 4, note: 'Chapter 4 올클리어' },
+    /* 📅 7일 출석 한정 — 팔지 않는다 */
+    { id: 'nt-attend', name: '출석왕 이름표', attend: true, note: '7일 출석 완주 기념' },
+  ];
+
   /* a45 — 🎁 상자 등급별 정보 — 등급 이름 · 색 · 중복 환급 보석 */
   const RARITY = {
     common: { name: '일반', ic: '⚪', tone: 'common', refund: 15 },
@@ -4023,6 +4119,9 @@
       case 'fiveWin': return st.fiveWins || 0;
       case 'bigpot': return st.bigPotWins || 0;
       case 'gwang38x2': return st.bestStreak38 || 0;
+      case 'aliStreak2': return (st.hbest || {}).ali || 0;
+      case 'ttaengStreak2': case 'ttaengStreak3': case 'ttaengStreak5': return (st.hbest || {}).ttaeng || 0;
+      case 'gwangStreak2': return (st.hbest || {}).gwang || 0;
       case 'gwang38x3': return bn['38광땡'] || 0;
       case 'jabiStreak2': return st.bestJabiStreak || 0;
       case 'kill0': return st.kill0 || 0;
@@ -4093,6 +4192,7 @@
     { id: 'mult2', ch: 2, ic: '📈', name: '자본 2배', desc: '손+통장이 계정 기준 자본의 2배가 됩니다', goal: 2, chips: 25000, gm: 6 },
     { id: 'allin1', ch: 2, ic: '💣', name: '올인 승리', desc: '올인한 판에서 이깁니다', goal: 1, chips: 25000, gm: 7 },
     { id: 'ttaeng', ch: 2, ic: '💎', name: '장땡 승리', desc: '장땡으로 한 판 승리', goal: 1, chips: 30000, gm: 8, reward: '테두리 은빛' },
+    { id: 'ttaengStreak2', ch: 2, ic: '💠', name: '땡 2연속 승리', desc: '땡(같은 월 두 장)으로 2판 연속 승리', goal: 2, chips: 30000, gm: 8 },
     { id: 'foldwin', ch: 2, ic: '🤝', name: '기권승 5회', desc: '모두 다이해서 이기는 판 5번', goal: 5, chips: 20000, gm: 6 },
 
     /* ── Chapter 3 · 고수 (보통 II) ── */
@@ -4108,9 +4208,13 @@
     { id: 'gusawin', ch: 3, ic: '♻️', name: '재경기 승리', desc: '구사·멍텅구리 구사로 엎은 판을 이깁니다', goal: 1, chips: 45000, gm: 13, reward: '칭호 「판을 뒤집은 자」' },
     { id: 'fiveWin', ch: 3, ic: '🖐️', name: '5인전 승리', desc: '5명이 앉은 판에서 승리', goal: 1, chips: 55000, gm: 14 },
     { id: 'bigpot', ch: 3, ic: '🪙', name: '큰 판 승리', desc: '판돈 300,000쩐 이상인 판에서 승리', goal: 1, chips: 50000, gm: 13 },
+    { id: 'aliStreak2', ch: 3, ic: '🅰️', name: '알리 2연속 승리', desc: '알리(1+2)로 2판 연속 승리', goal: 2, chips: 50000, gm: 15 },
+    { id: 'ttaengStreak3', ch: 3, ic: '🌀', name: '땡 3연속 승리', desc: '땡으로 3판 연속 승리', goal: 3, chips: 60000, gm: 16 },
+    { id: 'gwangStreak2', ch: 3, ic: '🌈', name: '광땡 2연속 승리', desc: '13·18·38광땡으로 2판 연속 승리', goal: 2, chips: 60000, gm: 18 },
 
     /* ── Chapter 4 · 전설 (어려움) ── */
     { id: 'gwang38x2', ch: 4, ic: '🌠', name: '연속 3·8광땡', desc: '38광땡으로 2판 연속 승리', goal: 2, chips: 200000, gm: 28 },
+    { id: 'ttaengStreak5', ch: 4, ic: '👑', name: '땡으로 5연속 승리', desc: '땡으로 5판을 내리 이깁니다', goal: 5, chips: 250000, gm: 40, reward: '칭호 「땡의 지배자」' },
     { id: 'amhaeng', ch: 4, ic: '🕵️', name: '암행어사 적중', desc: '암행어사로 상대 광땡을 잡아 이깁니다', goal: 1, chips: 120000, gm: 30 },
     { id: 'jabiStreak2', ch: 4, ic: '🪝', name: '연속 땡잡이 적중', desc: '땡잡이 적중으로 2판 연속 승리', goal: 2, chips: 150000, gm: 28 },
     { id: 'kill0', ch: 4, ic: '🩹', name: '1끗으로 0끗 이기기', desc: '내 1끗으로 상대 망통(0끗)을 꺾고 승리', goal: 1, chips: 130000, gm: 25 },
@@ -4315,6 +4419,8 @@
     let paid = 0, gems = 0;
     if (chipDue) { W.chRw[c.n] = Date.now(); paid = payRewardChips(c.chips); }
     if (gemDue) { W.chGemRw[c.n] = Date.now(); gems = payGems(c.gm); }
+    /* a48b — 챕터 보상으로 열린 꾸미기도 NEW */
+    try { const cc = c.cos || {}; markNewCos(Object.keys(cc).map((k) => cc[k])); } catch (e) { /* ignore */ }
     if (!W.muted) { sfx.chips(); setTimeout(() => { try { sfx.cheer(); } catch (e) { /* ignore */ } }, 160); if (gems) setTimeout(() => { try { sfx.gem(); } catch (e) { /* ignore */ } }, 300); }
     toast(`Chapter ${c.n} ${c.name} 올클리어 · +${rewardText(paid, gems)}${chipDue ? ` · ${chapCosText(c)} 해금!` : ''}`);
     try { renderAch(); } catch (e) { /* ignore */ }
@@ -4330,6 +4436,14 @@
       if (a.done && !W.achAt[a.id]) { W.achAt[a.id] = Date.now(); fresh.push(a); }
     });
     if (!fresh.length) return [];
+    /* a48b — 업적으로 열린 꾸미기(아바타·테두리·칭호·이름표)도 NEW */
+    try {
+      const unlockedNow = [];
+      ['av', 'fr', 'ti', 'nt'].forEach((k) => {
+        (COS_LISTS[k] || []).forEach((it) => { if (it.req && fresh.some((a) => a.id === it.req)) unlockedNow.push(it.id); });
+      });
+      if (unlockedNow.length) markNewCos(unlockedNow);
+    } catch (e) { /* ignore */ }
     saveWallet();
     if (!W.muted) { sfx.ding(); setTimeout(() => sfx.cheer(), 160); }
     const money = fresh.filter((a) => achClaimPending(a)).length;
@@ -4357,6 +4471,7 @@
     if (!it) return false;
     if (it.admin) return adminActive();      /* 관리자 전용 — 인증한 계정만 */
     if (it.ch) return chapRewarded(it.ch);   /* 챕터 올클리어 보상 — 보상을 받은 챕터만 */
+    if (it.attend) return cosOwned(it.id);   /* 출석 한정 — 7일 출석으로 받은 계정만 */
     if (it.gacha) return cosOwned(it.id);    /* 상자 한정 — 상자에서 나온 계정만 */
     if (it.gem) return cosOwned(it.id);      /* 💎 보석 상품 — 산 계정만 */
     if (it.price) return cosOwned(it.id);    /* 유료 — 상점에서 산 계정만 */
@@ -4369,12 +4484,14 @@
       && (!x.admin || adminActive())
       && (!x.price || cosOwned(x.id))
       && (!x.gem || cosOwned(x.id))
-      && (!x.gacha || cosOwned(x.id)));
+      && (!x.gacha || cosOwned(x.id))
+      && (!x.attend || cosOwned(x.id)));
     const av = ok(AVATARS, c.av) ? c.av : 'a0';
     const fr = ok(FRAMES, c.fr) ? c.fr : 'f0';
     const ti = ok(TITLES, c.ti) ? c.ti : '';
     const bd = ok(BACKDROPS, c.bd) ? c.bd : 'b0';
-    return { av, fr, ti, bd };
+    const nt = ok(NAMEPLATES, c.nt) ? c.nt : 'nt0';
+    return { av, fr, ti, bd, nt };
   }
   /** 장식 정보 — c.admin 이 있으면 그 계정의 관리자 여부, 없으면 내 상태를 쓴다 */
   function cosInfo(c) {
@@ -4388,10 +4505,17 @@
     const fr = pick(FRAMES, c && c.fr, FRAMES[0]);
     const ti = pick(TITLES, c && c.ti, TITLES[0]);
     const bd = pick(BACKDROPS, c && c.bd, BACKDROPS[0]);
+    const nt = pick(NAMEPLATES, c && c.nt, NAMEPLATES[0]);
     return {
-      av: av.id, fr: fr.id, ti: ti.id, bd: bd.id, bdName: bd.name,
+      av: av.id, fr: fr.id, ti: ti.id, bd: bd.id, bdName: bd.name, nt: nt.id,
       emoji: av.e, frameCls: fr.id, title: ti.id ? ti.name : '',
+      plateCls: nt.id && nt.id !== 'nt0' ? 'nm-plate nt-' + nt.id : '',
     };
+  }
+  /** 닉네임 명패 클래스 — 장식이 없으면 빈 문자열 */
+  function plateClsOf(id) {
+    const it = NAMEPLATES.find((x) => x.id === id);
+    return it && it.id !== 'nt0' ? 'nm-plate nt-' + it.id : '';
   }
   function titleName(id) { const t = TITLES.find((x) => x.id === id); return t ? (t.id ? t.name : '') : ''; }
   /** 다른 사람 꾸미기 — 리더보드에 실린 값(없으면 기본값) */
@@ -4401,13 +4525,13 @@
     if (W.nick && n === String(W.nick).trim().toLowerCase()) return cosInfo(Object.assign(cosOf(), { admin: adminActive() }));
     const board = Net.boardList ? Net.boardList() : [];
     const rec = board.find((r) => r && String(r.nick || '').trim().toLowerCase() === n);
-    if (rec) return cosInfo({ av: rec.av, fr: rec.fr, ti: rec.ti, bd: rec.bd, admin: !!rec.admin });
+    if (rec) return cosInfo({ av: rec.av, fr: rec.fr, ti: rec.ti, bd: rec.bd, nt: rec.nt, admin: !!rec.admin });
     /* 이 기기의 다른 계정이면 그 계정 지갑의 꾸미기를 그대로 보여 준다 */
     const loc = Store.list().find((a) => a && String(a.nick || '').trim().toLowerCase() === n);
     if (loc) {
       const w = readRaw(WKEY_OF(loc.id));
       const c = w && w.cos && typeof w.cos === 'object' ? w.cos : {};
-      return cosInfo({ av: c.av, fr: c.fr, ti: c.ti, bd: c.bd, admin: !!loc.isAdmin });
+      return cosInfo({ av: c.av, fr: c.fr, ti: c.ti, bd: c.bd, nt: c.nt, admin: !!loc.isAdmin });
     }
     return cosInfo({ admin: adminOfNick(n) });
   }
@@ -4467,7 +4591,7 @@
       /* 오늘 순위 — 오늘 첫 기록 때 손에 들고 있던 쩐 대비(꾸미기 소비는 빼고) */
       dpct: base > 0 && sameDay ? (((chips + spent) - base) / base) * 100 : null,
       dmult: base > 0 && sameDay ? (chips + spent) / base : null,
-      av: cos.av || 'a0', fr: cos.fr || 'f0', ti: cos.ti || '',
+      av: cos.av || 'a0', fr: cos.fr || 'f0', ti: cos.ti || '', nt: cos.nt || 'nt0',
       title: titleName(cos.ti || ''),
       gems: Math.max(0, Math.round(Number(w && w.gems) || 0)),
       admin: !!adm,
@@ -4548,7 +4672,7 @@
       dpct: base > 0 ? Math.round((((hand + spent) - base) / base) * 1000) / 10 : null,
       dmult: base > 0 ? Math.round(((hand + spent) / base) * 100) / 100 : null,
       day: d.d,
-      av: c.av, fr: c.fr, ti: c.ti, bd: c.bd, title: titleName(c.ti),
+      av: c.av, fr: c.fr, ti: c.ti, bd: c.bd, nt: c.nt, title: titleName(c.ti),
       played: st.played, wins: st.wins, losses: st.losses, draws: st.draws,
       playSec: Math.max(0, Math.round(Number(W.playSec) || 0)),
       bestStreak: st.bestStreak, maxWin: st.maxWin,
@@ -4674,7 +4798,7 @@
     const sub = $('#rkSub');
     if (sub) sub.textContent = rows.length ? `${rows.length}명 · 손 쩐 + 통장 순` : '집계 중…';
     ul.innerHTML = rows.slice(0, 40).map((r, i) => {
-      const info = cosInfo({ av: r.av, fr: r.fr, ti: r.ti, admin: !!r.admin });
+      const info = cosInfo({ av: r.av, fr: r.fr, ti: r.ti, nt: r.nt, admin: !!r.admin });
       const total = Math.max(0, Math.round(Number(r.total) || 0));
       const hand = Math.max(0, Math.round(Number(r.chips) || 0));
       const bank = Math.max(0, total - hand);
@@ -4682,7 +4806,7 @@
         <span class="rk-no">${i + 1}위</span>
         <span class="rk-who">
           <span class="rk-av ${info.frameCls}">${info.emoji}</span>
-          <span class="rk-nm"><b>${escapeHTML(r.nick)}${adminBadgeHTML(r.admin, 'sm')}</b>${info.title ? `<i>${escapeHTML(info.title)}</i>` : ''}</span>
+          <span class="rk-nm"><b class="${info.plateCls}">${escapeHTML(r.nick)}</b>${adminBadgeHTML(r.admin, 'sm')}${info.title ? `<i>${escapeHTML(info.title)}</i>` : ''}</span>
           ${r.online ? '<span class="rk-dot" title="접속 중"></span>' : ''}
         </span>
         <span class="rk-val"><b class="rk-money">${fmt(total)}쩐</b><small>손 ${fmt(hand)} · 통장 ${fmt(bank)}</small></span>
@@ -5411,7 +5535,7 @@
         const info = cosOfNick(p.nick);
         return `<div class="live-row${p.me ? ' me' : ''}" data-nick="${escapeHTML(p.nick)}" tabindex="0" role="button">
           <span class="rk-av ${info.frameCls}">${info.emoji}</span>
-          <span class="live-nm">${escapeHTML(p.nick)}${adminBadgeHTML(!!p.admin || adminOfNick(p.nick), 'sm')}${p.me ? ' <span class="dim">(나)</span>' : ''}</span>
+          <span class="live-nm"><span class="${info.plateCls}">${escapeHTML(p.nick)}</span>${adminBadgeHTML(!!p.admin || adminOfNick(p.nick), 'sm')}${p.me ? ' <span class="dim">(나)</span>' : ''}</span>
           <span class="live-tag on">● 접속 중</span>
         </div>`;
       }).join('')
@@ -5469,8 +5593,9 @@
           ${right}
         </div>`;
     }).join('');
+    /* a48c — 「모두 받기」는 스크롤 아래가 아니라 모달 맨 위(요약 바로 아래)에 둔다 */
     const claimAll = claimableN > 0
-      ? `<button class="btn ghost sm" id="achClaimAll" type="button">안 받은 보상 ${claimableN}건 한 번에 받기</button>`
+      ? `<div class="ach-claimtop"><button class="btn primary ach-claimbtn" id="achClaimAll" type="button">🎁 안 받은 보상 ${claimableN}건 모두 받기</button></div>`
       : '';
     const gemLeft = c.gm > 0 && !c.gemClaimed;
     const chBtn = (c.claimed && !gemLeft)
@@ -5484,6 +5609,7 @@
         <span>${p.done} / ${p.total} 업적 달성</span>
         <div class="ach-bar"><i style="width:${pct}%"></i></div>
       </div>
+      ${claimAll}
       ${adminActive() ? '<p class="ad-note"><b>관리자 계정</b><span>업적은 그대로 쌓이지만 오늘·전체 순위 경쟁에서는 제외됩니다. 관리자 전용 장식은 꾸미기의 「관리자 전용」 칸에 따로 있습니다.</span></p>' : ''}
       <div class="ach-tabs">${tabs}</div>
       <section class="ach-ch ${c.tone}">
@@ -5504,7 +5630,6 @@
         </div>
         <div class="ach-grid">${cards}</div>
       </section>
-      <div class="rowbtns">${claimAll}</div>
       <p class="cos-hint">업적 하나를 깨면 그 카드의 <b>「+보상」</b>으로 <b>쩐 + 💎 보석</b>을 받습니다(업적마다 1회, 예전에 이미 깬 업적도 소급 수령). 챕터를 모두 깨면 위의 <b>올클리어 보상</b>(많은 쩐 + 💎 + 전용 희귀 꾸미기)을 받습니다. 보상 쩐은 오늘·전체 순위 기준금에도 함께 반영되어 배율이 부풀지 않고, 보석은 순위에 쓰이지 않는 꾸미기 전용 재화입니다.</p>
       <div class="rowbtns">
         <button class="btn primary" id="achToCos" type="button">🎨 꾸미기</button>
@@ -5542,8 +5667,8 @@
      · 손에 든 쩐을 먼저 쓰고, 모자라면 통장에서 꺼내 결제한다
      · 지출은 소비이므로 오늘 순위 기준금(day.a)도 함께 낮춰
        쇼핑이 「오늘 손익 폭락」으로 보이지 않게 한다(전체 배율은 실제 자산 감소만큼 내려간다) */
-  const COS_LISTS = { av: AVATARS, fr: FRAMES, ti: TITLES, bd: BACKDROPS };
-  const COS_KIND_LABEL = { av: '아바타', fr: '테두리', ti: '칭호', bd: '배경', em: '이모티콘' };
+  const COS_LISTS = { av: AVATARS, fr: FRAMES, ti: TITLES, bd: BACKDROPS, nt: NAMEPLATES };
+  const COS_KIND_LABEL = { av: '아바타', fr: '테두리', ti: '칭호', bd: '배경', em: '이모티콘', nt: '이름표' };
   let COS_BUY = null;                    /* 구매 확인 중인 상품 { kind, id } */
   function cosItemOf(kind, id) {
     if (kind === 'em') return EMOTE_BY_ID[id] || null;
@@ -5551,6 +5676,51 @@
     return list.find((x) => x.id === id) || null;
   }
   function cosPriceOf(it) { return Math.max(0, Math.round(Number(it && it.price) || 0)); }
+
+  /* a48b — 새로 얻은 꾸미기 NEW 배지 — W.newCos 에 id 로 남기고, 보거나 장착하면 지운다 */
+  function newCosList() { if (!Array.isArray(W.newCos)) W.newCos = []; return W.newCos; }
+  function kindOfCos(id) {
+    if (!id) return '';
+    const kinds = ['bd', 'fr', 'ti', 'nt', 'av', 'em'];
+    for (let i = 0; i < kinds.length; i++) { if (cosItemOf(kinds[i], id)) return kinds[i]; }
+    return '';
+  }
+  function markNewCos(ids) {
+    const list = newCosList();
+    const arr = Array.isArray(ids) ? ids : [ids];
+    let changed = false;
+    arr.forEach((id) => {
+      if (!id || typeof id !== 'string' || !kindOfCos(id)) return;
+      if (list.indexOf(id) < 0) { list.push(id); changed = true; }
+    });
+    if (list.length > 200) W.newCos = list.slice(-200);
+    if (changed) saveWallet();
+  }
+  function isNewCos(id) { return !!id && newCosList().indexOf(id) >= 0; }
+  function clearNewCos(id) {
+    const list = newCosList();
+    const next = list.filter((x) => x !== id);
+    if (next.length === list.length) return false;
+    W.newCos = next;
+    saveWallet();
+    return true;
+  }
+  /** 그 종류의 새 꾸미기 id — 실제로 쓸 수 있는 것만 */
+  function newCosOfKind(kind) {
+    return newCosList().filter((id) => { const k = kindOfCos(id); return k === kind && cosUnlocked(cosItemOf(k, id)); });
+  }
+  function clearNewKind(kind) {
+    const list = newCosList();
+    const next = list.filter((id) => kindOfCos(id) !== kind);
+    if (next.length === list.length) return false;
+    W.newCos = next;
+    saveWallet();
+    return true;
+  }
+  function newCosCount() {
+    return newCosList().filter((id) => { const k = kindOfCos(id); return k && cosUnlocked(cosItemOf(k, id)); }).length;
+  }
+  function hasNewCos() { return newCosCount() > 0; }
   /** 손 쩐 → 통장 순서로 결제 — 부족하면 아무것도 건드리지 않는다 */
   function payCosPrice(price) {
     const need = Math.max(0, Math.round(Number(price) || 0));
@@ -5595,6 +5765,8 @@
     }
     if (!Array.isArray(W.cosOwned)) W.cosOwned = [];
     W.cosOwned.push(it.id);
+    /* a48b — 새로 산 꾸미기는 NEW 배지 */
+    try { markNewCos(it.id); } catch (e) { /* ignore */ }
     /* 산 즉시 입어 본다 — 마음에 안 들면 다른 항목을 누르면 된다 (이모티콘은 장착 개념이 없다) */
     if (kind !== 'em') {
       const c = cosOf();
@@ -5634,11 +5806,12 @@
     else if (gachaOnly) tail = `<span class="cos-lock gz-lock">🎁 ${RARITY[it.rarity] ? RARITY[it.rarity].name : '상자'} 한정</span>`;
     else if (!unlocked) tail = `<span class="cos-lock">🔒 ${escapeHTML(cosLockText(it))}</span>`;
     else tail = '';
-    const tip = escapeHTML(it.name) + (price ? ` · ${fmt(price)}쩐` : gemP ? ` · 💎${gemP}` : gachaOnly ? ' · 🎁 상자 한정' : '')
+    const nmTxt = it.name || it.text || '';
+    const tip = escapeHTML(nmTxt) + (price ? ` · ${fmt(price)}쩐` : gemP ? ` · 💎${gemP}` : gachaOnly ? ' · 🎁 상자 한정' : '')
       + (off ? ` (원가 ${fmt(list)}쩐)` : '');
     return `<button type="button" class="${cls}" data-cos="${kind}" data-id="${it.id}" ${locked ? 'disabled' : ''} title="${tip}">
       ${inner}
-      <span class="cos-nm">${escapeHTML(it.name)}</span>
+      <span class="cos-nm">${escapeHTML(nmTxt)}</span>
       ${tail}
     </button>`;
   }
@@ -5720,16 +5893,19 @@
     { k: 'bd', ic: '🖼️', name: '배경' },
     { k: 'fr', ic: '💫', name: '테두리' },
     { k: 'ti', ic: '🏷️', name: '칭호' },
+    { k: 'nt', ic: '🏷️', name: '이름표' },
     { k: 'av', ic: '🙂', name: '아바타' },
   ];
-  const COS_DEFAULT = { bd: 'b0', fr: 'f0', ti: '', av: 'a0' };
-  let COS_TAB = 'bd';                    /* 꾸미기 탭 — bd | fr | ti | av */
-  let SHOP_TAB = 'bd';                   /* 상점 탭 — bd | fr | ti | av | em | gacha */
+  const COS_DEFAULT = { bd: 'b0', fr: 'f0', ti: '', av: 'a0', nt: 'nt0' };
+  let COS_TAB = 'bd';                    /* 꾸미기 탭 — bd | fr | ti | nt | av */
+  let SHOP_TAB = 'deal';                 /* 상점 탭 — deal | bd | fr | ti | nt | av | em | gacha */
   let SHOP_SELL = null;                  /* 되팔기 확인 중인 상품 { kind, id } */
   const SHOP_TABS = [
+    { k: 'deal', ic: '⚡', name: '특가' },
     { k: 'bd', ic: '🖼️', name: '배경' },
     { k: 'fr', ic: '💫', name: '테두리' },
     { k: 'ti', ic: '🏷️', name: '칭호' },
+    { k: 'nt', ic: '🏷️', name: '이름표' },
     { k: 'av', ic: '🙂', name: '아바타' },
     { k: 'em', ic: '😀', name: '이모티콘' },
     { k: 'gacha', ic: '🎁', name: '상자' },
@@ -5780,14 +5956,16 @@
   }
   /** 꾸미기 카드 — 보유/해금한 장식 하나 (가격표 없음) */
   function cosEquipCellHTML(kind, it, cur, info) {
-    const on = (kind === 'ti' ? cur.ti : kind === 'bd' ? cur.bd : kind === 'fr' ? cur.fr : cur.av) === it.id;
+    const on = cur[kind] === it.id;
     let inner;
     if (kind === 'av') inner = `<span class="cos-av ${on ? info.frameCls : ''}">${it.e}</span>`;
     else if (kind === 'fr') inner = `<span class="cos-av ${it.id}">${info.emoji}</span>`;
     else if (kind === 'ti') inner = `<span class="cos-av">${it.admin ? '👑' : '🏷️'}</span>`;
+    else if (kind === 'nt') inner = `<span class="cos-av nt-prev"><b class="${it.id === 'nt0' ? '' : 'nm-plate nt-' + it.id}">닉네임</b></span>`;
     else inner = `<span class="cos-bd-prev bd-surface ${it.id === 'b0' ? 'b0' : 'bd-' + it.id}">${on ? '<i>장착</i>' : ''}</span>`;
-    return `<button type="button" class="cos-item owned${on ? ' on' : ''}" data-cos="${kind}" data-id="${it.id}" title="${escapeHTML(it.name)}">
+    return `<button type="button" class="cos-item owned${on ? ' on' : ''}${isNewCos(it.id) ? ' has-new' : ''}" data-cos="${kind}" data-id="${it.id}" title="${escapeHTML(it.name)}">
       ${inner}
+      ${isNewCos(it.id) ? '<em class="cos-new">NEW</em>' : ''}
       <span class="cos-nm">${escapeHTML(it.name)}</span>
       <span class="cos-equip-tag${on ? ' on' : ''}">${on ? '장착 중' : '장착'}</span>
     </button>`;
@@ -5807,18 +5985,21 @@
     const kindName = (COS_EQUIP_TABS.find((x) => x.k === tab) || {}).name || '배경';
     const list = cosEquipList(tab);
     const cells = list.map((it) => cosEquipCellHTML(tab, it, cur, info)).join('');
-    const equippedId = tab === 'ti' ? cur.ti : tab === 'bd' ? cur.bd : tab === 'fr' ? cur.fr : cur.av;
+    const equippedId = cur[tab];
     const canUnequip = tab !== 'av' && !!equippedId && equippedId !== COS_DEFAULT[tab];
     const emoteN = myEmotes().length;
 
     body.innerHTML = `
       <div class="cos-tabs equip" id="cosTabs">
-        ${COS_EQUIP_TABS.map((t) => `<button type="button" data-costab="${t.k}" class="${COS_TAB === t.k ? 'on' : ''}">${t.ic} ${t.name}</button>`).join('')}
+        ${COS_EQUIP_TABS.map((t) => {
+          const nn = newCosOfKind(t.k).length;
+          return `<button type="button" data-costab="${t.k}" class="${COS_TAB === t.k ? 'on' : ''}${nn ? ' has-new' : ''}">${t.ic} ${t.name}${nn ? `<em class="cos-tab-new">${nn}</em>` : ''}</button>`;
+        }).join('')}
       </div>
       <div class="cos-hero bd-surface ${cur.bd === 'b0' ? '' : 'bd-' + cur.bd}">
         <span class="rk-av ${info.frameCls}">${info.emoji}</span>
         <span class="cos-hero-txt">
-          <b>${escapeHTML(W.nick || '—')}${adminBadgeHTML(adminActive())}</b>
+          <b><span class="${info.plateCls}">${escapeHTML(W.nick || '—')}</span>${adminBadgeHTML(adminActive())}</b>
           <i class="${cur.ti ? 'ti-' + cur.ti : ''}">${info.title ? escapeHTML(info.title) : '칭호 없음'}</i>
           <span class="dim">배경 · ${escapeHTML(info.bdName)}</span>
           <span class="dim">랭킹표 · 좌석 · 남의 통계에 이 모습으로 보입니다</span>
@@ -5837,7 +6018,7 @@
         <p class="cos-hint">🔒 업적·챕터 보상으로 열리는 장식도 여기에 함께 나옵니다. 안 산 유료 상품은 <b>🛒 상점</b>에 있습니다.</p>
       </div>
       <div class="cos-sec">
-        <h3>😀 내 이모티콘 <span>게임 중 😀 버튼에서 사용</span></h3>
+        <h3>😀 내 이모티콘 <span>게임 중 😀 버튼에서 사용</span>${newCosOfKind('em').length ? `<em class="cos-tab-new inline">새 임티 ${newCosOfKind('em').length}</em>` : ''}</h3>
         <p class="cos-hint">지금 쓸 수 있는 이모티콘 <b>${emoteN}</b>종(기본 포함) · 더 사려면 <b>🛒 상점 › 이모티콘</b>.</p>
       </div>
       <div class="rowbtns">
@@ -5858,7 +6039,8 @@
         const it = cosItemOf(kind, id);
         if (!it) return;
         if (!cosUnlocked(it)) { toast('아직 열리지 않은 장식입니다 — 상점에서 사거나 업적을 깨 주세요', true); return; }
-        const on = (kind === 'ti' ? cur.ti : kind === 'bd' ? cur.bd : kind === 'fr' ? cur.fr : cur.av) === it.id;
+        const on = cur[kind] === it.id;
+        clearNewCos(it.id);
         if (on && kind !== 'av') { equipCos(kind, COS_DEFAULT[kind]); return; }
         equipCos(kind, id);
       };
@@ -5979,17 +6161,22 @@
     const adm = adminActive();
 
     let content = '';
-    if (tab === 'em') {
+    if (tab === 'deal') {
+      content = dealShopHTML();
+    } else if (tab === 'em') {
       content = emoteShopHTML();
     } else if (tab === 'gacha') {
-      const boxes = GACHAS.map((b) => `<button class="shop-gzcard" type="button" data-gz="${b.id}">
+      const boxes = visibleGachas().map((b) => `<button class="shop-gzcard" type="button" data-gz="${b.id}">
           <span class="gzc-ic">🎁</span>
           <b>${escapeHTML(b.name)}</b>
           <small>1회 ${fmt(gachaPrice(b))}${gachaOffPct() ? ` <s>${fmt(b.price)}</s>` : ''}</small>
         </button>`).join('');
+      const catBoxes = visibleGachas().filter((b) => b.cat);
       content = `<div class="cos-sec" id="shopSecGacha">
-        <h3>🎁 상자 뽑기 <span>꾸미기·💎 보석이 나옵니다</span></h3>
+        <h3>🎁 상자 뽑기 <span>일반·고급·전설 + 종류별 전용 상자</span></h3>
         <div class="shop-gzgrid">${boxes}</div>
+        <p class="cos-hint">🎯 <b>전용 상자</b> — ${catBoxes.filter((b) => !b.secret).map((b) => escapeHTML(b.name)).join(' · ') || '준비 중'}은 그 종류 1종이 확정으로 나옵니다.
+          ${catBoxes.some((b) => b.secret) ? '🤫 <b>비밀 임티 전용 상자</b>는 시크릿 코드를 넣은 계정에만 보입니다.' : ''}</p>
         <p class="cos-hint">상자에서만 나오는 꾸미기는 <b>되팔 수 없습니다</b>. 같은 꾸미기를 또 뽑으면 등급에 따라 💎 보석으로 자동 환급됩니다.</p>
         <div class="rowbtns narrow"><button class="btn primary" id="shopToGacha" type="button">🎁 상자 뽑기 열기</button></div>
       </div>`;
@@ -6000,6 +6187,7 @@
         if (tab === 'av') inner = `<span class="cos-av ${it.id === cur.av ? info.frameCls : ''}">${it.e}</span>`;
         else if (tab === 'fr') inner = `<span class="cos-av ${it.id}">${info.emoji}</span>`;
         else if (tab === 'ti') inner = `<span class="cos-av">🏷️</span>`;
+        else if (tab === 'nt') inner = `<span class="cos-av nt-prev"><b class="nm-plate nt-${it.id}">닉네임</b></span>`;
         else inner = `<span class="cos-bd-prev bd-surface ${it.id === 'b0' ? 'b0' : 'bd-' + it.id}"></span>`;
         return shopCellHTML(tab, it, inner);
       }).join('');
@@ -6269,7 +6457,11 @@
     const base = ov != null && Number(ov) > 0 ? Math.round(Number(ov)) : gemPriceOf(it);
     if (!base) return 0;
     const off = shopOffPct();
-    return off > 0 ? Math.max(1, Math.round((base * (100 - off)) / 100)) : base;
+    let p = off > 0 ? Math.max(1, Math.round((base * (100 - off)) / 100)) : base;
+    /* a48 — 오늘의 특가는 💎 상품에도 한 번 더 얹힌다 */
+    const dOff = dealOffOf(it);
+    if (dOff > 0) p = Math.max(1, Math.min(p, Math.round((base * (100 - dOff)) / 100)));
+    return p;
   }
   /** 상점에서 살 수 있는 상품인가 — 쩐이나 보석 중 하나라도 값이 있으면 */
   function buyable(it) { return !!it && (listPriceOf(it) > 0 || gemPriceOf(it) > 0 || shopGemPriceOf(it) > 0); }
@@ -6285,6 +6477,9 @@
     if (pr.id && pr.id === it.id && Number(pr.price) > 0) p = Math.max(0, Math.round(Number(pr.price)));
     const off = shopOffPct();
     if (off > 0) p = Math.max(0, Math.round((p * (100 - off)) / 100));
+    /* a48 — 오늘의 특가 상품이면 그 할인율까지 반영한다(어느 탭에서 사도 같은 값) */
+    const dOff = dealOffOf(it);
+    if (dOff > 0) p = Math.max(0, Math.min(p, Math.round((base * (100 - dOff)) / 100)));
     return p;
   }
   /** 원가 대비 얼마나 깎였는가 (%) — 0이면 할인 없음 */
@@ -6313,9 +6508,28 @@
   function secretUnlockedCount() { return EMOTES.filter((e) => e.tier === 'secret' && secretUnlocked(e.id)).length; }
   /** 산 비밀 이모티콘 수 — 팔레트 「비밀」 탭은 하나라도 사야 생긴다 */
   function secretOwnedCount() { return EMOTES.filter((e) => e.tier === 'secret' && emoteOwned(e)).length; }
-  /** 팔레트에 보여 줄 탭 — 비밀을 하나도 안 샀으면 탭 자체가 없다 */
+  /** 팔레트에 보여 줄 탭 — 즐겨찾기가 있으면 ⭐ 탭이 먼저, 비밀을 하나도 안 샀으면 그 탭은 없다 */
   function emoteTabList() {
-    return EMOTE_TIERS.filter((t) => t.k !== 'secret' || secretOwnedCount() > 0);
+    const base = EMOTE_TIERS.filter((t) => t.k !== 'secret' || secretOwnedCount() > 0);
+    const favN = favEmotes().length;
+    return favN ? [{ k: 'fav', ic: '⭐', name: `즐겨찾기 ${favN}` }].concat(base) : base;
+  }
+
+  /* a48b — ⭐ 이모티콘 즐겨찾기 — 자주 쓰는 임티를 위에 모아 두고 한 번에 보낸다 */
+  function favEmoteIds() { if (!Array.isArray(W.favEmotes)) W.favEmotes = []; return W.favEmotes; }
+  function favEmotes() { return favEmoteIds().map((id) => EMOTE_BY_ID[id]).filter((e) => e && emoteOwned(e)); }
+  function isFavEmote(id) { return favEmoteIds().indexOf(id) >= 0; }
+  function toggleFavEmote(id) {
+    const it = EMOTE_BY_ID[id];
+    if (!it) return { err: '없는 이모티콘입니다' };
+    if (!emoteOwned(it)) return { err: '아직 쓸 수 없는 이모티콘입니다' };
+    const list = favEmoteIds();
+    const i = list.indexOf(id);
+    if (i >= 0) list.splice(i, 1);
+    else { list.unshift(id); if (list.length > 24) W.favEmotes = list.slice(0, 24); }
+    saveWallet();
+    if (!W.muted) { try { sfx.tick(); } catch (e) { /* ignore */ } }
+    return { ok: true, on: i < 0, count: favEmotes().length, ids: favEmotes() };
   }
 
   /** 비밀 코드 검증 — 맞으면 지금까지 안 열린 비밀 이모티콘을 모두 연다 */
@@ -6347,35 +6561,109 @@
     }
     return `<span class="em-face ${c}"><i>${escapeHTML(it.e || '🙏')}</i></span>`;
   }
-  /** 말풍선 한 개 띄우기 — 대상 좌석 위에서 2.8초 */
-  function showEmoteBubble(target, it, mine) {
-    if (!target || !it) return;
-    /* 같은 자리에 이전 말풍선이 떠 있으면 걷어내고 새로 띄운다 */
-    [...target.querySelectorAll(':scope > .em-bubble')].forEach((old) => { if (old.parentNode) old.parentNode.removeChild(old); });
+  /** 이모티콘 전용 레이어 — 표 위에 따로 떠서 카드·칩·닉네임을 가리지 않는다 */
+  function emoteLayer() {
     const felt = $('#felt');
+    if (!felt) return null;
+    let el = $('#emoteLayer');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'emoteLayer';
+      el.className = 'em-layer';
+      felt.appendChild(el);
+    }
+    return el;
+  }
+  /** 표 안에서 가리면 안 되는 것들 — 상대 좌석(카드·칩·닉네임·연승배지) · 내 자리 · 판돈 */
+  function emoteBlockRects(felt) {
+    const fr = felt.getBoundingClientRect();
+    const out = [];
+    const push = (el, pad) => {
+      if (!el || el.hidden) return;
+      const r = el.getBoundingClientRect();
+      if (!r.width || !r.height) return;
+      out.push({ l: r.left - fr.left - pad, t: r.top - fr.top - pad, r: r.right - fr.left + pad, b: r.bottom - fr.top + pad });
+    };
+    document.querySelectorAll('#seats .seat').forEach((s) => push(s, 6));
+    push($('#meZone'), 6);
+    push($('#potBox'), 8);
+    push($('#roundPill'), 4);
+    push($('#aiHud'), 6);
+    /* 가운데 뜨는 안내 상자(카드 선택·결과 카드·쪼기)도 가리지 않는다 */
+    push($('#choiceBox'), 8);
+    push($('#resultCard'), 8);
+    push($('.jjogibox'), 8);
+    return out;
+  }
+  function rectOverlap(a, b) {
+    const w = Math.min(a.r, b.r) - Math.max(a.l, b.l);
+    const h = Math.min(a.b, b.b) - Math.max(a.t, b.t);
+    return w > 0 && h > 0 ? w * h : 0;
+  }
+  /** 말풍선 자리 — 가리는 넓이가 가장 작고 기준점(좌석)에서 가까운 곳을 고른다 */
+  function emoteSlot(felt, w, h, ax, ay) {
+    const W0 = felt.clientWidth, H0 = felt.clientHeight;
+    const pad = 6;
+    const blocks = emoteBlockRects(felt);
+    const stepX = Math.max(14, Math.round(W0 / 18));
+    const stepY = Math.max(12, Math.round(H0 / 16));
+    let best = null;
+    for (let y = pad + h / 2; y <= H0 - pad - h / 2; y += stepY) {
+      for (let x = pad + w / 2; x <= W0 - pad - w / 2; x += stepX) {
+        const box = { l: x - w / 2, t: y - h / 2, r: x + w / 2, b: y + h / 2 };
+        let cover = 0;
+        for (let i = 0; i < blocks.length; i++) cover += rectOverlap(box, blocks[i]);
+        const dist = Math.abs(x - ax) * 0.5 + Math.abs(y - ay) * 0.5;
+        const score = cover * 14 + dist;
+        if (!best || score < best.score) best = { x, y, score, cover };
+      }
+    }
+    if (!best) return { x: W0 / 2, y: Math.min(H0 - pad - h / 2, pad + h / 2), cover: 0 };
+    return best;
+  }
+  /** 말풍선 한 개 띄우기 — 표의 안전한 빈 자리에(나·상대 모두), 2.8초 */
+  function showEmoteBubble(target, it, mine) {
+    if (!it) return;
+    const felt = $('#felt');
+    const layer = felt ? emoteLayer() : null;
+    const host = layer || target;
+    if (!host) return;
+    /* 자리에 뜬 이전 말풍선은 걸어내고 새로 띄운다 */
+    [...host.querySelectorAll(':scope > .em-bubble')].forEach((old) => { if (old.parentNode) old.parentNode.removeChild(old); });
     /* 사진 임티는 크게 뜨는 만큼 조금 더 오래 보여 준다 */
     const life = it.img ? 3600 : EMOTE_MS;
     const el = document.createElement('div');
-    el.className = 'em-bubble' + (mine ? ' mine' : '') + ' tone-' + (it.tone || 'gold') + (it.tier === 'secret' ? ' secret' : '') + (it.img ? ' photo' : '');
+    el.className = 'em-bubble' + (layer ? ' slot' : '') + (mine ? ' mine' : '') + ' tone-' + (it.tone || 'gold') + (it.tier === 'secret' ? ' secret' : '') + (it.img ? ' photo' : '');
     /* 사진 임티는 사진 안에 문구가 이미 들어 있어 글자를 겹쳐 쓰지 않는다 */
-    el.innerHTML = `${emoteFaceHTML(it, 'bub')}${it.img ? '' : `<b>${escapeHTML(it.text || '')}</b>`}<span class="em-nm">${escapeHTML(mine ? '나' : (target.dataset.nick || ''))}</span>`;
-    target.appendChild(el);
-    /* 말풍선이 표 밖으로 잘리지 않게 — 위/아래 중 넓은 쪽에 두고, 좌우는 안쪽으로 밀어 넣는다 */
-    if (felt) {
+    el.innerHTML = `${emoteFaceHTML(it, 'bub')}${it.img ? '' : `<b>${escapeHTML(it.text || '')}</b>`}<span class="em-nm">${escapeHTML(mine ? '나' : ((target && target.dataset.nick) || ''))}</span>`;
+    host.appendChild(el);
+    if (layer) {
+      const fr = felt.getBoundingClientRect();
+      const tr = target ? target.getBoundingClientRect() : null;
+      const w = el.offsetWidth || 96;
+      const h = el.offsetHeight || 60;
+      const ax = tr && tr.width ? tr.left - fr.left + tr.width / 2 : felt.clientWidth / 2;
+      const ay = tr && tr.height ? tr.top - fr.top + tr.height / 2 : felt.clientHeight / 2;
+      const slot = emoteSlot(felt, w, h, ax, ay);
+      el.style.setProperty('--ex', Math.round(slot.x) + 'px');
+      el.style.setProperty('--ey', Math.round(slot.y) + 'px');
+      /* 꼬리는 보낸 사람 자리 쪽을 가리킨다 */
+      const dx = clamp(ax - slot.x, -(w / 2 - 16), w / 2 - 16);
+      el.style.setProperty('--emax', Math.round(dx) + 'px');
+      el.classList.toggle('tail-up', ay < slot.y);
+      el.classList.toggle('tail-down', ay >= slot.y);
+    } else if (felt) {
+      /* 옛 방식(레이어가 없을 때) — 위/아래 중 넓은 쪽 */
       const sr = target.getBoundingClientRect();
       const fr = felt.getBoundingClientRect();
       const need = (el.offsetHeight || 90) + 14;
       const above = sr.top - fr.top;
       const belowRoom = fr.bottom - sr.bottom;
       el.classList.toggle('below', above < need && belowRoom > above);
-      const br = el.getBoundingClientRect();
-      let dx = 0;
-      if (br.left < fr.left + 6) dx = (fr.left + 6) - br.left;
-      else if (br.right > fr.right - 6) dx = (fr.right - 6) - br.right;
-      if (dx) el.style.setProperty('--emdx', Math.round(dx) + 'px');
     }
     setTimeout(() => { try { el.classList.add('out'); } catch (e) { /* ignore */ } }, life - 340);
     setTimeout(() => { if (el.parentNode) el.parentNode.removeChild(el); }, life + 60);
+    return el;
   }
   /** 좌석 찾기 — 내 자리(.mezone) · 상대 좌석(.seat) · 관전자(화면 아래) */
   function emoteTargetOf(sid) {
@@ -6452,7 +6740,7 @@
     const grid = $('#epGrid');
     if (!grid) return;
     const tabs = emoteTabList();
-    if (tabs.every((t) => t.k !== emoteTab)) emoteTab = 'basic';
+    if (tabs.every((t) => t.k !== emoteTab)) emoteTab = tabs.some((t) => t.k === 'fav') ? 'fav' : 'basic';
     const tabBox = $('#epTabs');
     if (tabBox) {
       const multi = tabs.length > 1;
@@ -6460,20 +6748,41 @@
       tabBox.innerHTML = multi ? tabs.map((t) => `<button type="button" data-emtab="${t.k}" class="${emoteTab === t.k ? 'on' : ''}">${t.ic} ${t.name}</button>`).join('') : '';
       tabBox.querySelectorAll('[data-emtab]').forEach((b) => { b.onclick = () => { emoteTab = b.dataset.emtab; renderEmotePal(); }; });
     }
-    const list = myEmotes().filter((e) => e.tier === emoteTab);
-    grid.innerHTML = list.length ? list.map((e) => `<button type="button" class="ep-item tone-${e.tone || 'gold'}${e.tier === 'secret' ? ' secret' : ''}" data-emote="${e.id}">
+    const list = emoteTab === 'fav'
+      ? favEmotes()
+      : myEmotes().filter((e) => e.tier === emoteTab);
+    grid.innerHTML = list.length ? list.map((e) => `<button type="button" class="ep-item${isFavEmote(e.id) ? ' fav' : ''} tone-${e.tone || 'gold'}${e.tier === 'secret' ? ' secret' : ''}" data-emote="${e.id}">
+        <span class="ep-fav" data-fav="${e.id}" role="button" tabindex="0" aria-label="${isFavEmote(e.id) ? '즐겨찾기 해제' : '즐겨찾기 추가'}">${isFavEmote(e.id) ? '★' : '☆'}</span>
+        ${newCosOfKind('em').indexOf(e.id) >= 0 ? '<em class="cos-new">NEW</em>' : ''}
         ${emoteFaceHTML(e)}
         <b>${escapeHTML(e.text || '')}</b>
       </button>`).join('')
-      : '<p class="ep-empty">쓸 수 있는 이모티콘이 없습니다</p>';
-    grid.querySelectorAll('[data-emote]').forEach((b) => {
-      b.onclick = () => { const r = sendEmote(b.dataset.emote); if (r.err) toast(r.err, true); };
-    });
+      : (emoteTab === 'fav'
+        ? '<p class="ep-empty">아직 즐겨찾기가 없습니다 — 이모티콘 오른쪽 위 ☆ 를 누르면 여기에 모입니다</p>'
+        : '<p class="ep-empty">쓸 수 있는 이모티콘이 없습니다</p>');
+    /* 별은 즐겨찾기 토글, 칸 본체는 발송 */
+    grid.onclick = (ev2) => {
+      const star = ev2.target.closest('[data-fav]');
+      if (star) {
+        ev2.preventDefault();
+        ev2.stopPropagation();
+        const r = toggleFavEmote(star.dataset.fav);
+        if (r.err) toast(r.err, true);
+        renderEmotePal();
+        return;
+      }
+      const cell = ev2.target.closest('[data-emote]');
+      if (!cell) return;
+      const r = sendEmote(cell.dataset.emote);
+      if (r.err) toast(r.err, true);
+    };
     const foot = $('#epFoot');
     if (foot) {
       const paidN = EMOTES.filter((e) => e.tier === 'paid').length;
       const ownedN = EMOTES.filter((e) => e.tier === 'paid' && cosOwned(e.id)).length;
-      foot.innerHTML = `<span class="ep-tip">${emoteTab === 'paid'
+      foot.innerHTML = `<span class="ep-tip">${emoteTab === 'fav'
+        ? `⭐ 즐겨찾기 <b>${favEmotes().length}</b>개 · ☆ 를 누르면 바로 담기고, 여기서 한 번에 보냅니다`
+        : emoteTab === 'paid'
         ? `상점 이모티콘 <b>${ownedN}</b>/${paidN} 보유 · <b>🛒 상점 › 이모티콘</b>에서 쩐으로 삽니다`
         : emoteTab === 'secret'
           ? `비밀 사진 임티 <b>${secretOwnedCount()}</b>/${secretUnlockedCount()} 구매 · 내 자리 위에 <b>크게</b> 떠서 방 안 모두에게 보입니다`
@@ -6486,13 +6795,17 @@
   function openEmotePal() {
     const box = $('#emotePal');
     if (!box) return;
-    emoteTab = 'basic';
+    /* a48b — 새로 얻은 이모티콘은 팔레트를 열면 본 것으로 친다 */
+    try { if (clearNewKind('em')) renderHomeCos(); } catch (e) { /* ignore */ }
+    emoteTab = favEmotes().length ? 'fav' : 'basic';
     renderEmotePal();
     box.hidden = false;
     box.classList.add('on');
   }
   function closeEmotePal() {
     const box = $('#emotePal');
+    const btn = $('#gEmote');
+    if (btn) btn.classList.remove('on');
     if (!box || box.hidden) return;
     box.classList.remove('on');
     box.hidden = true;
@@ -6517,6 +6830,10 @@
       const it = BACKDROPS.find((a) => a.id === id);
       if (!it || !cosUnlocked(it)) return;
       c.bd = id;
+    } else if (kind === 'nt') {
+      const it = NAMEPLATES.find((a) => a.id === id);
+      if (!it || !cosUnlocked(it)) return;
+      c.nt = id;
     }
     W.cos = c;
     saveWallet();
@@ -6579,7 +6896,92 @@
         { item: 'legend', w: 6, label: '👑 전설 꾸미기' },
       ],
     },
+    /* a48b — 카테고리 전용 상자 — 그 종류 1종 확정(등급 추첨) · 중복은 보석 환급 */
+    {
+      id: 'framebox', ic: '🖼️', name: '테두리 전용 상자', lv: '테두리 확정', tone: 'silver', price: 800000, cat: 'fr',
+      head: '🖼️ 테두리 1종 확정 · 등급별 추첨',
+      drops: [
+        { rarity: 'common', w: 48, label: '⚪ 일반 테두리 1종' },
+        { rarity: 'advanced', w: 30, label: '🟢 고급 테두리 1종' },
+        { rarity: 'rare', w: 16, label: '🟣 희귀 테두리 1종' },
+        { rarity: 'legend', w: 6, label: '🟡 전설 테두리 1종' },
+      ],
+    },
+    {
+      id: 'emotebox', ic: '😀', name: '이모티콘 전용 상자', lv: '임티 확정', tone: 'bronze', price: 600000, cat: 'em',
+      head: '😀 상점 이모티콘 1종 확정 · 등급별 추첨',
+      drops: [
+        { rarity: 'common', w: 44, label: '⚪ 일반 이모티콘 1종' },
+        { rarity: 'advanced', w: 32, label: '🟢 고급 이모티콘 1종' },
+        { rarity: 'rare', w: 18, label: '🟣 희귀 이모티콘 1종' },
+        { rarity: 'legend', w: 6, label: '🟡 전설 이모티콘 1종' },
+      ],
+    },
+    {
+      id: 'platebox', ic: '🏷️', name: '이름표 전용 상자', lv: '이름표 확정', tone: 'bronze', price: 500000, cat: 'nt',
+      head: '🏷️ 이름표 1종 확정 · 등급별 추첨',
+      drops: [
+        { rarity: 'common', w: 46, label: '⚪ 일반 이름표 1종' },
+        { rarity: 'advanced', w: 32, label: '🟢 고급 이름표 1종' },
+        { rarity: 'rare', w: 16, label: '🟣 희귀 이름표 1종' },
+        { rarity: 'legend', w: 6, label: '🟡 전설 이름표 1종' },
+      ],
+    },
+    {
+      id: 'backbox', ic: '🌌', name: '배경 전용 상자', lv: '배경 확정', tone: 'silver', price: 1000000, cat: 'bd',
+      head: '🌌 테이블 배경 1종 확정 · 등급별 추첨',
+      drops: [
+        { rarity: 'common', w: 46, label: '⚪ 일반 배경 1종' },
+        { rarity: 'advanced', w: 30, label: '🟢 고급 배경 1종' },
+        { rarity: 'rare', w: 18, label: '🟣 희귀 배경 1종' },
+        { rarity: 'legend', w: 6, label: '🟡 전설 배경 1종' },
+      ],
+    },
+    /* 🤫 비밀 임티 전용 상자 — 시크릿 코드를 넣은 계정에만 보인다 */
+    {
+      id: 'secretbox', ic: '🤫', name: '비밀 임티 전용 상자', lv: '비밀 임티 확정', tone: 'gold', price: 30000000, cat: 'em', secret: true,
+      head: '🤫 비밀 사진 이모티콘 1종 확정 · 미보유 우선',
+      drops: [
+        { rarity: 'common', w: 40, label: '⚪ 비밀 임티 1종' },
+        { rarity: 'advanced', w: 30, label: '🟢 비밀 임티 1종(상위)' },
+        { rarity: 'rare', w: 20, label: '🟣 비밀 임티 1종(희귀)' },
+        { rarity: 'legend', w: 10, label: '🟡 비밀 임티 1종(최고가)' },
+      ],
+    },
   ];
+  /** 지금 보이는 상자 — 🤫 비밀 상자는 시크릿 코드로 해금한 계정에만 */
+  function visibleGachas() {
+    return GACHAS.filter((b) => !b.secret || secretUnlockedCount() > 0);
+  }
+  /** 카테고리 상자 풀 — 그 종류의 살 수 있는 꾸미기(챕터·출석·기본·관리자 제외) */
+  function catItemRarity(it) {
+    if (!it) return 'common';
+    if (it.rarity) return it.rarity;
+    const v = Math.max(Number(it.price) || 0, (Number(it.gem) || 0) * 10000);
+    if (v >= 10000000) return 'legend';
+    if (v >= 3000000) return 'rare';
+    if (v >= 500000) return 'advanced';
+    return 'common';
+  }
+  function secretRarityOf(it) {
+    const v = Number(it && it.price) || 0;
+    if (v >= 300000000) return 'legend';
+    if (v >= 200000000) return 'rare';
+    if (v >= 100000000) return 'advanced';
+    return 'common';
+  }
+  function catPool(box) {
+    if (!box || !box.cat) return BOX_ITEM_POOL;
+    const shell = (kind, list, rar) => list
+      .filter((it) => it && it.id && !it.admin && !it.ch && !it.attend && !it.free && (it.price || it.gem || it.gacha))
+      .map((it) => ({ kind, id: it.id, name: it.name || it.text || it.id, e: it.e || '', rarity: rar ? rar(it) : (it.rarity || catItemRarity(it)) }));
+    if (box.id === 'secretbox') return shell('em', EMOTES.filter((e) => e.tier === 'secret'), secretRarityOf);
+    if (box.cat === 'fr') return shell('fr', FRAMES);
+    if (box.cat === 'nt') return shell('nt', NAMEPLATES);
+    if (box.cat === 'bd') return shell('bd', BACKDROPS);
+    if (box.cat === 'em') return shell('em', EMOTES.filter((e) => e.tier === 'paid' && !e.secret && !e.box));
+    return BOX_ITEM_POOL;
+  }
   /** 상자에서 나오는 꾸미기 — 네 종류(테두리·칭호·배경·이모티콘)의 상자 한정 상품 */
   const BOX_ITEM_POOL = (() => {
     const out = [];
@@ -6624,6 +7026,23 @@
     let r = Math.random() * total;
     let pick = box.drops[box.drops.length - 1];
     for (const d of box.drops) { if (r < d.w) { pick = d; break; } r -= d.w; }
+    /* a48b — 카테고리 전용 상자: 그 등급의 그 종류 꾸미기 1종 확정 */
+    if (box.cat) {
+      const pool = catPool(box);
+      const same = pool.filter((it) => it.rarity === pick.rarity);
+      const unownedSame = same.filter((it) => !cosOwned(it.id));
+      const unownedAll = pool.filter((it) => !cosOwned(it.id));
+      /* 뽑힌 등급에 아직 없는 것이 없으면 → 다른 등급의 미보유 → 그래도 없으면 그 등급 그대로 */
+      let list = unownedSame.length ? unownedSame : (unownedAll.length ? unownedAll : same);
+      if (!list.length) list = pool;
+      if (!list.length) {
+        const n = randInt(20, 60);
+        return { kind: 'gems', gems: n, gainGems: 0, rarity: 'advanced', jack: false, box: box.id };
+      }
+      const pickIt = list[Math.floor(Math.random() * list.length)];
+      const dupC = cosOwned(pickIt.id);
+      return { kind: 'item', item: pickIt, rarity: pickIt.rarity, dup: dupC, refund: dupC ? ((RARITY[pickIt.rarity] || RARITY.common).refund) : 0, gainGems: 0, box: box.id };
+    }
     if (pick.gems) {
       const n = randInt(pick.gems[0], pick.gems[1]);
       return { kind: 'gems', gems: n, gainGems: 0, rarity: pick.jack ? (pick.rarity || gemRarityOf(n)) : gemRarityOf(n), jack: !!pick.jack, box: box.id };
@@ -6640,18 +7059,31 @@
     if (res.dup) { res.gainGems = payGems(res.refund); return res; }
     if (!Array.isArray(W.cosOwned)) W.cosOwned = [];
     W.cosOwned.push(res.item.id);
+    try { markNewCos(res.item.id); } catch (e) { /* ignore */ }
     return res;
   }
-  /** 뽑기 실행 — 쩐을 내고 결과를 지갑에 넣은 뒤 연출을 띄운다 */
-  function runGacha(boxId, count) {
+  /** 뽑기 실행 — 쩐을 내고 결과를 지갑에 넣은 뒤 연출을 띄운다
+     a48 — opts.free 면 무료 쿨타임을 쓰고 쩐을 받지 않는다 */
+  function runGacha(boxId, count, opts) {
     const box = GACHAS.find((b) => b.id === boxId);
     if (!box) return { err: '없는 상자입니다' };
+    if (box.secret && secretUnlockedCount() <= 0) return { err: '없는 상자입니다' };
     if (shopLockedNow()) return { err: '지금은 상점이 잠겨 있습니다 — 운영자 공지를 확인해 주세요' };
-    const n = Number(count) === 5 ? 5 : 1;
-    const unit = gachaPrice(box);
-    const total = unit * n;
-    const pay = payCosPrice(total);
-    if (pay.err) return pay;
+    const free = !!(opts && opts.free) && !!BOX_FREE[box.id];
+    let n = Number(count) === 5 ? 5 : 1;
+    let total = 0;
+    let pay = { total: 0, fromHand: 0, fromBank: 0 };
+    if (free) {
+      if (!boxFreeReady(box)) return { err: `아직 무료 시간이 아닙니다 — ${fmtCoolLeft(boxFreeLeft(box))} 후에 무료로 열 수 있습니다` };
+      n = 1;
+      if (!W.bx || typeof W.bx !== 'object') W.bx = {};
+      W.bx[box.id] = Date.now();
+    } else {
+      const unit = gachaPrice(box);
+      total = unit * n;
+      pay = payCosPrice(total);
+      if (pay.err) return pay;
+    }
     const rolls = [];
     for (let i = 0; i < n; i++) rolls.push(applyRoll(rollBox(box)));
     if (!W.gachaAt || typeof W.gachaAt !== 'object') W.gachaAt = {};
@@ -6662,7 +7094,7 @@
     const best = bestRarityOf(rolls);
     GZ.last = {
       box: box.id, boxName: box.name, count: n, at: Date.now(), best,
-      gained, items, paid: total,
+      gained, items, paid: total, free,
       rolls: rolls.map((r) => ({
         kind: r.kind, rarity: r.rarity, gems: r.gems || 0, gainGems: r.gainGems || 0,
         dup: !!r.dup, refund: r.refund || 0,
@@ -6674,8 +7106,8 @@
     renderHome();
     if ($('#modalGacha') && !$('#modalGacha').hidden) renderGacha();
     publishLb(true);
-    openGachaFx(box, rolls, { paid: total, fromHand: pay.fromHand, fromBank: pay.fromBank });
-    return { ok: true, box: box.id, count: n, paid: total, gems: gemsVal(), chips: W.chips, best, rolls: rolls.map((r) => ({ kind: r.kind, rarity: r.rarity, gems: r.gems || 0, gainGems: r.gainGems || 0, dup: !!r.dup, name: r.kind === 'item' ? r.item.name : `보석 ${r.gems}개` })) };
+    openGachaFx(box, rolls, { paid: total, fromHand: pay.fromHand, fromBank: pay.fromBank, free });
+    return { ok: true, box: box.id, count: n, paid: total, free, gems: gemsVal(), chips: W.chips, best, rolls: rolls.map((r) => ({ kind: r.kind, rarity: r.rarity, gems: r.gems || 0, gainGems: r.gainGems || 0, dup: !!r.dup, name: r.kind === 'item' ? r.item.name : `보석 ${r.gems}개` })) };
   }
 
   /* ---- 오픈 연출 ---- */
@@ -6765,7 +7197,7 @@
       const bits = [];
       if (gained) bits.push(`💎 +${fmt(gained)}`);
       if (items) bits.push(`꾸미기 ${items}개`);
-      sum.innerHTML = `${GZ.box.name} ${GZ.rolls.length > 1 ? GZ.rolls.length + '연차' : '1회'} · ${bits.join(' · ') || '보상 없음'}<em>보유 💎 <b data-gemval>${fmt(gemsVal())}</b></em>`;
+      sum.innerHTML = `${GZ.box.name} ${GZ.rolls.length > 1 ? GZ.rolls.length + '연차' : '1회'}${GZ.free ? ' · 🎁 무료!' : ''} · ${bits.join(' · ') || '보상 없음'}<em>보유 💎 <b data-gemval>${fmt(gemsVal())}</b></em>`;
       sum.hidden = false;
     }
     const skip = $('#gfxSkip');
@@ -6779,7 +7211,7 @@
     gzClearTimers();
     GZ = {
       on: true, timers: [], box, rolls, best: bestRarityOf(rolls), done: false,
-      last: GZ.last,
+      last: GZ.last, free: !!(payInfo && payInfo.free),
     };
     root.hidden = false;
     root.className = 'gfx open gz-' + box.tone + ' fx-common';
@@ -6820,8 +7252,9 @@
       const txt = pct >= 10 ? pct.toFixed(0) : pct >= 1 ? pct.toFixed(1) : pct.toFixed(2);
       return `<li class="${d.jack ? 'jack' : ''}"><span>${d.label}</span><b>${txt}%</b></li>`;
     }).join('');
+    const srcPool = catPool(box);
     const pool = RARITY_ORDER.map((r) => {
-      const items = BOX_ITEM_POOL.filter((it) => it.rarity === r);
+      const items = srcPool.filter((it) => it.rarity === r);
       if (!items.length) return '';
       return `<p class="gzo-rar rar-${r}"><em>${RARITY[r].ic} ${RARITY[r].name}</em><span>${items.map((it) => escapeHTML(it.name)).join(' · ')}</span><i>중복 💎${RARITY[r].refund}</i></p>`;
     }).join('');
@@ -6841,6 +7274,17 @@
     const can1 = have >= unit;
     const can5 = have >= five;
     const open = !!GZ_ODDS[box.id];
+    const freeLeft = boxFreeLeft(box);
+    const freeOn = !!BOX_FREE[box.id] && freeLeft <= 0;
+    const freeBlock = !BOX_FREE[box.id] ? '' : freeOn
+      ? `<div class="gz-free on">
+          <button class="btn primary sm gz-freebtn" type="button" data-gzfree="${box.id}">🎁 무료 열기!</button>
+          <span class="gz-freetxt">${BOX_FREE_LABEL[box.id] || ''} 1회 무료 · 쩐을 받지 않습니다</span>
+        </div>`
+      : `<div class="gz-free">
+          <span class="gz-freetxt" data-freebox="${box.id}">${fmtCoolLeft(freeLeft)} 후 무료</span>
+          <span class="gz-freecool">⏳ ${BOX_FREE_LABEL[box.id] || ''} 1회 무료</span>
+        </div>`;
     return `<section class="gzcard ${box.tone}">
       <div class="gz-top">
         <span class="gz-ic">${box.ic}</span>
@@ -6851,6 +7295,7 @@
         ${off ? `<s>${fmt(box.price)}</s><em class="cos-off">${off}% OFF</em>` : ''}
         <i>5연차 ${fmt(five)}쩐</i>
       </div>
+      ${freeBlock}
       <div class="gz-btns">
         <button class="btn primary sm" type="button" data-gz="1" data-box="${box.id}" ${can1 ? '' : 'disabled'}>1회 뽑기</button>
         <button class="btn ghost sm" type="button" data-gz="5" data-box="${box.id}" ${can5 ? '' : 'disabled'}>5연차</button>
@@ -6882,7 +7327,9 @@
         <span>통장 <b>${fmt(bankVal())}</b></span>
       </div>
       <p class="gz-lead">상자를 열면 <b>💎 보석</b>과 <b>🎁 상자 한정 꾸미기</b>가 나옵니다. 같은 꾸미기가 또 나오면 등급에 따라 <b>💎 보석으로 환급</b>됩니다.</p>
-      ${GACHAS.map(gachaBoxHTML).join('')}
+      <p class="gz-free-lead">🎁 <b>무료 열기</b> — 일반 상자 3시간 · 고급 상자 하루 · 전설 상자 5일마다 쩐 없이 1회!<br>
+        🎯 <b>전용 상자</b> — 테두리 · 이모티콘 · 이름표 · 배경은 그 종류 1종이 확정으로 나옵니다.</p>
+      ${visibleGachas().map(gachaBoxHTML).join('')}
       ${gachaLastHTML()}
       <p class="cos-hint">상자 값은 손에 든 쩐 → 통장 순서로 빠져나갑니다. 뽑기 지출은 <b>오늘 손익</b>에서 소비로 따로 빼서 순위 퍼센트가 왜곡되지 않습니다. 보석은 🛒 상점에서 씁니다.</p>
       <div class="rowbtns">
@@ -6892,6 +7339,12 @@
     body.querySelectorAll('[data-gz]').forEach((b) => {
       b.onclick = () => {
         const r = runGacha(b.dataset.box, Number(b.dataset.gz));
+        if (r.err) toast(r.err, true);
+      };
+    });
+    body.querySelectorAll('[data-gzfree]').forEach((b) => {
+      b.onclick = () => {
+        const r = runGacha(b.dataset.gzfree, 1, { free: true });
         if (r.err) toast(r.err, true);
       };
     });
@@ -6911,6 +7364,330 @@
     if (!W.muted) { try { sfx.tick(); } catch (e) { /* ignore */ } }
   }
 
+  /* =========================================================
+     a48 — 📅 7일 출석 · ⚡ 오늘의 특가 · 🎁 무료 상자 쿨타임
+     ---------------------------------------------------------
+     · 출석은 한국 시간(Asia/Seoul) 날짜 기준 1일 1회 — 7일을 다 채우면 다음 날 1일차로 돌아간다
+     · 7일째 보상은 출석 한정 「출석왕 이름표」(이미 있으면 💎 보석으로 대신 준다)
+     · 특가는 보유하지 않은 상점 상품 중에서 날짜로 정해지고, 그날은 어디서 사도 특가로 결제된다
+     · 무료 상자는 일반 3시간 · 고급 24시간 · 전설 5일마다 1회 — 쩐을 받지 않는다
+     ========================================================= */
+  /** 한국 시간 오늘 날짜 — 'YYYY-MM-DD' */
+  function dayKeyKST() {
+    try {
+      return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+    } catch (e) { return dayKey(); }
+  }
+
+  /* ---- 📅 출석 ---- */
+  const ATT_DAYS = [
+    { chips: 50000, gems: 3 },
+    { chips: 70000, gems: 5 },
+    { chips: 100000, gems: 7 },
+    { chips: 150000, gems: 9 },
+    { chips: 220000, gems: 12 },
+    { chips: 300000, gems: 15 },
+    { chips: 1000000, gems: 60, cos: 'nt-attend' },
+  ];
+  function attInfo() {
+    const a = normAtt(W.att);
+    const today = dayKeyKST();
+    const claimedToday = a.last === today;
+    const nextDay = a.day >= 7 ? 1 : a.day + 1;
+    return { day: a.day, last: a.last, cyc: a.cyc, today, claimedToday, nextDay, can: !claimedToday };
+  }
+  function attClaim() {
+    const info = attInfo();
+    if (info.claimedToday) return { err: '오늘은 이미 받았습니다 — 내일 다시 출석할 수 있습니다', already: true, day: info.nextDay };
+    const d = info.nextDay;
+    const rew = ATT_DAYS[clamp(d, 1, ATT_DAYS.length) - 1];
+    const a = normAtt(W.att);
+    if (a.day >= 7) { a.day = 0; a.cyc = Math.max(1, a.cyc) + 1; }
+    const chips = payRewardChips(rew.chips);
+    const gems = payGems(rew.gems);
+    let cosGiven = '';
+    let gemSub = 0;
+    if (rew.cos) {
+      const it = NAMEPLATES.find((x) => x.id === rew.cos);
+      if (it && !cosOwned(it.id)) {
+        if (!Array.isArray(W.cosOwned)) W.cosOwned = [];
+        W.cosOwned.push(it.id);
+        cosGiven = it.name;
+        try { markNewCos(it.id); } catch (e) { /* ignore */ }
+      } else if (it) {
+        gemSub = 50;
+        payGems(gemSub);
+      }
+    }
+    a.day = d;
+    a.last = info.today;
+    W.att = a;
+    saveWallet();
+    if (!W.muted) { try { sfx.chips(); setTimeout(() => { try { sfx.gem(); } catch (e) { /* ignore */ } }, 150); if (d === 7) setTimeout(() => { try { sfx.cheer(); } catch (e) { /* ignore */ } }, 320); } catch (e) { /* ignore */ } }
+    toast(`${d}일차 출석 · +${rewardText(chips, gems + gemSub)}${cosGiven ? ` · 🏷️ ${cosGiven} 획득!` : ''}`);
+    renderAttend();
+    renderHome();
+    publishLb(true);
+    try { announceAchievements(); } catch (e) { /* ignore */ }
+    return { ok: true, day: d, chips, gems: gems + gemSub, cos: cosGiven, att: attInfo() };
+  }
+  function attendHTML() {
+    const info = attInfo();
+    const cells = ATT_DAYS.map((r, i) => {
+      const d = i + 1;
+      const done = info.day >= d;
+      const now = !info.claimedToday && d === info.nextDay;
+      const cosIt = r.cos ? NAMEPLATES.find((x) => x.id === r.cos) : null;
+      const own = cosIt ? cosOwned(cosIt.id) : false;
+      return `<div class="att-day${done ? ' done' : ''}${now ? ' now' : ''}${d === 7 ? ' final' : ''}" data-day="${d}">
+        <span class="ad-top"><b>${d}일</b>${done ? '<i class="ad-check">✔</i>' : now ? '<i class="ad-now">오늘</i>' : ''}</span>
+        <span class="ad-rew"><em>🪙</em>${fmtShort(r.chips)}<i>쩐</i></span>
+        <span class="ad-rew gem"><em>💎</em>${r.gems}</span>
+        ${cosIt ? `<span class="ad-cos"><b class="${own ? 'nm-plate nt-' + cosIt.id : ''}">${escapeHTML(cosIt.name)}</b><i>${own ? '보유' : '출석 한정'}</i></span>` : ''}
+      </div>`;
+    }).join('');
+    const nextRew = ATT_DAYS[info.nextDay - 1] || ATT_DAYS[0];
+    return `
+      <div class="att-hero">
+        <b>${info.day >= 7 ? '한 바퀴 완주' : info.day <= 0 ? '아직 0일 — 지금 시작!' : `${info.day}일 / 7일`}</b>
+        <span>${info.claimedToday ? '오늘 출석 완료 — 내일 다시 오세요' : `${info.nextDay}일차 보상이 준비되었습니다`}</span>
+        <div class="att-bar"><i style="width:${Math.round((info.day / 7) * 100)}%"></i></div>
+      </div>
+      <div class="att-grid">${cells}</div>
+      <p class="cos-hint">한국 시간 <b>${info.today}</b> 기준 · 하루에 한 번, 7일을 다 채우면 <b>다음 날 다시 1일차</b>로 돌아갑니다.
+        7일째에는 큰 쩐·보석과 함께 <b>출석왕 이름표</b>를 받습니다(이미 있으면 💎 50개로 대신 지급).
+        하루를 놓쳐도 진행은 이어집니다.</p>
+      <div class="att-claimrow">
+        <button class="btn primary big att-claimbtn" type="button" id="attClaimBtn" ${info.claimedToday ? 'disabled' : ''}>${info.claimedToday ? '오늘 출석 완료 · 내일 다시' : `${info.nextDay}일차 출석하기 · +${rewardText(nextRew.chips, nextRew.gems)}`}</button>
+      </div>
+      <p class="cos-hint">출석 보상 쩐은 오늘·전체 순위 기준금에도 함께 반영되고, 보석은 꾸미기 전용 재화입니다.</p>`;
+  }
+  function renderAttend() {
+    const body = $('#attendBody');
+    if (!body) return;
+    const sub = $('#attSub');
+    const info = attInfo();
+    if (sub) sub.textContent = info.claimedToday ? '오늘 완료' : `${info.nextDay}일차 도전`;
+    body.innerHTML = attendHTML();
+    const b = $('#attClaimBtn');
+    if (b) b.onclick = () => { const r = attClaim(); if (r.err) toast(r.err, true); };
+  }
+  function openAttend() { renderAttend(); openModal('modalAttend'); }
+  function renderAttBadge() {
+    const dot = $('#attDot');
+    const info = attInfo();
+    if (dot) dot.hidden = info.claimedToday;
+    const btn = $('#btnAttend');
+    if (btn) {
+      btn.classList.toggle('has-claim', !info.claimedToday);
+      btn.title = info.claimedToday ? '오늘 출석 완료 — 내일 다시' : `${info.nextDay}일차 출석 보상이 준비되었습니다`;
+    }
+  }
+
+  /* ---- ⚡ 오늘의 특가 ---- */
+  function hashNum(s) {
+    let h = 2166136261;
+    const t = String(s || '');
+    for (let i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 16777619); }
+    return h >>> 0;
+  }
+  function mulberry(seed) {
+    let s = seed >>> 0;
+    return () => {
+      s = (s + 0x6D2B79F5) >>> 0;
+      let t = Math.imul(s ^ (s >>> 15), 1 | s);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  /** 특가 후보 — 보유하지 않은 상점 상품(쩐·💎 모두) */
+  function dealPool() {
+    const out = [];
+    ['bd', 'fr', 'ti', 'nt', 'av'].forEach((k) => {
+      (COS_LISTS[k] || []).forEach((it) => {
+        if (!it || !it.id || it.admin || it.gacha || it.attend || it.ch) return;
+        if (cosOwned(it.id)) return;
+        const chip = listPriceOf(it);
+        const gem = gemPriceOf(it);
+        if (!chip && !gem) return;
+        out.push({ kind: k, id: it.id, name: it.name || it.id, chip, gem });
+      });
+    });
+    EMOTES.filter((e) => e.tier === 'paid' && !e.box && !e.secret).forEach((it) => {
+      if (cosOwned(it.id) || it.secret) return;
+      const chip = listPriceOf(it);
+      const gem = gemPriceOf(it);
+      if (!chip && !gem) return;
+      out.push({ kind: 'em', id: it.id, name: it.text || it.id, chip, gem });
+    });
+    return out.sort((a, b) => (a.kind + ':' + a.id).localeCompare(b.kind + ':' + b.id));
+  }
+  /** 오늘의 특가 3종 — 같은 날에는 새로고침해도 같은 상품·같은 할인율 */
+  function buildDeals(key) {
+    const pool = dealPool();
+    const rnd = mulberry(hashNum('deal:' + key));
+    /* 값대별로 하나씩 — 싼 상품·중간·프리미엄이 고루 섞이게 */
+    const val = (x) => Math.max(Number(x.chip) || 0, (Number(x.gem) || 0) * 10000);
+    const tiers = [
+      pool.filter((x) => val(x) <= 300000),
+      pool.filter((x) => val(x) > 300000 && val(x) <= 3000000),
+      pool.filter((x) => val(x) > 3000000),
+    ];
+    const items = [];
+    const offOne = () => clamp(15 + 5 * Math.floor(rnd() * 9), 15, 55);
+    tiers.forEach((t) => {
+      if (!t.length || items.length >= 3) return;
+      const pick = t[Math.floor(rnd() * t.length)];
+      items.push({ kind: pick.kind, id: pick.id, off: offOne() });
+    });
+    if (items.length < 3) {
+      const rest = pool.filter((x) => !items.some((i) => i.kind === x.kind && i.id === x.id));
+      while (items.length < 3 && rest.length) {
+        const pick = rest.splice(Math.floor(rnd() * rest.length), 1)[0];
+        items.push({ kind: pick.kind, id: pick.id, off: offOne() });
+      }
+    }
+    W.deal = { d: key, items };
+    return items;
+  }
+  function todayDeals() {
+    const key = dayKeyKST();
+    if (!W.deal || W.deal.d !== key || !Array.isArray(W.deal.items) || !W.deal.items.length) {
+      buildDeals(key);
+      try { saveWallet(); } catch (e) { /* ignore */ }
+    }
+    return (W.deal.items || []).filter((x) => x && cosItemOf(x.kind, x.id) && !cosOwned(x.id));
+  }
+  /** 이 상품의 오늘 특가 할인율(%) — 특가가 아니면 0 */
+  function dealOffOf(it) {
+    if (!it || !it.id) return 0;
+    const mine = todayDeals().find((x) => x.id === it.id);
+    return mine ? mine.off : 0;
+  }
+  /** 오늘의 특가 상품 하나 — { kind, id, off, item, price, list, gemNow, gemList } */
+  function dealEntry(kind, id, off) {
+    const it = cosItemOf(kind, id);
+    if (!it) return null;
+    const list = listPriceOf(it);
+    const gemList = gemPriceOf(it);
+    return {
+      kind, id, off, item: it, name: it.name || it.text || id, list, gemList,
+      price: shopPriceOf(it), gemNow: shopGemPriceOf(it),
+    };
+  }
+  let dealIdx = 0;
+  function renderDeal() {
+    const btn = $('#homeDeal');
+    if (!btn) return;
+    const list = todayDeals();
+    if (!list.length) { btn.hidden = true; return; }
+    dealIdx = dealIdx % list.length;
+    const cur = list[dealIdx];
+    const e = dealEntry(cur.kind, cur.id, cur.off);
+    if (!e) { btn.hidden = true; return; }
+    const nameEl = $('#dealName');
+    const priceEl = $('#dealPrice');
+    const offEl = $('#dealOff');
+    const kindTxt = COS_KIND_LABEL[cur.kind] || '꾸미기';
+    if (nameEl) nameEl.textContent = `${e.name}`;
+    if (offEl) offEl.textContent = `${cur.off}% OFF`;
+    if (priceEl) {
+      priceEl.innerHTML = e.gemNow > 0
+        ? `원가 💎${fmtShort(e.gemList)} → 💎${fmtShort(e.gemNow)} · ${kindTxt}`
+        : `원가 ${fmtShort(e.list)}쩐 → ${fmtShort(e.price)}쩐 · ${kindTxt}`;
+    }
+    btn.hidden = false;
+    btn.dataset.deal = `${cur.kind}:${cur.id}`;
+  }
+  function openShopDeal() {
+    SHOP_TAB = 'deal';
+    SHOP_SELL = null;
+    COS_BUY = null;
+    renderShop();
+    openModal('modalShop');
+    const body = $('#shopBody');
+    const el = body ? body.querySelector('#shopSecDeal') : null;
+    if (el) { try { el.scrollIntoView({ block: 'start', behavior: 'smooth' }); } catch (e) { /* ignore */ } }
+  }
+  /** 상점 「⚡ 특가」 탭 내용 */
+  function dealShopHTML() {
+    const list = todayDeals();
+    if (!list.length) {
+      return `<div class="cos-sec" id="shopSecDeal">
+        <h3>⚡ 오늘의 특가 <span>${dayKeyKST()}</span></h3>
+        <p class="cos-hint">지금은 특가로 풀 상품이 없습니다 — 이미 다 가지고 있거나, 오늘 특가가 준비 중입니다. 내일 다시 확인해 주세요.</p>
+      </div>`;
+    }
+    const cells = list.map((d) => {
+      const e = dealEntry(d.kind, d.id, d.off);
+      if (!e) return '';
+      return shopCellHTML(d.kind, e.item, shopInnerHTML(d.kind, e.item), e);
+    }).join('');
+    const ends = '오늘 24:00(한국 시간)까지';
+    return `<div class="cos-sec deal-sec" id="shopSecDeal">
+      <h3>⚡ 오늘의 특가 <span>${dayKeyKST()} · ${ends}</span><em class="cos-sale">최대 55% OFF</em></h3>
+      <div class="deal-strip">${list.map((d) => { const dd = dealEntry(d.kind, d.id, d.off); return `<span class="deal-pill">⚡ ${escapeHTML(dd ? dd.name : '')}<b>${d.off}%</b></span>`; }).join('')}</div>
+      <div class="cos-grid bd-grid">${cells}</div>
+      <p class="cos-hint">특가는 <b>오늘 하루만</b> 이 가격입니다. 상품을 사면 그 특가는 목록에서 빠지고, 다음 상품이 올라옵니다.
+        관리자 할인·개별 지정가가 걸려 있으면 <b>더 싼 쪽</b>으로 계산됩니다. 특가는 다른 탭에서 사도 똑같이 적용됩니다.</p>
+    </div>`;
+  }
+  /** 상품 그림 — 상점·특가 카드 공통 */
+  function shopInnerHTML(kind, it) {
+    const cur = cosOf();
+    const info = cosInfo(Object.assign({}, cur, { admin: adminActive() }));
+    if (kind === 'av') return `<span class="cos-av ${it.id === cur.av ? info.frameCls : ''}">${it.e}</span>`;
+    if (kind === 'fr') return `<span class="cos-av ${it.id}">${info.emoji}</span>`;
+    if (kind === 'ti') return `<span class="cos-av">🏷️</span>`;
+    if (kind === 'nt') return `<span class="cos-av nt-prev"><b class="nm-plate nt-${it.id}">닉네임</b></span>`;
+    if (kind === 'em') return emoteFaceHTML(it, 'shop');
+    return `<span class="cos-bd-prev bd-surface ${it.id === 'b0' ? 'b0' : 'bd-' + it.id}"></span>`;
+  }
+
+  /* ---- 🎁 무료 상자 쿨타임 ---- */
+  const BOX_FREE = { bronze: 3 * 3600 * 1000, silver: 24 * 3600 * 1000, legend: 5 * 24 * 3600 * 1000 };
+  const BOX_FREE_LABEL = { bronze: '3시간마다', silver: '하루마다', legend: '5일마다' };
+  function boxIdOf(box) { return typeof box === 'string' ? box : (box && box.id) || ''; }
+  function boxFreeAt(box) { return Math.max(0, Math.round(Number((W.bx || {})[boxIdOf(box)]) || 0)); }
+  function boxFreeLeft(box) {
+    const id = boxIdOf(box);
+    const cool = BOX_FREE[id] || 0;
+    const at = boxFreeAt(id);
+    if (!at) return 0;
+    return Math.max(0, at + cool - Date.now());
+  }
+  function boxFreeReady(box) { return boxFreeLeft(box) <= 0; }
+  function fmtCoolLeft(ms) {
+    const s = Math.max(0, Math.ceil(ms / 1000));
+    const d = Math.floor(s / 86400);
+    const h = Math.floor((s % 86400) / 3600);
+    const m = Math.floor((s % 3600) / 60);
+    if (d > 0) return `${d}일 ${h}시간`;
+    if (h > 0) return `${h}시간 ${m}분`;
+    return `${Math.max(1, m)}분`;
+  }
+  function anyFreeBoxReady() { return GACHAS.some((b) => BOX_FREE[b.id] && boxFreeReady(b)); }
+  function renderFreeBoxBadges() {
+    const ready = anyFreeBoxReady();
+    const badge = $('#shopFreeBadge');
+    if (badge) badge.hidden = !ready;
+    const card = $('#btnShop');
+    if (card) card.classList.toggle('has-free', ready);
+  }
+  /** 1초마다 남은 시간을 다시 적는다 — 0이 되면 버튼이 「무료 열기」로 바뀐다 */
+  function tickFreeBoxes() {
+    const gachaOpen = !!($('#modalGacha') && !$('#modalGacha').hidden);
+    let flipped = false;
+    document.querySelectorAll('[data-freebox]').forEach((el) => {
+      const id = el.dataset.freebox;
+      const left = boxFreeLeft(id);
+      if (left <= 0) { flipped = true; return; }
+      el.textContent = `${fmtCoolLeft(left)} 후 무료`;
+    });
+    if (flipped && gachaOpen) { renderGacha(); return; }
+    if (flipped) renderFreeBoxBadges();
+  }
+
   /* ---- 홈에 꾸미기·랭킹·실시간·보스·업적 반영 ---- */
   /** 배경 테마를 요소에 입힌다 — b0(기본)이면 클래스를 모두 뗌다 */
   function setBackdrop(el, id) {
@@ -6925,6 +7702,8 @@
     const info = cosInfo(Object.assign(cosOf(), { admin: adminActive() }));
     const av = $('#homeAv');
     if (av) { av.className = 'pm-av ' + info.frameCls; av.textContent = info.emoji; }
+    const nk = $('#homeNick');
+    if (nk) nk.className = info.plateCls || '';
     const ti = $('#homeTitle');
     if (ti) {
       ti.textContent = info.title || '';
@@ -6935,6 +7714,13 @@
     }
     const bd = $('#homeAdminBadge');
     if (bd) bd.hidden = !adminActive();
+    /* a48b — 새로 얻은 꾸미기가 있으면 프로필(꾸미기) 버튼에 빨간 NEW */
+    const pn = $('#profileNew');
+    if (pn) {
+      const n = newCosCount();
+      pn.hidden = n <= 0;
+      pn.textContent = n > 1 ? `NEW ${n}` : 'NEW';
+    }
     const me = $('#btnProfile');
     if (me) me.classList.toggle('is-admin', adminActive());
     /* a43 — 고른 배경을 홈 전체와 프로필 카드에 입힌다 */
@@ -9929,7 +10715,7 @@
       const pAdm = !!p.isAdmin || adminOfNick(p.nick);
       cards.push(`<div class="waitseat ${isRoomHost ? 'host' : ''}${isMe ? ' me' : ''}" data-pid="${p.id}">
         <div class="ws-top">
-          <span class="ws-nm">${escapeHTML(p.nick)}${streakBadgeHTML(streakOfSeat(p), 'sm')}${adminBadgeHTML(pAdm, 'sm')}${isMe ? ' (나)' : ''}</span>
+          <span class="ws-nm"><span class="${plateClsOf((cosOfNick(p.nick) || {}).nt)}">${escapeHTML(p.nick)}</span>${streakBadgeHTML(streakOfSeat(p), 'sm')}${adminBadgeHTML(pAdm, 'sm')}${isMe ? ' (나)' : ''}</span>
           ${isRoomHost ? '<span class="ws-tag">방장</span>' : ''}
           ${hostView && !isRoomHost ? `<button class="ws-kick" type="button" data-kick="${p.id}" title="내보내기" aria-label="${escapeHTML(p.nick)} 내보내기">✕</button>` : ''}
         </div>
@@ -10693,7 +11479,11 @@
       grw: normStampMap(W.gemRw), cgrw: normStampMap(W.chGemRw),
       /* a43 — 산 유료 꾸미기와 고른 배경·테두리·칭호 */
       co: Array.isArray(W.cosOwned) ? W.cosOwned.slice(0, 120) : [], cs: cosOf(),
+      /* a48 — 📅 출석 진행 · 🎁 무료 상자 수령 시각 · ⚡ 오늘의 특가 */
+      at: normAtt(W.att), bx: normStampMap(W.bx), dl: normDeal(W.deal),
       se: Array.isArray(W.secretEmotes) ? W.secretEmotes.slice(0, 60) : [],
+      fe: Array.isArray(W.favEmotes) ? W.favEmotes.slice(0, 40) : [],
+      nc: Array.isArray(W.newCos) ? W.newCos.slice(0, 200) : [],
       as: W.aiSent | 0, ar: W.aiRating | 0, ah: W.aiHist || [], ra: W.recentAi || [], ro: W.aiRoster || [],
       mo: W.mode, ac: W.aiCount,
       /* 계정 정보 — 다른 기기에서 같은 계정으로 이어서 로그인할 수 있게 */
@@ -10734,7 +11524,10 @@
         gems: Math.min(1e9, Math.max(0, num(obj.gm, 0))),
         gemRw: normStampMap(obj.grw), chGemRw: normStampMap(obj.cgrw),
         cosOwned: normCosOwned(obj.co), cos: normCos(obj.cs),
+        att: normAtt(obj.at), bx: normStampMap(obj.bx), deal: normDeal(obj.dl),
         secretEmotes: Array.isArray(obj.se) ? obj.se.filter((x) => typeof x === 'string').slice(0, 60) : [],
+        favEmotes: Array.isArray(obj.fe) ? obj.fe.filter((x) => typeof x === 'string' && x.length <= 10).slice(0, 40) : [],
+        newCos: Array.isArray(obj.nc) ? obj.nc.filter((x) => typeof x === 'string' && x.length <= 10).slice(0, 200) : [],
         aiSent: Math.max(0, num(obj.as, 0)),
         aiRating: Math.max(0, num(obj.ar, 1000)),
         aiHist: Array.isArray(obj.ah) ? obj.ah.filter((x) => x === 'w' || x === 'l' || x === 'd').slice(-10) : [],
@@ -10793,6 +11586,8 @@
       playSec: d.playSec || 0, achRw: d.achRw || {}, chRw: d.chRw || {},
       gems: d.gems || 0, gemRw: d.gemRw || {}, chGemRw: d.chGemRw || {},
       cosOwned: d.cosOwned || [], cos: normCos(d.cos), secretEmotes: d.secretEmotes || [],
+      favEmotes: d.favEmotes || [], newCos: d.newCos || [],
+      att: normAtt(d.att), bx: d.bx || {}, deal: normDeal(d.deal),
       aiSent: d.aiSent, aiRating: d.aiRating,
       aiHist: d.aiHist, recentAi: d.recentAi, aiRoster: d.aiRoster,
       mode: d.mode, aiCount: d.aiCount,
@@ -12099,9 +12894,13 @@
     $('#btnSound').onclick = () => { W.muted = !W.muted; saveWallet(); applyMuteLevel(); renderHome(); };
     $('#gSound').onclick = () => { W.muted = !W.muted; saveWallet(); applyMuteLevel(); renderGame(); };
     $('#btnRules').onclick = showRules;
-    /* 이모티콘 팔레트 — 게임 화면의 😀 버튼 */
+    /* 이모티콘 팔레트 — 게임 화면 하단의 큰 😀 버튼 */
     const emBtn = $('#gEmote');
-    if (emBtn) emBtn.onclick = () => { if (emotePalOpen()) closeEmotePal(); else openEmotePal(); };
+    if (emBtn) emBtn.onclick = () => {
+      if (emotePalOpen()) { closeEmotePal(); emBtn.classList.remove('on'); return; }
+      openEmotePal();
+      emBtn.classList.add('on');
+    };
     const epClose = $('#epClose');
     if (epClose) epClose.onclick = () => closeEmotePal();
     const epBack = $('#epBack');
@@ -12116,13 +12915,14 @@
     $('#btnSolo').onclick = openSolo;
     $('#btnBoss').onclick = openBoss;
     $('#btnAch').onclick = openAch;
+    /* a48 — 📅 출석 · ⚡ 오늘의 특가 배너 */
+    const attBtn = $('#btnAttend');
+    if (attBtn) attBtn.onclick = () => openAttend();
+    const dealBtn = $('#homeDeal');
+    if (dealBtn) dealBtn.onclick = () => openShopDeal();
     const btnShop = $('#btnShop');
     if (btnShop) btnShop.onclick = openShop;
-    /* 🎁 상자 뽑기 · 💎 보석 칸 */
-    const btnGacha = $('#btnGacha');
-    if (btnGacha) btnGacha.onclick = openGacha;
-    const btnGems = $('#btnGems');
-    if (btnGems) btnGems.onclick = openGacha;
+    /* 🎁 상자 뽑기 — 상점 「🎁 상자」 탭에서 연다(홈 지갑의 전용 버튼은 a48 에서 없어졌다) */
     /* 상자 오픈 연출 — 스킵 · 화면을 눌러 닫기 */
     const gfxSkip = $('#gfxSkip');
     if (gfxSkip) gfxSkip.onclick = (e) => { e.stopPropagation(); revealGacha(true); };
@@ -12759,6 +13559,46 @@
       ownCountText: ($('.cw-owned') || {}).textContent || '',
     }),
     emoteSend: (id) => sendEmote(id),
+    /* a48 — 상대 자리에서 뜨는 말풍선·겹침 검증 훅 */
+    emoteShowAt: (sid, id) => {
+      const it = EMOTE_BY_ID[id] || EMOTES[0];
+      const t = emoteTargetOf(sid) || emoteAnchorFallback();
+      if (!t) return false;
+      const p = (T && T.players.find((q) => q.id === sid)) || ROOM.players.find((q) => q.id === sid) || null;
+      if (p && p.nick) t.dataset.nick = p.nick;
+      return !!showEmoteBubble(t, it, false);
+    },
+    seatIds: () => (T ? T.players.filter((p) => p.id !== VIEW.myId).map((p) => p.id) : []),
+    emoteIds: () => EMOTES.map((e) => e.id),
+    bubbleGeo: () => {
+      const felt = $('#felt');
+      const out = { felt: null, bubbles: [], blocks: [], overlap: 0, inside: true };
+      if (!felt) return out;
+      const fr = felt.getBoundingClientRect();
+      out.felt = { w: Math.round(fr.width), h: Math.round(fr.height) };
+      const blocks = emoteBlockRects(felt);
+      out.blocks = blocks.map((b) => ({ l: Math.round(b.l), t: Math.round(b.t), r: Math.round(b.r), b: Math.round(b.b) }));
+      document.querySelectorAll('#emoteLayer .em-bubble').forEach((el) => {
+        const r = el.getBoundingClientRect();
+        const box = { l: r.left - fr.left, t: r.top - fr.top, r: r.right - fr.left, b: r.bottom - fr.top };
+        let ov = 0;
+        blocks.forEach((b) => { ov += rectOverlap(box, b); });
+        out.overlap = Math.round(ov);
+        out.inside = out.inside && box.l >= -1 && box.t >= -1 && box.r <= fr.width + 1 && box.b <= fr.height + 1;
+        out.bubbles.push({ x: Math.round(box.l), y: Math.round(box.t), w: Math.round(r.width), h: Math.round(r.height), cover: Math.round(ov), cls: String(el.className) });
+      });
+      return out;
+    },
+    emoteFab: () => {
+      const b = $('#gEmote');
+      if (!b) return null;
+      const r = b.getBoundingClientRect();
+      return {
+        w: Math.round(r.width), h: Math.round(r.height), bottomGap: Math.round(window.innerHeight - r.bottom),
+        rightGap: Math.round(window.innerWidth - r.right), visible: !!(b.offsetParent !== null && r.width > 0),
+        inBar: !!b.closest('.gbar'),
+      };
+    },
     emoteBubbles: () => [...document.querySelectorAll('.em-bubble')].map((b) => {
       const img = b.querySelector('.em-face img');
       return {
@@ -12775,6 +13615,49 @@
     }),
     openEmotePal, closeEmotePal,
     emotePalOpen: () => emotePalOpen(),
+    /* a48 — 📅 출석 · ⚡ 특가 · 🎁 무료 상자 · 🏷️ 이름표 검증 훅 */
+    a48State: () => ({
+      att: attInfo(),
+      attendDays: ATT_DAYS.map((r) => ({ chips: r.chips, gems: r.gems, cos: r.cos || '' })),
+      deals: todayDeals().map((d) => {
+        const e = dealEntry(d.kind, d.id, d.off) || {};
+        return { kind: d.kind, id: d.id, name: e.name || '', off: d.off, list: e.list || 0, price: e.price || 0, gemList: e.gemList || 0, gemNow: e.gemNow || 0 };
+      }),
+      dealPoolN: dealPool().length,
+      dealKey: dayKeyKST(),
+      freebox: GACHAS.map((b) => ({ id: b.id, cool: BOX_FREE[b.id], left: boxFreeLeft(b), free: boxFreeReady(b), label: BOX_FREE_LABEL[b.id] })),
+      nameplates: NAMEPLATES.map((n) => ({ id: n.id, name: n.name, price: listPriceOf(n), gem: gemPriceOf(n), ch: n.ch || 0, attend: !!n.attend, owned: cosOwned(n.id), unlocked: cosUnlocked(n) })),
+      cos: cosOf(),
+      plateCls: cosInfo(Object.assign(cosOf(), { admin: adminActive() })).plateCls,
+      shopTab: SHOP_TAB,
+    }),
+    attClaim: () => attClaim(),
+    openAttend: () => openAttend(),
+    openShopDeal: () => openShopDeal(),
+    dealOff: (kind, id) => dealOffOf(cosItemOf(kind, id)),
+    dealForce: (items) => { W.deal = { d: dayKeyKST(), items: items || [] }; saveWallet(); renderDeal(); renderHome(); return todayDeals(); },
+    freeBox: (id) => boxFreeReady(id),
+    boxLeft: (id) => boxFreeLeft(id),
+    gachaFree: (id) => runGacha(id, 1, { free: true }),
+    setBoxAt: (id, ts) => { if (!W.bx || typeof W.bx !== 'object') W.bx = {}; W.bx[id] = Math.max(0, Math.round(Number(ts) || 0)); saveWallet(); if ($('#modalGacha') && !$('#modalGacha').hidden) renderGacha(); renderHome(); return boxFreeLeft(id); },
+    equip: (kind, id) => { equipCos(kind, id); return cosOf(); },
+    plate: () => cosInfo(Object.assign(cosOf(), { admin: adminActive() })).plateCls,
+    plateEl: (sel) => { const el = document.querySelector(sel); return el ? { cls: String(el.className), text: el.textContent.trim() } : null; },
+    /* a48b — ⭐ 즐겨찾기 · NEW 배지 · 전용 상자 검증 훅 */
+    favToggle: (id) => { const r = toggleFavEmote(id); renderEmotePal(); return r; },
+    favs: () => favEmoteIds().slice(),
+    newCos: () => ({ list: newCosList().slice(), count: newCosCount(), kinds: ['bd', 'fr', 'ti', 'nt', 'av', 'em'].map((k) => ({ kind: k, n: newCosOfKind(k).length })) }),
+    newCosMark: (ids) => { markNewCos(ids); renderHomeCos(); if ($('#modalCos') && !$('#modalCos').hidden) renderCos(); return newCosList().slice(); },
+    newCosClear: (id) => { const r = clearNewCos(id); renderHomeCos(); if ($('#modalCos') && !$('#modalCos').hidden) renderCos(); return r; },
+    profileNew: () => { const el = $('#profileNew'); return el ? { hidden: el.hidden, text: el.textContent } : null; },
+    catPool: (id) => { const b = GACHAS.find((x) => x.id === id); return b ? catPool(b).map((it) => ({ id: it.id, name: it.name, rarity: it.rarity, kind: it.kind })) : null; },
+    visibleBoxes: () => visibleGachas().map((b) => ({ id: b.id, name: b.name, cat: b.cat || '', secret: !!b.secret, price: gachaPrice(b), base: b.price })),
+    boxDom: () => [...document.querySelectorAll('#gachaBody .gzcard')].map((c) => ({ name: (c.querySelector('.gz-nm b') || {}).textContent || '', free: !!c.querySelector('[data-gzfree]'), left: (c.querySelector('[data-freebox]') || {}).textContent || '' })),
+    walletPatch: (patch) => { Object.assign(W, patch || {}); saveWallet(); try { renderHome(); } catch (e) { /* ignore */ } return true; },
+    walletBits: () => JSON.parse(JSON.stringify({ att: W.att, bx: W.bx, deal: W.deal, fav: W.favEmotes, newCos: W.newCos, gems: W.gems })),
+    handStreaks: () => JSON.parse(JSON.stringify(statsOf().hstreak || {})),
+    handBests: () => JSON.parse(JSON.stringify(statsOf().hbest || {})),
+    achFind: (id) => { const a = achList().find((x) => x.id === id); return a ? { id: a.id, ch: a.ch, name: a.name, goal: a.goal, cur: a.cur, done: a.done } : null; },
     unlockSecret: (code) => unlockSecretEmotes(code),
     emoteTab: (k) => { emoteTab = k; renderEmotePal(); return emoteTab; },
     cosTab: (k) => setCosTab(k),
@@ -12821,10 +13704,10 @@
     gemRewarded: () => Object.keys(W.gemRw || {}),
     chGemRewarded: () => Object.keys(W.chGemRw || {}),
     openGacha, renderGacha,
-    gachaBoxes: () => GACHAS.map((b) => ({
-      id: b.id, name: b.name, price: gachaPrice(b), base: b.price, lv: b.lv,
+    gachaBoxes: () => visibleGachas().map((b) => ({
+      id: b.id, name: b.name, price: gachaPrice(b), base: b.price, lv: b.lv, cat: b.cat || '', secret: !!b.secret,
       drops: b.drops.map((d) => ({ label: d.label, w: d.w, gems: d.gems || null, item: d.item || '', rarity: d.rarity || '', jack: !!d.jack })),
-      pool: BOX_ITEM_POOL.filter((it) => b.drops.some((d) => d.item === it.rarity)).map((it) => ({ id: it.id, name: it.name, rarity: it.rarity, kind: it.kind })),
+      pool: (b.cat ? catPool(b) : BOX_ITEM_POOL.filter((it) => b.drops.some((d) => d.item === it.rarity))).map((it) => ({ id: it.id, name: it.name, rarity: it.rarity, kind: it.kind })),
     })),
     gachaRun: (id, n) => runGacha(id, n),
     gachaOdds: (id) => { GZ_ODDS[id] = !GZ_ODDS[id]; renderGacha(); return !!GZ_ODDS[id]; },
@@ -12846,7 +13729,7 @@
     gachaSkip: () => { revealGacha(true); return true; },
     gachaClose: () => closeGachaFx(),
     gachaLast: () => (GZ.last ? JSON.parse(JSON.stringify(GZ.last)) : null),
-    gachaPrices: () => GACHAS.map((b) => ({ id: b.id, price: gachaPrice(b), base: b.price })),
+    gachaPrices: () => visibleGachas().map((b) => ({ id: b.id, price: gachaPrice(b), base: b.price })),
     boxPool: () => BOX_ITEM_POOL.map((it) => ({ kind: it.kind, id: it.id, name: it.name, rarity: it.rarity })),
     rarityRefund: () => JSON.parse(JSON.stringify(RARITY)),
     gemShop: () => ['bd', 'fr', 'ti'].map((kind) => ({
@@ -12942,4 +13825,12 @@
   };
 
   boot();
+
+  /* a48 — 홈 특가 배너는 7초마다 다른 특가로 돌아간다 · 무료 상자 남은 시간은 1초마다 */
+  setInterval(() => {
+    if (screen !== 'scHome') return;
+    const list = todayDeals();
+    if (list.length > 1) { dealIdx = (dealIdx + 1) % list.length; renderDeal(); }
+  }, 7000);
+  setInterval(() => { try { tickFreeBoxes(); } catch (e) { /* ignore */ } }, 1000);
 })();
