@@ -209,7 +209,7 @@
       ai: { played: 0, wins: 0, losses: 0, draws: 0 },
       rounds: 0, roundWins: 0,
       byColor: { black: { rounds: 0, wins: 0 }, white: { rounds: 0, wins: 0 } },
-      streak: 0, bestStreak: 0, early5: 0, zeroCatch: 0, zeroCaught: 0, bestScore: 0,
+      streak: 0, bestStreak: 0, early5: 0, zeroCatch: 0, zeroCaught: 0, bestScore: 0, perfectWin: 0,
       recent: [], since: Date.now(), lastAt: 0, tutoSeen: false, aiLevel: 'normal',
       aiGame: 'bw', tgTutoSeen: false, dpTutoSeen: false, maTutoSeen: false, spTutoSeen: false,
       taTutoSeen: false, hsTutoSeen: false,
@@ -221,11 +221,11 @@
         streak: 0, bestStreak: 0, recent: [],
       },
       sp: {
-        played: 0, wins: 0, stackSum: 0, bestStack: 0, bestTotal: 0, seedFlip: 0,
+        played: 0, wins: 0, stackSum: 0, bestStack: 0, bestTotal: 0, seedFlip: 0, noSeedWin: 0,
         streak: 0, bestStreak: 0, recent: [],
       },
       ta: {
-        played: 0, wins: 0, top3: 0, pointSum: 0, bestPoints: 0, bestLeft: 0,
+        played: 0, wins: 0, top3: 0, pointSum: 0, bestPoints: 0, bestLeft: 0, left50Win: 0,
         streak: 0, bestStreak: 0, recent: [],
       },
       hw: {
@@ -233,19 +233,19 @@
         streak: 0, bestStreak: 0, recent: [],
       },
       hs: {
-        played: 0, wins: 0, top2: 0, chipsSum: 0, bestChips: 0, roundSum: 0,
+        played: 0, wins: 0, top2: 0, chipsSum: 0, bestChips: 0, roundSum: 0, hit5Win: 0,
         closest: null, bust: 0, streak: 0, bestStreak: 0, recent: [],
       },
       dp: {
         played: 0, wins: 0, losses: 0, draws: 0,
         vsAI: { played: 0, wins: 0, losses: 0, draws: 0 },
         vsDuel: { played: 0, wins: 0, losses: 0, draws: 0 },
-        doubleTry: 0, doubleWin: 0, bestChips: 0,
+        doubleTry: 0, doubleWin: 0, bestChips: 0, allinDblWin: 0,
         recent: [], streak: 0, bestStreak: 0, aiLevel: 'normal',
       },
       tg: {
         played: 0, wins: 0, losses: 0, draws: 0,
-        tryWins: 0, captureWins: 0, tryLost: 0, captureLost: 0,
+        tryWins: 0, captureWins: 0, tryLost: 0, captureLost: 0, noDropWin: 0,
         vsAI: { played: 0, wins: 0, losses: 0, draws: 0 },
         vsDuel: { played: 0, wins: 0, losses: 0, draws: 0 },
         recent: [], streak: 0, bestStreak: 0, aiLevel: 'normal',
@@ -256,7 +256,7 @@
   function normProfile(raw) {
     const p = emptyProfile();
     if (!raw || typeof raw !== 'object') return p;
-    ['played', 'wins', 'losses', 'draws', 'rounds', 'roundWins', 'streak', 'bestStreak', 'early5', 'zeroCatch', 'zeroCaught', 'bestScore', 'pieceEarned', 'pieceSpent'].forEach((k) => { p[k] = num(raw[k]); });
+    ['played', 'wins', 'losses', 'draws', 'rounds', 'roundWins', 'streak', 'bestStreak', 'early5', 'zeroCatch', 'zeroCaught', 'bestScore', 'pieceEarned', 'pieceSpent', 'perfectWin'].forEach((k) => { p[k] = num(raw[k]); });
     p.pieces = raw.pieces == null ? 2 : Math.min(999, num(raw.pieces));
     for (const m of ['duel', 'ai']) {
       const src = raw[m] || {};
@@ -292,7 +292,7 @@
     p.hwAI = { ai: clamp(num(hwAI.ai) || 3, 2, 7), level: ['easy', 'normal', 'hard'].includes(hwAI.level) ? hwAI.level : 'normal' };
     /* 시간 경매 전적 */
     const ta = raw.ta && typeof raw.ta === 'object' ? raw.ta : {};
-    for (const k of ['played', 'wins', 'top3', 'pointSum', 'bestPoints', 'bestLeft', 'streak', 'bestStreak']) p.ta[k] = num(ta[k]);
+    for (const k of ['played', 'wins', 'top3', 'pointSum', 'bestPoints', 'bestLeft', 'left50Win', 'streak', 'bestStreak']) p.ta[k] = num(ta[k]);
     p.ta.recent = Array.isArray(ta.recent) ? ta.recent
       .filter((r) => r && r.rank)
       .slice(0, 10)
@@ -330,7 +330,7 @@
     })) : [];
     /* HIT, STAY 전적 */
     const hs = raw.hs && typeof raw.hs === 'object' ? raw.hs : {};
-    for (const k of ['played', 'wins', 'top2', 'chipsSum', 'bestChips', 'roundSum', 'bust', 'streak', 'bestStreak']) p.hs[k] = num(hs[k]);
+    for (const k of ['played', 'wins', 'top2', 'chipsSum', 'bestChips', 'roundSum', 'bust', 'hit5Win', 'streak', 'bestStreak']) p.hs[k] = num(hs[k]);
     p.hs.closest = hs.closest == null ? null : (Number.isFinite(Number(hs.closest)) ? Math.round(Number(hs.closest)) : null);
     p.hs.recent = Array.isArray(hs.recent) ? hs.recent
       .filter((r) => r && r.rank)
@@ -381,7 +381,7 @@
       })) : [];
     /* 시드 포커 전적 */
     const sp = raw.sp && typeof raw.sp === 'object' ? raw.sp : {};
-    for (const k of ['played', 'wins', 'stackSum', 'bestStack', 'bestTotal', 'seedFlip', 'streak', 'bestStreak']) p.sp[k] = num(sp[k]);
+    for (const k of ['played', 'wins', 'stackSum', 'bestStack', 'bestTotal', 'seedFlip', 'noSeedWin', 'streak', 'bestStreak']) p.sp[k] = num(sp[k]);
     p.sp.recent = Array.isArray(sp.recent) ? sp.recent
       .filter((r) => r && r.rank)
       .slice(0, 10)
@@ -403,7 +403,7 @@
       })) : [];
     /* 양면포커 전적 */
     const dp = raw.dp && typeof raw.dp === 'object' ? raw.dp : {};
-    for (const k of ['played', 'wins', 'losses', 'draws', 'doubleTry', 'doubleWin', 'bestChips', 'streak', 'bestStreak']) {
+    for (const k of ['played', 'wins', 'losses', 'draws', 'doubleTry', 'doubleWin', 'bestChips', 'allinDblWin', 'streak', 'bestStreak']) {
       p.dp[k] = num(dp[k]);
     }
     for (const k of ['vsAI', 'vsDuel']) {
@@ -430,7 +430,7 @@
       })) : [];
     /* 십이장기 전적 */
     const tg = raw.tg && typeof raw.tg === 'object' ? raw.tg : {};
-    for (const k of ['played', 'wins', 'losses', 'draws', 'tryWins', 'captureWins', 'tryLost', 'captureLost', 'streak', 'bestStreak']) {
+    for (const k of ['played', 'wins', 'losses', 'draws', 'tryWins', 'captureWins', 'tryLost', 'captureLost', 'noDropWin', 'streak', 'bestStreak']) {
       p.tg[k] = num(tg[k]);
     }
     for (const k of ['vsAI', 'vsDuel']) {
@@ -1410,6 +1410,25 @@
   }
 
   /* ---------------------------------------------------------
+     Ch.4 전설 업적의 판정 — 기록 로직과 테스트가 같은 함수를 쓴다
+     --------------------------------------------------------- */
+  const LGD = {
+    /** 시드 포커 — 이 판 내내 아무도(나 포함) 시드를 깐 적이 없는가 */
+    spNoSeed: (v) => !((v && v.log) || []).some((e) => e && e.type === 'seed'),
+    /** 시간 경매 — 남은 시간이 50초 이상인가 */
+    taLeft50: (mine) => !!mine && (Number(mine.left) || 0) >= 50000,
+    /** HIT, STAY — 내가 이 판에서 HIT을 몇 번 받았나 */
+    hsHits: (v, seat) => ((v && v.log) || []).filter((e) => e && e.type === 'hit' && e.seat === seat).length,
+    hsHit5: (v, seat) => LGD.hsHits(v, seat) >= 5,
+    /** 흑과 백 — 상대가 한 점도 못 땄는가 */
+    bwPerfect: (theirs) => (Number(theirs) || 0) === 0,
+    /** 양면포커 — 양면 베팅 올인으로 이긴 라운드가 있는가 */
+    dpAllinWin: (rows) => (rows || []).some((r) => r && r.allin && r.res === 'w'),
+    /** 십이장기 — 포로를 반상에 내려놓은 적이 없는가 */
+    tgNoDrop: (g, seat) => !((g && g.log) || []).some((e) => e && e.seat === seat && e.type === 'drop'),
+  };
+
+  /* ---------------------------------------------------------
      전적 기록
      --------------------------------------------------------- */
   function recordFromGame(mode, seat, g) {
@@ -1455,6 +1474,8 @@
     p.zeroCatch += data.zeroCatch != null ? data.zeroCatch : zeroCatch;
     p.zeroCaught += data.zeroCaught != null ? data.zeroCaught : zeroCaught;
     if (data.reason === 'early' && data.result === 'w') p.early5 += 1;
+    /* Ch.4 전설 — 상대에게 한 점도 주지 않은 퍼펙트 승리 */
+    if (data.result === 'w' && LGD.bwPerfect(data.theirs)) p.perfectWin = (p.perfectWin | 0) + 1;
     if (data.mine > p.bestScore) p.bestScore = data.mine;
     if (data.result === 'w') { p.streak += 1; p.bestStreak = Math.max(p.bestStreak, p.streak); }
     else if (data.result === 'l') p.streak = 0;
@@ -3948,11 +3969,14 @@
       pot: e.pot, bonus: e.bonus,
       res: e.draw ? 'd' : e.winner === seat ? 'w' : 'l',
       dbl: e.dbl && e.dbl.seat === seat ? (e.dbl.ok ? 'win' : 'lose') : null,
+      allin: !!(e.allinDbl && e.allinDbl[seat]),
     }));
     rows.forEach((r) => {
       if (r.mySide === 'double') t.doubleTry += 1;
       if (r.dbl === 'win') t.doubleWin += 1;
     });
+    /* Ch.4 전설 — 라운드에서 양면 베팅 올인으로 이기고 경기까지 승리 */
+    if (res === 'w' && LGD.dpAllinWin(rows)) t.allinDblWin = (t.allinDblWin | 0) + 1;
     const myChips = (v.over.stacks && v.over.stacks[seat]) | 0;
     const oppChips = (v.over.stacks && v.over.stacks[opp]) | 0;
     t.bestChips = Math.max(t.bestChips || 0, myChips, DPE.START_CHIPS);
@@ -4502,6 +4526,8 @@
     if (res === 'l' && (over.reason === 'king' || over.reason === 'stuck')) t.captureLost += 1;
     if (res === 'w') { t.streak += 1; t.bestStreak = Math.max(t.bestStreak, t.streak); }
     else if (res === 'l') t.streak = 0;
+    /* Ch.4 전설 — 포로(잡은 말)를 한 번도 반상에 내려놓지 않고 승리 */
+    if (res === 'w' && LGD.tgNoDrop(g, seat)) t.noDropWin = (t.noDropWin | 0) + 1;
     /* 서바이벌 업적 — 잡힌 말(포로)을 되살려 상대 왕을 잡은 승리 */
     if (res === 'w') {
       const last = (g.log || [])[g.log.length - 1] || null;
@@ -8906,6 +8932,8 @@
     t.pointSum = (t.pointSum | 0) + mine.points;
     if (mine.points > (t.bestPoints | 0)) t.bestPoints = mine.points;
     if (mine.left > (t.bestLeft | 0)) t.bestLeft = mine.left;
+    /* Ch.4 전설 — 남은 시간 50초 이상으로 1위 */
+    if (mine.rank === 1 && LGD.taLeft50(mine)) t.left50Win = (t.left50Win | 0) + 1;
     if (mine.rank === 1) { t.streak = (t.streak | 0) + 1; t.bestStreak = Math.max(t.bestStreak | 0, t.streak); }
     else t.streak = 0;
     t.recent.unshift({
@@ -8965,6 +8993,8 @@
       })),
     });
     t.recent = t.recent.slice(0, 10);
+    /* Ch.4 전설 — 이 판에서 내가 HIT을 5번 이상 받고 1위 */
+    if (mine.rank === 1 && LGD.hsHit5(v, seat)) t.hit5Win = (t.hit5Win | 0) + 1;
     /* 서바이벌 업적 — 상대를 한계+1로 버스트시켜 1위 */
     if (mine.rank === 1) {
       const near = (v.log || []).some((e) => e.type === 'showdown'
@@ -9456,6 +9486,8 @@
       }
       rounds.push({ r: e.round, pot: e.pot, win: (e.winners || []).slice(), rows: (e.rows || []).map((r) => ({ seat: r.seat, hand: r.hand, seed: r.seed, total: r.total })) });
     });
+    /* Ch.4 전설 — 이 판 내내 아무도(나 포함) 시드를 깐 적이 없고 1위 */
+    if (mine.rank === 1 && LGD.spNoSeed(v)) t.noSeedWin = (t.noSeedWin | 0) + 1;
     if (mine.rank === 1) { t.streak = (t.streak | 0) + 1; t.bestStreak = Math.max(t.bestStreak | 0, t.streak); }
     else t.streak = 0;
     t.recent.unshift({
@@ -10204,6 +10236,23 @@
     settings: () => openSettings(),
     lastPiece: () => LAST_PIECE,
     resultInfo: (game, view, seat) => mgEndInfo(game, view, seat),
+    legend: LGD,
+    blankProfile: () => normProfile({}),
+    /* 기록 경로 검증 — 게임 뷰를 그대로 넣으면 전적·업적 카운터가 올라간다 */
+    record: {
+      sp: (mode, v, seat) => recordSp(mode || 'ai', v, seat || 's1'),
+      ta: (mode, v, seat) => recordTa(mode || 'ai', v, seat || 's1'),
+      hs: (mode, v, seat) => recordHs(mode || 'ai', v, seat || 's1'),
+      dp: (mode, v, seat) => recordDp(mode || 'ai', v, seat || 'p1'),
+      tg: (mode, g, seat) => recordTg(mode || 'ai', g, seat || 'p1'),
+      bw: (mode, g, seat) => recordFromGame(mode || 'ai', seat || 'p1', g),
+    },
+    achVal: (id, patch) => {
+      const base = normProfile({});
+      Object.assign(base, patch || {});
+      const a = window.SURV ? SURV.ACH.find((x) => x.id === id) : null;
+      return a ? Number(a.val(base)) || 0 : null;
+    },
     joinInvite: (room, role) => joinByInvite(room, role),
     invite: (nick) => { if (window.SURV) SURV.inviteFriend ? SURV.inviteFriend(nick) : null; },
   };

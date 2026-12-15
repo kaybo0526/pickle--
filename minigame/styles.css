@@ -2959,3 +2959,25 @@ body[data-screen="scHs"] .verchip.floating,body[data-screen="scHw"] .verchip.flo
   .cos-tabs{flex-wrap:wrap;overflow:visible}
   .cos-tabs button{font-size:11px;padding:5px 9px}
 }
+
+/* =========================================================
+   a44 — 상점 이벤트 (할인 · 잠금 · 배너)
+   ========================================================= */
+.cos-promo{
+  display:flex;align-items:center;gap:8px;margin:0 0 10px;padding:10px 12px;border-radius:12px;
+  background:linear-gradient(120deg,rgba(255,190,90,.22),rgba(255,120,90,.14));
+  border:1px solid rgba(255,190,90,.45);color:#ffe6b6;font-size:12px;font-weight:800;
+}
+.cos-locknote{margin:0 0 10px;padding:10px 12px;border-radius:12px;font-size:11.5px;font-weight:700;
+  background:rgba(255,90,90,.12);border:1px solid rgba(255,110,110,.4);color:#ffc9c4}
+.cos-off{font-style:normal;margin-left:5px;font-size:9px;font-weight:900;color:#2a1200;
+  padding:1px 5px;border-radius:999px;background:linear-gradient(150deg,#ffe08a,#ffab5e);white-space:nowrap}
+.ci-price{display:inline-flex;align-items:center;gap:3px;flex-wrap:wrap;justify-content:center}
+.ci-price s{font-size:10px;opacity:.55}
+.adm-inline{display:flex;gap:6px}
+.adm-inline .adm-in{min-width:0}
+.adm-presets{flex-wrap:wrap;gap:6px;align-items:center}
+.adm-hint{margin:8px 0 0;font-size:10.5px;line-height:1.45;color:#8ba79a}
+.adm-hint b{color:#ffe0a0}
+.holdemlink{font-weight:800}
+.holdemtag{text-decoration:none}

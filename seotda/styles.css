@@ -3484,3 +3484,147 @@ body[data-screen="scGame"] .verchip{display:none}
 
 /* hidden 속성이 붙은 배지는 확실히 숨긴다 — .ad-badge 의 display 가 [hidden] 을 덮던 문제 */
 .ad-badge[hidden]{display:none!important}
+
+/* =========================================================
+   a44 — 이모티콘 · 상점 이벤트 (할인 · 잠금 · 배너)
+   ========================================================= */
+
+/* ---- 게임 화면 😀 버튼 ---- */
+.emote-btn{font-size:15px;line-height:1}
+.emote-btn.on{border-color:rgba(242,214,139,.8);box-shadow:0 0 0 1px rgba(242,214,139,.45),0 0 18px rgba(242,214,139,.3)}
+.emote-feel{display:none}
+
+/* ---- 팔레트 (아래에서 올라오는 시트) ---- */
+.emotepal{position:fixed;inset:0;z-index:120;display:flex;align-items:flex-end;justify-content:center}
+.emotepal[hidden]{display:none}
+.ep-back{position:absolute;inset:0;border:0;padding:0;background:rgba(2,8,6,.55);backdrop-filter:blur(3px);cursor:pointer;animation:epFade .16s ease-out}
+.ep-sheet{
+  position:relative;z-index:1;width:min(560px,100%);max-height:72vh;overflow:auto;
+  padding:12px 12px calc(12px + env(safe-area-inset-bottom));
+  border-radius:20px 20px 0 0;
+  background:linear-gradient(180deg,#0d2118,#091712 62%,#06110d);
+  border:1px solid rgba(242,214,139,.18);border-bottom:0;
+  box-shadow:0 -18px 46px rgba(0,0,0,.55);
+  animation:epUp .22s cubic-bezier(.2,.9,.3,1);
+}
+.ep-head{display:flex;align-items:center;gap:8px;margin-bottom:10px}
+.ep-head b{font-size:14px;font-weight:900}
+.ep-head span{font-size:11px;color:#9db8aa;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ep-x{margin-left:auto;flex:0 0 auto;width:28px;height:28px;border-radius:9px;border:1px solid rgba(255,255,255,.14);
+  background:rgba(255,255,255,.06);color:#dfe9e3;font-size:13px;font-weight:900;cursor:pointer}
+.ep-tabs{display:flex;gap:6px;margin-bottom:9px}
+.ep-tabs[hidden]{display:none}
+.ep-tabs button{
+  flex:1;padding:7px 4px;border-radius:10px;border:1px solid rgba(255,255,255,.12);
+  background:rgba(255,255,255,.04);color:#cfe0d5;font-size:11.5px;font-weight:800;cursor:pointer;
+}
+.ep-tabs button.on{background:rgba(242,214,139,.18);border-color:rgba(242,214,139,.6);color:#ffe9b8}
+.ep-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.ep-item{
+  display:flex;flex-direction:column;align-items:center;gap:5px;padding:10px 6px 9px;
+  border-radius:13px;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.045);
+  color:#eaf4ee;font-family:inherit;cursor:pointer;overflow:hidden;
+  transition:transform .12s,border-color .15s,box-shadow .15s;
+}
+.ep-item:active{transform:scale(.96)}
+.ep-item b{font-size:10.5px;font-weight:800;line-height:1.2;text-align:center;word-break:keep-all}
+.ep-item.secret{border-color:rgba(150,120,255,.55);box-shadow:0 0 0 1px rgba(150,120,255,.25),0 0 18px rgba(140,110,255,.28)}
+.ep-empty{grid-column:1/-1;text-align:center;font-size:12px;color:#8aa79a;padding:14px 4px}
+.ep-foot{display:flex;align-items:center;gap:8px;margin-top:11px}
+.ep-tip{flex:1;min-width:0;font-size:10.5px;line-height:1.4;color:#93b0a2}
+.ep-tip b{color:#ffe0a0}
+
+/* ---- 이모티콘 그림 ---- */
+.em-face{display:grid;place-items:center;width:34px;height:34px;border-radius:11px;flex:0 0 auto;
+  background:radial-gradient(circle at 32% 26%,rgba(255,255,255,.16),rgba(255,255,255,.02) 70%);
+  border:1px solid rgba(255,255,255,.12);overflow:hidden}
+.em-face i{font-style:normal;font-size:18px;line-height:1}
+.em-face img{width:100%;height:100%;object-fit:cover;display:block}
+.em-face.noimg img,.em-face:not(.noimg) img+i{display:none}
+
+/* ---- 말풍선 ---- */
+.em-bubble{
+  position:absolute;left:50%;bottom:calc(100% + 8px);transform:translateX(-50%);
+  z-index:9;display:flex;flex-direction:column;align-items:center;gap:2px;
+  min-width:64px;max-width:min(42vw,168px);padding:8px 10px 6px;border-radius:13px;
+  background:linear-gradient(170deg,#fdf7e6,#efdfb8);color:#22190a;
+  border:1px solid rgba(255,255,255,.6);
+  box-shadow:0 10px 24px rgba(0,0,0,.45),0 0 0 2px rgba(0,0,0,.18);
+  pointer-events:none;animation:emPop .26s cubic-bezier(.2,1.4,.4,1);
+}
+.em-bubble::after{
+  content:"";position:absolute;left:50%;bottom:-6px;width:12px;height:12px;transform:translateX(-50%) rotate(45deg);
+  background:#efdfb8;border-right:1px solid rgba(255,255,255,.5);border-bottom:1px solid rgba(255,255,255,.5);
+}
+.em-bubble.below{bottom:auto;top:calc(100% + 8px)}
+.em-bubble.below::after{bottom:auto;top:-6px;border:0;border-left:1px solid rgba(255,255,255,.5);border-top:1px solid rgba(255,255,255,.5)}
+.em-bubble.mine{background:linear-gradient(170deg,#fff8dd,#f6e6b0)}
+.em-bubble .em-face.bub{width:34px;height:34px;background:rgba(0,0,0,.06);border-color:rgba(0,0,0,.08)}
+.em-bubble b{font-size:11.5px;font-weight:900;line-height:1.2;text-align:center;word-break:keep-all}
+.em-nm{font-size:9px;font-weight:800;opacity:.62;letter-spacing:.02em}
+.em-bubble.secret{background:linear-gradient(170deg,#efe7ff,#d7cbff);box-shadow:0 10px 26px rgba(90,60,200,.4),0 0 0 2px rgba(120,90,230,.35)}
+.em-bubble.secret::after{background:#d7cbff}
+.em-bubble.out{opacity:0;transform:translateX(-50%) translateY(-7px) scale(.94);transition:opacity .3s,transform .3s}
+.em-bubble.out.below{transform:translateX(-50%) translateY(7px) scale(.94)}
+@keyframes emPop{0%{opacity:0;transform:translateX(-50%) translateY(6px) scale(.8)}100%{opacity:1;transform:translateX(-50%) translateY(0) scale(1)}}
+@keyframes epUp{from{transform:translateY(18px);opacity:.4}to{transform:none;opacity:1}}
+@keyframes epFade{from{opacity:0}to{opacity:1}}
+@media (prefers-reduced-motion:reduce){.em-bubble,.ep-sheet,.ep-back{animation:none}}
+
+/* 좁은 화면 — 좌우로 잘리지 않게 말풍선을 줄이고, 양옆 좌석은 안쪽으로 붙인다 */
+@media (max-width:430px){
+  .em-bubble{max-width:138px;padding:7px 8px 5px}
+  .em-bubble b{font-size:10.5px}
+  .em-bubble .em-face.bub{width:28px;height:28px}
+  .ep-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+  .ep-item{padding:9px 5px 8px}
+}
+
+/* ---- 꾸미기 모달 — 탭 · 세일 표시 · 이모티콘 상점 ---- */
+.cos-tabs{display:flex;gap:7px;margin:0 0 10px}
+.cos-tabs button{
+  flex:1;padding:9px 6px;border-radius:11px;border:1px solid rgba(255,255,255,.12);
+  background:rgba(255,255,255,.045);color:#cfe0d5;font-size:12px;font-weight:800;font-family:inherit;cursor:pointer;
+}
+.cos-tabs button.on{background:rgba(242,214,139,.18);border-color:rgba(242,214,139,.6);color:#ffe9b8}
+.cos-promo{
+  display:flex;align-items:center;gap:8px;margin:0 0 9px;padding:9px 11px;border-radius:12px;
+  background:linear-gradient(120deg,rgba(255,190,90,.22),rgba(255,120,90,.14));
+  border:1px solid rgba(255,190,90,.45);color:#ffe6b6;font-size:12px;font-weight:800;
+}
+.cos-locknote{margin:0 0 9px;padding:9px 11px;border-radius:12px;font-size:11.5px;font-weight:700;
+  background:rgba(255,90,90,.12);border:1px solid rgba(255,110,110,.4);color:#ffc9c4}
+.cos-sale{font-style:normal;margin-left:6px;font-size:10px;font-weight:900;color:#1a1204;
+  padding:2px 6px;border-radius:999px;background:linear-gradient(150deg,#ffd98a,#ff9f66)}
+.cos-off{font-style:normal;margin-left:5px;font-size:9px;font-weight:900;color:#2a1200;
+  padding:1px 5px;border-radius:999px;background:linear-gradient(150deg,#ffe08a,#ffab5e);white-space:nowrap}
+.cos-item .cos-price s{font-size:9.5px;opacity:.6;margin-right:3px}
+.cos-item.on-sale{border-color:rgba(255,190,110,.55)}
+.em-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+.em-item .cos-nm{min-height:0;-webkit-line-clamp:1}
+.em-item .em-face.shop{width:44px;height:44px;border-radius:13px}
+.em-item .em-face.shop i{font-size:22px}
+.em-preview{display:flex;flex-wrap:wrap;gap:6px;margin:2px 0 8px}
+.em-mini{display:inline-flex;align-items:center;gap:5px;padding:4px 8px 4px 4px;border-radius:999px;
+  background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.1)}
+.em-mini .em-face{width:22px;height:22px;border-radius:8px}
+.em-mini .em-face i{font-size:13px}
+.em-mini b{font-size:10px;font-weight:800;color:#dfe9e3}
+.secret-sec{border-color:rgba(150,120,255,.35)}
+
+/* ---- 관리자 콘솔 — 상점·이벤트 카드 ---- */
+.adm-inline{display:flex;gap:6px}
+.adm-inline .adm-in{min-width:0}
+.adm-presets{flex-wrap:wrap;gap:6px;align-items:center}
+.adm-hint{margin:8px 0 0;font-size:10.5px;line-height:1.45;color:#8ba79a}
+.adm-hint b{color:#ffe0a0}
+
+/* 관전자(좌석 없음) 이모티콘 자리 — 표 아래쪽 가운데에 조용히 선다 */
+.em-anchor{position:absolute;left:50%;bottom:16%;width:1px;height:1px;pointer-events:none}
+
+/* 좁은 화면 게임 상단바 — 😀 버튼이 늘어도 넘치지 않게 줄을 바꾼다 */
+@media (max-width:470px){
+  .gbar{flex-wrap:wrap;row-gap:4px}
+  .gbar-right{min-width:0;flex-wrap:wrap;row-gap:4px;justify-content:flex-end}
+  .emote-btn{width:28px;min-width:28px;padding:0;font-size:13px}
+}

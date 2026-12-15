@@ -10,7 +10,7 @@
   const $$ = (s) => [...document.querySelectorAll(s)];
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-  const VERSION = '1.0.0';
+  const VERSION = '1.1.0';
   const VERSION_TEXT = 'v' + VERSION;
   const fmt = (n) => Math.round(Number(n) || 0).toLocaleString('ko-KR');
 
@@ -45,7 +45,7 @@
     { id: 'sf2', name: '은빛', req: 'win10', s: 'border-color:#cfd8e3;box-shadow:0 0 0 1px rgba(207,216,227,.55),0 0 18px rgba(207,216,227,.3)' },
     { id: 'sf3', name: '황금', req: 'streak3', s: 'border-color:#e8c477;box-shadow:0 0 0 1px rgba(232,196,119,.6),0 0 20px rgba(232,196,119,.38)' },
     { id: 'sf4', name: '보랏빛', req: 'ma_longest3', s: 'border-color:#b18cf0;box-shadow:0 0 0 1px rgba(177,140,240,.55),0 0 18px rgba(177,140,240,.35)' },
-    { id: 'sf5', name: '핏빛', req: 'dp_bankrupt', s: 'border-color:#e0705f;box-shadow:0 0 0 1px rgba(224,112,95,.6),0 0 20px rgba(224,112,95,.35)' },
+    { id: 'sf5', name: '핏빛', req: 'dp_allin', s: 'border-color:#e0705f;box-shadow:0 0 0 1px rgba(224,112,95,.6),0 0 20px rgba(224,112,95,.35)' },
     { id: 'sf6', name: '무지개', req: 'all8', s: 'border-color:transparent;background:linear-gradient(140deg,#ffd9a0,#ff9fb1,#a6c8ff,#9ff0c8) border-box;box-shadow:0 0 22px rgba(255,190,220,.35)' },
     { id: 'sf10', name: '새싹', ch: 1, s: 'border-color:#8fd99f;box-shadow:0 0 0 1px rgba(143,217,159,.5),0 0 16px rgba(143,217,159,.3)' },
     { id: 'sf11', name: '은하', ch: 2, s: 'border-color:#9db6ff;box-shadow:0 0 0 1px rgba(157,182,255,.55),0 0 20px rgba(157,182,255,.34)' },
@@ -72,8 +72,8 @@
     { id: 'st3', name: '트라이 장인', req: 'tg_try3' },
     { id: 'st4', name: '판돈 사냥꾼', req: 'dp_double5' },
     { id: 'st5', name: '경매의 신', req: 'ma_zero' },
-    { id: 'st6', name: '시드 마스터', req: 'sp_perfect' },
-    { id: 'st7', name: '한계의 사나이', req: 'hs_nearbust' },
+    { id: 'st6', name: '시드 마스터', req: 'sp_noseed' },
+    { id: 'st7', name: '한계의 사나이', req: 'hs_hit5' },
     { id: 'st8', name: '추리의 달인', req: 'hw_sim95' },
     { id: 'st9', name: '연승의 화신', req: 'streak5' },
     { id: 'st15', name: '입문 졸업', ch: 1 },
@@ -125,7 +125,7 @@
     { n: 1, ic: '🌱', name: '입문', lv: '쉬움', tone: 'c1', pieces: 30, cos: { av: 'sa10', fr: 'sf10', ti: 'st15' }, note: '서바이벌에 처음 발을 들인 사람이 하루 안에 깨는 것들' },
     { n: 2, ic: '⚔️', name: '숙련', lv: '보통 I', tone: 'c2', pieces: 60, cos: { fr: 'sf11' }, note: '여덟 게임의 규칙이 손에 붙는 단계' },
     { n: 3, ic: '🏹', name: '고수', lv: '보통 II', tone: 'c3', pieces: 120, cos: { fr: 'sf12', ti: 'st16' }, note: '게임마다 한 방씩 노려야 하는 단계' },
-    { n: 4, ic: '👑', name: '전설', lv: '어려움', tone: 'c4', pieces: 240, cos: { av: 'sa11', fr: 'sf13', ti: 'st17' }, note: '한 번 나오기 힘든 판을 실제로 잡아야 하는 단계' },
+    { n: 4, ic: '👑', name: '전설', lv: '어려움', tone: 'c4', pieces: 240, cos: { av: 'sa11', fr: 'sf13', ti: 'st17' }, note: '시드·시간·HIT·무실점·올인·포로 — 한 번 나오기 힘든 판을 실제로 잡아야 하는 단계' },
   ];
   /* val(p) → 진행 수치. goal 이상이면 달성 */
   const ACH = [
@@ -167,14 +167,15 @@
 
     /* ── Ch.4 전설 (어려움) ── */
     { id: 'streak7', ch: 4, ic: '🚀', name: '7연승', desc: '7판 연속 승리', goal: 7, rw: 12, val: (p) => totStreak(p) },
-    { id: 'tg_prisonwin', ch: 4, ic: '♻️', name: '포로 역전', desc: '잡힌 말을 되살려 상대 왕을 잡고 승리', goal: 1, rw: 12, val: (p) => p.tg.prisonWin },
-    { id: 'dp_bankrupt', ch: 4, ic: '💥', name: '파산 승', desc: '양면포커에서 상대를 파산시키고 승리', goal: 1, rw: 14, val: (p) => p.dp.bankruptWin },
+    /* 보준님 지정 하드코어 6종 — 각 게임의 실제 판정 플래그에 연결 */
+    { id: 'tg_nodrop', ch: 4, ic: '🕊️', name: '포로 없는 승리', desc: '십이장기에서 포로를 한 번도 내려놓지 않고 승리', goal: 1, rw: 14, val: (p) => p.tg.noDropWin },
+    { id: 'dp_allin', ch: 4, ic: '💥', name: '양면 올인 승리', desc: '양면포커에서 양면 베팅 올인으로 이기고 경기까지 승리', goal: 1, rw: 14, val: (p) => p.dp.allinDblWin },
     { id: 'ma_zero', ch: 4, ic: '0️⃣', name: '무실점 우승', desc: '마이너스 경매 2에서 0점 이하로 1위', goal: 1, rw: 14, val: (p) => p.ma.zeroWin },
-    { id: 'sp_perfect', ch: 4, ic: '💎', name: '완벽 매칭', desc: '시드 포커에서 손패+시드 총합 25 이상', goal: 25, rw: 14, val: (p) => p.sp.bestTotal },
-    { id: 'hs_nearbust', ch: 4, ic: '🎈', name: '극한 버스트 유도', desc: '상대를 한계+1로 버스트시켜 1위', goal: 1, rw: 14, val: (p) => p.hs.nearBustWin },
+    { id: 'sp_noseed', ch: 4, ic: '🌾', name: '시드 없이 우승', desc: '시드 포커에서 아무도 시드를 깔지 않은 판을 1위로 마무리', goal: 1, rw: 14, val: (p) => p.sp.noSeedWin },
+    { id: 'hs_hit5', ch: 4, ic: '🎈', name: 'HIT 5번 우승', desc: 'HIT, STAY에서 HIT을 5번 이상 받고 1위', goal: 1, rw: 14, val: (p) => p.hs.hit5Win },
     { id: 'hw_sim95', ch: 4, ic: '🎯', name: '95% 추리', desc: '히든 워드 힌트 유사도 95% 이상', goal: 95, rw: 14, val: (p) => p.hw.bestSim },
-    { id: 'ta_bestleft', ch: 4, ic: '⏳', name: '최소 초수 낙찰', desc: '시간 경매에서 남은 시간 5초 이상 남기고 낙찰', goal: 5, rw: 12, val: (p) => p.ta.bestLeft },
-    { id: 'bw_early3', ch: 4, ic: '⚔️', name: '5승 조기승 3회', desc: '흑과 백에서 5승 선점으로 3번 승리', goal: 3, rw: 12, val: (p) => p.early5 },
+    { id: 'ta_left50', ch: 4, ic: '⏳', name: '50초 남기고 우승', desc: '시간 경매에서 남은 시간 50초 이상으로 1위', goal: 1, rw: 12, val: (p) => p.ta.left50Win },
+    { id: 'bw_perfect', ch: 4, ic: '🛡️', name: '무실점 승리', desc: '흑과 백에서 상대에게 한 점도 주지 않고 승리', goal: 1, rw: 12, val: (p) => p.perfectWin },
     { id: 'multi_first5', ch: 4, ic: '🥇', name: '다인전 우승 5회', desc: '다인전 5게임에서 합쳐 5번 우승', goal: 5, rw: 12, val: (p) => multiWins(p) },
     { id: 'all8', ch: 4, ic: '🎖️', name: '여덟 게임 정복', desc: '8개 게임 모두에서 1승 이상', goal: 8, rw: 20, val: (p) => gamesWon(p) },
   ];
@@ -283,7 +284,7 @@
     return ACH.map((a) => {
       let raw = 0;
       try { raw = Math.max(0, Number(a.val(w)) || 0); } catch (e) { raw = 0; }
-      return Object.assign({}, a, { cur: Math.min(a.goal, raw), done: raw >= a.goal });
+      return Object.assign({}, a, { cur: Math.min(a.goal, raw), done: raw >= a.goal, rwNow: Math.max(0, Math.round((a.rw | 0) * achBoost())) });
     });
   }
   function achDone(id, p) {
@@ -300,6 +301,8 @@
     const list = achList().filter((a) => a.ch === meta.n);
     const done = list.filter((a) => a.done).length;
     return Object.assign({}, meta, {
+      pieces: Math.max(0, Math.round((meta.pieces | 0) * achBoost())),
+      rawPieces: Math.max(0, meta.pieces | 0),
       list, done, total: list.length,
       cleared: list.length > 0 && done === list.length,
       claimed: chapRewarded(meta.n),
@@ -350,6 +353,41 @@
     return (p.cosOwned || []).indexOf(id) >= 0 || sharedOwned().indexOf(id) >= 0;
   }
   function cosItem(list, id) { return list.find((x) => x.id === id) || null; }
+
+  /* ---- 상점 운영 — 관리자 콘솔이 정한 할인·개별 가격·특가·잠금 · 업적 보상 배율 ---- */
+  function shopCfg() { return SYS.shop || SYS_DEF.shop; }
+  const shopOffPct = () => clamp(Math.round(Number(shopCfg().off) || 0), 0, 95);
+  const shopLockedNow = () => !!shopCfg().lock && !admin;
+  const achBoost = () => clamp(Math.round((Number(SYS.achMult) || 1) * 10) / 10, 1, 5);
+  const listPriceOf = (it) => Math.max(0, Math.round(Number(it && it.price) || 0));
+  /** 실제 결제 가격 — 지정가 → 특가 → 전체 할인 */
+  function shopPriceOf(it) {
+    const base = listPriceOf(it);
+    if (!base) return 0;
+    const cfg = shopCfg();
+    let p = base;
+    const ov = cfg.prices ? cfg.prices[it.id] : null;
+    if (ov != null && Number(ov) >= 0) p = Math.max(0, Math.round(Number(ov)));
+    const pr = cfg.promo || {};
+    if (pr.id && pr.id === it.id && Number(pr.price) > 0) p = Math.max(0, Math.round(Number(pr.price)));
+    const off = shopOffPct();
+    if (off > 0) p = Math.max(0, Math.round((p * (100 - off)) / 100));
+    return p;
+  }
+  function shopOffOf(it) {
+    const base = listPriceOf(it);
+    const p = shopPriceOf(it);
+    if (!base || p >= base) return 0;
+    return Math.max(1, Math.round((1 - p / base) * 100));
+  }
+  /** 콘솔에서 다루는 상품 목록 */
+  function shopCatalog() {
+    const out = [];
+    [['av', AVATARS], ['fr', FRAMES], ['ti', TITLES], ['bd', BACKDROPS]].forEach(([kind, list]) => {
+      list.forEach((it) => { if (listPriceOf(it)) out.push({ kind, id: it.id, name: it.name || it.id, price: listPriceOf(it) }); });
+    });
+    return out;
+  }
   /** 섯다 지갑에 있는 장식(장착·소장)을 이 목록에도 올린다 — 한쪽에서 산 장식을 다른 쪽에서도 */
   function sharedIds() {
     const w = sdWallet();
@@ -511,7 +549,7 @@
     if (p.achRw[id]) { toast('이미 받은 보상입니다', true); return; }
     p.achRw[id] = Date.now();
     save();
-    grantPieces(a.rw, '업적 보상 · ' + a.name);
+    grantPieces(Math.max(1, Math.round(a.rw * achBoost())), '업적 보상 · ' + a.name);
     renderAch(); renderHome();
     publishLb(true);
   }
@@ -522,7 +560,8 @@
     const list = achList(p).filter((a) => a.ch === n && a.done && a.rw > 0 && !p.achRw[a.id]);
     if (!list.length) { toast('받을 보상이 없습니다', true); return; }
     let sum = 0;
-    list.forEach((a) => { p.achRw[a.id] = Date.now(); sum += a.rw; });
+    const boost = achBoost();
+    list.forEach((a) => { p.achRw[a.id] = Date.now(); sum += Math.max(1, Math.round(a.rw * boost)); });
     save();
     grantPieces(sum, `업적 보상 ${list.length}건`);
     renderAch(); renderHome();
@@ -542,7 +581,8 @@
     p.cosOwned = Array.isArray(p.cosOwned) ? p.cosOwned : [];
     ids.forEach((id) => { if (p.cosOwned.indexOf(id) < 0) p.cosOwned.push(id); });
     save();
-    grantPieces(c.pieces, `Chapter ${c.n} ${c.name} 올클리어`);
+    const chPieces = Math.max(1, Math.round(c.rawPieces * achBoost()));
+    grantPieces(chPieces, `Chapter ${c.n} ${c.name} 올클리어`);
     writeSharedCos();
     const txt = [cos.av ? ('아바타 ' + avEmoji(cos.av)) : '', cos.fr ? '테두리' : '', cos.ti ? ('칭호 「' + titleName(cos.ti) + '」') : ''].filter(Boolean).join(' · ');
     toast(`Chapter ${c.n} ${c.name} 올클리어! · 피스 +${c.pieces}${txt ? ' · ' + txt + ' 해금' : ''}`);
@@ -1071,8 +1111,36 @@
   const SYS_DEF = {
     notice: '', noticeKind: 'info', maint: false, maintMsg: '',
     turnSec: 20, aiLevel: 'normal', startPieces: 2,
-    coupons: [], at: 0, by: '',
+    coupons: [],
+    /* a44 — 운영 이벤트: 상점 할인·개별 가격·특가·잠금 · 업적 보상 배율 · 상점 배너 */
+    shop: { off: 0, lock: false, prices: {}, promo: { id: '', price: 0 } },
+    achMult: 1,
+    promoMsg: '',
+    at: 0, by: '',
   };
+  /** 상점 운영 값 — 알 수 없는 값은 기본값으로 */
+  function normShopCfg(raw, base) {
+    const b = Object.assign({ off: 0, lock: false, prices: {}, promo: { id: '', price: 0 } }, base || {});
+    if (!raw || typeof raw !== 'object') return b;
+    if ('off' in raw) b.off = clamp(Math.round(Number(raw.off) || 0), 0, 95);
+    if ('lock' in raw) b.lock = !!raw.lock;
+    if ('prices' in raw) {
+      const out = {};
+      const src = raw.prices && typeof raw.prices === 'object' ? raw.prices : {};
+      Object.keys(src).slice(0, 200).forEach((k) => {
+        if (!k || k.length > 16) return;
+        const v = Math.round(Number(src[k]));
+        if (Number.isFinite(v) && v >= 0) out[k] = Math.min(1000000000, v);
+      });
+      b.prices = out;
+    }
+    if ('promo' in raw) {
+      const pr = raw.promo && typeof raw.promo === 'object' ? raw.promo : {};
+      b.promo = { id: String(pr.id || '').slice(0, 16), price: Math.max(0, Math.min(1000000000, Math.round(Number(pr.price) || 0))) };
+      if (!b.promo.id) b.promo.price = 0;
+    }
+    return b;
+  }
   let SYS = Object.assign({}, SYS_DEF);
   let sysNoticeSeen = false;
   function normSys(raw, base) {
@@ -1090,6 +1158,9 @@
         code: normCode(c.code), pieces: Math.max(0, Math.round(Number(c.pieces) || 0)), name: String(c.name || '').slice(0, 40), at: Number(c.at) || 0,
       })).filter((c) => c.code && c.code.length <= 24).slice(0, 40);
     }
+    if ('shop' in raw) s.shop = normShopCfg(raw.shop, s.shop);
+    if ('achMult' in raw) s.achMult = clamp(Math.round((Number(raw.achMult) || 1) * 10) / 10, 1, 5);
+    if ('promoMsg' in raw) s.promoMsg = String(raw.promoMsg || '').slice(0, 80);
     if ('at' in raw) s.at = Number(raw.at) || 0;
     if ('by' in raw) s.by = String(raw.by || '').slice(0, 10);
     return s;
@@ -1227,8 +1298,8 @@
               <em>${a.cur} / ${a.goal}</em>
             </div>
             <div class="ac-rw">
-              <span class="ac-pc">🪙 ${a.rw}</span>
-              ${a.done ? (got ? '<span class="ac-got">수령 완료</span>' : `<button class="btn primary xs" type="button" data-achclaim="${a.id}">+${a.rw} 받기</button>`) : ''}
+              <span class="ac-pc">🪙 ${a.rwNow != null ? a.rwNow : a.rw}</span>
+              ${a.done ? (got ? '<span class="ac-got">수령 완료</span>' : `<button class="btn primary xs" type="button" data-achclaim="${a.id}">+${a.rwNow != null ? a.rwNow : a.rw} 받기</button>`) : ''}
             </div>
           </div>`;
         }).join('')}
@@ -1307,13 +1378,18 @@
     kinds.forEach((k) => {
       cosListOf(k).forEach((it) => { if ((cosTab === 'admin') === !!it.admin) items.push(Object.assign({ kind: k }, it)); });
     });
+    const promoMsg = String(SYS.promoMsg || '').trim();
     body.innerHTML = `
+      ${promoMsg ? `<div class="cos-promo"><span aria-hidden="true">📣</span><b>${esc(promoMsg)}</b></div>` : ''}
+      ${shopLockedNow() ? '<p class="cos-locknote">🔒 지금은 상점이 잠겨 있습니다 — 운영자가 열 때까지 구매할 수 없습니다.</p>' : ''}
       <div class="cos-grid">
         ${items.map((it) => {
           const on = (cur[it.kind] || '') === it.id;
           const open = cosUnlocked(it);
           const owned = it.price ? cosOwned(it.id) : false;
           const kind = it.kind;
+          const sPrice = shopPriceOf(it);
+          const sOff = shopOffOf(it);
           const face = kind === 'av' ? `<i class="cg-emoji">${it.e}</i>`
             : kind === 'fr' ? `<i class="cg-frame" style="${esc(it.s || '')}"></i>`
               : kind === 'ti' ? `<i class="cg-title">${esc(it.name || '없음')}</i>`
@@ -1322,7 +1398,7 @@
               data-cos-kind="${kind}" data-cos-id="${esc(it.id)}" ${open ? '' : 'data-locked="1"'}>
             <span class="ci-face">${face}</span>
             <b>${esc(it.name || '없음')}</b>
-            <em>${open ? (on ? '장착 중' : '눌러서 장착') : it.price ? `💎 ${it.price} 피스` : it.req ? '업적으로 해금' : it.ch ? `Ch.${it.ch} 보상` : '잠김'}</em>
+            <em>${open ? (on ? '장착 중' : '눌러서 장착') : it.price ? `<span class="ci-price">${sOff ? `<s>${listPriceOf(it)}</s>` : ''}💎 ${sPrice} 피스${sOff ? `<i class="cos-off">${sOff}% OFF</i>` : ''}</span>` : it.req ? '업적으로 해금' : it.ch ? `Ch.${it.ch} 보상` : '잠김'}</em>
             ${open ? '' : (owned ? '<span class="ci-owned">소장 중</span>' : '')}
           </button>`;
         }).join('')}
@@ -1351,9 +1427,11 @@
   function buyCos(kind, it) {
     const p = prof();
     if (!p) return;
-    const price = Math.max(0, it.price | 0);
+    if (shopLockedNow()) { toast('지금은 상점이 잠겨 있습니다 — 운영자 공지를 확인해 주세요', true); return; }
+    const price = shopPriceOf(it);
+    const off = shopOffOf(it);
     if ((p.pieces | 0) < price) { toast(`피스가 모자랍니다 — ${price} 필요 · 보유 ${p.pieces | 0}`, true); return; }
-    if (!confirm(`‘${it.name}’을(를) ${price} 피스로 살까요?`)) return;
+    if (!confirm(`‘${it.name}’을(를) ${price} 피스로 살까요?${off ? ` (원가 ${listPriceOf(it)} 피스 · ${off}% 할인)` : ''}`)) return;
     if (!spendPieces(price)) return;
     p.cosOwned = Array.isArray(p.cosOwned) ? p.cosOwned : [];
     if (p.cosOwned.indexOf(it.id) < 0) p.cosOwned.push(it.id);
@@ -1434,6 +1512,13 @@
           <input id="admMaintMsg" class="adm-in grow" maxlength="120" placeholder="점검 안내 문구" value="${esc(SYS.maintMsg || '')}">
           <button class="btn ghost sm" type="button" data-adm="maintApply">점검 적용</button>
         </div>
+        <div class="adm-row adm-presets">
+          <span class="adm-dim">공지 프리셋</span>
+          <button class="btn ghost xs" type="button" data-adm="preset" data-msg="🎉 반값 세일 진행중! 꾸미기 상점 50% 할인">🎉 반값 세일</button>
+          <button class="btn ghost xs" type="button" data-adm="preset" data-msg="⏱️ 잠시 후 점검합니다 — 진행 중인 판을 마무리해 주세요">⏱️ 점검 예고</button>
+          <button class="btn ghost xs" type="button" data-adm="preset" data-msg="🛒 새 꾸미기 입고! 꾸미기에서 확인하세요">🛒 신상 입고</button>
+          <button class="btn ghost xs" type="button" data-adm="preset" data-msg="🏆 업적 보상 2배 이벤트 진행중!">🏆 보상 2배</button>
+        </div>
         <p class="adm-now" id="admNoticeNow"></p>
       </section>
       <section class="adm-card">
@@ -1448,6 +1533,49 @@
           <button class="btn primary sm" type="button" data-adm="cfgApply">적용</button>
           <button class="btn ghost sm" type="button" data-adm="cfgReset">기본값</button>
         </div>
+      </section>
+      <section class="adm-card" id="admShopCard">
+        <h3>🛒 상점 · 이벤트 <small>할인 · 개별 가격 · 보상 배율</small></h3>
+        <div class="adm-grid">
+          <label class="adm-f"><span>전체 할인율</span>
+            <div class="adm-inline">
+              <select id="admShopOffSel" class="adm-in">
+                <option value="0">할인 없음</option>
+                <option value="10">10%</option><option value="20">20%</option><option value="30">30%</option>
+                <option value="50">50%</option><option value="70">70%</option><option value="custom">직접 입력</option>
+              </select>
+              <input id="admShopOff" class="adm-in num" type="number" min="0" max="95" step="1" placeholder="%">
+            </div></label>
+          <label class="adm-f"><span>업적 보상 배율</span>
+            <select id="admAchMult" class="adm-in">
+              <option value="1">1배 (기본)</option><option value="1.5">1.5배</option>
+              <option value="2">2배</option><option value="3">3배</option>
+            </select></label>
+          <label class="adm-check wide"><input type="checkbox" id="admShopLock"> 상점 잠금 — 구매 막기</label>
+          <label class="adm-f wide"><span>상점 배너 문구</span>
+            <input id="admPromoMsg" class="adm-in grow" maxlength="60" placeholder="예: 🎉 반값 세일 진행중!"></label>
+        </div>
+        <div class="adm-row">
+          <button class="btn primary sm" type="button" data-adm="shopApply">할인·배율·배너 적용</button>
+          <button class="btn ghost sm" type="button" data-adm="shopReset">할인·잠금 해제</button>
+        </div>
+        <p class="adm-now" id="admShopNow"></p>
+        <div class="adm-row">
+          <select id="admPriceKind" class="adm-in">
+            <option value="bd">배경</option><option value="fr">테두리</option><option value="ti">칭호</option><option value="av">아바타</option>
+          </select>
+          <select id="admPriceItem" class="adm-in grow"></select>
+          <input id="admPriceVal" class="adm-in num" type="number" min="0" step="10" placeholder="가격">
+          <button class="btn primary sm" type="button" data-adm="priceSet">가격 지정</button>
+          <button class="btn ghost sm" type="button" data-adm="priceClear">기본가 복원</button>
+        </div>
+        <div class="adm-row">
+          <select id="admPromoItem" class="adm-in grow"></select>
+          <input id="admPromoVal" class="adm-in num" type="number" min="0" step="10" placeholder="특가">
+          <button class="btn primary sm" type="button" data-adm="promoSet">특가 지정</button>
+          <button class="btn ghost sm" type="button" data-adm="promoClear">특가 해제</button>
+        </div>
+        <p class="adm-hint">지정가 → 특가 → 전체 할인 순서로 계산됩니다. 할인 중에는 상점에 원가 취소선과 <b>N% OFF</b> 배지가 함께 뜨고, 결제되는 피스도 할인가입니다.</p>
       </section>
       <section class="adm-card">
         <h3>🎟️ 즉석 피스 쿠폰</h3>
@@ -1479,7 +1607,7 @@
     box.querySelectorAll('[data-adm]').forEach((b) => { b.onclick = () => onAdminClick(b); });
     const turn = box.querySelector('#admTurn');
     if (turn) turn.oninput = () => { const o = box.querySelector('#admTurnOut'); if (o) o.textContent = turn.value + '초'; };
-    renderAdminStatus(); renderAdmCoupons(); renderAdmRooms(); renderAdmUsers();
+    renderAdminStatus(); renderAdmCoupons(); renderAdmRooms(); renderAdmUsers(); renderAdmShop();
     void pres; void rooms;
   }
   function renderAdminStatus() {
@@ -1501,6 +1629,58 @@
     const maint = $('#admMaintIn');
     if (maint) maint.checked = !!SYS.maint;
   }
+  /** 콘솔 「상점 · 이벤트」 칸을 현재 설정으로 채운다 */
+  function renderAdmShop() {
+    const box = $('#admShopCard');
+    if (!box) return;
+    const cfg = shopCfg();
+    const off = shopOffPct();
+    const offSel = $('#admShopOffSel');
+    const offIn = $('#admShopOff');
+    if (offSel) {
+      offSel.value = ['0', '10', '20', '30', '50', '70'].indexOf(String(off)) >= 0 ? String(off) : 'custom';
+      offSel.onchange = () => { if (offSel.value !== 'custom' && offIn) offIn.value = offSel.value; };
+    }
+    if (offIn) offIn.value = off;
+    const mult = $('#admAchMult');
+    if (mult) mult.value = String(achBoost());
+    const lock = $('#admShopLock');
+    if (lock) lock.checked = !!cfg.lock;
+    const msg = $('#admPromoMsg');
+    if (msg) msg.value = SYS.promoMsg || '';
+    const kindSel = $('#admPriceKind');
+    const itemSel = $('#admPriceItem');
+    const fillItems = () => {
+      if (!itemSel) return;
+      const kind = kindSel ? kindSel.value : 'bd';
+      const list = shopCatalog().filter((x) => x.kind === kind);
+      const want = itemSel.value;
+      itemSel.innerHTML = list.map((x) => `<option value="${x.id}">${esc(x.name)} · ${x.price} 피스</option>`).join('');
+      if (want && list.some((x) => x.id === want)) itemSel.value = want;
+    };
+    if (kindSel) { kindSel.onchange = fillItems; fillItems(); }
+    const promoItem = $('#admPromoItem');
+    if (promoItem) {
+      const want = promoItem.value || cfg.promo.id;
+      promoItem.innerHTML = '<option value="">특가 없음</option>' + shopCatalog().map((x) => `<option value="${x.id}">[${({ av: '아바타', fr: '테두리', ti: '칭호', bd: '배경' })[x.kind] || x.kind}] ${esc(x.name)} · ${x.price}</option>`).join('');
+      if (want) promoItem.value = want;
+    }
+    const now = $('#admShopNow');
+    if (now) {
+      const pr = cfg.promo;
+      const prIt = pr.id ? shopCatalog().find((x) => x.id === pr.id) : null;
+      const ovN = Object.keys(cfg.prices || {}).length;
+      now.innerHTML = [
+        off ? `<b>전체 ${off}% 할인</b>` : '할인 없음',
+        `업적 보상 <b>${achBoost()}배</b>`,
+        cfg.lock ? '<b>상점 잠금</b>' : '상점 열림',
+        ovN ? `개별 가격 <b>${ovN}</b>개` : '개별 가격 없음',
+        prIt ? `특가 <b>${esc(prIt.name)}</b> ${pr.price}` : '특가 없음',
+        SYS.promoMsg ? `배너 “${esc(SYS.promoMsg)}”` : '배너 없음',
+      ].join(' · ');
+    }
+  }
+
   function renderAdmCoupons() {
     const ul = $('#admCoupons');
     if (!ul) return;
@@ -1649,6 +1829,71 @@
       publishLiveConfig({ turnSec: SYS_DEF.turnSec, startPieces: SYS_DEF.startPieces });
       renderAdmin();
       toast('기본값으로 되돌렸습니다');
+      return;
+    }
+    if (act === 'preset') {
+      const msg = String(b.dataset.msg || '').trim();
+      if (!msg) return;
+      const inp = $('#admNoticeIn');
+      if (inp) inp.value = msg;
+      publishLiveNotice({ text: msg, kind: 'info' });
+      toast('프리셋 공지를 띄웠습니다');
+      return;
+    }
+    if (act === 'shopApply') {
+      const offSel = $('#admShopOffSel');
+      const offIn = $('#admShopOff');
+      let off = Math.round(Number((offIn || {}).value) || 0);
+      if (offSel && offSel.value !== 'custom') off = Math.round(Number(offSel.value) || 0);
+      off = clamp(off, 0, 95);
+      const multRaw = Number((($('#admAchMult') || {}).value) || 1) || 1;
+      const achMult = clamp(Math.round(multRaw * 10) / 10, 1, 5);
+      const lock = !!($('#admShopLock') || {}).checked;
+      const promoMsg = String((($('#admPromoMsg') || {}).value) || '').trim().slice(0, 60);
+      publishLiveConfig({ shop: Object.assign({}, shopCfg(), { off, lock }), achMult, promoMsg });
+      renderAdmShop();
+      toast(`상점 설정 적용 — 전체 ${off}% 할인 · 보상 ${achMult}배${lock ? ' · 잠금' : ''}`);
+      return;
+    }
+    if (act === 'shopReset') {
+      publishLiveConfig({ shop: Object.assign({}, shopCfg(), { off: 0, lock: false, promo: { id: '', price: 0 } }), achMult: 1, promoMsg: '' });
+      renderAdmShop();
+      toast('할인·잠금·특가·배너를 모두 해제했습니다');
+      return;
+    }
+    if (act === 'priceSet' || act === 'priceClear') {
+      const id = ($('#admPriceItem') || {}).value || '';
+      if (!id) { toast('상품을 고르지 못했습니다', true); return; }
+      const prices = Object.assign({}, shopCfg().prices || {});
+      if (act === 'priceSet') {
+        const val = Math.round(Number((($('#admPriceVal') || {}).value) || 0));
+        if (!(val >= 0)) { toast('가격을 입력해 주세요', true); return; }
+        prices[id] = clamp(val, 0, 1000000000);
+      } else {
+        delete prices[id];
+      }
+      publishLiveConfig({ shop: Object.assign({}, shopCfg(), { prices }) });
+      const it = shopCatalog().find((x) => x.id === id);
+      if ($('#admPriceVal')) $('#admPriceVal').value = '';
+      renderAdmShop();
+      toast(act === 'priceSet' ? `‘${it ? it.name : id}’ 가격을 ${fmt(Number(prices[id] || 0))} 피스로 지정` : '기본 가격으로 돌렸습니다');
+      return;
+    }
+    if (act === 'promoSet') {
+      const id = ($('#admPromoItem') || {}).value || '';
+      const val = Math.round(Number((($('#admPromoVal') || {}).value) || 0));
+      if (!id) { toast('특가 상품을 고르지 못했습니다', true); return; }
+      if (!(val > 0)) { toast('특가 가격을 입력해 주세요', true); return; }
+      publishLiveConfig({ shop: Object.assign({}, shopCfg(), { promo: { id, price: clamp(val, 1, 1000000000) } }) });
+      if ($('#admPromoVal')) $('#admPromoVal').value = '';
+      renderAdmShop();
+      toast(`특가 적용 — ${fmt(val)} 피스`);
+      return;
+    }
+    if (act === 'promoClear') {
+      publishLiveConfig({ shop: Object.assign({}, shopCfg(), { promo: { id: '', price: 0 } }) });
+      renderAdmShop();
+      toast('특가를 해제했습니다');
       return;
     }
     if (act === 'cpAdd') {
@@ -1941,6 +2186,13 @@
       shops: () => ({ av: AVATARS, fr: FRAMES, ti: TITLES, bd: BACKDROPS }),
       adminTargets: admTargets, sys: () => SYS, pendingInvite: () => pendingInvite,
       setSys: (patch) => { SYS = normSys(Object.assign({}, SYS, patch), SYS); saveSys(); renderSys(); },
+      shopPrice: (it) => shopPriceOf(it), shopCatalog, shopState: () => ({
+        off: shopOffPct(), lock: shopLockedNow(), achMult: achBoost(),
+        promo: Object.assign({}, shopCfg().promo), promoMsg: SYS.promoMsg || '',
+        prices: Object.assign({}, shopCfg().prices),
+      }),
+      publishConfig: (patch) => publishLiveConfig(patch || {}),
+      renderAdmShop: () => renderAdmShop(),
     },
   };
   global.SURV = SURV;

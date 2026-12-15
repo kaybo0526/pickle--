@@ -12,12 +12,12 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="섯다">
 <meta name="application-name" content="섯다">
-<link rel="manifest" href="manifest.webmanifest?v=20261215s3">
-<link rel="apple-touch-icon" sizes="180x180" href="icons/icon-180.png?v=20261215s3">
-<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png?v=20261215s3">
-<link rel="icon" type="image/png" sizes="512x512" href="icons/icon-512.png?v=20261215s3">
+<link rel="manifest" href="manifest.webmanifest?v=20261215s4">
+<link rel="apple-touch-icon" sizes="180x180" href="icons/icon-180.png?v=20261215s4">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png?v=20261215s4">
+<link rel="icon" type="image/png" sizes="512x512" href="icons/icon-512.png?v=20261215s4">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2312240f'/%3E%3Ctext x='32' y='45' font-size='32' font-weight='900' text-anchor='middle' fill='%23e9c877' font-family='serif'%3E%E7%87%BB%3C/text%3E%3C/svg%3E">
-<link rel="stylesheet" href="styles.css?v=20261215s3">
+<link rel="stylesheet" href="styles.css?v=20261215s4">
 </head>
 <body>
 <!-- 서버 공지 · 점검 띠 (모든 화면 공통) -->
@@ -30,7 +30,7 @@
   <span class="sb-ico">🛠️</span>
   <span class="sb-txt" id="sysMaintText"></span>
 </div>
-<span class="verchip" id="verChip" aria-label="섯다 버전">v2.4.3</span>
+<span class="verchip" id="verChip" aria-label="섯다 버전">v2.5.0</span>
 <div id="app">
 
   <!-- ================= 계정 (로그인 · 새 계정) ================= -->
@@ -168,6 +168,7 @@
         <button class="toolbtn" id="btnTuto" type="button"><i>❓</i>게임 방법</button>
         <button class="toolbtn" id="btnSaveCode" type="button"><i>💾</i>저장 코드</button>
         <a class="toolbtn" href="../minigame/"><i>🎯</i>서바이벌</a>
+        <a class="toolbtn holdem" id="btnHoldem" href="https://kaoruko-dot.github.io/texas-holdem/" target="_blank" rel="noopener"><i>🃏</i>홀덤</a>
       </div>
       <div class="hf-line">
         <button class="livebadge" id="btnLive" type="button">실시간 접속 <b id="onlineCount">0</b>명</button>
@@ -279,6 +280,8 @@
       <div class="gbar-right">
         <span class="gmychip"><i>내 쩐</i><b id="gMyChips">20,000</b></span>
         <span class="netpill" id="gNet" title="클릭하면 다시 연결합니다">연결 중…</span>
+        <button class="iconbtn emote-btn" id="gEmote" type="button" aria-label="이모티콘" title="이모티콘">😀</button>
+        <span class="emote-feel" id="gEmoteFeel" aria-hidden="true"></span>
         <button class="iconbtn" id="gSound" type="button" aria-label="효과음">🔊</button>
         <button class="ghostbtn" id="gStats" type="button" title="내 전적">전적</button>
         <button class="ghostbtn" id="gRules" type="button">족보표</button>
@@ -604,6 +607,21 @@
   </div>
 </div>
 
+<!-- 이모티콘 팔레트 (게임 화면) -->
+<div class="emotepal" id="emotePal" hidden>
+  <button class="ep-back" id="epBack" type="button" aria-label="닫기"></button>
+  <div class="ep-sheet" role="dialog" aria-modal="false" aria-label="이모티콘">
+    <div class="ep-head">
+      <b>이모티콘</b>
+      <span id="epSub">고르면 내 자리 위에 뜹니다</span>
+      <button class="ep-x" id="epClose" type="button" aria-label="닫기">✕</button>
+    </div>
+    <div class="ep-tabs" id="epTabs" hidden></div>
+    <div class="ep-grid" id="epGrid"></div>
+    <div class="ep-foot" id="epFoot"></div>
+  </div>
+</div>
+
 <!-- 채팅 (대기실·게임) -->
 <div class="chatdock" id="chatDock" data-open="0">
   <button class="chatfab" id="chatFab" type="button" aria-label="채팅 열기">
@@ -764,11 +782,11 @@
   </div>
 </div>
 
-<script src="mqtt.min.js?v=20261215s3"></script>
-<script src="accounts.js?v=20261215s3"></script>
-<script src="cards.js?v=20261215s3"></script>
-<script src="engine.js?v=20261215s3"></script>
-<script src="net.js?v=20261215s3"></script>
-<script src="app.js?v=20261215s3"></script>
+<script src="mqtt.min.js?v=20261215s4"></script>
+<script src="accounts.js?v=20261215s4"></script>
+<script src="cards.js?v=20261215s4"></script>
+<script src="engine.js?v=20261215s4"></script>
+<script src="net.js?v=20261215s4"></script>
+<script src="app.js?v=20261215s4"></script>
 </body>
 </html>
