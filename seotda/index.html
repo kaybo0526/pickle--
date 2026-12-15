@@ -5,19 +5,19 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#07120f">
 <title>섯다 · 멀티 대전</title>
-<meta name="description" content="링크만 열면 바로 함께 하는 실시간 멀티 섯다 — 온라인(2장·3장) · AI 연습 · 단계별 보스전 · 랭킹 · 업적과 계정 꾸미기">
+<meta name="description" content="링크만 열면 바로 함께 하는 실시간 멀티 섯다 — 온라인(2장·3장) · AI 연습 · 단계별 보스전 · 랭킹 · 업적과 계정 꾸미기 · 💎 보석과 3티어 상자 뽑기">
 <!-- 홈 화면에 추가(iOS Safari · Android Chrome) -->
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="섯다">
 <meta name="application-name" content="섯다">
-<link rel="manifest" href="manifest.webmanifest?v=20261215s5">
-<link rel="apple-touch-icon" sizes="180x180" href="icons/icon-180.png?v=20261215s5">
-<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png?v=20261215s5">
-<link rel="icon" type="image/png" sizes="512x512" href="icons/icon-512.png?v=20261215s5">
+<link rel="manifest" href="manifest.webmanifest?v=20261215s6">
+<link rel="apple-touch-icon" sizes="180x180" href="icons/icon-180.png?v=20261215s6">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png?v=20261215s6">
+<link rel="icon" type="image/png" sizes="512x512" href="icons/icon-512.png?v=20261215s6">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2312240f'/%3E%3Ctext x='32' y='45' font-size='32' font-weight='900' text-anchor='middle' fill='%23e9c877' font-family='serif'%3E%E7%87%BB%3C/text%3E%3C/svg%3E">
-<link rel="stylesheet" href="styles.css?v=20261215s5">
+<link rel="stylesheet" href="styles.css?v=20261215s6">
 </head>
 <body>
 <!-- 서버 공지 · 점검 띠 (모든 화면 공통) -->
@@ -30,7 +30,7 @@
   <span class="sb-ico">🛠️</span>
   <span class="sb-txt" id="sysMaintText"></span>
 </div>
-<span class="verchip" id="verChip" aria-label="섯다 버전">v2.5.0</span>
+<span class="verchip" id="verChip" aria-label="섯다 버전">v2.6.0</span>
 <div id="app">
 
   <!-- ================= 계정 (로그인 · 새 계정) ================= -->
@@ -111,6 +111,12 @@
           <span class="wb-go">입출금 ›</span>
         </button>
         <div class="wallet-today" id="homeToday">오늘 <b>0%</b></div>
+        <div class="wallet-gemrow">
+          <button class="wallet-gem" id="btnGems" type="button" title="💎 보석 — 꾸미기 상점과 상자 뽑기에 씁니다">
+            <i>💎</i><b id="homeGemsVal">0</b><span>보석</span>
+          </button>
+          <button class="wallet-gacha" id="btnGacha" type="button"><i>🎁</i> 상자 뽑기</button>
+        </div>
         <button class="btn charge" id="btnCharge" type="button" hidden>+ 20,000쩐 충전</button>
         <button class="btn charge bankout" id="btnBankOut" type="button" hidden>통장에서 출금해 오기</button>
       </section>
@@ -757,6 +763,37 @@
   </div>
 </div>
 
+<!-- 🎁 상자 뽑기 — 💎 보석 · 3티어 상자(일반·고급·전설) -->
+<div class="modal" id="modalGacha" hidden>
+  <div class="sheet wide gzsheet" role="dialog" aria-modal="true" aria-labelledby="gzTitle">
+    <div class="sheet-head">
+      <h2 id="gzTitle">🎁 상자 뽑기</h2>
+      <span class="st-nick" id="gzSub">보석 · 꾸미기</span>
+      <button class="xbtn" data-close="modalGacha" type="button" aria-label="닫기">✕</button>
+    </div>
+    <div class="sheet-body" id="gachaBody"></div>
+  </div>
+</div>
+
+<!-- 상자 오픈 연출 — 화면 전체 이펙트 오버레이 -->
+<div class="gfx" id="gachaFx" hidden role="dialog" aria-modal="true" aria-label="상자 열기 연출">
+  <div class="gfx-bg" aria-hidden="true"></div>
+  <div class="gfx-rays" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+  <div class="gfx-pillar" aria-hidden="true"></div>
+  <div class="gfx-flash" aria-hidden="true"></div>
+  <div class="gfx-burst" id="gfxBurst" aria-hidden="true"></div>
+  <div class="gfx-stage">
+    <div class="gfx-box" id="gfxBox" aria-hidden="true">
+      <span class="gfx-box-glow"></span>
+      <span class="gfx-box-body">🎁</span>
+    </div>
+    <div class="gfx-cards" id="gfxCards"></div>
+    <p class="gfx-sum" id="gfxSum"></p>
+  </div>
+  <button class="gfx-skip" id="gfxSkip" type="button">⏩ 스킵 · 빠른 보기</button>
+  <p class="gfx-tap" id="gfxTap" hidden>화면을 눌러 닫기</p>
+</div>
+
 <!-- 🛠️ 관리자 콘솔 — 공지·점검 · 라이브 설정 · 쿠폰 · 방/유저 관리 -->
 <div class="modal" id="modalAdmin" hidden>
   <div class="sheet wide admsheet" role="dialog" aria-modal="true" aria-labelledby="adminTitle">
@@ -781,11 +818,11 @@
   </div>
 </div>
 
-<script src="mqtt.min.js?v=20261215s5"></script>
-<script src="accounts.js?v=20261215s5"></script>
-<script src="cards.js?v=20261215s5"></script>
-<script src="engine.js?v=20261215s5"></script>
-<script src="net.js?v=20261215s5"></script>
-<script src="app.js?v=20261215s5"></script>
+<script src="mqtt.min.js?v=20261215s6"></script>
+<script src="accounts.js?v=20261215s6"></script>
+<script src="cards.js?v=20261215s6"></script>
+<script src="engine.js?v=20261215s6"></script>
+<script src="net.js?v=20261215s6"></script>
+<script src="app.js?v=20261215s6"></script>
 </body>
 </html>

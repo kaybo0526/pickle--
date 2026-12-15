@@ -36,6 +36,8 @@
     cos: { av: 'a0', fr: 'f0', ti: '', bd: 'b0' }, achAt: {}, prog: { boss: [], rescue: false, rescueAt: 0, ver: 2 },
     /* a42 — 누적 플레이 시간(초) · 업적 보상 수령 기록 · 챕터 보상 수령 기록 */
     playSec: 0, achRw: {}, chRw: {},
+    /* a45 — 💎 보석(꾸미기 전용 재화) · 보석 보상 수령 기록(업적/챕터) */
+    gems: 0, gemRw: {}, chGemRw: {}, gachaAt: {},
     /* a43 — 쩐으로 산 유료 꾸미기(영구 소장) · 마지막 활동 시각 */
     cosOwned: [], lastSeen: 0,
     /* a44 — 비밀 코드로 해금한 이모티콘(해금 전에는 어디에도 드러나지 않는다) */
@@ -46,6 +48,10 @@
   function applyWalletState() {
     if (!W.stats) W.stats = normStats(null, W);
     W.wins = W.stats.wins; W.losses = W.stats.losses; W.draws = W.stats.draws;
+    /* a45 — 보석은 항상 0 이상의 정수 — 예전 지갑에는 없는 값이다 */
+    W.gems = Math.max(0, Math.round(Number(W.gems) || 0));
+    if (!W.gemRw || typeof W.gemRw !== 'object') W.gemRw = {};
+    if (!W.chGemRw || typeof W.chGemRw !== 'object') W.chGemRw = {};
     /* 역대 최고 자금 — 처음 보는 지갑은 지금 자산(손+통장)에서 출발한다 */
     if (!Number(W.stats.maxTotal || 0)) {
       W.stats.maxTotal = Math.max(0, Math.round(W.chips)) + bankVal();
@@ -276,6 +282,10 @@
       playSec: Math.max(0, Math.round(Number(s.playSec) || 0)),
       achRw: normStampMap(s.achRw),
       chRw: normStampMap(s.chRw),
+      gems: Math.max(0, Math.round(Number(s.gems) || 0)),
+      gemRw: normStampMap(s.gemRw),
+      chGemRw: normStampMap(s.chGemRw),
+      gachaAt: normStampMap(s.gachaAt),
       prog: normProg(s.prog),
       day: normDay(s.day),
       friends: normFrList(s.friends),
@@ -394,6 +404,8 @@
     coupons: [],
     /* a44 — 운영 이벤트: 상점 할인·개별 가격·특가·잠금 · 업적 보상 배율 · 상점 배너 문구 */
     shop: { off: 0, lock: false, prices: {}, promo: { id: '', price: 0 } },
+    /* a45 — 🎁 상자 뽑기 할인율 */
+    gacha: { off: 0 },
     achMult: 1,
     promoMsg: '',
     at: 0, by: '',
@@ -426,6 +438,14 @@
     return b;
   }
 
+  /** 🎁 상자 운영 값 — 할인율만 둔다 */
+  function normGachaCfg(raw, base) {
+    const b = Object.assign({ off: 0 }, base || {});
+    if (!raw || typeof raw !== 'object') return b;
+    if ('off' in raw) b.off = clamp(Math.round(Number(raw.off) || 0), 0, 95);
+    return b;
+  }
+
   function normSys(raw, base) {
     const s = Object.assign({}, SYS_DEF, base || {});
     if (!raw || typeof raw !== 'object') return s;
@@ -450,6 +470,7 @@
         .slice(0, 40);
     }
     if ('shop' in raw) s.shop = normShopCfg(raw.shop, s.shop);
+    if ('gacha' in raw) s.gacha = normGachaCfg(raw.gacha, s.gacha);
     if ('achMult' in raw) s.achMult = clamp(Math.round((Number(raw.achMult) || 1) * 10) / 10, 1, 5);
     if ('promoMsg' in raw) s.promoMsg = String(raw.promoMsg || '').slice(0, 80);
     if ('at' in raw) s.at = Number(raw.at) || 0;
@@ -578,6 +599,18 @@
       publishLb(true);
       return;
     }
+    if (cmd.act === 'gems') {
+      const amt = Math.round(Number(cmd.amt) || 0);
+      if (!amt) return;
+      W.gems = Math.max(0, gemsVal() + amt);
+      saveWallet();
+      renderGemBits();
+      renderHome();
+      if ($('#modalGacha') && !$('#modalGacha').hidden) renderGacha();
+      if ($('#modalCos') && !$('#modalCos').hidden) renderCos();
+      toast(amt > 0 ? `관리자 지급 · 💎+${fmt(amt)} 보석` : `관리자 차감 · 💎${fmt(amt)} 보석`);
+      return;
+    }
     if (cmd.act === 'hideRank') {
       W.hideRank = !!cmd.on;
       saveWallet();
@@ -698,6 +731,18 @@
               <option value="2">2배</option>
               <option value="3">3배</option>
             </select></label>
+          <label class="adm-f"><span>🎁 상자 할인율</span>
+            <div class="adm-inline">
+              <select id="admGachaOffSel" class="adm-in">
+                <option value="0">할인 없음</option>
+                <option value="10">10%</option>
+                <option value="20">20%</option>
+                <option value="30">30%</option>
+                <option value="50">50%</option>
+                <option value="custom">직접 입력</option>
+              </select>
+              <input id="admGachaOff" class="adm-in num" type="number" min="0" max="95" step="1" placeholder="%">
+            </div></label>
           <label class="adm-check wide"><input type="checkbox" id="admShopLock"> 상점 잠금 — 구매 막기</label>
           <label class="adm-f wide"><span>상점 배너 문구</span>
             <input id="admPromoMsg" class="adm-in grow" maxlength="60" placeholder="예: 🎉 반값 세일 진행중!"></label>
@@ -742,12 +787,17 @@
       </section>
 
       <section class="adm-card">
-        <h3>💰 유저 관리 <small>보너스 쩐 · 순위표 숨김</small></h3>
+        <h3>💎 유저 관리 <small>보너스 쩐·보석 · 순위표 숨김</small></h3>
         <div class="adm-row">
           <select id="admUserSel" class="adm-in grow"></select>
           <input id="admChipAmt" class="adm-in num" type="number" min="0" step="1000" placeholder="쩐">
           <button class="btn primary sm" type="button" data-adm="chips" data-sign="1">지급</button>
           <button class="btn ghost sm" type="button" data-adm="chips" data-sign="-1">차감</button>
+        </div>
+        <div class="adm-row">
+          <input id="admGemAmt" class="adm-in num" type="number" min="0" step="10" placeholder="💎 보석">
+          <button class="btn primary sm" type="button" data-adm="gems" data-sign="1">보석 지급</button>
+          <button class="btn ghost sm" type="button" data-adm="gems" data-sign="-1">보석 차감</button>
         </div>
         <ul class="adm-list" id="admUsers"></ul>
       </section>`;
@@ -806,6 +856,16 @@
     if (offIn) offIn.value = off;
     const mult = $('#admAchMult');
     if (mult) mult.value = String(achBoost());
+    /* 🎁 상자 할인율 */
+    const gzSel = $('#admGachaOffSel');
+    const gzIn = $('#admGachaOff');
+    const gzOff = gachaOffPct();
+    if (gzSel) {
+      const preset = ['0', '10', '20', '30', '50'];
+      gzSel.value = preset.indexOf(String(gzOff)) >= 0 ? String(gzOff) : 'custom';
+      gzSel.onchange = () => { if (gzSel.value !== 'custom' && gzIn) gzIn.value = gzSel.value; };
+    }
+    if (gzIn) gzIn.value = gzOff;
     const lock = $('#admShopLock');
     if (lock) lock.checked = !!cfg.lock;
     const msg = $('#admPromoMsg');
@@ -839,6 +899,7 @@
       now.innerHTML = [
         off ? `<b>전체 ${off}% 할인</b>` : '할인 없음',
         `업적 보상 <b>${achBoost()}배</b>`,
+        gzOff ? `상자 <b>${gzOff}% 할인</b>` : '상자 할인 없음',
         cfg.lock ? '<b>상점 잠금</b>' : '상점 열림',
         ovN ? `개별 가격 <b>${ovN}</b>개` : '개별 가격 없음',
         prIt ? `특가 <b>${escapeHTML(prIt.name)}</b> ${fmt(pr.price)}쩐` : '특가 없음',
@@ -1080,17 +1141,25 @@
       const multRaw = Number((($('#admAchMult') || {}).value) || 1) || 1;
       const achMult = clamp(Math.round(multRaw * 10) / 10, 1, 5);
       const promoMsg = String((($('#admPromoMsg') || {}).value) || '').trim().slice(0, 60);
+      /* 🎁 상자 할인율 */
+      const gzSel = $('#admGachaOffSel');
+      const gzIn = $('#admGachaOff');
+      let gzOff = Math.round(Number((gzIn || {}).value) || 0);
+      if (gzSel && gzSel.value !== 'custom') gzOff = Math.round(Number(gzSel.value) || 0);
+      gzOff = clamp(gzOff, 0, 95);
       publishLiveConfig({
         shop: Object.assign({}, shopCfg(), { off, lock }),
+        gacha: { off: gzOff },
         achMult, promoMsg,
       });
       renderAdmShop();
-      toast(`상점 설정 적용 — 전체 ${off}% 할인 · 보상 ${achMult}배${lock ? ' · 잠금' : ''}`);
+      toast(`상점 설정 적용 — 전체 ${off}% 할인 · 보상 ${achMult}배 · 상자 ${gzOff}% 할인${lock ? ' · 잠금' : ''}`);
       return;
     }
     if (act === 'shopReset') {
       publishLiveConfig({
         shop: Object.assign({}, shopCfg(), { off: 0, lock: false, promo: { id: '', price: 0 } }),
+        gacha: { off: 0 },
         achMult: 1, promoMsg: '',
       });
       renderAdmShop();
@@ -1194,6 +1263,21 @@
       if (cid) {
         const ci = $('#admChipAmt'); if (ci) ci.value = '';
         toast(`${t ? t.nick : '유저'}에게 ${sign > 0 ? '+' : '-'}${fmt(amt)}쩐 전송`);
+      }
+      return;
+    }
+    if (act === 'gems') {
+      const key = ($('#admUserSel') || {}).value || '';
+      const amt = Math.abs(Math.round(Number(($('#admGemAmt') || {}).value) || 0));
+      const sign = Number(b.dataset.sign) < 0 ? -1 : 1;
+      if (!key) { toast('대상 유저를 고르지 못했습니다', true); return; }
+      if (!amt) { toast('보석 수량을 입력해 주세요', true); return; }
+      const targetId = admTargetId(key);
+      const t = admTargets().find((x) => x.key === key);
+      const cid = sendSysCmd(targetId, { act: 'gems', amt: amt * sign });
+      if (cid) {
+        const gi = $('#admGemAmt'); if (gi) gi.value = '';
+        toast(`${t ? t.nick : '유저'}에게 💎${sign > 0 ? '+' : '-'}${fmt(amt)} 전송`);
       }
       return;
     }
@@ -1700,6 +1784,52 @@
       noiseFx({ dur: 0.55, vol: 0.075, f: 1800, q: 0.6 });
       bell(1760, 0.45, 0.016, 0.3, 2.01, 1.2);
     },
+
+    /* =========================================================
+       a45 — 💎 보석 · 🎁 상자 뽑기 전용 효과음
+       ========================================================= */
+    /* 보석 획득 — 영롱한 세 음 차임 */
+    gem: () => {
+      if (W.muted) return;
+      [1567.98, 2093.0, 2637.02].forEach((f, i) => bell(f, 0.34 - i * 0.04, 0.032, i * 0.05, 2.01, 1.2));
+      noiseFx({ dur: 0.22, vol: 0.016, f: 7000, q: 1.3, type: 'highpass' });
+    },
+    /* 상자 열기 전 — 저음 럼블 + 조여 오는 라이저 */
+    gachaOpen: () => {
+      if (W.muted) return;
+      rumble(0.9, 0.07, 52, 34, 0);
+      noiseFx({ dur: 0.85, vol: 0.05, f: 420, to: 5200, q: 1.6, curve: 1.5 });
+      voice({ f: 160, to: 1200, dur: 0.85, type: 'sawtooth', vol: 0.03, lp: 1600, lpTo: 4200, attack: 0.08 });
+      for (let i = 0; i < 6; i++) noiseFx({ dur: 0.05, vol: 0.02, f: 1800 + Math.random() * 2600, q: 2.4, delay: 0.1 + i * 0.12, curve: 3 });
+    },
+    /* 일반 — 짧은 카드 플립 + 반짝 */
+    gachaCommon: () => { if (W.muted) return; sfx.flip(); setTimeout(() => { try { sfx.spark(); } catch (e) { /* ignore */ } }, 60); },
+    /* 고급 — 에메랄드 섬광 + 링 파동 */
+    gachaAdvanced: () => {
+      if (W.muted) return;
+      sfx.shine();
+      voice({ f: 660, to: 990, dur: 0.3, type: 'triangle', vol: 0.03, attack: 0.01 });
+      noiseFx({ dur: 0.34, vol: 0.03, f: 2600, to: 6800, q: 1.1, type: 'highpass' });
+    },
+    /* 희귀 — 퍼플·골드 폭축 + 낮은 타격 */
+    gachaRare: () => {
+      if (W.muted) return;
+      voice({ f: 70, to: 42, dur: 0.4, type: 'sine', vol: 0.15 });
+      noiseFx({ dur: 0.24, vol: 0.1, f: 900, q: 0.6 });
+      gong(146.83, 1.3, 0.045, 0.02);
+      [1046.5, 1318.51, 1567.98, 2093.0].forEach((f, i) => bell(f, 0.55, 0.03, 0.06 + i * 0.05, 2.01, 1.2));
+      fireworkBurst(0.16, 0.05);
+      coinCascade(8, 0.02, 0.2, 0.6, 1800, 4200);
+    },
+    /* 전설 · 초대박 — 웅장한 팡파레 + 다중 불꽃 + 황금 잔향 */
+    gachaLegend: () => {
+      if (W.muted) return;
+      sfx.winEpic();
+      gong(98, 2.4, 0.05, 0.05);
+      [0.3, 0.75, 1.2].forEach((d, i) => fireworkBurst(d, i === 0 ? 0.06 : 0.045));
+      [2093.0, 2637.02, 3135.96, 3951.07, 4698.63].forEach((f, i) => bell(f, 1.0, 0.016, 0.55 + i * 0.1, 2.01, 1.3));
+      noiseFx({ dur: 0.9, vol: 0.02, f: 6800, q: 0.7, delay: 0.3, type: 'highpass' });
+    },
   };
   /* 검증용 — 이번 세션에서 어떤 효과음이 울렸는지 순서대로 남긴다(최근 80개) */
   const SFX_SEEN = [];
@@ -2043,6 +2173,7 @@
     renderBankBits();
     renderCouponState();
     renderOnline();
+    renderGemBits();
     renderHomeCos();
     renderRankBits();
     renderBossCard();
@@ -3436,6 +3567,15 @@
     { id: 'fp3', name: '홀로그램 프리즘', price: 3000000 },
     { id: 'fp4', name: '황금 용의 비늘', price: 10000000 },
     { id: 'fp5', name: '코스믹 아우라', price: 25000000 },
+    /* a45 — 💎 보석으로 사는 테두리(꾸미기 전용 재화) */
+    { id: 'fg1', name: '로즈 쿼츠', gem: 60 },
+    { id: 'fg2', name: '사파이어 크리스탈', gem: 130 },
+    /* a45 — 🎁 상자 뽑기 한정 테두리(상자에서만 나온다) */
+    { id: 'bf1', name: '수정 테두리', gacha: true, rarity: 'common' },
+    { id: 'bf2', name: '구리 날개', gacha: true, rarity: 'common' },
+    { id: 'bf3', name: '에메랄드 웨이브', gacha: true, rarity: 'advanced' },
+    { id: 'bf4', name: '보랏빛 유성', gacha: true, rarity: 'rare' },
+    { id: 'bf5', name: '무지개 보석 왕관', gacha: true, rarity: 'legend' },
     /* 관리자 전용 테두리 — 네온 그라데이션 */
     { id: 'fa', name: '관리자', admin: true },
   ];
@@ -3465,6 +3605,15 @@
     { id: 'tp3', name: '백억대 자산가', price: 3000000 },
     { id: 'tp4', name: '천하제일 패왕', price: 10000000 },
     { id: 'tp5', name: '불멸의 신화', price: 30000000 },
+    /* a45 — 💎 보석으로 사는 칭호 */
+    { id: 'tg1', name: '보석 수집가', gem: 40 },
+    { id: 'tg2', name: '상자의 지배자', gem: 90 },
+    /* a45 — 🎁 상자 뽑기 한정 칭호 */
+    { id: 'bt1', name: '행운아', gacha: true, rarity: 'common' },
+    { id: 'bt2', name: '상자지기', gacha: true, rarity: 'common' },
+    { id: 'bt3', name: '초록 손맛', gacha: true, rarity: 'advanced' },
+    { id: 'bt4', name: '별을 뽑는 자', gacha: true, rarity: 'rare' },
+    { id: 'bt5', name: '전설의 뽑기왕', gacha: true, rarity: 'legend' },
     /* 관리자 전용 칭호 */
     { id: 'ta', name: '관리자', admin: true },
     { id: 'tb', name: '총괄 운영자', admin: true },
@@ -3479,7 +3628,24 @@
     { id: 'bp4', name: '심해 에메랄드', price: 5000000, note: '빛이 드는 깊은 바다' },
     { id: 'bp5', name: '우주 성운', price: 10000000, note: '별과 성운이 흐르는 우주' },
     { id: 'bp6', name: '황제의 금빛 전각', price: 30000000, note: '금빛 전각과 흑금 문양' },
+    /* a45 — 💎 보석으로 사는 배경 */
+    { id: 'bg1', name: '여명의 수정', gem: 80, note: '보랏빛 수정이 빛나는 새벽' },
+    { id: 'bg2', name: '취광의 보석 정원', gem: 180, note: '보석이 꽃으로 피어난 정원' },
+    /* a45 — 🎁 상자 뽑기 한정 배경 */
+    { id: 'bb1', name: '별빛 펠트', gacha: true, rarity: 'common', note: '별가루가 내리는 초록 펠트' },
+    { id: 'bb2', name: '에메랄드 동굴', gacha: true, rarity: 'advanced', note: '초록 빛이 고이는 동굴' },
+    { id: 'bb3', name: '보랏빛 성운 정원', gacha: true, rarity: 'rare', note: '성운이 흐르는 보랏빛 정원' },
+    { id: 'bb4', name: '황금 신전의 보물창고', gacha: true, rarity: 'legend', note: '황금빛 신전에 쌓인 보물' },
   ];
+
+  /* a45 — 🎁 상자 등급별 정보 — 등급 이름 · 색 · 중복 환급 보석 */
+  const RARITY = {
+    common: { name: '일반', ic: '⚪', tone: 'common', refund: 15 },
+    advanced: { name: '고급', ic: '🟢', tone: 'advanced', refund: 40 },
+    rare: { name: '희귀', ic: '🟣', tone: 'rare', refund: 100 },
+    legend: { name: '전설', ic: '🟡', tone: 'legend', refund: 250 },
+  };
+  const RARITY_ORDER = ['common', 'advanced', 'rare', 'legend'];
 
   /* 중간 특수 족보 — 알리·독사·구붥·장붥·장사·세륙 */
   const MID_HANDS = ['알리', '독사', '구붥', '장붥', '장사', '세륙'];
@@ -3545,75 +3711,123 @@
      Chapter 1 입문(쉬움) · 2 숙련(보통 I) · 3 고수(보통 II) · 4 전설(어려움)
      챕터를 모두 깨면 챕터 보상(많은 쩐 + 전용 희귀 꾸미기)을 한 번 받는다. */
   const ACH_CH = [
-    { n: 1, ic: '🌱', name: '입문', lv: '쉬움', tone: 'easy', chips: 50000, cos: { fr: 'f10', ti: 't15' }, note: '처음 섯다를 잡는 사람이 하루 안에 깨는 것들' },
-    { n: 2, ic: '⚔️', name: '숙련', lv: '보통 I', tone: 'mid1', chips: 150000, cos: { av: 'a12', fr: 'f11' }, note: '베팅과 족보가 손에 붙는 단계' },
-    { n: 3, ic: '🏹', name: '고수', lv: '보통 II', tone: 'mid2', chips: 300000, cos: { ti: 't16', fr: 'f12' }, note: '족보·보스·다인전을 넘나드는 단계' },
-    { n: 4, ic: '👑', name: '전설', lv: '어려움', tone: 'hard', chips: 500000, cos: { av: 'a13', fr: 'f13', ti: 't17' }, note: '한 번 나오기 힘든 판을 실제로 잡아야 하는 단계' },
+    { n: 1, ic: '🌱', name: '입문', lv: '쉬움', tone: 'easy', chips: 50000, gm: 20, cos: { fr: 'f10', ti: 't15' }, note: '처음 섯다를 잡는 사람이 하루 안에 깨는 것들' },
+    { n: 2, ic: '⚔️', name: '숙련', lv: '보통 I', tone: 'mid1', chips: 150000, gm: 35, cos: { av: 'a12', fr: 'f11' }, note: '베팅과 족보가 손에 붙는 단계' },
+    { n: 3, ic: '🏹', name: '고수', lv: '보통 II', tone: 'mid2', chips: 300000, gm: 60, cos: { ti: 't16', fr: 'f12' }, note: '족보·보스·다인전을 넘나드는 단계' },
+    { n: 4, ic: '👑', name: '전설', lv: '어려움', tone: 'hard', chips: 500000, gm: 100, cos: { av: 'a13', fr: 'f13', ti: 't17' }, note: '한 번 나오기 힘든 판을 실제로 잡아야 하는 단계' },
   ];
   const ACH = [
     /* ── Chapter 1 · 입문 (쉬움) ── */
-    { id: 'play1', ch: 1, ic: '🎬', name: '첫 판', desc: '아무 모드에서나 한 판을 치릅니다', goal: 1, chips: 5000 },
-    { id: 'win1', ch: 1, ic: '🥇', name: '첫 승리', desc: '한 판을 이깁니다', goal: 1, chips: 8000, reward: '칭호 「첫 승」 · 아바타 호랑이' },
-    { id: 'play5', ch: 1, ic: '🃏', name: '5판 플레이', desc: '모든 모드 합쳐 5판', goal: 5, chips: 5000 },
-    { id: 'win3', ch: 1, ic: '🎖️', name: '3승', desc: '누적 3승', goal: 3, chips: 8000 },
-    { id: 'play10', ch: 1, ic: '🎴', name: '10판 플레이', desc: '모든 모드 합쳐 10판', goal: 10, chips: 10000, reward: '테두리 청동 · 아바타 여우' },
-    { id: 'ttaengAny', ch: 1, ic: '💠', name: '첫 땡', desc: '땡(같은 월 두 장)으로 한 판 승리', goal: 1, chips: 8000 },
-    { id: 'gwangAny', ch: 1, ic: '✨', name: '첫 광땡', desc: '13·18·38광땡 중 하나로 한 판 승리', goal: 1, chips: 10000 },
-    { id: 'bankIn', ch: 1, ic: '🏦', name: '통장 입금', desc: '홈 통장에 쩐을 한 번 넣어 봅니다', goal: 1, chips: 5000 },
-    { id: 'friend1', ch: 1, ic: '👥', name: '친구 추가', desc: '친구를 한 명 맺습니다', goal: 1, chips: 5000 },
-    { id: 'dressup', ch: 1, ic: '🎩', name: '꾸미기 장착', desc: '업적으로 연 아바타·테두리·칭호를 장착', goal: 1, chips: 5000, reward: '칭호 「멋쟁이」' },
+    { id: 'play1', ch: 1, ic: '🎬', name: '첫 판', desc: '아무 모드에서나 한 판을 치릅니다', goal: 1, chips: 5000, gm: 2 },
+    { id: 'win1', ch: 1, ic: '🥇', name: '첫 승리', desc: '한 판을 이깁니다', goal: 1, chips: 8000, gm: 3, reward: '칭호 「첫 승」 · 아바타 호랑이' },
+    { id: 'play5', ch: 1, ic: '🃏', name: '5판 플레이', desc: '모든 모드 합쳐 5판', goal: 5, chips: 5000, gm: 2 },
+    { id: 'win3', ch: 1, ic: '🎖️', name: '3승', desc: '누적 3승', goal: 3, chips: 8000, gm: 3 },
+    { id: 'play10', ch: 1, ic: '🎴', name: '10판 플레이', desc: '모든 모드 합쳐 10판', goal: 10, chips: 10000, gm: 3, reward: '테두리 청동 · 아바타 여우' },
+    { id: 'ttaengAny', ch: 1, ic: '💠', name: '첫 땡', desc: '땡(같은 월 두 장)으로 한 판 승리', goal: 1, chips: 8000, gm: 3 },
+    { id: 'gwangAny', ch: 1, ic: '✨', name: '첫 광땡', desc: '13·18·38광땡 중 하나로 한 판 승리', goal: 1, chips: 10000, gm: 3 },
+    { id: 'bankIn', ch: 1, ic: '🏦', name: '통장 입금', desc: '홈 통장에 쩐을 한 번 넣어 봅니다', goal: 1, chips: 5000, gm: 2 },
+    { id: 'friend1', ch: 1, ic: '👥', name: '친구 추가', desc: '친구를 한 명 맺습니다', goal: 1, chips: 5000, gm: 2 },
+    { id: 'dressup', ch: 1, ic: '🎩', name: '꾸미기 장착', desc: '업적으로 연 아바타·테두리·칭호를 장착', goal: 1, chips: 5000, gm: 3, reward: '칭호 「멋쟁이」' },
 
     /* ── Chapter 2 · 숙련 (보통 I) ── */
-    { id: 'win10', ch: 2, ic: '✌️', name: '10승', desc: '누적 10승', goal: 10, chips: 20000, reward: '칭호 「열 번의 승리」' },
-    { id: 'streak3', ch: 2, ic: '⚡', name: '3연승', desc: '3판 연속 승리', goal: 3, chips: 20000, reward: '테두리 황금 · 아바타 악마' },
-    { id: 'play50', ch: 2, ic: '🎯', name: '50판 플레이', desc: '모든 모드 합쳐 50판', goal: 50, chips: 20000, reward: '테두리 무쇠' },
-    { id: 'boss1', ch: 2, ic: '①', name: '1단계 보스 클리어', desc: '입장료 20,000쩐 · 첫 관문', goal: 1, chips: 25000, reward: '칭호 「첫 관문」' },
-    { id: 'boss2', ch: 2, ic: '②', name: '2단계 보스 클리어', desc: '입장료 50,000쩐', goal: 1, chips: 30000, reward: '아바타 용' },
-    { id: 'gusa', ch: 2, ic: '🔄', name: '구사 뒤집기', desc: '구사로 판을 재경기로 넘깁니다', goal: 1, chips: 25000, reward: '테두리 보랏빛 · 칭호 「구사 명인」' },
-    { id: 'mult2', ch: 2, ic: '📈', name: '자본 2배', desc: '손+통장이 계정 기준 자본의 2배가 됩니다', goal: 2, chips: 25000 },
-    { id: 'allin1', ch: 2, ic: '💣', name: '올인 승리', desc: '올인한 판에서 이깁니다', goal: 1, chips: 25000 },
-    { id: 'ttaeng', ch: 2, ic: '💎', name: '장땡 승리', desc: '장땡으로 한 판 승리', goal: 1, chips: 30000, reward: '테두리 은빛' },
-    { id: 'foldwin', ch: 2, ic: '🤝', name: '기권승 5회', desc: '모두 다이해서 이기는 판 5번', goal: 5, chips: 20000 },
+    { id: 'win10', ch: 2, ic: '✌️', name: '10승', desc: '누적 10승', goal: 10, chips: 20000, gm: 6, reward: '칭호 「열 번의 승리」' },
+    { id: 'streak3', ch: 2, ic: '⚡', name: '3연승', desc: '3판 연속 승리', goal: 3, chips: 20000, gm: 7, reward: '테두리 황금 · 아바타 악마' },
+    { id: 'play50', ch: 2, ic: '🎯', name: '50판 플레이', desc: '모든 모드 합쳐 50판', goal: 50, chips: 20000, gm: 6, reward: '테두리 무쇠' },
+    { id: 'boss1', ch: 2, ic: '①', name: '1단계 보스 클리어', desc: '입장료 20,000쩐 · 첫 관문', goal: 1, chips: 25000, gm: 7, reward: '칭호 「첫 관문」' },
+    { id: 'boss2', ch: 2, ic: '②', name: '2단계 보스 클리어', desc: '입장료 50,000쩐', goal: 1, chips: 30000, gm: 8, reward: '아바타 용' },
+    { id: 'gusa', ch: 2, ic: '🔄', name: '구사 뒤집기', desc: '구사로 판을 재경기로 넘깁니다', goal: 1, chips: 25000, gm: 7, reward: '테두리 보랏빛 · 칭호 「구사 명인」' },
+    { id: 'mult2', ch: 2, ic: '📈', name: '자본 2배', desc: '손+통장이 계정 기준 자본의 2배가 됩니다', goal: 2, chips: 25000, gm: 6 },
+    { id: 'allin1', ch: 2, ic: '💣', name: '올인 승리', desc: '올인한 판에서 이깁니다', goal: 1, chips: 25000, gm: 7 },
+    { id: 'ttaeng', ch: 2, ic: '💎', name: '장땡 승리', desc: '장땡으로 한 판 승리', goal: 1, chips: 30000, gm: 8, reward: '테두리 은빛' },
+    { id: 'foldwin', ch: 2, ic: '🤝', name: '기권승 5회', desc: '모두 다이해서 이기는 판 5번', goal: 5, chips: 20000, gm: 6 },
 
     /* ── Chapter 3 · 고수 (보통 II) ── */
-    { id: 'win30', ch: 3, ic: '🏆', name: '30승', desc: '누적 30승', goal: 30, chips: 45000, reward: '아바타 사자' },
-    { id: 'streak5', ch: 3, ic: '🔥', name: '5연승', desc: '5판 연속 승리', goal: 5, chips: 50000, reward: '칭호 「연승의 화신」 · 아바타 불꽃' },
-    { id: 'play100', ch: 3, ic: '🏅', name: '100판 플레이', desc: '모든 모드 합쳐 100판', goal: 100, chips: 40000, reward: '아바타 외계인' },
-    { id: 'boss3', ch: 3, ic: '③', name: '3단계 보스 클리어', desc: '입장료 150,000쩐', goal: 1, chips: 45000, reward: '칭호 「보스 헌터」' },
-    { id: 'boss4', ch: 3, ic: '④', name: '4단계 보스 클리어', desc: '입장료 400,000쩐 · 보스 자금 1.5배', goal: 1, chips: 55000, reward: '테두리 핏빛' },
-    { id: 'gwang38', ch: 3, ic: '🌟', name: '38광땡 승리', desc: '38광땡으로 한 판 승리', goal: 1, chips: 50000, reward: '아바타 광대 · 칭호 「광땡 사냥꾼」' },
-    { id: 'gwang18', ch: 3, ic: '💫', name: '1·3 · 1·8 광땡 승리', desc: '13광땡이나 18광땡으로 한 판 승리', goal: 1, chips: 50000 },
-    { id: 'mid10', ch: 3, ic: '🃏', name: '특수 족보 10승', desc: '알리·독사·구붥·장붥·장사·세륙으로 10승', goal: 10, chips: 50000, reward: '칭호 「족보 장인」' },
-    { id: 'jabi', ch: 3, ic: '🪝', name: '땡잡이 적중', desc: '땡잡이로 땡을 잡아 이깁니다', goal: 1, chips: 50000 },
-    { id: 'gusawin', ch: 3, ic: '♻️', name: '재경기 승리', desc: '구사·멍텅구리 구사로 엎은 판을 이깁니다', goal: 1, chips: 45000, reward: '칭호 「판을 뒤집은 자」' },
-    { id: 'fiveWin', ch: 3, ic: '🖐️', name: '5인전 승리', desc: '5명이 앉은 판에서 승리', goal: 1, chips: 55000 },
-    { id: 'bigpot', ch: 3, ic: '🪙', name: '큰 판 승리', desc: '판돈 300,000쩐 이상인 판에서 승리', goal: 1, chips: 50000 },
+    { id: 'win30', ch: 3, ic: '🏆', name: '30승', desc: '누적 30승', goal: 30, chips: 45000, gm: 12, reward: '아바타 사자' },
+    { id: 'streak5', ch: 3, ic: '🔥', name: '5연승', desc: '5판 연속 승리', goal: 5, chips: 50000, gm: 15, reward: '칭호 「연승의 화신」 · 아바타 불꽃' },
+    { id: 'play100', ch: 3, ic: '🏅', name: '100판 플레이', desc: '모든 모드 합쳐 100판', goal: 100, chips: 40000, gm: 10, reward: '아바타 외계인' },
+    { id: 'boss3', ch: 3, ic: '③', name: '3단계 보스 클리어', desc: '입장료 150,000쩐', goal: 1, chips: 45000, gm: 14, reward: '칭호 「보스 헌터」' },
+    { id: 'boss4', ch: 3, ic: '④', name: '4단계 보스 클리어', desc: '입장료 400,000쩐 · 보스 자금 1.5배', goal: 1, chips: 55000, gm: 16, reward: '테두리 핏빛' },
+    { id: 'gwang38', ch: 3, ic: '🌟', name: '38광땡 승리', desc: '38광땡으로 한 판 승리', goal: 1, chips: 50000, gm: 18, reward: '아바타 광대 · 칭호 「광땡 사냥꾼」' },
+    { id: 'gwang18', ch: 3, ic: '💫', name: '1·3 · 1·8 광땡 승리', desc: '13광땡이나 18광땡으로 한 판 승리', goal: 1, chips: 50000, gm: 15 },
+    { id: 'mid10', ch: 3, ic: '🃏', name: '특수 족보 10승', desc: '알리·독사·구붥·장붥·장사·세륙으로 10승', goal: 10, chips: 50000, gm: 14, reward: '칭호 「족보 장인」' },
+    { id: 'jabi', ch: 3, ic: '🪝', name: '땡잡이 적중', desc: '땡잡이로 땡을 잡아 이깁니다', goal: 1, chips: 50000, gm: 16 },
+    { id: 'gusawin', ch: 3, ic: '♻️', name: '재경기 승리', desc: '구사·멍텅구리 구사로 엎은 판을 이깁니다', goal: 1, chips: 45000, gm: 13, reward: '칭호 「판을 뒤집은 자」' },
+    { id: 'fiveWin', ch: 3, ic: '🖐️', name: '5인전 승리', desc: '5명이 앉은 판에서 승리', goal: 1, chips: 55000, gm: 14 },
+    { id: 'bigpot', ch: 3, ic: '🪙', name: '큰 판 승리', desc: '판돈 300,000쩐 이상인 판에서 승리', goal: 1, chips: 50000, gm: 13 },
 
     /* ── Chapter 4 · 전설 (어려움) ── */
-    { id: 'gwang38x2', ch: 4, ic: '🌠', name: '연속 3·8광땡', desc: '38광땡으로 2판 연속 승리', goal: 2, chips: 200000 },
-    { id: 'amhaeng', ch: 4, ic: '🕵️', name: '암행어사 적중', desc: '암행어사로 상대 광땡을 잡아 이깁니다', goal: 1, chips: 120000 },
-    { id: 'jabiStreak2', ch: 4, ic: '🪝', name: '연속 땡잡이 적중', desc: '땡잡이 적중으로 2판 연속 승리', goal: 2, chips: 150000 },
-    { id: 'kill0', ch: 4, ic: '🩹', name: '1끗으로 0끗 이기기', desc: '내 1끗으로 상대 망통(0끗)을 꺾고 승리', goal: 1, chips: 130000 },
-    { id: 'boss5', ch: 4, ic: '⑤', name: '5단계 보스 클리어', desc: '입장료 700,000쩐 · 보스 자금 2배', goal: 1, chips: 150000, reward: '테두리 용비늘' },
-    { id: 'boss6', ch: 4, ic: '⑥', name: '6단계 최종 보스 클리어', desc: '입장료 1,000,000쩐 · 보스 자금 2배', goal: 1, chips: 200000, reward: '칭호 「최종 격파자」' },
-    { id: 'bossAll', ch: 4, ic: '🏆', name: '보스 올클리어', desc: '1~6단계 보스를 모두 격파', goal: 1, chips: 200000, reward: '아바타 왕관 · 테두리 무지개 · 칭호 「정상」' },
-    { id: 'streak7', ch: 4, ic: '🚀', name: '7연승', desc: '7판 연속 승리', goal: 7, chips: 120000, reward: '아바타 해골' },
-    { id: 'gwang38x3', ch: 4, ic: '🌟', name: '38광땡 3회 승리', desc: '38광땡으로 3판 승리', goal: 3, chips: 150000 },
-    { id: 'allinBig', ch: 4, ic: '☄️', name: '초특급 올인 승리', desc: '올인 승리로 한 판에 500,000쩐 이상 법니다', goal: 500000, chips: 150000 },
-    { id: 'meongWin', ch: 4, ic: '🌀', name: '멍텅구리 구사 역전승', desc: '멍텅구리 구사로 판을 엎고 그 재경기를 이깁니다', goal: 1, chips: 150000 },
-    { id: 'bigwin', ch: 4, ic: '💥', name: '한 판 대박', desc: '한 판에 500,000쩐 넘게 땁니다', goal: 500000, chips: 120000, reward: '칭호 「큰손」' },
-    { id: 'rich10m', ch: 4, ic: '🏦', name: '1,000만 쩐', desc: '손+통장 합쳐 1,000만 쩐', goal: 1, chips: 120000, reward: '아바타 신사' },
-    { id: 'rich100m', ch: 4, ic: '💰', name: '1억 쩐', desc: '손+통장 합쳐 1억 쩐', goal: 1, chips: 200000 },
-    { id: 'rescue', ch: 4, ic: '🪂', name: '최종 문턱 구제', desc: '6단계 보스에게 한 번 넘어지면 열립니다', goal: 1, chips: 0, reward: '칭호 「살아난 자」 · 구제금 100만 쩐은 보스전에서 지급' },
+    { id: 'gwang38x2', ch: 4, ic: '🌠', name: '연속 3·8광땡', desc: '38광땡으로 2판 연속 승리', goal: 2, chips: 200000, gm: 28 },
+    { id: 'amhaeng', ch: 4, ic: '🕵️', name: '암행어사 적중', desc: '암행어사로 상대 광땡을 잡아 이깁니다', goal: 1, chips: 120000, gm: 30 },
+    { id: 'jabiStreak2', ch: 4, ic: '🪝', name: '연속 땡잡이 적중', desc: '땡잡이 적중으로 2판 연속 승리', goal: 2, chips: 150000, gm: 28 },
+    { id: 'kill0', ch: 4, ic: '🩹', name: '1끗으로 0끗 이기기', desc: '내 1끗으로 상대 망통(0끗)을 꺾고 승리', goal: 1, chips: 130000, gm: 25 },
+    { id: 'boss5', ch: 4, ic: '⑤', name: '5단계 보스 클리어', desc: '입장료 700,000쩐 · 보스 자금 2배', goal: 1, chips: 150000, gm: 26, reward: '테두리 용비늘' },
+    { id: 'boss6', ch: 4, ic: '⑥', name: '6단계 최종 보스 클리어', desc: '입장료 1,000,000쩐 · 보스 자금 2배', goal: 1, chips: 200000, gm: 30, reward: '칭호 「최종 격파자」' },
+    { id: 'bossAll', ch: 4, ic: '🏆', name: '보스 올클리어', desc: '1~6단계 보스를 모두 격파', goal: 1, chips: 200000, gm: 34, reward: '아바타 왕관 · 테두리 무지개 · 칭호 「정상」' },
+    { id: 'streak7', ch: 4, ic: '🚀', name: '7연승', desc: '7판 연속 승리', goal: 7, chips: 120000, gm: 24, reward: '아바타 해골' },
+    { id: 'gwang38x3', ch: 4, ic: '🌟', name: '38광땡 3회 승리', desc: '38광땡으로 3판 승리', goal: 3, chips: 150000, gm: 26 },
+    { id: 'allinBig', ch: 4, ic: '☄️', name: '초특급 올인 승리', desc: '올인 승리로 한 판에 500,000쩐 이상 법니다', goal: 500000, chips: 150000, gm: 25 },
+    { id: 'meongWin', ch: 4, ic: '🌀', name: '멍텅구리 구사 역전승', desc: '멍텅구리 구사로 판을 엎고 그 재경기를 이깁니다', goal: 1, chips: 150000, gm: 26 },
+    { id: 'bigwin', ch: 4, ic: '💥', name: '한 판 대박', desc: '한 판에 500,000쩐 넘게 땁니다', goal: 500000, chips: 120000, gm: 22, reward: '칭호 「큰손」' },
+    { id: 'rich10m', ch: 4, ic: '🏦', name: '1,000만 쩐', desc: '손+통장 합쳐 1,000만 쩐', goal: 1, chips: 120000, gm: 22, reward: '아바타 신사' },
+    { id: 'rich100m', ch: 4, ic: '💰', name: '1억 쩐', desc: '손+통장 합쳐 1억 쩐', goal: 1, chips: 200000, gm: 30 },
+    { id: 'rescue', ch: 4, ic: '🪂', name: '최종 문턱 구제', desc: '6단계 보스에게 한 번 넘어지면 열립니다', goal: 1, chips: 0, gm: 22, reward: '칭호 「살아난 자」 · 구제금 100만 쩐은 보스전에서 지급' },
   ];
   function achList() {
     return ACH.map((a) => {
       const raw = Math.max(0, Number(achVal(a.id)) || 0);
       /* 보상 표시는 이벤트 배율 반영 — 지급은 rawChips 로 한 번만 곱한다 */
       const chips = Math.round((Number(a.chips) || 0) * achBoost());
-      return Object.assign({}, a, { chips, rawChips: Math.max(0, Number(a.chips) || 0), cur: Math.min(a.goal, raw), done: raw >= a.goal });
+      return Object.assign({}, a, { chips, rawChips: Math.max(0, Number(a.chips) || 0), gm: Math.max(0, Number(a.gm) || 0), cur: Math.min(a.goal, raw), done: raw >= a.goal });
     });
   }
+  /* a45 — 💎 보석 지갑 · 보상 수령 기록
+     · 보석은 꾸미기 전용 재화다 — 순위표는 쩐만 보기 때문에 보석으로는 순위가 움직이지 않는다
+     · 업적·챕터 보상의 쩐과 보석은 수령 기록을 따로 둔다(gemRw · chGemRw).
+       이미 쩐 보상을 받은 예전 유저도 보석은 따로 받을 수 있게 하기 위해서다. */
+  const gemsVal = () => Math.max(0, Math.round(Number(W.gems) || 0));
+  /** 보석 더하기 — 순위·기준금은 건드리지 않는다(쩐이 아니다) */
+  function payGems(amount) {
+    const n = Math.max(0, Math.round(Number(amount) || 0));
+    if (!n) return 0;
+    W.gems = gemsVal() + n;
+    saveWallet();
+    return n;
+  }
+  /** 보석 쓰기 — 모자라면 아무것도 건드리지 않는다 */
+  function payGemsOut(amount) {
+    const n = Math.max(0, Math.round(Number(amount) || 0));
+    const have = gemsVal();
+    if (!n) return { err: '가격이 없는 상품입니다' };
+    if (have < n) return { err: `보석이 모자랍니다 — 필요 💎${n} · 보유 💎${have} (${n - have}개 부족)`, short: n - have };
+    W.gems = have - n;
+    saveWallet();
+    return { ok: true, paid: n, gems: W.gems };
+  }
+  function renderGemBits() {
+    const v = gemsVal();
+    const home = $('#homeGemsVal');
+    if (home) home.textContent = v > 99999 ? fmtShort(v) : fmt(v);
+    document.querySelectorAll('[data-gemval]').forEach((el) => { el.textContent = fmt(v); });
+  }
+  function achGemOf(a) { return Math.max(0, Math.round(Number(a && a.gm) || 0)); }
+  function achChipPending(a) { return !!a && Number(a.chips) > 0 && !(W.achRw || {})[a.id]; }
+  function achGemPending(a) { return !!a && achGemOf(a) > 0 && !(W.gemRw || {})[a.id]; }
+  function achClaimPending(a) { return achChipPending(a) || achGemPending(a); }
+  function chapGemRewarded(n) { return !!(W.chGemRw && W.chGemRw[n]); }
+  /** 보상 문구 — 「8,000쩐 + 3💎」 */
+  function rewardText(chips, gems) {
+    const bits = [];
+    if (Number(chips) > 0) bits.push(`${fmt(chips)}쩐`);
+    if (Number(gems) > 0) bits.push(`${fmt(gems)}💎`);
+    return bits.join(' + ') || '보상 없음';
+  }
+  /** 업적 보상 한 줄 요약 — 버튼·카드용 짧은 글 */
+  function rewardShort(chips, gems) {
+    const c = Number(chips) > 0 ? fmtShort(chips) + '쩐' : '';
+    const g = Number(gems) > 0 ? gems + '💎' : '';
+    return [c, g].filter(Boolean).join('+') || '완료';
+  }
+
   function achDone(id) {
     const a = ACH.find((x) => x.id === id);
     if (!a) return true;
@@ -3626,18 +3840,18 @@
   /* a43 — 홈 「업적」 칸·챕터 탭 빨간 배지
      숫자 = 달성했지만 아직 안 받은 업적 보상 + 안 받은 챕터 올클리어 보상 */
   function achUnclaimed() {
-    const rw = W.achRw || {};
     let n = 0;
-    achList().forEach((a) => { if (a.done && Number(a.chips) > 0 && !rw[a.id]) n++; });
+    achList().forEach((a) => { if (a.done && achClaimPending(a)) n++; });
     ACH_CH.forEach((m) => { const info = chapterInfo(m.n); if (info.cleared && !info.claimed) n++; });
+    ACH_CH.forEach((m) => { const info = chapterInfo(m.n); if (info.cleared && info.claimed && !info.gemClaimed && info.gm > 0) n++; });
     return n;
   }
   /** 챕터 하나의 미수령 보상 개수 — 업적 보상 + (다 깼는데 아직 안 받은 챕터 보상) */
   function achUnclaimedOf(n) {
-    const rw = W.achRw || {};
-    let k = achList().filter((a) => a.ch === n && a.done && Number(a.chips) > 0 && !rw[a.id]).length;
+    let k = achList().filter((a) => a.ch === n && a.done && achClaimPending(a)).length;
     const info = chapterInfo(n);
     if (info.cleared && !info.claimed) k++;
+    else if (info.cleared && !info.gemClaimed && info.gm > 0) k++;
     return k;
   }
 
@@ -3660,9 +3874,11 @@
     return Object.assign({}, meta, {
       chips: Math.round((Number(meta.chips) || 0) * achBoost()),
       rawChips: Math.max(0, Number(meta.chips) || 0),
+      gm: Math.max(0, Math.round(Number(meta.gm) || 0)),
       list, done, total: list.length,
       cleared: list.length > 0 && done === list.length,
       claimed,
+      gemClaimed: chapGemRewarded(meta.n),
     });
   }
   /** 챕터 보상 꾸미기 이름 — 카드·힌트에 쓴다 */
@@ -3691,51 +3907,66 @@
     saveWallet();
     return amt;
   }
-  /** 업적 하나의 쩐 보상 수령 — 1회만 */
+  /** 업적 하나의 보상(쩐 + 💎) 수령 — 종류별로 1회 */
   function achClaim(id) {
     const a = achList().find((x) => x.id === id);
     if (!a) return { err: '없는 업적입니다' };
     if (!a.done) return { err: '아직 달성하지 못한 업적입니다' };
-    if (!(Number(a.chips) > 0)) return { err: '쩐 보상이 없는 업적입니다' };
+    if (!achClaimPending(a)) return { err: '이미 받은 보상입니다', already: true };
     if (!W.achRw || typeof W.achRw !== 'object') W.achRw = {};
-    if (W.achRw[id]) return { err: '이미 받은 보상입니다', already: true };
-    W.achRw[id] = Date.now();
-    const paid = payRewardChips(Math.round((a.rawChips != null ? a.rawChips : a.chips) * achBoost()));
-    if (!W.muted) sfx.chips();
-    toast(`업적 보상 +${fmt(paid)}쩐 — ${a.name}`);
+    if (!W.gemRw || typeof W.gemRw !== 'object') W.gemRw = {};
+    let paid = 0, gems = 0;
+    if (achChipPending(a)) {
+      W.achRw[id] = Date.now();
+      paid = payRewardChips(Math.round((a.rawChips != null ? a.rawChips : a.chips) * achBoost()));
+    }
+    if (achGemPending(a)) {
+      W.gemRw[id] = Date.now();
+      gems = payGems(achGemOf(a));
+    }
+    if (!W.muted) { sfx.chips(); if (gems) setTimeout(() => { try { sfx.gem(); } catch (e) { /* ignore */ } }, 140); }
+    toast(`업적 보상 +${rewardText(paid, gems)} — ${a.name}`);
     try { renderAch(); } catch (e) { /* ignore */ }
     renderHome();
     publishLb(true);
-    return { ok: true, paid, chips: W.chips };
+    return { ok: true, paid, gems, chips: W.chips, totalGems: gemsVal() };
   }
   /** 챕터 안에서 아직 안 받은 업적 보상을 몽니 받는다 */
   function achClaimAll(n) {
-    const list = achList().filter((a) => a.ch === n && a.done && Number(a.chips) > 0 && !(W.achRw || {})[a.id]);
+    const list = achList().filter((a) => a.ch === n && a.done && achClaimPending(a));
     if (!list.length) return { err: '받을 보상이 없습니다' };
-    let paid = 0;
+    let paid = 0, gems = 0;
     if (!W.achRw || typeof W.achRw !== 'object') W.achRw = {};
-    list.forEach((a) => { W.achRw[a.id] = Date.now(); paid += payRewardChips(Math.round((a.rawChips != null ? a.rawChips : a.chips) * achBoost())); });
-    if (!W.muted) sfx.chips();
-    toast(`업적 보상 ${list.length}건 · +${fmt(paid)}쩐`);
+    if (!W.gemRw || typeof W.gemRw !== 'object') W.gemRw = {};
+    list.forEach((a) => {
+      if (achChipPending(a)) { W.achRw[a.id] = Date.now(); paid += payRewardChips(Math.round((a.rawChips != null ? a.rawChips : a.chips) * achBoost())); }
+      if (achGemPending(a)) { W.gemRw[a.id] = Date.now(); gems += payGems(achGemOf(a)); }
+    });
+    if (!W.muted) { sfx.chips(); if (gems) setTimeout(() => { try { sfx.gem(); } catch (e) { /* ignore */ } }, 140); }
+    toast(`업적 보상 ${list.length}건 · +${rewardText(paid, gems)}`);
     try { renderAch(); } catch (e) { /* ignore */ }
     renderHome();
     publishLb(true);
-    return { ok: true, paid, count: list.length };
+    return { ok: true, paid, gems, count: list.length, totalGems: gemsVal() };
   }
-  /** 챕터 올클리어 보상 — 많은 쩐 + 전용 희귀 꾸미기 해금 (1회) */
+  /** 챕터 올클리어 보상 — 많은 쩐 + 💎 + 전용 희귀 꾸미기 해금 (종류별 1회) */
   function achClaimChapter(n) {
     const c = chapterInfo(n);
     if (!c.cleared) return { err: `Chapter ${c.n} 업적을 모두 깨야 받을 수 있습니다 (${c.done}/${c.total})` };
-    if (c.claimed) return { err: '이미 받은 챕터 보상입니다', already: true };
+    const chipDue = !c.claimed;
+    const gemDue = c.gm > 0 && !c.gemClaimed;
+    if (!chipDue && !gemDue) return { err: '이미 받은 챕터 보상입니다', already: true };
     if (!W.chRw || typeof W.chRw !== 'object') W.chRw = {};
-    W.chRw[c.n] = Date.now();
-    const paid = payRewardChips(c.chips);   /* chapterInfo.chips 는 이미 배율 반영값 */
-    if (!W.muted) { sfx.chips(); setTimeout(() => { try { sfx.cheer(); } catch (e) { /* ignore */ } }, 160); }
-    toast(`Chapter ${c.n} ${c.name} 올클리어 · +${fmt(paid)}쩐 · ${chapCosText(c)} 해금!`);
+    if (!W.chGemRw || typeof W.chGemRw !== 'object') W.chGemRw = {};
+    let paid = 0, gems = 0;
+    if (chipDue) { W.chRw[c.n] = Date.now(); paid = payRewardChips(c.chips); }
+    if (gemDue) { W.chGemRw[c.n] = Date.now(); gems = payGems(c.gm); }
+    if (!W.muted) { sfx.chips(); setTimeout(() => { try { sfx.cheer(); } catch (e) { /* ignore */ } }, 160); if (gems) setTimeout(() => { try { sfx.gem(); } catch (e) { /* ignore */ } }, 300); }
+    toast(`Chapter ${c.n} ${c.name} 올클리어 · +${rewardText(paid, gems)}${chipDue ? ` · ${chapCosText(c)} 해금!` : ''}`);
     try { renderAch(); } catch (e) { /* ignore */ }
     renderHome();
     publishLb(true);
-    return { ok: true, paid, chips: W.chips, cos: c.cos };
+    return { ok: true, paid, gems, chips: W.chips, totalGems: gemsVal(), cos: c.cos };
   }
   /** 새로 달성한 업적을 알리고 해금 시각을 남긴다 */
   function announceAchievements() {
@@ -3747,15 +3978,16 @@
     if (!fresh.length) return [];
     saveWallet();
     if (!W.muted) { sfx.ding(); setTimeout(() => sfx.cheer(), 160); }
-    const money = fresh.filter((a) => Number(a.chips) > 0).length;
+    const money = fresh.filter((a) => achClaimPending(a)).length;
     toast(fresh.length === 1
-      ? `업적 달성 — ${fresh[0].name}${Number(fresh[0].chips) > 0 ? ' · 업적에서 보상 받기' : ''}`
+      ? `업적 달성 — ${fresh[0].name}${achClaimPending(fresh[0]) ? ' · 업적에서 보상 받기' : ''}`
       : `업적 ${fresh.length}개 달성${money ? ' · 보상 받을 수 있습니다' : ''}`);
     /* 방금 다 깬 챕터가 있으면 한 번 더 알린다 */
     const clearedNow = ACH_CH.filter((c) => chapterInfo(c.n).cleared && !chapRewarded(c.n));
     if (clearedNow.length) {
       const c = clearedNow[clearedNow.length - 1];
-      setTimeout(() => toast(`Chapter ${c.n} ${c.name} 올클리어! · +${fmt(c.chips)}쩐 + ${chapCosText(c)}`), 900);
+      const cinfo = chapterInfo(c.n);
+      setTimeout(() => toast(`Chapter ${c.n} ${c.name} 올클리어! · +${rewardText(cinfo.chips, cinfo.gm)} + ${chapCosText(c)}`), 900);
     }
     if (screen === 'scHome') { renderHome(); }
     if ($('#modalAch') && !$('#modalAch').hidden) renderAch();
@@ -3771,15 +4003,19 @@
     if (!it) return false;
     if (it.admin) return adminActive();      /* 관리자 전용 — 인증한 계정만 */
     if (it.ch) return chapRewarded(it.ch);   /* 챕터 올클리어 보상 — 보상을 받은 챕터만 */
+    if (it.gacha) return cosOwned(it.id);    /* 상자 한정 — 상자에서 나온 계정만 */
+    if (it.gem) return cosOwned(it.id);      /* 💎 보석 상품 — 산 계정만 */
     if (it.price) return cosOwned(it.id);    /* 유료 — 상점에서 산 계정만 */
     return !!(it.free || !it.req || achDone(it.req));
   }
   function cosOf() {
     const c = W.cos || {};
-    /* 관리자 전용은 인증한 계정만, 유료는 산 계정만 — 저장값이 남아 있어도 조건이 없으면 기본으로 돌린다 */
+    /* 관리자 전용은 인증한 계정만, 유료·보석·상자 한정은 가진 계정만 — 저장값이 남아 있어도 조건이 없으면 기본으로 돌린다 */
     const ok = (list, id) => list.some((x) => x.id === id
       && (!x.admin || adminActive())
-      && (!x.price || cosOwned(x.id)));
+      && (!x.price || cosOwned(x.id))
+      && (!x.gem || cosOwned(x.id))
+      && (!x.gacha || cosOwned(x.id)));
     const av = ok(AVATARS, c.av) ? c.av : 'a0';
     const fr = ok(FRAMES, c.fr) ? c.fr : 'f0';
     const ti = ok(TITLES, c.ti) ? c.ti : '';
@@ -4858,7 +5094,8 @@
     const c = chapterInfo(achTab);
     const cpct = c.total ? Math.round((c.done / c.total) * 100) : 0;
     const rw = W.achRw || {};
-    const claimableN = c.list.filter((a) => a.done && Number(a.chips) > 0 && !rw[a.id]).length;
+    const grw = W.gemRw || {};
+    const claimableN = c.list.filter((a) => a.done && achClaimPending(a)).length;
     const tabs = ACH_CH.map((m) => {
       const info = chapterInfo(m.n);
       const waiting = achUnclaimedOf(m.n);
@@ -4868,11 +5105,14 @@
     }).join('');
     const cards = c.list.map((a) => {
       const got = !!rw[a.id];
-      const can = a.done && Number(a.chips) > 0 && !got;
+      const gemGot = !!grw[a.id];
+      const can = a.done && (achChipPending(a) || achGemPending(a));
+      const dueChips = can && achChipPending(a) ? a.chips : 0;
+      const dueGems = can && achGemPending(a) ? achGemOf(a) : 0;
       const right = can
-        ? `<button class="ach-claim" type="button" data-achclaim="${a.id}">+${fmtShort(a.chips)} 받기</button>`
+        ? `<button class="ach-claim" type="button" data-achclaim="${a.id}">+${rewardShort(dueChips, dueGems)}</button>`
         : a.done
-          ? `<span class="ach-pct done">${Number(a.chips) > 0 ? (got ? '수령 완료' : '완료') : '달성'}</span>`
+          ? `<span class="ach-pct done">${(Number(a.chips) > 0 || achGemOf(a) > 0) ? (got || gemGot ? '수령 완료' : '완료') : '달성'}</span>`
           : `<span class="ach-pct">${Math.round(a.cur * 10) / 10}/${Math.round(a.goal * 10) / 10}</span>`;
       return `
         <div class="ach-card${a.done ? ' on' : ''}">
@@ -4881,7 +5121,7 @@
             <b>${escapeHTML(a.name)}${a.done ? '<em>달성</em>' : ''}</b>
             <span>${escapeHTML(a.desc)}</span>
             <span class="ach-mini"><i style="width:${Math.max(0, Math.min(100, Math.round((a.cur / a.goal) * 100)))}%"></i></span>
-            <span class="ach-rew">보상 · ${fmt(a.chips)}쩐${a.reward ? ' · ' + escapeHTML(a.reward) : ''}</span>
+            <span class="ach-rew">보상 · ${rewardText(a.chips, achGemOf(a))}${a.reward ? ' · ' + escapeHTML(a.reward) : ''}</span>
           </span>
           ${right}
         </div>`;
@@ -4889,10 +5129,11 @@
     const claimAll = claimableN > 0
       ? `<button class="btn ghost sm" id="achClaimAll" type="button">안 받은 보상 ${claimableN}건 한 번에 받기</button>`
       : '';
-    const chBtn = c.claimed
+    const gemLeft = c.gm > 0 && !c.gemClaimed;
+    const chBtn = (c.claimed && !gemLeft)
       ? '<span class="ach-chdone">✔ 올클리어 보상 수령 완료</span>'
       : c.cleared
-        ? `<button class="btn primary sm" id="achClaimCh" type="button" data-chclaim="${c.n}">올클리어 보상 받기 · +${fmt(c.chips)}쩐</button>`
+        ? `<button class="btn primary sm" id="achClaimCh" type="button" data-chclaim="${c.n}">올클리어 보상 받기 · +${rewardShort(c.claimed ? 0 : c.chips, gemLeft ? c.gm : 0)}</button>`
         : `<button class="btn ghost sm" id="achClaimCh" type="button" data-chclaim="${c.n}" disabled>${c.total - c.done}개 더 깨면 올클리어</button>`;
     body.innerHTML = `
       <div class="ach-hero">
@@ -4914,14 +5155,14 @@
         <div class="ach-bar wide"><i style="width:${cpct}%"></i></div>
         <div class="ach-chrw">
           <span class="ach-rwtop">챕터 올클리어 보상</span>
-          <span class="ach-rwmoney">${fmt(c.chips)}쩐</span>
+          <span class="ach-rwmoney">${rewardText(c.chips, c.gm)}</span>
           <span class="ach-rwcos">+ ${escapeHTML(chapCosText(c))}</span>
           ${chBtn}
         </div>
         <div class="ach-grid">${cards}</div>
       </section>
       <div class="rowbtns">${claimAll}</div>
-      <p class="cos-hint">업적 하나를 깨면 그 카드의 <b>「+쩐 받기」</b>로 보상을 받습니다(업적마다 1회, 예전에 이미 깬 업적도 소급 수령). 챕터를 모두 깨면 위의 <b>올클리어 보상</b>(많은 쩐 + 전용 희귀 꾸미기)을 받습니다. 보상 쩐은 오늘·전체 순위 기준금에도 함께 반영되어 배율이 부풀지 않습니다.</p>
+      <p class="cos-hint">업적 하나를 깨면 그 카드의 <b>「+보상」</b>으로 <b>쩐 + 💎 보석</b>을 받습니다(업적마다 1회, 예전에 이미 깬 업적도 소급 수령). 챕터를 모두 깨면 위의 <b>올클리어 보상</b>(많은 쩐 + 💎 + 전용 희귀 꾸미기)을 받습니다. 보상 쩐은 오늘·전체 순위 기준금에도 함께 반영되어 배율이 부풀지 않고, 보석은 순위에 쓰이지 않는 꾸미기 전용 재화입니다.</p>
       <div class="rowbtns"><button class="btn primary" id="achToCos" type="button">꾸미기 하러 가기</button></div>`;
     /* 탭 */
     body.querySelectorAll('[data-achtab]').forEach((b) => {
@@ -4991,15 +5232,28 @@
     saveWallet();
     return { ok: true, total: need, fromHand, fromBank };
   }
-  /** 유료 꾸미기 구매 — 확인 없이 호출되지 않는다(화면의 구매 확인을 거친다) */
+  /** 유료 꾸미기 구매 — 확인 없이 호출되지 않는다(화면의 구매 확인을 거친다)
+     a45 — 💎 가격이 붙은 상품은 보석으로 산다(보석은 쩐이 아니라 오늘 손익·순위에 영향이 없다) */
   function buyCos(kind, id) {
     const it = cosItemOf(kind, id);
     if (!it) return { err: '없는 상품입니다' };
-    if (!listPriceOf(it)) return { err: '구매할 수 없는 항목입니다' };
     if (cosOwned(it.id)) return { err: '이미 보유한 상품입니다', already: true };
     if (shopLockedNow()) return { err: '지금은 상점이 잠겨 있습니다 — 운영자 공지를 확인해 주세요' };
-    const pay = payCosPrice(shopPriceOf(it));
-    if (pay.err) return pay;
+    const chipP = shopPriceOf(it);
+    const gemP = shopGemPriceOf(it);
+    if (!chipP && !gemP) {
+      return { err: it.gacha ? '상자에서만 나오는 꾸미기입니다 — 🎁 상자 뽑기에서 도전해 보세요' : '구매할 수 없는 항목입니다' };
+    }
+    let paidChips = 0, paidGems = 0, fromHand = 0, fromBank = 0;
+    if (gemP > 0) {
+      const gp = payGemsOut(gemP);
+      if (gp.err) return gp;
+      paidGems = gp.paid;
+    } else {
+      const pay = payCosPrice(chipP);
+      if (pay.err) return pay;
+      paidChips = pay.total; fromHand = pay.fromHand; fromBank = pay.fromBank;
+    }
     if (!Array.isArray(W.cosOwned)) W.cosOwned = [];
     W.cosOwned.push(it.id);
     /* 산 즉시 입어 본다 — 마음에 안 들면 다른 항목을 누르면 된다 (이모티콘은 장착 개념이 없다) */
@@ -5009,63 +5263,94 @@
       W.cos = c;
     }
     saveWallet();
-    if (!W.muted) { sfx.chips(); setTimeout(() => { try { sfx.cheer(); } catch (e) { /* ignore */ } }, 150); }
-    toast(`${it.name || it.text} 구매 완료 · -${fmt(pay.total)}쩐${pay.fromBank > 0 ? ` (통장 ${fmt(pay.fromBank)}쩐)` : ''}`);
+    if (!W.muted) { sfx.chips(); setTimeout(() => { try { (paidGems ? sfx.gem : sfx.cheer)(); } catch (e) { /* ignore */ } }, 150); }
+    toast(`${it.name || it.text} 구매 완료 · -${paidGems ? `💎${fmt(paidGems)}` : `${fmt(paidChips)}쩐`}${fromBank > 0 ? ` (통장 ${fmt(fromBank)}쩐)` : ''}`);
     COS_BUY = null;
     renderCos();
     renderHome();
     publishLb(true);
     try { announceAchievements(); } catch (e) { /* ignore */ }
-    return { ok: true, paid: pay.total, listPrice: listPriceOf(it), fromHand: pay.fromHand, fromBank: pay.fromBank, chips: W.chips, bank: bankVal(), equipped: kind === 'em' ? null : it.id };
+    return { ok: true, paid: paidChips, paidGems, listPrice: listPriceOf(it), gemPrice: gemPriceOf(it), fromHand, fromBank, chips: W.chips, bank: bankVal(), gems: gemsVal(), equipped: kind === 'em' ? null : it.id };
   }
-  /** 상점 카드 — 유료는 가격·보유 표시, 잠긴 업적 항목은 기존과 같이 잠금 */
+  /** 상점 카드 — 유료(쩐/💎)는 가격·보유 표시, 업적·챕터·상자 한정은 잠금 */
   function shopItemHTML(kind, it, curId, inner, info) {
     const list = listPriceOf(it);
     const price = shopPriceOf(it);
     const off = shopOffOf(it);
-    const owned = list > 0 && cosOwned(it.id);
+    const gemList = gemPriceOf(it);
+    const gemP = shopGemPriceOf(it);
+    const gemOff = gemList && gemP < gemList ? Math.max(1, Math.round((1 - gemP / gemList) * 100)) : 0;
+    const owned = buyable(it) && cosOwned(it.id);
     const unlocked = cosUnlocked(it);
     const on = curId === it.id;
-    /* 잠긴 것은 업적으로 여는 항목뿐 — 유료 상품은 가격을 보여 주고 누르면 구매 확인으로 간다 */
-    const locked = !unlocked && !price;
-    const cls = `cos-item${price ? ' shop' : ''}${on ? ' on' : ''}${locked ? ' lock' : ''}${owned ? ' owned' : ''}${off ? ' on-sale' : ''}`;
-    const tail = price
-      ? (owned
-        ? `<span class="cos-price mine">${on ? '장착 중' : '보유'}</span>`
-        : `<span class="cos-price">${off ? `<s>${fmtShort(list)}</s>` : ''}💎 ${fmtShort(price)}쩐${off ? `<em class="cos-off">${off}% OFF</em>` : ''}</span>`)
-      : (unlocked ? '' : `<span class="cos-lock">🔒 ${escapeHTML(cosLockText(it))}</span>`);
-    return `<button type="button" class="${cls}" data-cos="${kind}" data-id="${it.id}" ${locked ? 'disabled' : ''} title="${escapeHTML(it.name)}${price ? ` · ${fmt(price)}쩐` : ''}${off ? ` (원가 ${fmt(list)}쩐)` : ''}">
+    const gachaOnly = !!it.gacha;
+    /* 부를 수 있는 것: 쩐·💎 가격 / 이미 보유한 상자 한정. 나머지는 잠금 */
+    const locked = !owned && !price && !gemP;
+    const cls = `cos-item${price || gemP ? ' shop' : ''}${gemP ? ' gemshop' : ''}${gachaOnly ? ' gacha-only rar-' + (it.rarity || 'common') : ''}${on ? ' on' : ''}${locked ? ' lock' : ''}${owned ? ' owned' : ''}${off ? ' on-sale' : ''}`;
+    let tail;
+    if (owned) tail = `<span class="cos-price mine">${on ? '장착 중' : '보유'}</span>`;
+    else if (gemP) tail = `<span class="cos-price gem">${gemOff ? `<s>${gemList}</s>` : ''}💎 ${fmtShort(gemP)}${gemOff ? `<em class="cos-off">${gemOff}% OFF</em>` : ''}</span>`;
+    else if (price) tail = `<span class="cos-price">${off ? `<s>${fmtShort(list)}</s>` : ''}🪙 ${fmtShort(price)}쩐${off ? `<em class="cos-off">${off}% OFF</em>` : ''}</span>`;
+    else if (gachaOnly) tail = `<span class="cos-lock gz-lock">🎁 ${RARITY[it.rarity] ? RARITY[it.rarity].name : '상자'} 한정</span>`;
+    else if (!unlocked) tail = `<span class="cos-lock">🔒 ${escapeHTML(cosLockText(it))}</span>`;
+    else tail = '';
+    const tip = escapeHTML(it.name) + (price ? ` · ${fmt(price)}쩐` : gemP ? ` · 💎${gemP}` : gachaOnly ? ' · 🎁 상자 한정' : '')
+      + (off ? ` (원가 ${fmt(list)}쩐)` : '');
+    return `<button type="button" class="${cls}" data-cos="${kind}" data-id="${it.id}" ${locked ? 'disabled' : ''} title="${tip}">
       ${inner}
       <span class="cos-nm">${escapeHTML(it.name)}</span>
       ${tail}
     </button>`;
   }
-  /** 이모티콘 탭 — 사는 임티 + (해금한 계정에만) 비밀 임티. 해금 전 비밀은 흔적도 없다 */
+  /** 이모티콘 탭 — 사는 임티(쩐·💎) + 상자 한정 임티 + (해금한 계정에만) 비밀 임티 */
   function emoteShopCellHTML(it, owned) {
     const list = listPriceOf(it);
     const price = shopPriceOf(it);
     const off = shopOffOf(it);
+    const gemList = gemPriceOf(it);
+    const gemP = shopGemPriceOf(it);
+    const gemOff = gemList && gemP < gemList ? Math.max(1, Math.round((1 - gemP / gemList) * 100)) : 0;
+    const boxOnly = !!it.box;
     const on = COS_BUY && COS_BUY.kind === 'em' && COS_BUY.id === it.id;
-    const tail = owned
-      ? '<span class="cos-price mine">보유</span>'
-      : `<span class="cos-price">${off ? `<s>${fmtShort(list)}</s>` : ''}💎 ${fmtShort(price)}쩐${off ? `<em class="cos-off">${off}% OFF</em>` : ''}</span>`;
-    return `<button type="button" class="cos-item em-item tone-${it.tone || 'gold'}${owned ? ' owned' : ' shop'}${off ? ' on-sale' : ''}${on ? ' on' : ''}${it.tier === 'secret' ? ' secret' : ''}" data-cos="em" data-id="${it.id}" title="${escapeHTML(it.text || '')}${owned ? '' : ` · ${fmt(price)}쩐`}">
+    let tail;
+    if (owned) tail = '<span class="cos-price mine">보유</span>';
+    else if (gemP) tail = `<span class="cos-price gem">${gemOff ? `<s>${gemList}</s>` : ''}💎 ${fmtShort(gemP)}</span>`;
+    else if (price) tail = `<span class="cos-price">${off ? `<s>${fmtShort(list)}</s>` : ''}🪙 ${fmtShort(price)}쩐${off ? `<em class="cos-off">${off}% OFF</em>` : ''}</span>`;
+    else if (boxOnly) tail = `<span class="cos-lock gz-lock">🎁 ${RARITY[it.rarity] ? RARITY[it.rarity].name : '상자'} 한정</span>`;
+    else tail = '';
+    const cls = `cos-item em-item tone-${it.tone || 'gold'}${owned ? ' owned' : (boxOnly ? ' lock gacha-only rar-' + (it.rarity || 'common') : (gemP ? ' gemshop' : ' shop'))}${off ? ' on-sale' : ''}${on ? ' on' : ''}${it.tier === 'secret' ? ' secret' : ''}`;
+    return `<button type="button" class="${cls}" data-cos="em" data-id="${it.id}" title="${escapeHTML(it.text || '')}${owned ? '' : gemP ? ` · 💎${gemP}` : price ? ` · ${fmt(price)}쩐` : ' · 🎁 상자 한정'}">
       ${emoteFaceHTML(it, 'shop')}
       <span class="cos-nm">${escapeHTML(it.text || '')}</span>
       ${tail}
     </button>`;
   }
   function emoteShopHTML() {
-    const paid = EMOTES.filter((e) => e.tier === 'paid');
+    const paid = EMOTES.filter((e) => e.tier === 'paid' && !e.box && e.price);
+    const gemPaid = EMOTES.filter((e) => e.tier === 'paid' && !e.box && e.gem);
+    const boxList = EMOTES.filter((e) => e.tier === 'paid' && e.box);
     const secret = EMOTES.filter((e) => e.tier === 'secret' && secretUnlocked(e.id));
     const ownedPaid = paid.filter((e) => cosOwned(e.id)).length;
+    const ownedGem = gemPaid.filter((e) => cosOwned(e.id)).length;
+    const ownedBox = boxList.filter((e) => cosOwned(e.id)).length;
+    const sale = shopOffPct() ? `<em class="cos-sale">전체 ${shopOffPct()}% 할인</em>` : '';
     return `
       <div class="cos-sec" id="cosSecEm">
-        <h3>이모티콘 <span>게임 중 😀 버튼으로 내 자리 위에 띄웁니다</span>${shopOffPct() ? `<em class="cos-sale">전체 ${shopOffPct()}% 할인</em>` : ''}</h3>
+        <h3>이모티콘 <span>게임 중 😀 버튼으로 내 자리 위에 띄웁니다</span>${sale}</h3>
         <div class="em-preview">${EMOTES.filter((e) => e.tier === 'basic').map((e) => `<span class="em-mini tone-${e.tone}">${emoteFaceHTML(e)}<b>${escapeHTML(e.text)}</b></span>`).join('')}</div>
-        <p class="cos-hint">🙂 <b>기본 6종</b>은 누구나 바로 쓸 수 있습니다. 아래 상점 이모티콘은 쩐으로 사면 이 계정에 영구히 남고, 방 안 플레이어·관전자 모두에게 함께 보입니다.</p>
+        <p class="cos-hint">🙂 <b>기본 6종</b>은 누구나 바로 쓸 수 있습니다. 아래 상점 이모티콘은 쩐이나 <b>💎 보석</b>으로 사면 이 계정에 영구히 남고, 방 안 플레이어·관전자 모두에게 함께 보입니다.</p>
         <div class="cos-grid em-grid">${paid.map((it) => emoteShopCellHTML(it, cosOwned(it.id))).join('')}</div>
         <p class="cos-hint">상점 이모티콘 <b>${ownedPaid}</b>/${paid.length} 보유</p>
+      </div>
+      <div class="cos-sec" id="cosSecEmGem">
+        <h3>💎 보석 이모티콘 <span>업적·상자로 모은 보석으로 삽니다</span></h3>
+        <div class="cos-grid em-grid">${gemPaid.map((it) => emoteShopCellHTML(it, cosOwned(it.id))).join('')}</div>
+        <p class="cos-hint">보석 이모티콘 <b>${ownedGem}</b>/${gemPaid.length} 보유</p>
+      </div>
+      <div class="cos-sec" id="cosSecEmBox">
+        <h3>🎁 상자 한정 이모티콘 <span>상자에서만 나옵니다 — 팔지 않습니다</span></h3>
+        <div class="cos-grid em-grid">${boxList.map((it) => emoteShopCellHTML(it, cosOwned(it.id))).join('')}</div>
+        <p class="cos-hint">상자 한정 <b>${ownedBox}</b>/${boxList.length} 모음 · <b>🎁 상자 뽑기</b>에서 낮은 확률로 나옵니다</p>
       </div>
       ${secret.length ? `<div class="cos-sec secret-sec">
         <h3>비밀 이모티콘 <span>이 계정에만 드러난 ${secret.length}종</span></h3>
@@ -5092,12 +5377,29 @@
 
     const avCards = AVATARS.filter((a) => !a.admin).map((a) =>
       shopItemHTML('av', a, cur.av, `<span class="cos-av ${a.id === cur.av ? info.frameCls : ''}">${a.e}</span>`, info)).join('');
-    const frCards = FRAMES.filter((f) => !f.admin).map((f) =>
+    const frCards = FRAMES.filter((f) => !f.admin && !f.gem && !f.gacha).map((f) =>
       shopItemHTML('fr', f, cur.fr, `<span class="cos-av ${f.id}">${info.emoji}</span>`, info)).join('');
-    const tiCards = TITLES.filter((t) => !t.admin).map((t) =>
+    const tiCards = TITLES.filter((t) => !t.admin && !t.gem && !t.gacha).map((t) =>
       shopItemHTML('ti', t, cur.ti, '<span class="cos-av">🏷️</span>', info)).join('');
-    const bdCards = BACKDROPS.map((b) => {
+    const bdCards = BACKDROPS.filter((b) => !b.gem && !b.gacha).map((b) => {
       const inner = `<span class="cos-bd-prev bd-surface ${b.id === 'b0' ? 'b0' : 'bd-' + b.id}">${b.id === cur.bd ? '<i>장착</i>' : ''}</span>`;
+      return shopItemHTML('bd', b, cur.bd, inner, info);
+    }).join('');
+    /* a45 — 💎 보석 상점 · 🎁 상자 한정 장식 */
+    const gemFrCards = FRAMES.filter((f) => f.gem).map((f) =>
+      shopItemHTML('fr', f, cur.fr, `<span class="cos-av ${f.id}">${info.emoji}</span>`, info)).join('');
+    const gemTiCards = TITLES.filter((t) => t.gem).map((t) =>
+      shopItemHTML('ti', t, cur.ti, '<span class="cos-av">💎</span>', info)).join('');
+    const gemBdCards = BACKDROPS.filter((b) => b.gem).map((b) => {
+      const inner = `<span class="cos-bd-prev bd-surface bd-${b.id}">${b.id === cur.bd ? '<i>장착</i>' : ''}</span>`;
+      return shopItemHTML('bd', b, cur.bd, inner, info);
+    }).join('');
+    const boxFrCards = FRAMES.filter((f) => f.gacha).map((f) =>
+      shopItemHTML('fr', f, cur.fr, `<span class="cos-av ${f.id}">${info.emoji}</span>`, info)).join('');
+    const boxTiCards = TITLES.filter((t) => t.gacha).map((t) =>
+      shopItemHTML('ti', t, cur.ti, '<span class="cos-av">🎁</span>', info)).join('');
+    const boxBdCards = BACKDROPS.filter((b) => b.gacha).map((b) => {
+      const inner = `<span class="cos-bd-prev bd-surface bd-${b.id}">${b.id === cur.bd ? '<i>장착</i>' : ''}</span>`;
       return shopItemHTML('bd', b, cur.bd, inner, info);
     }).join('');
     /* 관리자 전용 꾸미기 — 일반 유저는 잠금, 인증하면 해금 */
@@ -5113,32 +5415,51 @@
     const admFr = FRAMES.filter((f) => f.admin).map((f) => admCard('fr', f, `<span class="cos-av ${f.id}">${info.emoji}</span>`)).join('');
     const admTi = TITLES.filter((t) => t.admin).map((t) => admCard('ti', t, '<span class="cos-av">👑</span>')).join('');
 
-    /* 구매 확인 — 고른 상품의 가격과 결제 구성(손/통장)을 보여 준다 */
+    /* 구매 확인 — 고른 상품의 가격과 결제 구성(쩐 손/통장 · 💎 보석)을 보여 준다 */
     let buyHTML = '';
     const buyIt = COS_BUY ? cosItemOf(COS_BUY.kind, COS_BUY.id) : null;
-    if (buyIt && shopPriceOf(buyIt)) {
+    if (buyIt && buyable(buyIt)) {
       const price = shopPriceOf(buyIt);
-      const list = listPriceOf(buyIt);
-      const off = shopOffOf(buyIt);
-      const fromHand = Math.min(hand, price);
-      const fromBank = Math.max(0, price - fromHand);
-      const enough = hand + bank >= price;
-      const nm = buyIt.name || buyIt.text || '';
-      buyHTML = `
-        <div class="cos-buy" id="cosBuy" role="dialog" aria-label="구매 확인">
+      const gemP = shopGemPriceOf(buyIt);
+      const gems = gemsVal();
+      if (gemP > 0) {
+        const enough = gems >= gemP;
+        buyHTML = `
+        <div class="cos-buy gem" id="cosBuy" role="dialog" aria-label="구매 확인">
           <span class="cb-ico">💎</span>
           <span class="cb-tx">
-            <b>${escapeHTML(nm)} <em>${COS_KIND_LABEL[COS_BUY.kind] || ''}</em>${off ? ` <i class="cos-off">${off}% OFF</i>` : ''}</b>
-            <span>${off ? `<s>${fmt(list)}쩐</s> → ` : ''}${fmt(price)}쩐 · 영구 소장${COS_BUY.kind === 'em' ? ' · 게임 중 내 자리 위에 뜸' : ' · 구매하면 바로 장착됩니다'}</span>
-            <span class="cb-mix">${enough
-        ? `손 ${fmt(fromHand)}쩐${fromBank > 0 ? ` + 통장 ${fmt(fromBank)}쩐` : ''} 로 결제`
-        : `쩐이 모자랍니다 · ${fmt(price - hand - bank)}쩐 부족 (손 ${fmt(hand)} + 통장 ${fmt(bank)})`}</span>
+            <b>${escapeHTML(buyIt.name || buyIt.text || '')} <em>${COS_KIND_LABEL[COS_BUY.kind] || ''}</em></b>
+            <span>💎 ${fmt(gemP)} 보석 · 영구 소장${COS_BUY.kind === 'em' ? ' · 게임 중 내 자리 위에 뜸' : ' · 구매하면 바로 장착됩니다'}</span>
+            <span class="cb-mix">${enough ? `보유 💎${fmt(gems)} → 결제 후 💎${fmt(gems - gemP)}` : `보석이 모자랍니다 · 💎${gemP - gems}개 부족 (보유 💎${fmt(gems)})`}</span>
           </span>
           <span class="cb-btns">
             <button class="btn primary sm" type="button" data-cosbuy="ok" ${enough ? '' : 'disabled'}>구매</button>
             <button class="btn ghost sm" type="button" data-cosbuy="no">취소</button>
           </span>
         </div>`;
+      } else {
+        const list = listPriceOf(buyIt);
+        const off = shopOffOf(buyIt);
+        const fromHand = Math.min(hand, price);
+        const fromBank = Math.max(0, price - fromHand);
+        const enough = hand + bank >= price;
+        const nm = buyIt.name || buyIt.text || '';
+        buyHTML = `
+        <div class="cos-buy" id="cosBuy" role="dialog" aria-label="구매 확인">
+          <span class="cb-ico">🪙</span>
+          <span class="cb-tx">
+            <b>${escapeHTML(nm)} <em>${COS_KIND_LABEL[COS_BUY.kind] || ''}</em>${off ? ` <i class="cos-off">${off}% OFF</i>` : ''}</b>
+            <span>${off ? `<s>${fmt(list)}쩐</s> → ` : ''}${fmt(price)}쩐 · 영구 소장${COS_BUY.kind === 'em' ? ' · 게임 중 내 자리 위에 뜸' : ' · 구매하면 바로 장착됩니다'}</span>
+            <span class="cb-mix">${enough
+          ? `손 ${fmt(fromHand)}쩐${fromBank > 0 ? ` + 통장 ${fmt(fromBank)}쩐` : ''} 로 결제`
+          : `쩐이 모자랍니다 · ${fmt(price - hand - bank)}쩐 부족 (손 ${fmt(hand)} + 통장 ${fmt(bank)})`}</span>
+          </span>
+          <span class="cb-btns">
+            <button class="btn primary sm" type="button" data-cosbuy="ok" ${enough ? '' : 'disabled'}>구매</button>
+            <button class="btn ghost sm" type="button" data-cosbuy="no">취소</button>
+          </span>
+        </div>`;
+      }
     }
 
     body.innerHTML = `
@@ -5160,10 +5481,26 @@
       <div class="cos-wallet">
         <span>손에 든 쩐 <b>${fmt(hand)}</b></span>
         <span>통장 <b>${fmt(bank)}</b></span>
+        <span class="cw-gem">💎 보석 <b data-gemval>${fmt(gemsVal())}</b></span>
         <span class="cw-owned">유료 꾸미기 <b>${ownedN}</b>개 보유</span>
       </div>
       ${buyHTML}
+      <div class="cos-gzrow">
+        <button class="btn primary sm" id="cosToGacha" type="button">🎁 상자 뽑기 <i>보석·꾸미기</i></button>
+      </div>
       ${COS_TAB === 'em' ? emoteShopHTML() : `
+      <div class="cos-sec" id="cosSecGem">
+        <h3>💎 보석 상점 <span>업적·상자로 모은 보석으로 사는 프리미엄</span></h3>
+        <div class="cos-grid bd-grid">${gemBdCards}</div>
+        <div class="cos-grid">${gemFrCards}${gemTiCards}</div>
+        <p class="cos-hint">보석은 <b>업적 보상</b>과 <b>🎁 상자 뽑기</b>로 모읍니다. 보석은 꾸미기 전용 재화라 오늘·전체 순위에는 전혀 영향을 주지 않습니다.</p>
+      </div>
+      <div class="cos-sec box-sec" id="cosSecBox">
+        <h3>🎁 상자 한정 <span>상자에서만 나오는 꾸미기 · 팔지 않습니다</span></h3>
+        <div class="cos-grid bd-grid">${boxBdCards}</div>
+        <div class="cos-grid">${boxFrCards}${boxTiCards}</div>
+        <p class="cos-hint">같은 꾸미기를 또 뽑으면 등급에 따라 <b>💎 보석</b>으로 자동 환급됩니다 — 일반 15 · 고급 40 · 희귀 100 · 전설 250.</p>
+      </div>
       <div class="cos-sec adm-sec">
         <h3>관리자 전용 <span>${adm ? '인증됨 · 바로 착용할 수 있습니다' : '관리자 코드를 넣으면 열립니다'}</span></h3>
         <div class="cos-grid">${admAv}${admFr}${admTi}</div>
@@ -5185,7 +5522,7 @@
         <h3>칭호 <span>프리미엄은 쩐으로 삽니다</span></h3>
         <div class="cos-grid">${tiCards}</div>
       </div>
-      <p class="cos-hint">🔒 가 붙은 장식은 업적·챕터 보상으로 열립니다. <b>💎 가격</b>이 붙은 장식은 쩐으로 사면 이 계정에 영구히 남습니다(저장 코드에도 함께 담깁니다).</p>
+      <p class="cos-hint">🔒 가 붙은 장식은 업적·챕터 보상으로 열립니다. <b>🪙 쩐</b>·<b>💎 보석</b> 가격이 붙은 장식은 사면 이 계정에 영구히 남습니다(저장 코드에도 함께 담깁니다). <b>🎁 상자 한정</b>은 상자 뽑기에서만 나옵니다.</p>
       <div class="cos-sec adm-code-sec">
         <h3>관리자 코드 <span>${adm ? '관리자 모드 켜짐' : '비밀코드 인증'}</span></h3>
         <p class="cos-hint">코드를 넣으면 이 계정이 관리자 계정이 되고, 오늘·전체 순위에서 빠집니다. 설정은 계정에 저장되어 새로고침·재로그인에도 유지됩니다.</p>
@@ -5206,18 +5543,25 @@
       b.onclick = () => { setCosTab(b.dataset.costab); };
     });
 
-    /* 장식 착용 · 유료 상품은 구매 확인을 먼저 */
+    /* 장식 착용 · 유료(쩐/💎) 상품은 구매 확인을 먼저 */
     body.querySelectorAll('[data-cos]').forEach((b) => {
       b.onclick = () => {
         const kind = b.dataset.cos;
         const id = b.dataset.id;
         const it = cosItemOf(kind, id);
         if (!it) return;
-        if (listPriceOf(it) && !cosOwned(it.id)) {
+        if ((it.gacha || it.box) && !cosOwned(it.id)) {
+          toast('상자에서만 나오는 꾸미기입니다 — 🎁 상자 뽑기에서 도전해 보세요', true);
+          return;
+        }
+        if (buyable(it) && !cosOwned(it.id)) {
           if (shopLockedNow()) { toast('지금은 상점이 잠겨 있습니다 — 운영자 공지를 확인해 주세요', true); return; }
           const same = COS_BUY && COS_BUY.kind === kind && COS_BUY.id === id;
           COS_BUY = same ? null : { kind, id };
           renderCos();
+          /* 구매 확인은 상점 위쪽에 뜨기 때문에 — 아래쪽 상품을 눌렀어도 바로 보이게 */
+          const buyEl = $('#cosBuy');
+          if (buyEl && !same) { try { buyEl.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) { /* ignore */ } }
           return;
         }
         COS_BUY = null;
@@ -5225,6 +5569,8 @@
         equipCos(kind, id);
       };
     });
+    const toGz = $('#cosToGacha');
+    if (toGz) toGz.onclick = () => { closeModal('modalCos'); openGacha(); };
     const buyOk = body.querySelector('[data-cosbuy="ok"]');
     if (buyOk) buyOk.onclick = () => {
       if (!COS_BUY) return;
@@ -5289,6 +5635,14 @@
     { id: 'ep5', tier: 'paid', price: 3500000, e: '🐉', text: '용의 한 수', tone: 'red' },
     { id: 'ep6', tier: 'paid', price: 5000000, e: '🌌', text: '우주 지배', tone: 'cosmic' },
     { id: 'ep7', tier: 'paid', price: 10000000, e: '🎆', text: '전설의 판', tone: 'legend' },
+    /* ── 💎 보석으로 사는 임티 (a45) ── */
+    { id: 'eg1', tier: 'paid', gem: 25, e: '💎', text: '보석이다!', tone: 'neon' },
+    { id: 'eg2', tier: 'paid', gem: 45, e: '🍀', text: '한 방 남았다', tone: 'mint' },
+    /* ── 🎁 상자 한정 임티 (a45) — 상자에서만 나온다 ── */
+    { id: 'be1', tier: 'paid', box: true, rarity: 'common', e: '🎲', text: '한 번 더', tone: 'gold' },
+    { id: 'be2', tier: 'paid', box: true, rarity: 'advanced', e: '💚', text: '초록불', tone: 'mint' },
+    { id: 'be3', tier: 'paid', box: true, rarity: 'rare', e: '🔮', text: '대박 예감', tone: 'violet' },
+    { id: 'be4', tier: 'paid', box: true, rarity: 'legend', e: '👑', text: '전설 등장', tone: 'legend' },
     /* ── 비밀 임티 (코드로만 열린다 · 이미지는 assets/emotes/ 에 넣으면 그대로 쓰인다) ── */
     { id: 'es1', tier: 'secret', secret: true, img: 'assets/emotes/secret-1.png', e: '🥒', text: '피클 한 수', tone: 'secret' },
     { id: 'es2', tier: 'secret', secret: true, img: 'assets/emotes/secret-2.png', e: '🍀', text: '너만 아는 비밀', tone: 'secret' },
@@ -5314,6 +5668,17 @@
   const achBoost = () => clamp(Math.round((Number(SYS.achMult) || 1) * 10) / 10, 1, 5);
   /** 상품의 원가(카탈로그 가격) */
   function listPriceOf(it) { return Math.max(0, Math.round(Number(it && it.price) || 0)); }
+  /* a45 — 💎 보석 가격(꾸미기 전용 재화) — 상자 한정 상품은 살 수 없다 */
+  function gemPriceOf(it) { return Math.max(0, Math.round(Number(it && it.gem) || 0)); }
+  /** 지금 결제되는 보석 가격 — 전체 할인만 적용된다(보석에는 개별 지정가를 두지 않는다) */
+  function shopGemPriceOf(it) {
+    const base = gemPriceOf(it);
+    if (!base) return 0;
+    const off = shopOffPct();
+    return off > 0 ? Math.max(1, Math.round((base * (100 - off)) / 100)) : base;
+  }
+  /** 상점에서 살 수 있는 상품인가 — 쩐이나 보석 중 하나라도 값이 있으면 */
+  function buyable(it) { return !!it && (listPriceOf(it) > 0 || gemPriceOf(it) > 0); }
   /** 지금 실제로 결제되는 가격 — 개별 지정가 → 특가 → 전체 할인 순서 */
   function shopPriceOf(it) {
     const base = listPriceOf(it);
@@ -5555,6 +5920,385 @@
   function openCos() {
     renderCos();
     openModal('modalCos');
+  }
+
+  /* =========================================================
+     a45 — 🎁 3티어 상자 뽑기(가챠) + 💎 보석
+     ---------------------------------------------------------
+     · 일반(🥉 5만) · 고급(🥈 30만) · 전설(🥇 150만) 세 상자, 1회 / 5연차
+     · 쩐이 먼저 나가고 결과가 바로 지갑에 들어간다(결과 카드만 연출)
+     · 쩐 차감은 꾸미기 상점과 같은 payCosPrice — 오늘 손익(day.s)으로 빠져
+       순위 퍼센트가 왜곡되지 않는다. 보석은 순위에 쓰이지 않는다.
+     · 같은 꾸미기가 또 나오면 등급별로 💎 보석 자동 환급
+     ========================================================= */
+  const GACHAS = [
+    {
+      id: 'bronze', ic: '🥉', name: '일반 상자', lv: '싼 거', tone: 'bronze', price: 50000,
+      head: '소량 보석이 주로 · 낮은 확률로 보석 대박',
+      drops: [
+        { gems: [1, 5], w: 56, label: '💎 보석 1~5개' },
+        { gems: [6, 10], w: 20, label: '💎 보석 6~10개' },
+        { gems: [15, 25], w: 3.4, jack: true, rarity: 'rare', label: '💥 보석 대박 15~25개' },
+        { item: 'common', w: 13, label: '🎨 일반 꾸미기' },
+        { item: 'advanced', w: 6, label: '🎨 고급 꾸미기' },
+        { item: 'rare', w: 1.6, label: '🌟 희귀 꾸미기' },
+      ],
+    },
+    {
+      id: 'silver', ic: '🥈', name: '고급 상자', lv: '적당한 거', tone: 'silver', price: 300000,
+      head: '중간 보석 + 고급~희귀 꾸미기',
+      drops: [
+        { gems: [8, 20], w: 52, label: '💎 보석 8~20개' },
+        { gems: [25, 40], w: 17, label: '💎 보석 25~40개' },
+        { gems: [50, 80], w: 2.4, jack: true, rarity: 'rare', label: '💥 보석 대박 50~80개' },
+        { item: 'common', w: 10, label: '🎨 일반 꾸미기' },
+        { item: 'advanced', w: 12, label: '🎨 고급 꾸미기' },
+        { item: 'rare', w: 6, label: '🌟 희귀 꾸미기' },
+        { item: 'legend', w: 0.6, label: '👑 전설 꾸미기' },
+      ],
+    },
+    {
+      id: 'legend', ic: '🥇', name: '전설 상자', lv: '비싼 거', tone: 'gold', price: 1500000,
+      head: '많은 보석 + 희귀·전설·뽑기 한정 꾸미기',
+      drops: [
+        { gems: [35, 70], w: 46, label: '💎 보석 35~70개' },
+        { gems: [80, 120], w: 20, label: '💎 보석 80~120개' },
+        { gems: [150, 300], w: 3, jack: true, rarity: 'legend', label: '🌌 초대박 150~300개' },
+        { item: 'advanced', w: 13, label: '🎨 고급 꾸미기' },
+        { item: 'rare', w: 12, label: '🌟 희귀 꾸미기' },
+        { item: 'legend', w: 6, label: '👑 전설 꾸미기' },
+      ],
+    },
+  ];
+  /** 상자에서 나오는 꾸미기 — 네 종류(테두리·칭호·배경·이모티콘)의 상자 한정 상품 */
+  const BOX_ITEM_POOL = (() => {
+    const out = [];
+    const add = (kind, list) => list.filter((it) => it.gacha).forEach((it) => out.push({
+      kind, id: it.id, name: it.name || it.text || it.id, e: it.e || '',
+      rarity: it.rarity || 'common',
+    }));
+    add('fr', FRAMES); add('ti', TITLES); add('bd', BACKDROPS); add('em', EMOTES);
+    return out;
+  })();
+  const KIND_ICON = { fr: '🖼️', ti: '🏷️', bd: '🌌', em: '😀', av: '🙂' };
+  const GZ_ORDER = RARITY_ORDER;
+  let GZ_ODDS = {};                          /* 확률·구성 보기를 펼친 상자 */
+  let GZ = { on: false, timers: [], box: null, rolls: [], best: 'common', done: false, last: null };
+
+  const randInt = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
+  const gzReduced = () => { try { return window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { return false; } };
+  function gzCfg() { return SYS.gacha || SYS_DEF.gacha; }
+  const gachaOffPct = () => clamp(Math.round(Number(gzCfg().off) || 0), 0, 95);
+  /** 지금 상자 가격 — 관리자 콘솔의 «상자 할인율»이 적용된다 */
+  function gachaPrice(box) {
+    const base = Math.max(0, Math.round(Number(box && box.price) || 0));
+    const off = gachaOffPct();
+    return off > 0 ? Math.max(1000, Math.round((base * (100 - off)) / 100)) : base;
+  }
+  /** 보석 개수로 보는 등급 — 연출 세기와 카드 색 */
+  function gemRarityOf(n) {
+    const v = Math.max(0, Math.round(Number(n) || 0));
+    if (v >= 100) return 'legend';
+    if (v >= 25) return 'rare';
+    if (v >= 6) return 'advanced';
+    return 'common';
+  }
+  function rarityIdx(r) { return Math.max(0, GZ_ORDER.indexOf(r)); }
+  function bestRarityOf(list) {
+    return (list || []).reduce((best, r) => (rarityIdx(r.rarity) > rarityIdx(best) ? r.rarity : best), 'common');
+  }
+
+  /** 상자 하나 열기 — 확률표대로 결과 하나를 고른다(지갑은 건드리지 않는다) */
+  function rollBox(box) {
+    const total = box.drops.reduce((s, d) => s + d.w, 0);
+    let r = Math.random() * total;
+    let pick = box.drops[box.drops.length - 1];
+    for (const d of box.drops) { if (r < d.w) { pick = d; break; } r -= d.w; }
+    if (pick.gems) {
+      const n = randInt(pick.gems[0], pick.gems[1]);
+      return { kind: 'gems', gems: n, gainGems: 0, rarity: pick.jack ? (pick.rarity || gemRarityOf(n)) : gemRarityOf(n), jack: !!pick.jack, box: box.id };
+    }
+    const pool = BOX_ITEM_POOL.filter((it) => it.rarity === pick.item);
+    const it = pool.length ? pool[Math.floor(Math.random() * pool.length)] : BOX_ITEM_POOL[0];
+    const dup = cosOwned(it.id);
+    const refund = dup ? ((RARITY[it.rarity] || RARITY.common).refund) : 0;
+    return { kind: 'item', item: it, rarity: it.rarity, dup, refund, gainGems: 0, box: box.id };
+  }
+  /** 결과를 지갑에 반영 — 보석은 바로, 꾸미기는 cosOwned 에, 중복은 환급 */
+  function applyRoll(res) {
+    if (res.kind === 'gems') { res.gainGems = payGems(res.gems); return res; }
+    if (res.dup) { res.gainGems = payGems(res.refund); return res; }
+    if (!Array.isArray(W.cosOwned)) W.cosOwned = [];
+    W.cosOwned.push(res.item.id);
+    return res;
+  }
+  /** 뽑기 실행 — 쩐을 내고 결과를 지갑에 넣은 뒤 연출을 띄운다 */
+  function runGacha(boxId, count) {
+    const box = GACHAS.find((b) => b.id === boxId);
+    if (!box) return { err: '없는 상자입니다' };
+    if (shopLockedNow()) return { err: '지금은 상점이 잠겨 있습니다 — 운영자 공지를 확인해 주세요' };
+    const n = Number(count) === 5 ? 5 : 1;
+    const unit = gachaPrice(box);
+    const total = unit * n;
+    const pay = payCosPrice(total);
+    if (pay.err) return pay;
+    const rolls = [];
+    for (let i = 0; i < n; i++) rolls.push(applyRoll(rollBox(box)));
+    if (!W.gachaAt || typeof W.gachaAt !== 'object') W.gachaAt = {};
+    W.gachaAt[box.id] = Date.now();
+    saveWallet();
+    const gained = rolls.reduce((s, r) => s + (r.gainGems || 0), 0);
+    const items = rolls.filter((r) => r.kind === 'item' && !r.dup).length;
+    const best = bestRarityOf(rolls);
+    GZ.last = {
+      box: box.id, boxName: box.name, count: n, at: Date.now(), best,
+      gained, items, paid: total,
+      rolls: rolls.map((r) => ({
+        kind: r.kind, rarity: r.rarity, gems: r.gems || 0, gainGems: r.gainGems || 0,
+        dup: !!r.dup, refund: r.refund || 0,
+        name: r.kind === 'item' ? r.item.name : `보석 ${r.gems}개`,
+        kindOf: r.kind === 'item' ? r.item.kind : '',
+      })),
+    };
+    renderGemBits();
+    renderHome();
+    if ($('#modalGacha') && !$('#modalGacha').hidden) renderGacha();
+    publishLb(true);
+    openGachaFx(box, rolls, { paid: total, fromHand: pay.fromHand, fromBank: pay.fromBank });
+    return { ok: true, box: box.id, count: n, paid: total, gems: gemsVal(), chips: W.chips, best, rolls: rolls.map((r) => ({ kind: r.kind, rarity: r.rarity, gems: r.gems || 0, gainGems: r.gainGems || 0, dup: !!r.dup, name: r.kind === 'item' ? r.item.name : `보석 ${r.gems}개` })) };
+  }
+
+  /* ---- 오픈 연출 ---- */
+  function gzClearTimers() {
+    (GZ.timers || []).forEach((t) => clearTimeout(t));
+    GZ.timers = [];
+  }
+  function gzFx(root, rarity, instant) {
+    if (!root) return;
+    root.classList.remove('fx-common', 'fx-advanced', 'fx-rare', 'fx-legend', 'flash');
+    root.classList.add('fx-' + rarity);
+    if (instant) return;
+    void root.offsetWidth;
+    root.classList.add('flash');
+    if (rarity === 'rare' || rarity === 'legend') {
+      root.classList.remove('shake');
+      void root.offsetWidth;
+      root.classList.add('shake');
+      GZ.timers.push(setTimeout(() => root.classList.remove('shake'), 620));
+    }
+  }
+  /** 폭죽·파티클 — 등급이 높을수록 더 많이, 더 멀리 */
+  function gzBurst(root, rarity) {
+    const box = $('#gfxBurst');
+    if (!box) return;
+    const n = rarity === 'legend' ? 42 : rarity === 'rare' ? 26 : rarity === 'advanced' ? 16 : 9;
+    const parts = [];
+    for (let i = 0; i < n; i++) {
+      const ang = (Math.PI * 2 * i) / n + Math.random() * 0.5;
+      const dist = (rarity === 'legend' ? 210 : rarity === 'rare' ? 165 : 110) * (0.55 + Math.random() * 0.6);
+      const x = Math.cos(ang) * dist;
+      const y = Math.sin(ang) * dist - 40;
+      const delay = Math.random() * (rarity === 'legend' ? 0.9 : 0.45);
+      const size = 4 + Math.random() * (rarity === 'legend' ? 7 : 4);
+      const hue = rarity === 'legend'
+        ? Math.floor(Math.random() * 360)
+        : rarity === 'rare' ? 265 + Math.random() * 60
+          : rarity === 'advanced' ? 150 + Math.random() * 40 : 45 + Math.random() * 15;
+      parts.push(`<i style="--x:${x.toFixed(1)}px;--y:${y.toFixed(1)}px;--d:${delay.toFixed(2)}s;--s:${size.toFixed(1)}px;--h:${Math.round(hue)}"></i>`);
+    }
+    box.innerHTML = parts.join('');
+  }
+  function gzCardHTML(r, i) {
+    const rar = RARITY[r.rarity] || RARITY.common;
+    const isGem = r.kind === 'gems';
+    const nm = isGem ? `보석 ${r.gems}개` : r.item.name;
+    const ic = isGem ? '💎' : (r.item.e || KIND_ICON[r.item.kind] || '🎁');
+    const sub = isGem ? `+${r.gems} 💎` : (r.dup ? `중복 · 💎${r.refund} 환급` : '새 꾸미기 획득!');
+    const kindTxt = isGem ? '' : ({ fr: '테두리', ti: '칭호', bd: '배경', em: '이모티콘' }[r.item.kind] || '꾸미기');
+    return `<div class="gfx-card rar-${r.rarity}" style="--i:${i}">
+      <span class="gfx-card-rar">${rar.ic} ${rar.name}</span>
+      <span class="gfx-card-ic">${ic}</span>
+      <span class="gfx-card-nm">${escapeHTML(nm)}</span>
+      <span class="gfx-card-sub">${escapeHTML(sub)}</span>
+      ${kindTxt ? `<span class="gfx-card-kind">${escapeHTML(kindTxt)}</span>` : ''}
+    </div>`;
+  }
+  /** 결과 카드 공개 — 스킵을 누르면 한 번에 */
+  function revealGacha(instant) {
+    const root = $('#gachaFx');
+    if (!root || !GZ.on || GZ.done) return;
+    GZ.done = true;
+    gzClearTimers();
+    const cards = $('#gfxCards');
+    const best = GZ.best;
+    const boxEl = $('#gfxBox');
+    if (boxEl) boxEl.classList.add('opened');
+    root.classList.add('revealed');
+    gzFx(root, best, instant);
+    gzBurst(root, best);
+    if (!W.muted) {
+      const s = best === 'legend' ? 'gachaLegend' : best === 'rare' ? 'gachaRare' : best === 'advanced' ? 'gachaAdvanced' : 'gachaCommon';
+      try { sfx[s](); } catch (e) { /* ignore */ }
+    }
+    if (cards) {
+      cards.innerHTML = GZ.rolls.map((r, i) => gzCardHTML(r, i)).join('');
+      const els = [...cards.children];
+      els.forEach((el, i) => {
+        if (instant || gzReduced()) { el.classList.add('on'); return; }
+        GZ.timers.push(setTimeout(() => el.classList.add('on'), 90 + i * 150));
+      });
+    }
+    const sum = $('#gfxSum');
+    if (sum) {
+      const gained = GZ.rolls.reduce((s, r) => s + (r.gainGems || 0), 0);
+      const items = GZ.rolls.filter((r) => r.kind === 'item' && !r.dup).length;
+      const bits = [];
+      if (gained) bits.push(`💎 +${fmt(gained)}`);
+      if (items) bits.push(`꾸미기 ${items}개`);
+      sum.innerHTML = `${GZ.box.name} ${GZ.rolls.length > 1 ? GZ.rolls.length + '연차' : '1회'} · ${bits.join(' · ') || '보상 없음'}<em>보유 💎 <b data-gemval>${fmt(gemsVal())}</b></em>`;
+      sum.hidden = false;
+    }
+    const skip = $('#gfxSkip');
+    if (skip) skip.hidden = true;
+    const tap = $('#gfxTap');
+    if (tap) tap.hidden = false;
+  }
+  function openGachaFx(box, rolls, payInfo) {
+    const root = $('#gachaFx');
+    if (!root) return;
+    gzClearTimers();
+    GZ = {
+      on: true, timers: [], box, rolls, best: bestRarityOf(rolls), done: false,
+      last: GZ.last,
+    };
+    root.hidden = false;
+    root.className = 'gfx open gz-' + box.tone + ' fx-common';
+    const boxEl = $('#gfxBox');
+    if (boxEl) { boxEl.classList.remove('opened'); }
+    const cards = $('#gfxCards');
+    if (cards) cards.innerHTML = '';
+    const sum = $('#gfxSum');
+    if (sum) { sum.hidden = true; sum.innerHTML = ''; }
+    const tap = $('#gfxTap');
+    if (tap) tap.hidden = true;
+    const skip = $('#gfxSkip');
+    if (skip) skip.hidden = false;
+    const burst = $('#gfxBurst');
+    if (burst) burst.innerHTML = '';
+    if (!W.muted) { try { sfx.gachaOpen(); } catch (e) { /* ignore */ } }
+    const wait = gzReduced() ? 90 : 1000;
+    GZ.timers.push(setTimeout(() => revealGacha(false), wait));
+    return { ok: true, wait, best: GZ.best };
+  }
+  function closeGachaFx() {
+    const root = $('#gachaFx');
+    if (!root || !GZ.on) return false;
+    gzClearTimers();
+    root.hidden = true;
+    root.className = 'gfx';
+    GZ.on = false;
+    renderHome();
+    if ($('#modalGacha') && !$('#modalGacha').hidden) renderGacha();
+    return true;
+  }
+
+  /* ---- 뽑기 화면 ---- */
+  function gachaOddsHTML(box) {
+    const total = box.drops.reduce((s, d) => s + d.w, 0);
+    const rows = box.drops.map((d) => {
+      const pct = (d.w / total) * 100;
+      const txt = pct >= 10 ? pct.toFixed(0) : pct >= 1 ? pct.toFixed(1) : pct.toFixed(2);
+      return `<li class="${d.jack ? 'jack' : ''}"><span>${d.label}</span><b>${txt}%</b></li>`;
+    }).join('');
+    const pool = RARITY_ORDER.map((r) => {
+      const items = BOX_ITEM_POOL.filter((it) => it.rarity === r);
+      if (!items.length) return '';
+      return `<p class="gzo-rar rar-${r}"><em>${RARITY[r].ic} ${RARITY[r].name}</em><span>${items.map((it) => escapeHTML(it.name)).join(' · ')}</span><i>중복 💎${RARITY[r].refund}</i></p>`;
+    }).join('');
+    return `<div class="gzo">
+      <ul class="gzo-rows">${rows}</ul>
+      <p class="gzo-head">나오는 꾸미기 <span>같은 것이 또 나오면 보석으로 환급</span></p>
+      ${pool}
+      <p class="gzo-note">확률은 상자마다 고정입니다. 5연차는 같은 확률로 5번 뽑습니다.</p>
+    </div>`;
+  }
+  function gachaBoxHTML(box) {
+    const unit = gachaPrice(box);
+    const five = unit * 5;
+    const off = gachaOffPct();
+    const hand = Math.max(0, Math.round(Number(W.chips) || 0));
+    const have = hand + bankVal();
+    const can1 = have >= unit;
+    const can5 = have >= five;
+    const open = !!GZ_ODDS[box.id];
+    return `<section class="gzcard ${box.tone}">
+      <div class="gz-top">
+        <span class="gz-ic">${box.ic}</span>
+        <span class="gz-nm"><b>${box.name}</b><i>${box.lv}</i><em>${box.head}</em></span>
+      </div>
+      <div class="gz-price">
+        <b>🪙 ${fmt(unit)}</b><span>쩐</span>
+        ${off ? `<s>${fmt(box.price)}</s><em class="cos-off">${off}% OFF</em>` : ''}
+        <i>5연차 ${fmt(five)}쩐</i>
+      </div>
+      <div class="gz-btns">
+        <button class="btn primary sm" type="button" data-gz="1" data-box="${box.id}" ${can1 ? '' : 'disabled'}>1회 뽑기</button>
+        <button class="btn ghost sm" type="button" data-gz="5" data-box="${box.id}" ${can5 ? '' : 'disabled'}>5연차</button>
+        <button class="btn ghost xs gz-oddsbtn" type="button" data-gzodds="${box.id}" aria-expanded="${open ? 'true' : 'false'}">${open ? '확률 접기' : '확률·구성 보기'}</button>
+      </div>
+      ${open ? gachaOddsHTML(box) : ''}
+    </section>`;
+  }
+  function gachaLastHTML() {
+    const L = GZ.last;
+    if (!L) return '';
+    const when = new Date(L.at);
+    const hhmm = `${String(when.getHours()).padStart(2, '0')}:${String(when.getMinutes()).padStart(2, '0')}`;
+    return `<div class="gz-last">
+      <span class="gzl-head">최근 결과 <i>${escapeHTML(L.boxName)} · ${L.count > 1 ? L.count + '연차' : '1회'} · ${hhmm}</i></span>
+      <div class="gzl-cards">${L.rolls.map((r) => `<span class="gzl-card rar-${r.rarity}">${r.kind === 'gems' ? '💎' : '🎁'} ${escapeHTML(r.name)}${r.dup ? ` <i>+💎${r.refund}</i>` : ''}</span>`).join('')}</div>
+    </div>`;
+  }
+  function renderGacha() {
+    const body = $('#gachaBody');
+    if (!body) return;
+    const sub = $('#gzSub');
+    if (sub) sub.textContent = `💎 ${fmt(gemsVal())} 보유`;
+    const hand = Math.max(0, Math.round(Number(W.chips) || 0));
+    body.innerHTML = `
+      <div class="gz-wallet">
+        <span class="gz-gem">💎 보석 <b data-gemval>${fmt(gemsVal())}</b></span>
+        <span>손에 든 쩐 <b>${fmt(hand)}</b></span>
+        <span>통장 <b>${fmt(bankVal())}</b></span>
+      </div>
+      <p class="gz-lead">상자를 열면 <b>💎 보석</b>과 <b>🎁 상자 한정 꾸미기</b>가 나옵니다. 같은 꾸미기가 또 나오면 등급에 따라 <b>💎 보석으로 환급</b>됩니다.</p>
+      ${GACHAS.map(gachaBoxHTML).join('')}
+      ${gachaLastHTML()}
+      <p class="cos-hint">상자 값은 손에 든 쩐 → 통장 순서로 빠져나갑니다. 뽑기 지출은 <b>오늘 손익</b>에서 소비로 따로 빼서 순위 퍼센트가 왜곡되지 않습니다. 보석은 꾸미기 상점에서 씁니다.</p>
+      <div class="rowbtns">
+        <button class="btn ghost" id="gzToCos" type="button">꾸미기 상점</button>
+        <button class="btn primary" data-close="modalGacha" type="button">닫기</button>
+      </div>`;
+    body.querySelectorAll('[data-gz]').forEach((b) => {
+      b.onclick = () => {
+        const r = runGacha(b.dataset.box, Number(b.dataset.gz));
+        if (r.err) toast(r.err, true);
+      };
+    });
+    body.querySelectorAll('[data-gzodds]').forEach((b) => {
+      b.onclick = () => {
+        const id = b.dataset.gzodds;
+        GZ_ODDS[id] = !GZ_ODDS[id];
+        renderGacha();
+      };
+    });
+    const toCos = $('#gzToCos');
+    if (toCos) toCos.onclick = () => { closeModal('modalGacha'); openCos(); };
+  }
+  function openGacha() {
+    renderGacha();
+    openModal('modalGacha');
+    if (!W.muted) { try { sfx.tick(); } catch (e) { /* ignore */ } }
   }
 
   /* ---- 홈에 꾸미기·랭킹·실시간·보스·업적 반영 ---- */
@@ -9323,6 +10067,9 @@
       /* 누적 플레이 시간과 업적·챕터 보상 수령 기록도 함께 옮긴다 */
       ps: Math.max(0, Math.round(Number(W.playSec) || 0)),
       arw: normStampMap(W.achRw), crw: normStampMap(W.chRw),
+      /* a45 — 💎 보석과 보석 보상 수령 기록 */
+      gm: Math.max(0, Math.round(Number(W.gems) || 0)),
+      grw: normStampMap(W.gemRw), cgrw: normStampMap(W.chGemRw),
       /* a43 — 산 유료 꾸미기와 고른 배경·테두리·칭호 */
       co: Array.isArray(W.cosOwned) ? W.cosOwned.slice(0, 120) : [], cs: cosOf(),
       se: Array.isArray(W.secretEmotes) ? W.secretEmotes.slice(0, 60) : [],
@@ -9363,6 +10110,8 @@
         stats: normStats(obj.st, { wins: num(obj.w, 0), losses: num(obj.l, 0), draws: num(obj.d, 0) }),
         playSec: Math.min(1e9, Math.max(0, num(obj.ps, 0))),
         achRw: normStampMap(obj.arw), chRw: normStampMap(obj.crw),
+        gems: Math.min(1e9, Math.max(0, num(obj.gm, 0))),
+        gemRw: normStampMap(obj.grw), chGemRw: normStampMap(obj.cgrw),
         cosOwned: normCosOwned(obj.co), cos: normCos(obj.cs),
         secretEmotes: Array.isArray(obj.se) ? obj.se.filter((x) => typeof x === 'string').slice(0, 60) : [],
         aiSent: Math.max(0, num(obj.as, 0)),
@@ -9421,6 +10170,7 @@
       wins: d.wins, losses: d.losses, draws: d.draws,
       usedCoupons: d.usedCoupons, stats: d.stats,
       playSec: d.playSec || 0, achRw: d.achRw || {}, chRw: d.chRw || {},
+      gems: d.gems || 0, gemRw: d.gemRw || {}, chGemRw: d.chGemRw || {},
       cosOwned: d.cosOwned || [], cos: normCos(d.cos), secretEmotes: d.secretEmotes || [],
       aiSent: d.aiSent, aiRating: d.aiRating,
       aiHist: d.aiHist, recentAi: d.recentAi, aiRoster: d.aiRoster,
@@ -10744,6 +11494,16 @@
     $('#btnSolo').onclick = openSolo;
     $('#btnBoss').onclick = openBoss;
     $('#btnAch').onclick = openAch;
+    /* 🎁 상자 뽑기 · 💎 보석 칸 */
+    const btnGacha = $('#btnGacha');
+    if (btnGacha) btnGacha.onclick = openGacha;
+    const btnGems = $('#btnGems');
+    if (btnGems) btnGems.onclick = openGacha;
+    /* 상자 오픈 연출 — 스킵 · 화면을 눌러 닫기 */
+    const gfxSkip = $('#gfxSkip');
+    if (gfxSkip) gfxSkip.onclick = (e) => { e.stopPropagation(); revealGacha(true); };
+    const gfxRoot = $('#gachaFx');
+    if (gfxRoot) gfxRoot.onclick = () => { if (GZ.done) closeGachaFx(); };
     /* 관리자 콘솔 · 방 안 관리자 패널 · 공지 닫기 */
     const admBtn = $('#btnAdminConsole');
     if (admBtn) admBtn.onclick = openAdminConsole;
@@ -10932,7 +11692,10 @@
     });
     $('#rotateHint').onclick = () => { $('#rotateHint').style.display = 'none'; };
     window.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') $$('.modal:not([hidden])').forEach((m) => { m.hidden = true; });
+      if (e.key === 'Escape') {
+        if (GZ.on) { if (GZ.done) closeGachaFx(); else revealGacha(true); return; }
+        $$('.modal:not([hidden])').forEach((m) => { m.hidden = true; });
+      }
     });
     window.addEventListener('resize', () => { if (T) { hudPlaceKey = ''; renderGame(); } if (screen === 'scHome') fitChips($('#homeChips')); placeChatDock(); mountChat(); });
     bindJjogi();
@@ -11231,13 +11994,13 @@
     lbRows: () => rankRows(), achList: () => achList(), prog: () => progOf(),
     /* a42 — 4챕터 업적 · 보상 · 플레이 시간 검증 훅 */
     achChapters: () => ACH_CH.map((c) => chapterInfo(c.n)).map((c) => ({
-      n: c.n, name: c.name, lv: c.lv, chips: c.chips, cos: c.cos,
-      done: c.done, total: c.total, cleared: c.cleared, claimed: c.claimed,
+      n: c.n, name: c.name, lv: c.lv, chips: c.chips, gm: c.gm, cos: c.cos,
+      done: c.done, total: c.total, cleared: c.cleared, claimed: c.claimed, gemClaimed: c.gemClaimed,
     })),
     achTab: (n) => { achTab = Number(n) || 1; renderAch(); return achTab; },
     achRewards: () => achList().map((a) => ({
-      id: a.id, ch: a.ch, chips: a.chips, done: a.done, cur: a.cur, goal: a.goal,
-      claimed: !!(W.achRw || {})[a.id],
+      id: a.id, ch: a.ch, chips: a.chips, gm: achGemOf(a), done: a.done, cur: a.cur, goal: a.goal,
+      claimed: !!(W.achRw || {})[a.id], gemClaimed: !!(W.gemRw || {})[a.id],
     })),
     achClaim: (id) => achClaim(id),
     achClaimAll: (n) => achClaimAll(n),
@@ -11381,7 +12144,67 @@
       const it = x.kind === 'em' ? EMOTE_BY_ID[x.id] : cosItemOf(x.kind, x.id);
       return { kind: x.kind, id: x.id, name: x.name, list: listPriceOf(it), price: shopPriceOf(it), off: shopOffOf(it), owned: cosOwned(x.id) };
     }),
-    shopState: () => ({ off: shopOffPct(), lock: shopLockedNow(), achMult: achBoost(), promo: Object.assign({}, shopCfg().promo), promoMsg: SYS.promoMsg || '', prices: Object.assign({}, shopCfg().prices) }),
+    shopState: () => ({ off: shopOffPct(), lock: shopLockedNow(), achMult: achBoost(), promo: Object.assign({}, shopCfg().promo), promoMsg: SYS.promoMsg || '', prices: Object.assign({}, shopCfg().prices), gachaOff: gachaOffPct() }),
+    /* a45 — 💎 보석 · 🎁 상자 뽑기 검증 훅 */
+    gems: () => gemsVal(),
+    gemSet: (n) => { W.gems = Math.max(0, Math.round(Number(n) || 0)); saveWallet(); renderGemBits(); renderHome(); return gemsVal(); },
+    gemRewarded: () => Object.keys(W.gemRw || {}),
+    chGemRewarded: () => Object.keys(W.chGemRw || {}),
+    openGacha, renderGacha,
+    gachaBoxes: () => GACHAS.map((b) => ({
+      id: b.id, name: b.name, price: gachaPrice(b), base: b.price, lv: b.lv,
+      drops: b.drops.map((d) => ({ label: d.label, w: d.w, gems: d.gems || null, item: d.item || '', rarity: d.rarity || '', jack: !!d.jack })),
+      pool: BOX_ITEM_POOL.filter((it) => b.drops.some((d) => d.item === it.rarity)).map((it) => ({ id: it.id, name: it.name, rarity: it.rarity, kind: it.kind })),
+    })),
+    gachaRun: (id, n) => runGacha(id, n),
+    gachaOdds: (id) => { GZ_ODDS[id] = !GZ_ODDS[id]; renderGacha(); return !!GZ_ODDS[id]; },
+    gachaFx: () => {
+      const root = $('#gachaFx');
+      return {
+        on: GZ.on, done: GZ.done, best: GZ.best, hidden: !!(root && root.hidden),
+        cls: root ? root.className : '',
+        shake: !!(root && root.classList.contains('shake')),
+        cards: [...document.querySelectorAll('#gfxCards .gfx-card')].map((c) => ({
+          cls: c.className, name: (c.querySelector('.gfx-card-nm') || {}).textContent || '',
+          shown: c.classList.contains('on'),
+        })),
+        skipHidden: !!($('#gfxSkip') && $('#gfxSkip').hidden),
+        sum: ($('#gfxSum') || {}).textContent || '',
+        burst: document.querySelectorAll('#gfxBurst i').length,
+      };
+    },
+    gachaSkip: () => { revealGacha(true); return true; },
+    gachaClose: () => closeGachaFx(),
+    gachaLast: () => (GZ.last ? JSON.parse(JSON.stringify(GZ.last)) : null),
+    gachaPrices: () => GACHAS.map((b) => ({ id: b.id, price: gachaPrice(b), base: b.price })),
+    boxPool: () => BOX_ITEM_POOL.map((it) => ({ kind: it.kind, id: it.id, name: it.name, rarity: it.rarity })),
+    rarityRefund: () => JSON.parse(JSON.stringify(RARITY)),
+    gemShop: () => ['bd', 'fr', 'ti'].map((kind) => ({
+      kind,
+      items: (COS_LISTS[kind] || []).filter((it) => it.gem || it.gacha).map((it) => ({
+        id: it.id, name: it.name, gem: gemPriceOf(it), gemNow: shopGemPriceOf(it),
+        gacha: !!it.gacha, rarity: it.rarity || '', owned: cosOwned(it.id), unlocked: cosUnlocked(it),
+      })),
+    })),
+    buyGem: (kind, id) => buyCos(kind, id),
+    shopBuy: (kind, id) => buyCos(kind, id),
+    saveCode: () => packSave(),
+    unpackCode: (code) => unpackSave(code),
+    /* 예전 유저 시뮬레이션 — 쩐 보상만 이미 받은 상태로 만든다(보석은 미수령) */
+    achLegacyChips: (id) => {
+      if (!W.achRw || typeof W.achRw !== 'object') W.achRw = {};
+      W.achRw[id] = Date.now();
+      if (W.gemRw) delete W.gemRw[id];
+      saveWallet();
+      return { chips: !!W.achRw[id], gem: !!(W.gemRw || {})[id] };
+    },
+    chLegacyChips: (n) => {
+      if (!W.chRw || typeof W.chRw !== 'object') W.chRw = {};
+      W.chRw[Number(n) || 1] = Date.now();
+      if (W.chGemRw) delete W.chGemRw[Number(n) || 1];
+      saveWallet();
+      return { chips: !!W.chRw[Number(n) || 1], gem: !!(W.chGemRw || {})[Number(n) || 1] };
+    },
     publishConfig: (patch) => publishLiveConfig(patch || {}),
     admConsoleRender: () => { renderAdminConsole(); return true; },
     admShopRender: () => { renderAdmShop(); return true; },

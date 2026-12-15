@@ -1114,6 +1114,8 @@
     coupons: [],
     /* a44 — 운영 이벤트: 상점 할인·개별 가격·특가·잠금 · 업적 보상 배율 · 상점 배너 */
     shop: { off: 0, lock: false, prices: {}, promo: { id: '', price: 0 } },
+    /* a45 — 섯다의 🎁 상자 뽑기 할인율 — 서바이벌은 쓰지 않지만 설정을 잃지 않게 같이 보관한다 */
+    gacha: { off: 0 },
     achMult: 1,
     promoMsg: '',
     at: 0, by: '',
@@ -1159,6 +1161,10 @@
       })).filter((c) => c.code && c.code.length <= 24).slice(0, 40);
     }
     if ('shop' in raw) s.shop = normShopCfg(raw.shop, s.shop);
+    if ('gacha' in raw) {
+      const g = raw.gacha && typeof raw.gacha === 'object' ? raw.gacha : {};
+      s.gacha = { off: clamp(Math.round(Number(g.off) || 0), 0, 95) };
+    }
     if ('achMult' in raw) s.achMult = clamp(Math.round((Number(raw.achMult) || 1) * 10) / 10, 1, 5);
     if ('promoMsg' in raw) s.promoMsg = String(raw.promoMsg || '').slice(0, 80);
     if ('at' in raw) s.at = Number(raw.at) || 0;
