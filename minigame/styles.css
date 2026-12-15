@@ -2914,7 +2914,7 @@ body.tour-spec[data-screen="scDp"] .dpmain{padding-bottom:66px}
 
 /* 구석 버전 표기 */
 .verlabel{
-  position:fixed;right:8px;bottom:7px;z-index:45;pointer-events:none;
+  position:fixed;right:13px;bottom:7px;z-index:45;pointer-events:none;white-space:nowrap;
   font-size:10px;font-weight:700;letter-spacing:.04em;color:rgba(255,255,255,.3);
   font-variant-numeric:tabular-nums;text-shadow:0 1px 2px rgba(0,0,0,.5);
 }
