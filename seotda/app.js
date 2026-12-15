@@ -2646,7 +2646,7 @@
       if (!rec || !rec.nick) return;
       const key = String(rec.id || ('n:' + String(rec.nick).toLowerCase()));
       const prev = map.get(key);
-      if (!prev || prev._src === 'local') map.set(key, rec);
+      if (!prev || prev._src === 'local' || rec._src === 'me') map.set(key, rec);
     };
     (Net.boardList ? Net.boardList() : []).forEach((r) => put(Object.assign({}, r, { _src: 'net' })));
     localRecords().forEach((r) => put(Object.assign({}, r, { _src: 'local' })));
