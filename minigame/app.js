@@ -5063,7 +5063,7 @@
     status: 'idle', joining: false, recorded: false, myHand: null,
     deadline: 0, count: 4, lastSeatCount: 0,
     /* pending — 진행 중인 경기에는 관전으로 들어가 다음 판 시작 때 자동으로 자리에 앉는다 */
-    pending: false,
+    pending: false, pubRev: 0, revSeen: 0,
   };
   const MAA = { on: false, game: null, level: 'normal', ai: 3, recorded: false, ended: false, timer: null, busy: false };
   const SPA = { on: false, game: null, level: 'normal', ai: 3, recorded: false, ended: false, timer: null, busy: false };
@@ -5091,6 +5091,7 @@
     MAR.myTime = null; MAR.taSkew = 0; MAR.lastTaPub = 0; MAR.lastTaPriv = 0;
     MAR.hcTile = null; MAR.hcSent = false; MAR.myPending = null; MAR.bonus = {};
     MAR.pending = false;
+    MAR.pubRev = 0; MAR.revSeen = 0;
     mQueueBar();
     MPREV.ma = null; MPREV.sp = null; MPREV.ta = null; MPREV.hs = null; MPREV.hw = null;
   }
@@ -5255,6 +5256,7 @@
     if (!a) return null;
     const n = a.seats.filter(Boolean).length;
     const st = {
+      rev: ++MAR.pubRev,
       status: a.status, game: a.game,
       seats: a.seats.map((s) => (s ? { seat: s.seat, nick: s.nick, sid: s.sid } : null)),
       ready: Object.assign({}, a.ready),
@@ -5504,6 +5506,11 @@
   function mOnPub() {
     const st = MAR.pub;
     if (!st) return;
+    /* 오래된 공개 상태가 새 상태를 덮지 않게 — 중복·재연결 메시지 방어 */
+    if (st.rev) {
+      if (st.rev <= (MAR.revSeen | 0)) return;
+      MAR.revSeen = st.rev;
+    }
     MAR.status = st.status;
     MAR.seats = st.seats || [];
     MAR.ready = st.ready || {};
