@@ -10345,7 +10345,7 @@
     const champ = TOUR.final && TOUR.final.champ ? tourP(TOUR.final.champ) : null;
     const iWon = !!(champ && champ.id === TOUR.me);
     t.played += 1;
-    t.games += (TOUR.lastMain ? 1 : 0);
+    t.games += TOUR.setLog.reduce((n, x) => n + (x.final ? 1 : 2), 0);
     if (iWon) { t.wins += 1; t.best = Math.max(t.best || 0, (tourMe() || {}).score || 0); }
     const me = tourMe() || {};
     t.recent.unshift({
