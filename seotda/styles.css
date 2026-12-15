@@ -3618,7 +3618,13 @@ body[data-screen="scGame"] .verchip{display:none}
 .em-face.photo{border-radius:12px;border-color:rgba(255,255,255,.26);background:#0c1712;box-shadow:0 3px 12px rgba(0,0,0,.38)}
 .em-face.photo img{object-fit:cover}
 .ep-item .em-face.photo{width:58px;height:58px;border-radius:13px}
-.em-item .em-face.shop.photo{width:62px;height:62px;border-radius:14px}
+/* 상점 칸은 폭이 62/56px 이라 사진이 칸을 넘지 않게 칸 폭에 맞춘다 */
+.cos-item.em-item.secret{width:74px}
+.em-item .em-face.shop.photo{width:66px;height:66px;border-radius:13px}
+@media (max-width:640px){
+  .cos-item.em-item.secret{width:68px}
+  .em-item .em-face.shop.photo{width:60px;height:60px}
+}
 .em-mini .em-face.photo{width:26px;height:26px;border-radius:9px}
 /* 게임 말풍선 — 일반 임티보다 훨씬 크게 */
 .em-bubble.photo{max-width:min(76vw,214px);padding:7px 7px 5px;gap:3px;border-radius:16px}
