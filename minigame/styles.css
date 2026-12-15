@@ -1515,9 +1515,10 @@ b,strong{font-weight:800}
 .maseat{
   display:flex;flex-direction:column;gap:6px;padding:10px 11px 9px;border-radius:13px;position:relative;
   background:linear-gradient(165deg,rgba(23,29,35,.9),rgba(11,15,19,.95));
-  border:1px solid var(--line);transition:border-color .3s ease,box-shadow .3s ease,transform .3s ease;
+  border:1px solid var(--line);transition:border-color .3s ease,box-shadow .3s ease;
 }
-.maseat.turn{border-color:rgba(216,182,120,.5);box-shadow:0 0 0 1px rgba(216,182,120,.18) inset,0 12px 28px rgba(0,0,0,.4);transform:translateY(-2px)}
+/* 턴 표시 — 좌석은 제자리에 두고 테두리 빛으로만 (a35) */
+.maseat.turn{border-color:rgba(216,182,120,.62);box-shadow:0 0 0 1px rgba(216,182,120,.26) inset,0 0 18px rgba(216,182,120,.16)}
 .maseat.me{background:linear-gradient(165deg,rgba(30,36,42,.95),rgba(13,17,22,.96))}
 .ms-lead{font-size:9px;font-weight:800;color:#20180c;background:linear-gradient(160deg,#edd4a4,#c9a25f);border-radius:99px;padding:1px 6px}
 .ms-top{display:flex;align-items:center;gap:7px}
@@ -1525,7 +1526,10 @@ b,strong{font-weight:800}
 .ms-me-tag{font-size:9px;font-weight:800;color:#f0dcb2;background:var(--brass-soft);border-radius:99px;padding:1px 6px}
 .ms-chips{margin-left:auto;display:inline-flex;align-items:center;gap:4px;font-size:11.5px;font-weight:800;color:#f2e5c8;font-variant-numeric:tabular-nums}
 .ms-chips i{width:11px;height:11px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#e9c98c,#a9863f);border:1px solid rgba(0,0,0,.4)}
+/* 좌석 높이 고정 — 손패가 늘거나 줄어도 좌석 크기가 변하지 않는다 (a35) */
 .ms-hand{display:flex;flex-wrap:wrap;gap:3px;min-height:26px;align-items:flex-start}
+.maseat{min-height:88px}
+.matable.compact .maseat{min-height:0}
 .ms-score{margin-left:auto;font-size:10.5px;font-weight:700;color:var(--dim);font-variant-numeric:tabular-nums}
 .ms-score b{color:#e7d9bd;font-size:11.5px}
 .ma-t{margin:23px 0 0 -10px}
@@ -1606,15 +1610,19 @@ b,strong{font-weight:800}
 
 /* ---------- 시드 포커 ---------- */
 .spmain{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:16px;padding:16px 18px 20px;position:relative}
+/* 액션 줄 높이 고정 — 안내 문구·버튼 바뀜으로 좌석 원이 위아래로 흔들리지 않게 (a35) */
+.spactions,.maactions{height:118px;align-content:center;flex-wrap:wrap;overflow:hidden}
+.spactions .spbetamount{height:118px;justify-content:center}
+.spactions .mawaitline,.maactions .mawaitline{height:118px;align-self:stretch;justify-content:center}
 .spwrap{display:flex;flex-direction:column;gap:12px;min-height:0;overflow:auto}
 .spwrap .spcenter{flex:1 1 auto;justify-content:center}
 .spseats{display:grid;grid-template-columns:repeat(auto-fit,minmax(158px,1fr));gap:9px}
 .spseat{
   display:flex;flex-direction:column;gap:5px;padding:10px 11px;border-radius:13px;position:relative;
   background:linear-gradient(165deg,rgba(22,29,28,.9),rgba(11,15,17,.95));border:1px solid var(--line);
-  transition:border-color .3s ease,transform .3s ease;
+  transition:border-color .3s ease,box-shadow .3s ease;
 }
-.spseat.turn{border-color:rgba(110,199,155,.5);transform:translateY(-2px);box-shadow:0 12px 26px rgba(0,0,0,.4)}
+.spseat.turn{border-color:rgba(110,199,155,.62);box-shadow:0 0 0 1px rgba(110,199,155,.22) inset,0 0 18px rgba(110,199,155,.16)}
 .spseat.me{background:linear-gradient(165deg,rgba(28,38,36,.95),rgba(12,17,19,.96))}
 .spseat.fold{opacity:.55}
 .spseat.win{border-color:rgba(216,182,120,.55);box-shadow:0 0 0 1px rgba(216,182,120,.2) inset}
@@ -1622,12 +1630,23 @@ b,strong{font-weight:800}
 .ss-nm{font-size:12px;font-weight:800;color:#eeeee5;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ss-stack{margin-left:auto;font-size:11.5px;font-weight:800;color:#e9e2c9;font-variant-numeric:tabular-nums}
 .ss-sub{display:flex;align-items:center;gap:6px;font-size:10.5px;color:var(--dim);font-weight:600;min-height:18px}
+/* 태그 유무와 관계없이 좌석 줄 높이를 고정 — 승리/참가 배지가 붙어도 좌석이 커지지 않게 (a35) */
+.spseat .ss-tag{min-height:16px;display:inline-flex;align-items:center}
+.spseat .ss-sub{min-height:46px;flex-wrap:nowrap}
+/* 이름 줄은 항상 두 줄분 높이를 확보 — 배지가 붙거나 이름이 줄바꿈돼도 좌석이 커지지 않게 */
+.spseat .ss-top{min-height:32px;flex-wrap:nowrap;align-items:flex-start}
+.spseat .ss-top .ss-nm{flex:0 1 auto;min-width:0;align-self:center}
+.spseat .ss-top .ms-me-tag,.spseat .ss-top .ms-lead{flex:0 0 auto;align-self:center}
+.spseat{min-height:102px}
+.sptable.compact .spseat{min-height:0}
+.sptable.compact .spseat .ss-sub{min-height:38px}
+.sptable.tight .spseat .ss-sub{min-height:32px}
 .ss-tag{font-size:9px;font-weight:800;border-radius:99px;padding:1px 6px;background:rgba(255,255,255,.05);border:1px solid var(--hair);color:var(--ink-2)}
 .ss-tag.fold{color:#d79b90}
 .ss-tag.call{color:#8fdcb6}
 .ss-tag.win{color:#20180c;background:linear-gradient(160deg,#edd4a4,#c9a25f);border-color:transparent}
 .ss-handcard{
-  display:inline-grid;place-items:center;width:26px;height:34px;border-radius:6px;font-size:13px;font-weight:800;
+  display:inline-grid;place-items:center;width:38px;height:50px;border-radius:8px;font-size:20px;font-weight:800;
   background:linear-gradient(165deg,#f7f2e4,#ded5c1);color:#221e17;border:1px solid rgba(0,0,0,.28);
 }
 .ss-handcard.back{background:linear-gradient(165deg,#232c33,#12161b);color:#7f8b95;border-color:rgba(255,255,255,.12)}
@@ -1656,13 +1675,72 @@ b,strong{font-weight:800}
 .sppot.bump{animation:potBump .42s ease}
 .spme{display:flex;align-items:center;gap:10px;padding:10px 14px;border-radius:13px;background:rgba(255,255,255,.03);border:1px solid var(--line);min-height:74px}
 .spme-lab{font-size:9.5px;font-weight:800;letter-spacing:.1em;color:var(--dim)}
+
+/* =========================================================
+   내 패 도크 (a35) — 내 좌석(6시) 바로 아래, 내 몸 쪽에 크게
+   · 카드 받기 후에는 「기존 내 패」와 「새로 받은 카드」를 나란히
+   ========================================================= */
+.spdock{display:flex;justify-content:center;padding:2px 8px 0;min-height:136px;align-items:flex-start}
+.spdock[hidden]{display:none}
+.spdock-in{
+  display:flex;align-items:center;gap:14px;padding:9px 16px;border-radius:16px;
+  background:linear-gradient(165deg,rgba(26,36,33,.96),rgba(10,14,16,.97));
+  border:1px solid rgba(110,199,155,.32);box-shadow:0 14px 30px rgba(0,0,0,.5);
+}
+.spdock-in.pick{border-color:rgba(216,182,120,.52);background:linear-gradient(165deg,rgba(40,35,26,.97),rgba(12,14,17,.97));box-shadow:0 14px 34px rgba(0,0,0,.55),0 0 30px rgba(216,182,120,.12)}
+.sd-lab{display:flex;flex-direction:column;gap:2px;min-width:64px}
+.sd-lab b{font-size:11px;font-weight:800;letter-spacing:.06em;color:#b9e3cd}
+.sd-lab span{font-size:10px;font-weight:700;color:var(--faint);line-height:1.35}
+.spdock-in.pick .sd-lab b{color:#f0dfb8}
+.sd-cards{display:flex;gap:12px;align-items:stretch}
+.sd-card{
+  position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;
+  width:80px;height:112px;border-radius:13px;border:1px solid rgba(0,0,0,.32);
+  background:linear-gradient(165deg,#faf5e8,#dfd6c2);color:#221e17;
+  box-shadow:0 10px 22px rgba(0,0,0,.42);
+  transition:transform .16s ease,box-shadow .16s ease;
+}
+.sd-card b{font-size:36px;line-height:1;font-weight:800;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.sd-card em{font-style:normal;font-size:8.5px;font-weight:800;letter-spacing:.08em;color:#7d7158}
+.sd-card.back{background:linear-gradient(165deg,#243038,#11161b);color:#7f8b95;border-color:rgba(255,255,255,.12)}
+.sd-card.back b{font-size:26px;color:#8d9aa4}
+button.sd-card{cursor:pointer;font-family:inherit}
+button.sd-card:hover{transform:translateY(-3px);box-shadow:0 16px 28px rgba(0,0,0,.5)}
+button.sd-card:active{transform:translateY(-1px)}
+button.sd-card:focus-visible{outline:2px solid rgba(216,182,120,.8);outline-offset:3px}
+.sd-card.new{box-shadow:0 0 0 2px rgba(216,182,120,.6),0 12px 26px rgba(0,0,0,.48)}
+.sd-card.old{box-shadow:0 0 0 2px rgba(110,199,155,.45),0 12px 26px rgba(0,0,0,.48)}
+.sd-card .sd-pick{
+  margin-top:6px;white-space:nowrap;
+  font-size:8.5px;font-weight:800;letter-spacing:.04em;padding:2px 8px;border-radius:99px;
+  background:linear-gradient(160deg,#edd4a4,#c9a25f);color:#231b0c;
+}
+.sd-card.old .sd-pick{background:linear-gradient(160deg,#9fe0bd,#69c096);color:#0f1a15}
+.sd-side{display:flex;flex-direction:column;align-items:flex-start;gap:6px;min-width:76px}
+.sd-chips{display:inline-flex;align-items:center;gap:5px;font-size:12.5px;font-weight:800;color:#efe6cd;font-variant-numeric:tabular-nums}
+.sd-note{font-size:10px;font-weight:700;color:var(--faint);line-height:1.35;max-width:132px}
+@media (max-width:520px){
+  .spdock{padding:0 4px}
+  .spdock-in{gap:9px;padding:7px 10px;border-radius:13px;flex-wrap:wrap;justify-content:center}
+  .sd-lab{min-width:0;flex-direction:row;gap:6px;align-items:baseline;width:100%;justify-content:center}
+  .sd-lab span{display:none}
+  .sd-cards{gap:9px}
+  .sd-card{width:64px;height:94px;border-radius:11px}
+  .sd-card b{font-size:27px}
+  .sd-card em{display:none}
+  .sd-card .sd-pick{font-size:7.5px;padding:1px 6px;margin-top:4px}
+  .sd-side{flex-direction:row;align-items:center;gap:8px;min-width:0;width:100%;justify-content:center}
+  .sd-chips{font-size:11.5px}
+  .sd-note{font-size:9.5px;max-width:none}
+}
 .sp-handcard.big{width:52px;height:68px;font-size:24px;border-radius:9px}
 .sp-drawn{display:inline-flex;align-items:center;gap:4px;font-size:10.5px;color:var(--dim);font-weight:700}
 .spturn{font-size:11.5px;font-weight:700;color:var(--ink-2);text-align:center}
 .spactions{display:flex;align-items:center;justify-content:center;gap:9px;min-height:56px;flex-wrap:wrap}
 
 /* 쇼다운 매칭 표 */
-.spmatch{display:flex;flex-direction:column;gap:5px;width:100%;max-width:560px;padding:10px 12px;border-radius:13px;background:rgba(255,255,255,.025);border:1px solid var(--line)}
+/* 쇼다운 매칭 표 — 고정 무대 안에 가둬서 중앙 크기가 좌석 배치를 흔들지 않게 한다 (a35) */
+.spmatch{display:flex;flex-direction:column;gap:5px;width:100%;max-width:560px;padding:10px 12px;border-radius:13px;background:rgba(255,255,255,.025);border:1px solid var(--line);flex:1 1 auto;min-height:0;overflow:auto}
 .spmatch-row{display:grid;grid-template-columns:64px 34px 44px 30px 44px;align-items:center;gap:6px;font-size:11.5px;font-weight:700;color:var(--ink-2);
   padding:4px 6px;border-radius:8px;transition:background .3s ease}
 .spmatch-row.hit{background:rgba(216,182,120,.09)}
@@ -1864,7 +1942,7 @@ b,strong{font-weight:800}
   border:1px solid var(--line);transition:border-color .3s ease,box-shadow .3s ease,transform .3s ease,background .3s ease;
 }
 .taseat.me{background:linear-gradient(165deg,rgba(31,35,42,.96),rgba(13,17,22,.97))}
-.taseat.live{border-color:rgba(216,182,120,.55);box-shadow:0 0 0 1px rgba(216,182,120,.16) inset,0 10px 24px rgba(0,0,0,.4)}
+.taseat.live{border-color:rgba(216,182,120,.62);box-shadow:0 0 0 1px rgba(216,182,120,.22) inset,0 0 18px rgba(216,182,120,.15)}
 .taseat.out{opacity:.62}
 .taseat.win{border-color:rgba(110,199,155,.6);box-shadow:0 0 0 1px rgba(110,199,155,.2) inset}
 .taseat .ts-top{display:flex;align-items:center;gap:6px}
@@ -1969,7 +2047,7 @@ b,strong{font-weight:800}
   transition:border-color .3s ease,transform .3s ease,opacity .3s ease;
 }
 .hsseat.me{background:linear-gradient(165deg,rgba(27,37,34,.96),rgba(12,17,19,.97))}
-.hsseat.turn{border-color:rgba(216,182,120,.55);transform:translateY(-2px);box-shadow:0 10px 24px rgba(0,0,0,.4)}
+.hsseat.turn{border-color:rgba(216,182,120,.62);box-shadow:0 0 0 1px rgba(216,182,120,.22) inset,0 0 18px rgba(216,182,120,.14)}
 .hsseat.fold{opacity:.5}
 .hsseat.out{opacity:.42;filter:saturate(.5)}
 .hsseat.bust{border-color:rgba(221,123,106,.45)}
@@ -2206,6 +2284,8 @@ b,strong{font-weight:800}
   border-radius:7px;background:linear-gradient(180deg,#f6f1e5,#e2dac8);color:#2a2c31;font-weight:800;font-size:14px;
   box-shadow:0 4px 10px rgba(0,0,0,.35)}
 .spopen-c.toss{opacity:.5}
+/* 쇼다운 좌석 카드는 규격 통일 — 정체가 흔들리지 않게 (a35) */
+.spseat .ss-sub .spc{width:34px;height:46px}
 .spc{display:inline-flex;align-items:center;justify-content:center;width:30px;height:42px;border-radius:8px;
   font-weight:800;font-size:15px;background:linear-gradient(180deg,#f7f2e6,#ded5c2);color:#22262c;
   box-shadow:0 5px 12px rgba(0,0,0,.4)}
@@ -2392,12 +2472,14 @@ b,strong{font-weight:800}
   border-color:rgba(110,199,155,.16);
 }
 .maseats.ring,.spseats.ring{position:absolute;inset:0;display:block;margin:0;width:auto;grid-template-columns:none}
+/* 좌석은 제자리에 고정 — 위치 이동 트랜지션 없음 (a35) */
 .maseats.ring .maseat,.spseats.ring .spseat{
   position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
-  width:var(--seat-w,168px);transition:left .38s cubic-bezier(.2,.8,.3,1),top .38s cubic-bezier(.2,.8,.3,1);
+  width:var(--seat-w,168px);
 }
-.matable .macenter{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%) scale(var(--center-scale,1));z-index:1;min-height:0;padding:0;row-gap:10px;column-gap:18px}
-.sptable .spcenter{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%) scale(var(--center-scale,1));z-index:1;padding:0;gap:8px}
+/* 가운데 무대는 고정 크기 — 내용(시드·팟·안내)이 바뀔 때 좌석 배치가 다시 계산되지 않는다 (a35) */
+.matable .macenter{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%) scale(var(--center-scale,1));z-index:1;min-height:0;padding:0;row-gap:10px;column-gap:18px;width:min(520px,54%);height:min(300px,48%)}
+.sptable .spcenter{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%) scale(var(--center-scale,1));z-index:1;padding:0;gap:8px;width:min(520px,54%);height:min(276px,48%)}
 
 /* 좌석이 많거나 화면이 좁을 때 — 좌석을 압축 */
 .matable.compact .maseat,.sptable.compact .spseat{padding:6px 8px;border-radius:11px;gap:3px}
@@ -2415,7 +2497,8 @@ b,strong{font-weight:800}
 .sptable.compact .ss-top{gap:4px}
 .sptable.compact .ss-sub{font-size:9px;min-height:14px;gap:4px}
 .sptable.compact .ss-tag{font-size:8px;padding:1px 4px}
-.sptable.compact .ss-handcard{width:22px;height:28px;font-size:11px}
+.sptable.compact .ss-handcard{width:30px;height:40px;font-size:15px}
+.sptable.tight .ss-handcard{width:26px;height:34px;font-size:13px}
 .matable.tight .matile-big{width:64px;height:82px;border-radius:10px}
 .matable.tight .matile-big b{font-size:22px}
 .matable.tight .mapot{min-width:76px;padding:8px 10px;border-radius:11px}

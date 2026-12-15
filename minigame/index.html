@@ -7,7 +7,7 @@
 <title>미니게임 · 흑과 백 · 십이장기 · 양면포커 · 다인전 · 히든 워드</title>
 <meta name="description" content="계정으로 전적을 쌓는 미니게임 — 1대1 흑과 백·십이장기·양면포커, 다인전 마이너스 경매 2·시드 포커·시간 경매·HIT, STAY·히든 워드, AI 연습. 링크만 열면 바로 시작.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%23f4efe2'/%3E%3Cpath d='M32 2a30 30 0 0 1 0 60z' fill='%23141719'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="styles.css?v=20261215a34">
+<link rel="stylesheet" href="styles.css?v=20261215a35">
 </head>
 <body>
 <div id="app">
@@ -766,10 +766,10 @@
               <span class="chipstack" id="spPotStack"></span>
               <b id="spPotNum">0</b>
             </div>
-            <div class="spme" id="spMeBox"></div>
             <div class="spturn" id="spTurnTx">카드를 나누는 중…</div>
           </div>
         </div>
+        <div class="spdock" id="spDock" hidden></div>
         <div class="spactions" id="spActions"></div>
         <div class="board-foot sp-foot">
           <span><b>손패</b>1~15 한 장 · 15칩</span>
@@ -850,7 +850,7 @@
           <span><b>참가</b>카운트다운을 잡고 넘겨야 그 라운드 입찰 · 늦은 참가 불가</span>
           <span><b>낙찰</b>마지막 1인도 손을 떼야 확정 · 라운드 제한 시간 없음</span>
           <span><b>공개</b>라운드가 끝나면 낙찰 시간(예: 8.4초) + 낙찰자</span>
-          <span><b>비공개</b>남은 시간·참여 여부는 7라운드 뒤</span>
+          <span><b>승점</b>좌석에 항상 공개 · <b>남은 시간</b>만 7라운드 뒤</span>
         </div>
       </div>
       <aside class="gside ta-side">
@@ -864,7 +864,7 @@
         </section>
         <section class="ta-memo">
           <span>진행 중 기록 없음</span>
-          <p>라운드가 끝나면 <b>낙찰 시간과 낙찰자</b>만 보입니다. <b>각자의 남은 시간 · 포기 여부</b>는 7라운드가 끝날 때까지 비공개 — 내 시간은 <b>스스로 기억</b>해야 합니다.</p>
+          <p>좌석의 <b>승점</b>은 진행 중에도 그대로 보입니다. <b>각자의 남은 시간 · 포기 여부</b>만 7라운드가 끝날 때까지 비공개 — 내 시간은 <b>스스로 기억</b>해야 합니다.</p>
         </section>
       </aside>
       <div class="mafx" id="taFxLayer" aria-hidden="true"></div>
@@ -1500,18 +1500,18 @@
 
 <div class="toast" id="toast"></div>
 
-<script src="mqtt.min.js?v=20261215a34"></script>
-<script src="mqtt-stub.js?v=20261215a34"></script>
-<script src="bw.js?v=20261215a34"></script>
-<script src="s12.js?v=20261215a34"></script>
-<script src="dp.js?v=20261215a34"></script>
-<script src="ma.js?v=20261215a34"></script>
-<script src="ta.js?v=20261215a34"></script>
-<script src="hs.js?v=20261215a34"></script>
-<script src="sp.js?v=20261215a34"></script>
-<script src="hw.js?v=20261215a34"></script>
-<script src="accounts.js?v=20261215a34"></script>
-<script src="net.js?v=20261215a34"></script>
-<script src="app.js?v=20261215a34"></script>
+<script src="mqtt.min.js?v=20261215a35"></script>
+<script src="mqtt-stub.js?v=20261215a35"></script>
+<script src="bw.js?v=20261215a35"></script>
+<script src="s12.js?v=20261215a35"></script>
+<script src="dp.js?v=20261215a35"></script>
+<script src="ma.js?v=20261215a35"></script>
+<script src="ta.js?v=20261215a35"></script>
+<script src="hs.js?v=20261215a35"></script>
+<script src="sp.js?v=20261215a35"></script>
+<script src="hw.js?v=20261215a35"></script>
+<script src="accounts.js?v=20261215a35"></script>
+<script src="net.js?v=20261215a35"></script>
+<script src="app.js?v=20261215a35"></script>
 </body>
 </html>

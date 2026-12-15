@@ -5760,17 +5760,18 @@
       sec.classList.toggle('open', v.phase === 'over');
     }
 
-    /* 좌석 */
+    /* 좌석 — DOM은 그대로 두고 내용만 (좌석이 움직이지 않게) */
     const box = $('#maSeats');
     const prev = MPREV.ma;
     if (box) {
-      box.innerHTML = v.order.map((sid) => {
+      const items = v.order.map((sid) => {
         const h = (v.hands && v.hands[sid]) || null;
         const chips = (v.chips && v.chips[sid]) | 0;
         const isMe = sid === seat && !v.spec;
         const lastRes = v.result && v.result.seat === sid ? v.result : null;
         const fresh = prev && lastRes && prev.round !== v.round ? { tiles: lastRes.hand || [] } : null;
-        return `<div class="maseat ${sid === seat ? 'me' : ''} ${v.turnSeat === sid ? 'turn' : ''} ${v.leadSeat === sid ? 'lead' : ''} ${lastRes && lastRes.newCancel ? 'cancelFlash' : ''}" data-seat="${sid}">
+        const cls = ['maseat', sid === seat ? 'me' : '', v.turnSeat === sid ? 'turn' : '', v.leadSeat === sid ? 'lead' : '', lastRes && lastRes.newCancel ? 'cancelFlash' : ''].filter(Boolean).join(' ');
+        const html = `
           <div class="ms-top">
             <span class="ms-nm">${esc(names[sid] || sid)}</span>
             ${isMe ? '<span class="ms-me-tag">나</span>' : ''}
@@ -5780,9 +5781,10 @@
           ${maHandHtml(h || { tiles: [], canceled: [] }, fresh)}
           <div class="ms-top">
             <span class="ms-score">점수 <b>${maScoreOf(h, chips)}</b></span>
-          </div>
-        </div>`;
-      }).join('');
+          </div>`;
+        return { seat: sid, cls, html };
+      });
+      mgSeatsSync(box, items);
     }
     mgRingLayout(document.getElementById('maTable'), box, seat);
 
@@ -5938,17 +5940,19 @@
 
   function maFxFrom(v, prev) {
     if (!prev || !v) return;
-    /* 패스 — 칩이 좌석에서 경매장으로 */
+    /* 패스 — 칩이 좌석에서 경매장으로 (좌석은 가만히, 칩만 이동) */
     if (prev.phase === 'auction' && v.phase === 'auction' && v.pot > prev.pot) {
       const mover = (v.order || []).find((s) => (prev.chips[s] | 0) > (v.chips[s] | 0));
       const from = mover ? maSeatEl(mover) : null;
-      if (from) dpFlyChips(from, $('#maPotBox'), Math.min(4, v.pot - prev.pot), 'c-gold');
+      if (from) mgChips('#maFxLayer', from, $('#maPotBox'), Math.min(4, v.pot - prev.pot), 'c-gold');
     }
-    /* 낙찰 — 카드와 칩이 낙찰자에게 */
+    /* 낙찰 — 큐브가 경매장에서 낙찰자 좌석으로, 칩도 함께 */
     if (v.result && prev.result == null && v.phase === 'resolve') {
       const to = maSeatEl(v.result.seat);
       if (to) setTimeout(() => {
-        dpFlyChips($('#maPotBox'), to, Math.min(6, Math.max(2, Math.ceil(Math.sqrt((v.result.chip || 1) + 1)))), 'c-gold');
+        const tileBox = $('#maTileBox');
+        if (tileBox) mgFlyCard('#maFxLayer', tileBox, to, v.result.tile, 'red');
+        mgChips('#maFxLayer', $('#maPotBox'), to, Math.min(6, Math.max(2, Math.ceil(Math.sqrt((v.result.chip || 1) + 1)))), 'c-gold');
         const box = $('#maTileBox');
         if (box) box.classList.add('taken');
       }, 220);
@@ -6136,39 +6140,38 @@
     if ($('#spDeck')) $('#spDeck').textContent = `덱 ${v.deckLeft == null ? 0 : v.deckLeft}장`;
     updatePiecePills();
 
-    /* 좌석 */
+    /* 좌석 — DOM은 그대로 두고 내용만 (좌석이 움직이지 않게) */
     const box = $('#spSeats');
     if (box) {
-      const sig = [v.round, v.phase, v.actor, (v.seatsSig || '')].join('|')
-        + '|' + v.order.map((sid) => `${sid}:${(v.stacks && v.stacks[sid]) | 0}:${bet.joined && bet.joined[sid] ? 1 : 0}:${bet.folded && bet.folded[sid] ? 1 : 0}:${v.sitOut.indexOf(sid) >= 0 ? 1 : 0}:${reveal && v.reveal[sid] ? v.hands[sid] : '-'}:${res && res.winner === sid ? 1 : 0}`).join(',');
-      if (box.dataset.sig !== sig) {
-        box.dataset.sig = sig;
-        box.innerHTML = v.order.map((sid) => {
-          const isMe = sid === seat && !v.spec;
-          const chips = (v.stacks && v.stacks[sid]) | 0;
-          const out = v.sitOut.indexOf(sid) >= 0;
-          const joined = !!(bet.joined && bet.joined[sid]);
-          const folded = !!(bet.folded && bet.folded[sid]);
-          const win = res && res.winner === sid;
-          const hand = v.hands[sid];
-          const shown = reveal && v.reveal[sid];
-          let tag = '';
-          if (out) tag = '<span class="ss-tag fold">이번 라운드 제외</span>';
-          else if (win) tag = '<span class="ss-tag win">승리</span>';
-          else if (folded && v.phase === 'bet') tag = '<span class="ss-tag fold">포기</span>';
-          else if (joined) tag = `<span class="ss-tag call">참가 ${bet.paid && bet.paid[sid] ? bet.paid[sid] : ''}칩</span>`;
-          else if (v.phase === 'decide' && v.decided && v.decided[sid]) tag = '<span class="ss-tag">결정 완료</span>';
-          else if (v.phase === 'decide' && v.pendingSeat === sid) tag = '<span class="ss-tag call">카드 고르는 중</span>';
-          const cardHtml = shown ? spCardHtml(hand)
-            : (out ? '<span class="spc none">—</span>' : '<span class="spc back"><i>?</i></span>');
-          return `<div class="spseat ${isMe ? 'me' : ''} ${((v.decideActor === sid || v.betActor === sid) && !v.spec) ? 'turn' : ''} ${folded ? 'fold' : ''} ${win ? 'win' : ''} ${out ? 'out' : ''}" data-seat="${sid}">
+      const items = v.order.map((sid) => {
+        const isMe = sid === seat && !v.spec;
+        const chips = (v.stacks && v.stacks[sid]) | 0;
+        const out = v.sitOut.indexOf(sid) >= 0;
+        const joined = !!(bet.joined && bet.joined[sid]);
+        const folded = !!(bet.folded && bet.folded[sid]);
+        const win = res && res.winner === sid;
+        const hand = v.hands[sid];
+        const shown = reveal && v.reveal[sid];
+        let tag = '';
+        if (out) tag = '<span class="ss-tag fold">이번 라운드 제외</span>';
+        else if (win) tag = '<span class="ss-tag win">승리</span>';
+        else if (folded && v.phase === 'bet') tag = '<span class="ss-tag fold">포기</span>';
+        else if (joined) tag = `<span class="ss-tag call">참가 ${bet.paid && bet.paid[sid] ? bet.paid[sid] : ''}칩</span>`;
+        else if (v.phase === 'decide' && v.decided && v.decided[sid]) tag = '<span class="ss-tag">결정 완료</span>';
+        else if (v.phase === 'decide' && v.pendingSeat === sid) tag = '<span class="ss-tag call">카드 고르는 중</span>';
+        /* 내 좌석에는 내 패를 앞면으로 크게 */
+        const cardHtml = isMe && myHand != null
+          ? `<span class="ss-handcard">${myHand}</span>`
+          : (shown ? spCardHtml(hand) : (out ? '<span class="spc none">—</span>' : '<span class="spc back"><i>?</i></span>'));
+        const cls = ['spseat', isMe ? 'me' : '', ((v.decideActor === sid || v.betActor === sid) && !v.spec) ? 'turn' : '', folded ? 'fold' : '', win ? 'win' : '', out ? 'out' : ''].filter(Boolean).join(' ');
+        const html = `
             <div class="ss-top"><span class="ss-nm">${esc(names[sid] || sid)}</span>${isMe ? '<span class="ms-me-tag">나</span>' : ''}
               ${v.leadSeat === sid ? '<span class="ms-lead">선</span>' : ''}
               <span class="ss-stack"><i class="chip-dot"></i>${chips}</span></div>
-            <div class="ss-sub">${cardHtml}${tag}</div>
-          </div>`;
-        }).join('');
-      }
+            <div class="ss-sub">${cardHtml}${tag}</div>`;
+        return { seat: sid, cls, html };
+      });
+      mgSeatsSync(box, items);
     }
     mgRingLayout(document.getElementById('spTable'), box, seat);
 
@@ -6200,34 +6203,64 @@
     }
     if ($('#spPotStack')) $('#spPotStack').innerHTML = dpChipStackHtml(v.pot | 0);
 
-    /* 내 패 · 남은 칩 */
-    const meBox = $('#spMeBox');
-    if (meBox) {
-      if (!me) { meBox.hidden = true; }
+    /* 내 패 도크 — 6시 내 좌석 아래 (내 몸 쪽) · 카드 받기 뒤에는 두 장을 나란히 */
+    const dock = $('#spDock');
+    if (dock) {
+      if (!me) { dock.hidden = true; dock.innerHTML = ''; dock.dataset.sig = ''; }
       else {
-        meBox.hidden = false;
+        dock.hidden = false;
         const chips = (v.stacks && v.stacks[me]) | 0;
-        meBox.innerHTML = `<span class="spme-lab">내 패</span>
-          ${spCardHtml(myHand, { cls: 'big' })}
-          <span class="spme-chips"><i class="chip-dot"></i>${chips}칩</span>
-          ${chips <= 0 ? `<button class="btn ghost small" id="spPiece" type="button" ${pieceCount() > 0 ? '' : 'disabled'}>피스 1개 → ${SPE.PIECE_CHIPS}칩</button>` : ''}`;
-        if ($('#spPiece')) $('#spPiece').onclick = () => { sfx.tap(); mSubmitAct({ type: 'piece' }); };
+        const pend = v.myPending;
+        const needPiece = chips <= 0;
+        const sig = [pend ? 'p:' + pend.card + '/' + pend.from : 'h:' + (myHand == null ? '-' : myHand), chips, needPiece ? pieceCount() : 'x'].join('|');
+        if (dock.dataset.sig !== sig) {
+          dock.dataset.sig = sig;
+          if (pend) {
+            dock.innerHTML = `<div class="spdock-in pick">
+              <span class="sd-lab"><b>카드 선택</b><span>남길 카드를 누르세요</span></span>
+              <div class="sd-cards">
+                <button class="sd-card new" type="button" id="spPickNew" data-keep="new"><b>${pend.card}</b><em>받은 카드</em><span class="sd-pick">이 카드 남기기</span></button>
+                <button class="sd-card old" type="button" id="spPickOld" data-keep="old"><b>${pend.from}</b><em>기존 카드</em><span class="sd-pick">이 카드 남기기</span></button>
+              </div>
+              <div class="sd-side">
+                <span class="sd-chips"><i class="chip-dot"></i>${chips}칩</span>
+                <span class="sd-note">고르지 않은 카드는 테이블에 공개됩니다</span>
+              </div>
+            </div>`;
+            if ($('#spPickNew')) $('#spPickNew').onclick = () => { sfx.tap(); mSubmitAct({ type: 'keepNew' }); };
+            if ($('#spPickOld')) $('#spPickOld').onclick = () => { sfx.tap(); mSubmitAct({ type: 'keepOld' }); };
+          } else {
+            dock.innerHTML = `<div class="spdock-in">
+              <span class="sd-lab"><b>내 패</b><span>나만 보입니다</span></span>
+              <div class="sd-cards">
+                <span class="sd-card${myHand == null ? ' back' : ''}">${myHand == null ? '<b>?</b><em>WAIT</em>' : `<b>${myHand}</b><em>MY HAND</em>`}</span>
+              </div>
+              <div class="sd-side">
+                <span class="sd-chips"><i class="chip-dot"></i>${chips}칩</span>
+                ${needPiece ? `<button class="btn ghost small" id="spPiece" type="button" ${pieceCount() > 0 ? '' : 'disabled'}>피스 1개 → ${SPE.PIECE_CHIPS}칩</button>` : '<span class="sd-note">카드 받기로 바꿀 때도 이 패가 남습니다</span>'}
+              </div>
+            </div>`;
+            if ($('#spPiece')) $('#spPiece').onclick = () => { sfx.tap(); mSubmitAct({ type: 'piece' }); };
+          }
+        }
       }
     }
 
     /* 차례 안내 */
     const tl = $('#spTurnTx');
     if (tl) {
-      if (v.phase === 'over') tl.textContent = '경기가 끝났습니다';
-      else if (v.phase === 'showdown') tl.textContent = res && res.void ? '아무도 참가하지 않았습니다 — 팟은 다음 라운드로' : '쇼다운 — 마지막 베팅자부터 카드를 공개합니다';
-      else if (v.phase === 'decide') {
-        if (v.pendingSeat === seat && !v.spec) tl.textContent = '받은 카드와 기존 카드 중 하나를 고르세요 · 나머지는 테이블에 공개됩니다';
-        else if (v.decideActor === seat && !v.spec) tl.textContent = '내 차례 — 카드를 받거나 시드를 추가하세요';
-        else tl.textContent = `${esc(names[v.decideActor] || '')}님이 고르는 중`;
-      } else if (v.phase === 'bet') {
-        if (v.betActor === seat && !v.spec) tl.textContent = bet.stake ? `참가하려면 ${bet.stake}칩 · 아니면 포기` : '참가하면 이번 라운드 베팅 칩 수를 정합니다';
-        else tl.textContent = `${esc(names[v.betActor] || '')}님이 고르는 중`;
-      } else tl.textContent = '';
+      let tx = '';
+        if (v.phase === 'over') tx = '경기가 끝났습니다';
+        else if (v.phase === 'showdown') tx = res && res.void ? '아무도 참가하지 않았습니다 — 팟은 다음 라운드로' : '쇼다운 — 마지막 베팅자부터 카드를 공개합니다';
+        else if (v.phase === 'decide') {
+          if (v.pendingSeat === seat && !v.spec) tx = '받은 카드와 기존 카드 중 하나를 고르세요 · 나머지는 테이블에 공개됩니다';
+          else if (v.decideActor === seat && !v.spec) tx = '내 차례 — 카드를 받거나 시드를 추가하세요';
+          else tx = `${esc(names[v.decideActor] || '')}님이 고르는 중`;
+        } else if (v.phase === 'bet') {
+          if (v.betActor === seat && !v.spec) tx = bet.stake ? `참가하려면 ${bet.stake}칩 · 아니면 포기` : '참가하면 이번 라운드 베팅 칩 수를 정합니다';
+          else tx = `${esc(names[v.betActor] || '')}님이 고르는 중`;
+        }
+        tl.textContent = tx;
     }
 
     /* 액션 */
@@ -6244,11 +6277,7 @@
         else if (!inGame) html = '<div class="mawaitline">관전 중입니다</div>';
         else if (v.phase === 'decide') {
           if (v.pendingSeat === me) {
-            html = `<div class="spchoose">
-              <button class="maact take" type="button" id="spKeepNew">받은 카드 <b>${v.myPending ? v.myPending.card : '?'}</b> 유지</button>
-              <button class="maact pass" type="button" id="spKeepOld">기존 카드 <b>${v.myPending ? v.myPending.from : '?'}</b> 유지</button>
-            </div>
-            <div class="mawaitline dim" style="width:100%">고르지 않은 카드는 테이블에 공개됩니다</div>`;
+            html = `<div class="mawaitline">받은 카드 <b>${v.myPending ? v.myPending.card : '?'}</b> · 기존 카드 <b>${v.myPending ? v.myPending.from : '?'}</b> — <b>내 패</b>에서 남길 카드를 누르세요</div>`;
           } else if (v.decideActor === me) {
             html = `<button class="maact take" type="button" id="spDrawGo">🃏 카드 받기 <small>비교 후 1장 선택</small></button>
               <button class="maact pass" type="button" id="spSeedGo">🌱 시드 추가 <small>최대 3장</small></button>`;
@@ -6341,6 +6370,7 @@
     MPREV.sp = {
       round: v.round, phase: v.phase, pot: v.pot | 0,
       seeds: (v.seeds || []).join(','), opened: (v.opened || []).length,
+      pend: !!(v.myPending),
       chips: Object.assign({}, v.stacks),
     };
     renderChat();
@@ -6387,7 +6417,13 @@
 
   function spFxFrom(v, prev) {
     if (!prev || !v) return;
-    const layer = (sel, from, to, n, kind) => mgChips(sel, from, to, n, kind);
+    /* 카드 받기 — 덱에서 내 패로 카드가 날아온다 */
+    if (v.myPending && !prev.pend) {
+      const deck = $('#spDeck');
+      const dockCard = document.querySelector('#spDock .sd-card.new') || document.querySelector('#spDock .sd-card');
+      if (deck && dockCard) mgFlyCard('#spFxLayer', deck, dockCard, v.myPending.card, 'green');
+      sfx.flip();
+    }
     /* 결정 — 시드가 늘면 카드가 중앙으로 */
     if (prev.seeds !== (v.seeds || []).join(',')) {
       const box = $('#spSeeds');
@@ -6406,8 +6442,7 @@
       const to = spSeatEl(v.results.winner);
       if (to) setTimeout(() => mgChips('#spFxLayer', $('#spPotBox'), to, 4, 'c-gold'), 320);
       sfx.flip();
-    }
-  }
+    }  }
 
   function startSpAI(opts) {
     if (!ACC) return showAccountScreen();
@@ -6461,9 +6496,10 @@
       return;
     }
     if (g.phase === 'decide') {
-      const seat = g.pending ? g.pending.seat : (g.decideActorOk === false ? null : g.actor);
       const who = g.pending ? g.pending.seat : g.actor;
-      if (!who || who === 's1') return;
+      if (!who) return;
+      /* 내가 고르는 중(pending s1)에는 AI가 대신 누르지 않는다 — 선택 대기 (a35) */
+      if (who === 's1') return;
       SPA.timer = setTimeout(() => {
         if (!SPA.on || !SPA.game) return;
         const gg = SPA.game;
@@ -6475,8 +6511,9 @@
       }, 560 + Math.round(Math.random() * 420));
       return;
     }
-    if (g.phase === 'bet' && g.bet && g.bet.actor && g.bet.actor !== 's1') {
-      const seat = g.bet.actor;
+    if (g.phase === 'bet') {
+      const seat = g.bet && g.bet.actor;
+      if (!seat || seat === 's1') return;
       SPA.timer = setTimeout(() => {
         if (!SPA.on || !SPA.game || SPA.game.phase !== 'bet' || SPA.game.bet.actor !== seat) return;
         const a = SPE.aiBet(SPA.game, seat, SPA.level);
@@ -7287,10 +7324,52 @@
   }
 
   /* ---------------------------------------------------------
+     좌석 DOM 고정 갱신 (a35)
+     · innerHTML을 통째로 갈아치우면 좌석이 매 렌더마다 새로 만들어져
+       left/top이 50%(가운데)에서 다시 잡히며 원형으로 미끄러진다.
+       → 좌석 요소는 그대로 두고 내용만 바꾼다.
+     --------------------------------------------------------- */
+  function mgSeatsSync(box, items) {
+    if (!box || !items) return;
+    const kids = box.children;
+    for (let i = 0; i < items.length; i++) {
+      const it = items[i];
+      let el = kids[i];
+      if (!el || el.dataset.seat !== it.seat) {
+        let found = null;
+        for (let k = i; k < kids.length; k++) {
+          if (kids[k].dataset.seat === it.seat) { found = kids[k]; break; }
+        }
+        if (!found) {
+          found = document.createElement('div');
+          found.dataset.seat = it.seat;
+        }
+        box.insertBefore(found, kids[i] || null);
+        el = found;
+      }
+      if (el.__cls !== it.cls) { el.className = it.cls; el.__cls = it.cls; }
+      if (el.__html !== it.html) { el.innerHTML = it.html; el.__html = it.html; }
+    }
+    while (box.children.length > items.length) box.removeChild(box.lastElementChild);
+  }
+
+  /* ---------------------------------------------------------
      원형 테이블 배치 — 좌석을 가운데 테이블을 둘러싼 타원에 놓는다
      · 내 좌석이 아래(6시)에 오도록 회전한다
      · 좌석 폭·높이를 재서 겹치지 않는 타원 반지름을 잡는다
      --------------------------------------------------------- */
+  function mgRingApply(seats, pos) {
+    if (!pos) return;
+    for (let i = 0; i < seats.length; i++) {
+      const el = seats[i];
+      const p = pos[el.dataset.seat];
+      if (!p) continue;
+      const L = p[0] + 'px', T = p[1] + 'px';
+      if (el.style.left !== L) el.style.left = L;
+      if (el.style.top !== T) el.style.top = T;
+    }
+  }
+
   function mgRingLayout(host, seatsEl, mySeat) {
     if (!host || !seatsEl) return;
     const seats = Array.prototype.slice.call(seatsEl.children);
@@ -7301,13 +7380,24 @@
     const narrow = W < 640;
     host.classList.toggle('compact', narrow || n >= 6);
     host.classList.toggle('tight', narrow);
+    /* 무대 크기 · 인원 · 내 좌석 · 가운데 박스 크기가 그대로면 다시 재지 않는다 */
+    const centerEl = host.querySelector('.macenter, .spcenter');
+    const cw = centerEl ? centerEl.offsetWidth : 0;
+    const chh0 = centerEl ? centerEl.offsetHeight : 0;
+    /* 가운데 무대(시드·매칭표 등) 크기가 조금 변해도 배치를 다시 계산하지 않는다 —
+       최초에 잡은 자리를 계속 유지해 좌석이 흔들리지 않게 한다 (a35) */
+    const key = [W, H, n, mySeat || ''].join('|');
+    if (host.__ringKey === key && host.__ringPos) {
+      mgRingApply(seats, host.__ringPos);
+      return;
+    }
+    host.__ringKey = key;
     const denom = narrow ? (n <= 4 ? 3.5 : 4.2) : (n <= 4 ? 4.3 : 5.2);
     const w = Math.round(Math.max(84, Math.min(narrow ? 118 : 198, W / denom)));
     host.style.setProperty('--seat-w', w + 'px');
     let hh = 0;
     seats.forEach((el) => { hh = Math.max(hh, el.offsetHeight || 0); });
     hh = hh || 72;
-    const centerEl = host.querySelector('.macenter, .spcenter');
     const myIdx = Math.max(0, seats.findIndex((el) => el.dataset.seat === mySeat));
     const angles = seats.map((el, i) => (90 + ((i - myIdx) * 360) / n) * Math.PI / 180);
     /* 가운데 테이블과 겹치지 않으려면 대각선 좌석까지 고려해야 한다 */
@@ -7317,13 +7407,13 @@
     let scale = 1, rx = 0, ry = 0;
     for (let k = 0; k < SCALES.length; k++) {
       scale = SCALES[k];
-      const cw = (centerEl ? centerEl.offsetWidth : 0) * scale;
-      const chh = (centerEl ? centerEl.offsetHeight : 0) * scale;
+      const cwS = cw * scale;
+      const chh = chh0 * scale;
       let needRx = W / 2 - w / 2 - 6;
       let needRy = H / 2 - hh / 2 - 8;
       angles.forEach((a) => {
         const c = Math.abs(Math.cos(a)), sn = Math.abs(Math.sin(a));
-        if (c > 0.02) needRx = Math.max(needRx, (cw / 2 + w / 2 + 8) / Math.max(c, 0.4));
+        if (c > 0.02) needRx = Math.max(needRx, (cwS / 2 + w / 2 + 8) / Math.max(c, 0.4));
         if (sn > 0.02) needRy = Math.max(needRy, (chh / 2 + hh / 2 + 8) / Math.max(sn, 0.4));
       });
       rx = Math.min(needRx, limitRx);
@@ -7333,10 +7423,15 @@
     host.style.setProperty('--center-scale', String(Math.round(scale * 100) / 100));
     host.style.setProperty('--rx', Math.round(rx) + 'px');
     host.style.setProperty('--ry', Math.round(ry) + 'px');
+    const pos = {};
     seats.forEach((el, i) => {
-      el.style.left = Math.round(W / 2 + rx * Math.cos(angles[i])) + 'px';
-      el.style.top = Math.round(H / 2 + ry * Math.sin(angles[i])) + 'px';
+      pos[el.dataset.seat] = [
+        Math.round(W / 2 + rx * Math.cos(angles[i])),
+        Math.round(H / 2 + ry * Math.sin(angles[i])),
+      ];
     });
+    host.__ringPos = pos;
+    mgRingApply(seats, pos);
   }
 
   /** 100ms 실시간 틱 — AI 대전과 방장 권위 판정을 함께 돌린다 */
@@ -7366,7 +7461,7 @@
     const v = st.ta;
     if (!v) return null;
     const out = Object.assign({}, v, { mode: 'mp', spec: MAR.spec, specs: st.specs | 0, seat: MAR.seat });
-    /* 진행 중에는 내 시간도 화면에 올리지 않는다 — 남은 시간·승점은 경기 종료 때 공개 */
+    /* 진행 중에는 내 시간도 화면에 올리지 않는다 — 남은 시간은 경기 종료 때 공개, 승점은 항상 공개 */
     if (MAR.spec || !MAR.seat) { out.myHolding = false; out.myFrozen = true; out.canPress = false; }
     else if (MAR.host) {
       const g = MAR.auth && MAR.auth.g;
@@ -7417,7 +7512,7 @@
     const box = $('#taSeats');
     if (box) {
       const over = v.phase === 'over';
-      const sig = v.order.map((sid) => `${sid}:${v.phase}:${over ? v.points[sid] : '-'}:${reveal && res && res.winner === sid ? 1 : 0}`).join('|')
+      const sig = v.order.map((sid) => `${sid}:${v.phase}:${(v.points && v.points[sid]) | 0}:${reveal && res && res.winner === sid ? 1 : 0}`).join('|')
         + `|${me || ''}|${over && res ? res.winner : ''}`
         + `|${v.myHolding ? 1 : 0}${v.myArmed ? 1 : 0}${v.myFrozen ? 1 : 0}${v.myJoined ? 1 : 0}`;
       if (box.dataset.sig !== sig) {
@@ -7447,7 +7542,7 @@
           return `<div class="taseat ${isMe ? 'me' : ''} ${cls}" data-seat="${sid}">
             <div class="ts-top">
               <span class="ts-nm">${esc(names[sid] || sid)}${isMe ? ' (나)' : ''}</span>
-              <span class="ts-pts">${over ? (v.points[sid] | 0) + '점' : '<i class="ts-secret" title="경기 종료 후 공개">•••</i>'}</span>
+              <span class="ts-pts">${(v.points && v.points[sid]) | 0}점</span>
             </div>
             <div class="ts-state"><i class="ts-dot"></i>${tag}${isMe && v.myHolding && !v.myArmed && !reveal ? ' · 손 떼면 확정' : ''}</div>
             <div class="ts-sub">${sub}</div>
@@ -8171,6 +8266,37 @@
   /* ---------------------------------------------------------
      공용 연출 — 배지 · 칩이 날아간다
      --------------------------------------------------------- */
+  /* 카드(큐브) 비행 — 중앙에서 좌석으로, 좌석에서 중앙으로 (사물 액션 전용) */
+  function mgFlyCard(layerSel, fromEl, toEl, text, tone) {
+    const layer = document.querySelector(layerSel);
+    if (!layer || !fromEl || !toEl) return;
+    const a = fromEl.getBoundingClientRect(), b = toEl.getBoundingClientRect();
+    if (!a.width || !b.width) return;
+    const w = 46, h = 60;
+    const el = document.createElement('i');
+    el.className = 'flycard';
+    el.textContent = text == null ? '' : String(text);
+    el.style.width = w + 'px'; el.style.height = h + 'px';
+    el.style.fontSize = '19px';
+    el.style.color = tone === 'green' ? '#dff2e6' : '#f6d9cf';
+    el.style.background = tone === 'green' ? 'linear-gradient(165deg,#1f2f2b,#121a1c)' : 'linear-gradient(165deg,#31262d,#171b21)';
+    el.style.border = '1px solid ' + (tone === 'green' ? 'rgba(110,199,155,.5)' : 'rgba(221,123,106,.5)');
+    const sx = a.left + a.width / 2 - w / 2, sy = a.top + a.height / 2 - h / 2;
+    el.style.left = sx + 'px';
+    el.style.top = sy + 'px';
+    layer.appendChild(el);
+    const dx = (b.left + b.width / 2 - w / 2) - sx;
+    const dy = (b.top + b.height / 2 - h / 2) - sy;
+    const anim = el.animate([
+      { transform: 'translate(0,0) scale(.94) rotate(0deg)', opacity: .95, offset: 0 },
+      { transform: `translate(${dx * 0.5}px, ${dy * 0.5 - 34}px) scale(1.12) rotate(-7deg)`, opacity: 1, offset: .55 },
+      { transform: `translate(${dx}px, ${dy}px) scale(.9) rotate(5deg)`, opacity: .9 },
+    ], { duration: 620, easing: 'cubic-bezier(.3,.75,.3,1)', fill: 'forwards' });
+    const drop = () => el.remove();
+    anim.onfinish = drop;
+    setTimeout(drop, 1600);
+  }
+
   function mgFlyBadge(layerSel, fromEl, toEl, text, kind) {
     const layer = document.querySelector(layerSel);
     if (!layer || !fromEl || !toEl) return;
