@@ -13,7 +13,7 @@
   const BROKERS = [
     { key: 'emqx', url: 'wss://broker.emqx.io:8084/mqtt' },
     { key: 'hivemq', url: 'wss://broker.hivemq.com:8884/mqtt' },
-    { key: 'emqx2', url: 'wss://broker.emqx.io:8083/mqtt' },
+    { key: 'mosq', url: 'wss://test.mosquitto.org:8081/mqtt' },
   ];
   const KEEPALIVE = 20;           /* 모바일 친화 — 20초 */
   const PRESENCE_TTL = 60000;     /* presence 신선도 */
