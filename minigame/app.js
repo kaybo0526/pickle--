@@ -1,6 +1,6 @@
 'use strict';
 /* =========================================================
-   미니게임 — 계정 · 메인 메뉴 · 흑과 백(AI/1대1 실시간)
+   서바이벌 — 계정 · 메인 메뉴 · 흑과 백(AI/1대1 실시간)
    ========================================================= */
 (function () {
   const $ = (s) => document.querySelector(s);
@@ -5216,7 +5216,7 @@
       ensureNet();
       const mig = Store.migration;
       if (mig && Array.isArray(mig.merged) && mig.merged.length) {
-        setTimeout(() => toast('예전 섯다·미니게임 계정을 하나로 합쳤습니다 · 계정 ' + mig.accounts + '개'), 900);
+        setTimeout(() => toast('예전 계정을 하나로 합쳤습니다 · 계정 ' + mig.accounts + '개'), 900);
       }
     } else {
       showAccountScreen('login');
