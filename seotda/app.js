@@ -34,7 +34,7 @@
   const BOSS_MAX_LV = 6;
   const DEF = { nick: '', chips: 20000, bank: 0, cap0: 20000, wins: 0, losses: 0, draws: 0, muted: false, mode: 2, aiCount: 2, usedCoupons: [], aiRoster: [], aiSent: 0, aiRating: 1000, aiHist: [], recentAi: [], stats: null, tutoSeen: false, chatOpen: null,
     cos: { av: 'a0', fr: 'f0', ti: '' }, achAt: {}, prog: { boss: [], rescue: false, rescueAt: 0, ver: 2 },
-    day: { d: '', a: 0 }, friends: [], frIn: [], frOut: [] };
+    day: { d: '', a: 0 }, friends: [], frIn: [], frOut: [], hideRank: false, sysDone: [] };
   let W = loadWallet();
   /* 전적의 기준은 stats — 예전 승·패 카운터는 통계와 같은 숫자로 맞춰 둔다 */
   function applyWalletState() {
@@ -179,6 +179,9 @@
       friends: normFrList(s.friends),
       frIn: normFrList(s.frIn),
       frOut: normFrList(s.frOut),
+      /* 관리자 콘솔 — 순위표 숨김 상태와 이미 적용한 명령 id(재적용 방지) */
+      hideRank: !!s.hideRank,
+      sysDone: Array.isArray(s.sysDone) ? s.sysDone.filter((x) => typeof x === 'string').slice(-40) : [],
     };
   }
   function saveWallet() {
@@ -270,6 +273,621 @@
     adminAfterChange();
     if (!quiet) toast('관리자 모드를 해제했습니다 — 다시 순위표에 오릅니다');
     return { ok: true };
+  }
+
+  /* ---------------------------------------------------------
+     실시간 서버 설정 — 관리자 콘솔 ↔ MQTT retained
+     · 콘솔에서 바꾸면 접속 중인 모든 화면에 즉시 적용된다
+     · 브로커의 retained 로 남아 새로 접속해도 같은 설정이 걸린다
+     · 공지·점검은 sys/notice, 게임 설정·쿠폰은 sys/config 로 나뉠다
+     --------------------------------------------------------- */
+  const SYSKEY = 'seotda.sys';
+  const SYS_DEF = {
+    notice: '', noticeKind: 'info', noticeAt: 0,
+    maint: false, maintMsg: '',
+    turnSec: 10, anteMult: 1, freeCharge: 20000,
+    aiLevel: 'auto', bossOpen: true,
+    coupons: [],
+    at: 0, by: '',
+  };
+  const SYS_AI_LEVELS = ['auto', 'easy', 'normal', 'hard', 'pro'];
+  let SYS = normSys(null, null);
+  let sysNoticeSeen = '';
+
+  function normSys(raw, base) {
+    const s = Object.assign({}, SYS_DEF, base || {});
+    if (!raw || typeof raw !== 'object') return s;
+    if ('notice' in raw) s.notice = String(raw.notice || '').slice(0, 160);
+    if ('noticeKind' in raw) s.noticeKind = raw.noticeKind === 'warn' ? 'warn' : 'info';
+    if ('noticeAt' in raw) s.noticeAt = Number(raw.noticeAt) || 0;
+    if ('maint' in raw) s.maint = !!raw.maint;
+    if ('maintMsg' in raw) s.maintMsg = String(raw.maintMsg || '').slice(0, 160);
+    if ('turnSec' in raw) s.turnSec = clamp(Math.round(Number(raw.turnSec) || 10), 8, 30);
+    if ('anteMult' in raw) s.anteMult = clamp(Math.round((Number(raw.anteMult) || 1) * 10) / 10, 0.5, 3);
+    if ('freeCharge' in raw) s.freeCharge = clamp(Math.round(Number(raw.freeCharge) || 0), 0, 1000000000);
+    if ('aiLevel' in raw) s.aiLevel = SYS_AI_LEVELS.indexOf(raw.aiLevel) >= 0 ? raw.aiLevel : 'auto';
+    if ('bossOpen' in raw) s.bossOpen = raw.bossOpen !== false;
+    if ('coupons' in raw) {
+      s.coupons = (Array.isArray(raw.coupons) ? raw.coupons : [])
+        .filter((c) => c && c.code)
+        .map((c) => ({
+          code: normCode(c.code), chips: Math.max(0, Math.round(Number(c.chips) || 0)),
+          name: String(c.name || '').slice(0, 40), at: Number(c.at) || 0,
+        }))
+        .filter((c) => c.code && c.code.length <= 24)
+        .slice(0, 40);
+    }
+    if ('at' in raw) s.at = Number(raw.at) || 0;
+    if ('by' in raw) s.by = String(raw.by || '').slice(0, 10);
+    return s;
+  }
+
+  function loadSys() {
+    try {
+      const raw = JSON.parse(localStorage.getItem(SYSKEY) || 'null');
+      SYS = normSys(raw, null);
+      sysNoticeSeen = '';      /* 앱을 새로 열면 떠 있는 공지는 다시 한 번 보여 준다 */
+    } catch (e) { SYS = normSys(null, null); }
+  }
+  function saveSys() {
+    try { localStorage.setItem(SYSKEY, JSON.stringify(SYS)); } catch (e) { /* ignore */ }
+  }
+  /** 설정을 적용하고 화면에 바로 반영한다 — remote 면 다른 기기에서 온 변경 */
+  function applySys(kind, data, opts) {
+    const remote = !!(opts && opts.remote);
+    if (kind === 'notice') {
+      if (data && (data.text || data.maint)) {
+        SYS = normSys({ notice: data.text || '', noticeKind: data.kind, noticeAt: data.at || Date.now(), maint: !!data.maint, maintMsg: data.maintMsg || '' }, SYS);
+      } else {
+        SYS = normSys({ notice: '', noticeAt: 0, maint: false, maintMsg: '' }, SYS);
+      }
+    } else {
+      SYS = normSys(data || {}, SYS);
+      /* 지워진 retained(빈 설정) → 기본값으로 */
+      if (!data) SYS = normSys(null, SYS);
+    }
+    saveSys();
+    renderSysBars();
+    renderCouponState();
+    if (screen === 'scHome') { renderBossCard(); }
+    if (remote && adminActive()) refreshAdminRemote(kind);
+  }
+  /** 다른 기기에서 설정이 바뀌었을 때 콘솔이 열려 있으면 안내만 갱신한다 (입력 중인 값을 덮지 않는다) */
+  function refreshAdminRemote(kind) {
+    const box = $('#adminBody');
+    if (!box || $('#modalAdmin').hidden) return;
+    const st = $('#admRemote');
+    if (st) {
+      st.textContent = (kind === 'notice' ? '서버 공지·점검' : '서버 설정') + '이(가) 다른 곳에서 갱신되었습니다 (' + new Date().toLocaleTimeString('ko-KR') + ')';
+      st.hidden = false;
+    }
+    renderAdmStatus();
+    renderAdmUsers();
+    renderAdmRooms();
+  }
+
+  /** 화면 위 고정 띠 — 공지 · 점검 안내 (모든 화면 공통) */
+  function renderSysBars() {
+    const bar = $('#sysNotice');
+    if (bar) {
+      const on = !!SYS.notice && SYS.notice !== sysNoticeSeen;
+      bar.hidden = !on;
+      if (on) {
+        bar.className = 'sysbar' + (SYS.noticeKind === 'warn' ? ' warn' : '');
+        const t = $('#sysNoticeText');
+        if (t) t.textContent = SYS.notice;
+      }
+    }
+    const mb = $('#sysMaint');
+    if (mb) {
+      mb.hidden = !SYS.maint;
+      if (SYS.maint) {
+        const t = $('#sysMaintText');
+        if (t) t.textContent = SYS.maintMsg || '지금은 점검 시간입니다 — 새 게임·방 만들기가 잠시 막혀 있습니다.';
+      }
+      /* 공지 띠와 점검 띠가 겹치지 않게 */
+      mb.style.top = (bar && !bar.hidden) ? (bar.offsetHeight + 'px') : '0';
+    }
+    /* 띠가 떠 있는 동안 화면을 그만큼 내려 머리말을 가리지 않는다 */
+    const shell = document.getElementById('app');
+    if (shell) {
+      const h = (bar && !bar.hidden ? bar.offsetHeight : 0) + (mb && !mb.hidden ? mb.offsetHeight : 0);
+      shell.style.top = h ? h + 'px' : '';
+    }
+    const admBtn = $('#btnAdminConsole');
+    if (admBtn) admBtn.hidden = !adminActive();
+  }
+
+  /** 점검·설정 때문에 지금 시작할 수 없는가 — 관리자는 통과(점검 중에도 콘솔 조작) */
+  function sysLocked(what) {
+    if (adminActive() || !SYS.maint) return false;
+    toast((SYS.maintMsg || '지금은 점검 중입니다') + ' — 잠시 후 다시 시도해 주세요', true);
+    return true;
+  }
+  /** 관리자 계정은 게임에 참가할 수 없다 — 관전·관리만 */
+  function adminPlayBlocked(what) {
+    if (!adminActive()) return false;
+    const label = what || '게임';
+    notice(`관리자 계정은 게임에 참가할 수 없습니다.\n\n${label}에는 들어갈 수 없고, 온라인 방은 「관리자 관전」으로만 둘러볼 수 있습니다.\n플레이하려면 꾸미기 창에서 관리자 모드를 해제해 주세요.`);
+    return true;
+  }
+  const sysTurnMs = () => clamp(Math.round(SYS.turnSec * 1000), 8000, 30000);
+  const sysFreeCharge = () => Math.max(0, Math.round(Number(SYS.freeCharge) || 0));
+
+  /* ---- 관리자 콘솔 · 개인 명령 처리 ---- */
+  function onSysMessage(kind, data) {
+    if (kind === 'config' || kind === 'notice') {
+      /* 내가 보낸 것이 그대로 되돌아온 경우에도 상태는 맞춘다 */
+      applySys(kind, data, { remote: !(data && data.src && data.src === Net.SID) });
+      return;
+    }
+    if (kind === 'cmd') {
+      applySysCmd(data);
+    }
+  }
+
+  function applySysCmd(cmd) {
+    if (!cmd || !cmd.act) return;
+    const cid = String(cmd.cid || '');
+    if (!Array.isArray(W.sysDone)) W.sysDone = [];
+    if (cid && W.sysDone.indexOf(cid) >= 0) return;          /* 같은 명령 두 번 적용 금지 */
+    if (cid) { W.sysDone.push(cid); if (W.sysDone.length > 40) W.sysDone = W.sysDone.slice(-40); }
+    if (cmd.act === 'chips') {
+      const amt = Math.round(Number(cmd.amt) || 0);
+      if (!amt) return;
+      W.chips = Math.max(0, Math.round((W.chips || 0) + amt));
+      saveWallet();
+      renderHome();
+      if (T && screen === 'scGame') renderMe();
+      toast(amt > 0 ? `관리자 지급 · +${fmt(amt)}쩐` : `관리자 차감 · ${fmt(amt)}쩐`);
+      publishLb(true);
+      return;
+    }
+    if (cmd.act === 'hideRank') {
+      W.hideRank = !!cmd.on;
+      saveWallet();
+      renderRankBoard();
+      publishLb(true);
+      toast(cmd.on ? '관리자가 순위표에서 내 기록을 숨겼습니다' : '순위표에 다시 올랐습니다');
+      return;
+    }
+    if (cmd.act === 'msg') {
+      notice(String(cmd.text || '').slice(0, 200) || '관리자 안내');
+      return;
+    }
+  }
+
+  /* ---- 동적 쿠폰 — 관리자가 콘솔에서 발급한 쿠폰도 쿠폰함에서 쓴다 ---- */
+  function dynCoupons() {
+    const out = {};
+    (SYS.coupons || []).forEach((c) => { if (c && c.code) out[normCode(c.code)] = { chips: Math.max(0, Math.round(Number(c.chips) || 0)), name: c.name || (fmt(c.chips) + '쩐 이벤트 쿠폰'), event: true }; });
+    return out;
+  }
+  function couponOf(code) {
+    const key = normCode(code);
+    if (!key) return null;
+    if (COUPONS[key]) return COUPONS[key];
+    return dynCoupons()[key] || null;
+  }
+  function allCouponCodes() {
+    return Object.keys(COUPONS).concat(Object.keys(dynCoupons())).filter((c, i, a) => a.indexOf(c) === i);
+  }
+
+  /* ---------------------------------------------------------
+     🛠️ 관리자 콘솔 — 코드 수정 없이 바로 서버를 돌린다
+     --------------------------------------------------------- */
+  function openAdminConsole() {
+    if (!adminActive()) { toast('관리자 모드에서만 열 수 있습니다', true); return; }
+    renderAdminConsole();
+    openModal('modalAdmin');
+    if (!Net.connected) Net.connect();
+    renderAdmRooms();
+    renderAdmUsers();
+  }
+
+  function renderAdminConsole() {
+    const box = $('#adminBody');
+    if (!box) return;
+    box.innerHTML = `
+      <p class="adm-lead">관리자 계정은 게임에 <b>참가하지 않고</b> 관전·운영만 합니다. 여기서 바꾼 값은 <b>접속 중인 모든 화면</b>에 즉시 적용되고, 서버(retained)에 남아 새로 들어온 사람에게도 그대로 적용됩니다.</p>
+      <div class="adm-live" id="admStatus"></div>
+      <p class="adm-remote" id="admRemote" hidden></p>
+
+      <section class="adm-card">
+        <h3>📢 공지 · 점검</h3>
+        <div class="adm-row">
+          <input id="admNoticeIn" class="adm-in grow" maxlength="120" placeholder="모든 화면 위에 띄울 공지 (예: 오늘 21시 점검)">
+          <button class="btn primary sm" type="button" data-adm="noticeOn">공지 띄우기</button>
+          <button class="btn ghost sm" type="button" data-adm="noticeOff">공지 내리기</button>
+        </div>
+        <div class="adm-row">
+          <label class="adm-check"><input type="checkbox" id="admMaintIn"> 점검 모드</label>
+          <input id="admMaintMsg" class="adm-in grow" maxlength="120" placeholder="점검 안내 문구 (예: 잠시 후 다시 열립니다)">
+          <button class="btn ghost sm" type="button" data-adm="maintApply">점검 적용</button>
+        </div>
+        <p class="adm-now" id="admNoticeNow"></p>
+      </section>
+
+      <section class="adm-card">
+        <h3>⚙️ 라이브 설정 <small>모든 유저에게 즉시 적용</small></h3>
+        <div class="adm-grid">
+          <label class="adm-f"><span>턴 제한 시간 <b id="admTurnOut">10초</b></span>
+            <input type="range" id="admTurn" min="8" max="30" step="1"></label>
+          <label class="adm-f"><span>기본 판돈 배율 <b id="admAnteOut">1.0x</b></span>
+            <input type="range" id="admAnte" min="0.5" max="3" step="0.1"></label>
+          <label class="adm-f"><span>0원 무료 충전</span>
+            <input type="number" id="admFree" min="0" max="100000000" step="1000"></label>
+          <label class="adm-f"><span>AI 난이도</span>
+            <select id="admAi">
+              <option value="auto">자동 (레이팅)</option>
+              <option value="easy">초보</option>
+              <option value="normal">보통</option>
+              <option value="hard">고수</option>
+              <option value="pro">타짜</option>
+            </select></label>
+          <label class="adm-check wide"><input type="checkbox" id="admBoss"> 보스전 입장 허용</label>
+        </div>
+        <div class="adm-row">
+          <button class="btn primary sm" type="button" data-adm="cfgApply">적용</button>
+          <button class="btn ghost sm" type="button" data-adm="cfgReset">기본값 복원</button>
+        </div>
+      </section>
+
+      <section class="adm-card">
+        <h3>🎟️ 즉석 이벤트 쿠폰</h3>
+        <div class="adm-row">
+          <input id="admCpCode" class="adm-in code" maxlength="20" placeholder="쿠폰 코드 (예: EVENT50K)">
+          <input id="admCpAmt" class="adm-in num" type="number" min="0" step="1000" placeholder="지급 쩐">
+          <button class="btn primary sm" type="button" data-adm="cpAdd">발급</button>
+        </div>
+        <ul class="adm-list" id="admCoupons"></ul>
+      </section>
+
+      <section class="adm-card">
+        <h3>🚪 열린 방 <small>강제 폭파 · 관리자 관전</small></h3>
+        <ul class="adm-list" id="admRooms"></ul>
+        <div class="adm-row"><button class="btn ghost sm" type="button" data-adm="roomRefresh">방 목록 새로고침</button></div>
+      </section>
+
+      <section class="adm-card">
+        <h3>💰 유저 관리 <small>보너스 쩐 · 순위표 숨김</small></h3>
+        <div class="adm-row">
+          <select id="admUserSel" class="adm-in grow"></select>
+          <input id="admChipAmt" class="adm-in num" type="number" min="0" step="1000" placeholder="쩐">
+          <button class="btn primary sm" type="button" data-adm="chips" data-sign="1">지급</button>
+          <button class="btn ghost sm" type="button" data-adm="chips" data-sign="-1">차감</button>
+        </div>
+        <ul class="adm-list" id="admUsers"></ul>
+      </section>`;
+    renderAdmStatus();
+    renderAdmNoticeNow();
+    syncAdmInputs();
+    renderAdmCoupons();
+    renderAdmRooms();
+    renderAdmUsers();
+  }
+
+  /** 현재 설정값을 콘솔 입력칸에 채운다 (콘솔을 열 때만 — 입력 중 덮지 않게) */
+  function syncAdmInputs() {
+    const set = (sel, v) => { const el = $(sel); if (el) el.value = v; };
+    set('#admTurn', SYS.turnSec);
+    set('#admAnte', SYS.anteMult);
+    set('#admFree', SYS.freeCharge);
+    set('#admAi', SYS.aiLevel);
+    const b = $('#admBoss'); if (b) b.checked = !!SYS.bossOpen;
+    const m = $('#admMaintIn'); if (m) m.checked = !!SYS.maint;
+    set('#admMaintMsg', SYS.maintMsg || '');
+    set('#admNoticeIn', SYS.notice || '');
+    const to = $('#admTurnOut'); if (to) to.textContent = SYS.turnSec + '초';
+    const ao = $('#admAnteOut'); if (ao) ao.textContent = Number(SYS.anteMult).toFixed(1) + 'x';
+  }
+
+  function renderAdmStatus() {
+    const el = $('#admStatus');
+    if (!el) return;
+    const br = Net.debug || {};
+    el.innerHTML = `
+      <span class="adm-pill ${Net.connected ? 'on' : 'off'}">${Net.connected ? '실시간 연결됨' : '연결 중…'}</span>
+      <span>브로커 <b>${escapeHTML(String(br.broker || '—'))}</b></span>
+      <span>설정 갱신 <b>${SYS.at ? new Date(SYS.at).toLocaleTimeString('ko-KR') : '—'}</b>${SYS.by ? ' · ' + escapeHTML(SYS.by) : ''}</span>`;
+  }
+
+  function renderAdmNoticeNow() {
+    const el = $('#admNoticeNow');
+    if (!el) return;
+    const bits = [];
+    bits.push(SYS.notice ? `공지: “${escapeHTML(SYS.notice)}”` : '공지 없음');
+    bits.push(SYS.maint ? `점검 중${SYS.maintMsg ? ` — ${escapeHTML(SYS.maintMsg)}` : ''}` : '점검 아님');
+    el.innerHTML = bits.join(' · ');
+    const m = $('#admMaintIn');
+    if (m) m.checked = !!SYS.maint;
+  }
+
+  function renderAdmCoupons() {
+    const ul = $('#admCoupons');
+    if (!ul) return;
+    const list = SYS.coupons || [];
+    if (!list.length) { ul.innerHTML = '<li class="adm-empty">발급한 이벤트 쿠폰이 없습니다.</li>'; return; }
+    ul.innerHTML = list.map((c) => `
+      <li class="adm-li">
+        <code>${escapeHTML(c.code)}</code>
+        <b>${fmt(c.chips)}쩐</b>
+        <span class="adm-dim">${escapeHTML(c.name || '')}</span>
+        <button class="btn ghost xs" type="button" data-adm="cpDel" data-code="${escapeHTML(c.code)}">삭제</button>
+      </li>`).join('');
+  }
+
+  function renderAdmRooms() {
+    const ul = $('#admRooms');
+    if (!ul) return;
+    const list = (Net.roomList ? Net.roomList() : []).filter(roomAlive);
+    if (!list.length) { ul.innerHTML = '<li class="adm-empty">지금 열린 방이 없습니다.</li>'; return; }
+    ul.innerHTML = list.map((r) => `
+      <li class="adm-li">
+        <span class="adm-rmode">${Number(r.mode) === 3 ? '3장' : '2장'}</span>
+        <b>${escapeHTML(r.name || '이름 없는 방')}</b>
+        <span class="adm-dim">방장 ${escapeHTML(r.host || '?')} · ${r.count || 0}/${r.max || 4}명 · 관전 ${r.spec || 0}${r.status === 'playing' ? ' · 게임 중' : ''}${r.locked ? ' · 🔒' : ''}</span>
+        <span class="adm-act">
+          <button class="btn ghost xs" type="button" data-adm="roomSpec" data-id="${escapeHTML(r.id)}" ${r.locked ? 'disabled' : ''}>관리자 관전</button>
+          <button class="btn danger xs" type="button" data-adm="roomKill" data-id="${escapeHTML(r.id)}">강제 폭파</button>
+        </span>
+      </li>`).join('');
+  }
+
+  /** 콘솔 유저 목록 — 접속자(presence)와 순위 기록(계정 id)을 합친다 */
+  function admTargets() {
+    const map = new Map();
+    (presenceCache || []).forEach((p) => {
+      if (!p || !p.nick) return;
+      const k = 'sid:' + p.sid;
+      map.set(k, { key: k, sid: p.sid, accId: '', nick: p.nick, online: true, admin: !!p.admin, me: !!p.me });
+    });
+    rankRecords().forEach((r) => {
+      if (!r || !r.nick) return;
+      if (String(r.nick).toLowerCase() === String(W.nick).toLowerCase()) return;
+      const byAcc = r.id ? 'acc:' + r.id : '';
+      if (byAcc && map.has(byAcc)) return;
+      const ex = [...map.values()].find((t) => String(t.nick).toLowerCase() === String(r.nick).toLowerCase());
+      if (ex) { ex.accId = r.id || ''; ex.total = r.total; ex.chips = r.chips; ex.hidden = !!r.hidden; return; }
+      map.set('acc:' + (r.id || r.nick), {
+        key: 'acc:' + (r.id || r.nick), sid: '', accId: r.id || '', nick: r.nick,
+        online: false, admin: !!r.admin, total: r.total, chips: r.chips, hidden: !!r.hidden,
+      });
+    });
+    return [...map.values()].sort((a, b) => (Number(b.online) - Number(a.online)) || String(a.nick).localeCompare(String(b.nick), 'ko'));
+  }
+
+  function renderAdmUsers() {
+    const ul = $('#admUsers');
+    const sel = $('#admUserSel');
+    if (!ul) return;
+    const list = admTargets().filter((t) => !t.me);
+    if (sel) {
+      const want = sel.value;
+      sel.innerHTML = list.map((t) => `<option value="${t.key}">${escapeHTML(t.nick)}${t.online ? ' (접속 중)' : ''}${t.accId ? '' : ' · 세션만'}</option>`).join('');
+      if (want && list.some((t) => t.key === want)) sel.value = want;
+    }
+    if (!list.length) { ul.innerHTML = '<li class="adm-empty">접속자·순위 기록이 아직 없습니다.</li>'; return; }
+    ul.innerHTML = list.map((t) => `
+      <li class="adm-li">
+        <b>${escapeHTML(t.nick)}</b>${adminBadgeHTML(t.admin, 'sm')}
+        <span class="adm-dim">${t.online ? '접속 중' : '오프라인'}${t.chips != null ? ` · 보유 ${fmt(t.chips)}쩐` : ''}${t.accId ? '' : ' · 세션만(순위표 숨김 불가)'}</span>
+        <span class="adm-act">
+          <button class="btn ghost xs" type="button" data-adm="hideRank" data-key="${t.key}" ${t.accId ? '' : 'disabled'}>${t.hidden ? '순위표 다시 올리기' : '순위표 숨김'}</button>
+        </span>
+      </li>`).join('');
+  }
+
+  /** 콘솔에서 보낸 명령의 대상 id — 계정 id 가 있으면 계정 우선 */
+  function admTargetId(key) {
+    const t = admTargets().find((x) => x.key === key);
+    if (!t) return '';
+    return t.accId || t.sid || '';
+  }
+
+  function sendSysCmd(targetId, obj) {
+    if (!targetId) { toast('대상을 고르지 못했습니다', true); return false; }
+    const cid = 'c' + Date.now().toString(36) + Net.rid(4);
+    const ok = Net.publishSysCmd(targetId, Object.assign({ cid }, obj));
+    if (!ok) { toast('전송 실패 — 실시간 연결을 확인해 주세요', true); return false; }
+    return cid;
+  }
+
+  /** 라이브 설정 발행 — 공지·쿠폰 등 나머지 항목은 그대로 유지 */
+  function publishLiveConfig(patch) {
+    const next = Object.assign({}, SYS, patch, { by: W.nick || '' });
+    next.at = Date.now();
+    delete next.notice; delete next.noticeKind; delete next.noticeAt; delete next.maint; delete next.maintMsg;
+    const ok = Net.publishSysConfig(next);
+    if (!ok) toast('설정을 서버로 보내지 못했습니다 — 실시간 연결을 확인해 주세요', true);
+    SYS = normSys(Object.assign({}, SYS, patch, { at: next.at, by: next.by }), SYS);
+    saveSys();
+    renderSysBars();
+    renderCouponState();
+    renderBossCard();
+    renderAdmStatus();
+    return ok;
+  }
+
+  function publishLiveNotice(patch) {
+    const next = Object.assign({ text: SYS.notice, kind: SYS.noticeKind, maint: SYS.maint, maintMsg: SYS.maintMsg }, patch);
+    const payload = { text: String(next.text || '').slice(0, 160), kind: next.kind === 'warn' ? 'warn' : 'info', maint: !!next.maint, maintMsg: String(next.maintMsg || '').slice(0, 160), by: W.nick || '' };
+    const ok = Net.publishSysNotice(payload);
+    if (!ok) toast('공지를 서버로 보내지 못했습니다 — 실시간 연결을 확인해 주세요', true);
+    SYS = normSys({ notice: payload.text, noticeKind: payload.kind, noticeAt: Date.now(), maint: payload.maint, maintMsg: payload.maintMsg }, SYS);
+    sysNoticeSeen = '';
+    saveSys();
+    renderSysBars();
+    renderAdmNoticeNow();
+    return ok;
+  }
+
+  function onAdminConsoleClick(e) {
+    const b = e.target.closest('[data-adm]');
+    if (!b || b.disabled) return;
+    const act = b.dataset.adm;
+    if (act === 'noticeOn') {
+      const v = ($('#admNoticeIn') || {}).value || '';
+      if (!String(v).trim()) { toast('공지 문구를 입력해 주세요', true); return; }
+      publishLiveNotice({ text: String(v).trim(), kind: 'info' });
+      toast('공지를 띄웠습니다 — 접속 중인 모든 화면에 표시됩니다');
+      return;
+    }
+    if (act === 'noticeOff') {
+      publishLiveNotice({ text: '' });
+      toast('공지를 내렸습니다');
+      return;
+    }
+    if (act === 'maintApply') {
+      const on = !!($('#admMaintIn') || {}).checked;
+      const msg = String((($('#admMaintMsg') || {}).value) || '').trim();
+      publishLiveNotice({ maint: on, maintMsg: msg });
+      toast(on ? '점검 모드 ON — 새 게임·방 만들기가 막힙니다' : '점검 모드 OFF — 다시 게임할 수 있습니다');
+      return;
+    }
+    if (act === 'cfgApply') {
+      const turnSec = clamp(Math.round(Number(($('#admTurn') || {}).value) || 10), 8, 30);
+      const anteMult = clamp(Math.round((Number(($('#admAnte') || {}).value) || 1) * 10) / 10, 0.5, 3);
+      const freeCharge = clamp(Math.round(Number(($('#admFree') || {}).value) || 0), 0, 1000000000);
+      const aiLevel = ($('#admAi') || {}).value || 'auto';
+      const bossOpen = !!($('#admBoss') || {}).checked;
+      publishLiveConfig({ turnSec, anteMult, freeCharge, aiLevel, bossOpen });
+      syncAdmInputs();
+      toast(`적용 — 턴 ${turnSec}초 · 판돈 ${anteMult.toFixed(1)}x · 무료 충전 ${fmt(freeCharge)}쩐`);
+      return;
+    }
+    if (act === 'cfgReset') {
+      publishLiveConfig({
+        turnSec: SYS_DEF.turnSec, anteMult: SYS_DEF.anteMult, freeCharge: SYS_DEF.freeCharge,
+        aiLevel: SYS_DEF.aiLevel, bossOpen: SYS_DEF.bossOpen,
+      });
+      syncAdmInputs();
+      toast('기본값으로 되돌렸습니다');
+      return;
+    }
+    if (act === 'cpAdd') {
+      const code = normCode(($('#admCpCode') || {}).value || '');
+      const chips = Math.max(0, Math.round(Number(($('#admCpAmt') || {}).value) || 0));
+      if (!code || code.length < 3) { toast('쿠폰 코드를 3자 이상 입력해 주세요', true); return; }
+      if (!chips) { toast('지급할 쩐을 입력해 주세요', true); return; }
+      if (COUPONS[code]) { toast('기본 쿠폰과 같은 코드입니다 — 다른 코드를 써 주세요', true); return; }
+      const list = (SYS.coupons || []).filter((c) => c.code !== code);
+      list.unshift({ code, chips, name: '이벤트 쿠폰', at: Date.now() });
+      publishLiveConfig({ coupons: list.slice(0, 40) });
+      const ci = $('#admCpCode'); if (ci) ci.value = '';
+      const ca = $('#admCpAmt'); if (ca) ca.value = '';
+      renderAdmCoupons();
+      toast(`쿠폰 ${code} 발급 — 모든 유저가 쿠폰함에서 쓸 수 있습니다`);
+      return;
+    }
+    if (act === 'cpDel') {
+      const code = normCode(b.dataset.code || '');
+      const list = (SYS.coupons || []).filter((c) => c.code !== code);
+      publishLiveConfig({ coupons: list });
+      renderAdmCoupons();
+      toast(`쿠폰 ${code} 삭제`);
+      return;
+    }
+    if (act === 'roomRefresh') { renderAdmRooms(); renderAdmStatus(); return; }
+    if (act === 'roomSpec') {
+      const id = b.dataset.id;
+      const room = (Net.roomList() || []).find((r) => r.id === id) || (allRooms || []).find((r) => r.id === id);
+      if (!room) { toast('방이 이미 닫혔습니다', true); renderAdmRooms(); return; }
+      if (room.locked) { toast('비밀번호 방은 관리자 관전을 바로 할 수 없습니다', true); return; }
+      closeModal('modalAdmin');
+      requestSpec(room, '');
+      return;
+    }
+    if (act === 'roomKill') {
+      const id = b.dataset.id;
+      const room = (Net.roomList() || []).find((r) => r.id === id);
+      if (!room) { toast('방이 이미 닫혔습니다', true); renderAdmRooms(); return; }
+      Net.publishToRoom(id, { t: 'adminClose', from: Net.SID, reason: 'admin', by: W.nick });
+      Net.clearRegistry(id);
+      Net.forgetRoom(id);
+      renderAdmRooms();
+      toast(`‘${room.name || '방'}’을(를) 폭파했습니다`);
+      return;
+    }
+    if (act === 'chips') {
+      const key = ($('#admUserSel') || {}).value || '';
+      const amt = Math.abs(Math.round(Number(($('#admChipAmt') || {}).value) || 0));
+      const sign = Number(b.dataset.sign) < 0 ? -1 : 1;
+      if (!key) { toast('대상 유저를 고르지 못했습니다', true); return; }
+      if (!amt) { toast('금액을 입력해 주세요', true); return; }
+      const targetId = admTargetId(key);
+      const t = admTargets().find((x) => x.key === key);
+      const cid = sendSysCmd(targetId, { act: 'chips', amt: amt * sign });
+      if (cid) {
+        const ci = $('#admChipAmt'); if (ci) ci.value = '';
+        toast(`${t ? t.nick : '유저'}에게 ${sign > 0 ? '+' : '-'}${fmt(amt)}쩐 전송`);
+      }
+      return;
+    }
+    if (act === 'hideRank') {
+      const key = b.dataset.key || '';
+      const t = admTargets().find((x) => x.key === key);
+      if (!t || !t.accId) { toast('이 유저는 계정 기록이 없어 순위표 조정을 할 수 없습니다', true); return; }
+      const on = !t.hidden;
+      const cid = sendSysCmd(t.accId, { act: 'hideRank', on });
+      if (cid) { t.hidden = on; renderAdmUsers(); toast(`${t.nick} — 순위표 ${on ? '숨김' : '다시 올리기'} 명령 전송`); }
+      return;
+    }
+  }
+
+  /** 콘솔 입력칸(슬라이더) 값 표시 갱신 */
+  function onAdminConsoleInput(e) {
+    const id = e.target && e.target.id;
+    if (id === 'admTurn') { const o = $('#admTurnOut'); if (o) o.textContent = (e.target.value || 10) + '초'; }
+    if (id === 'admAnte') { const o = $('#admAnteOut'); if (o) o.textContent = Number(e.target.value || 1).toFixed(1) + 'x'; }
+  }
+
+  /* ---------------------------------------------------------
+     🛠️ 방 안 관리자 패널 — 관전 중인 관리자가 방을 바로 손본다
+     --------------------------------------------------------- */
+  function openAdmRoomPanel() {
+    if (!adminActive()) return;
+    const box = $('#admRoomBody');
+    if (!box) return;
+    const rows = (T && T.players ? T.players : []).map((p) => `
+      <li class="adm-li">
+        <b>${escapeHTML(p.nick)}</b>${p.isBot ? '<span class="adm-dim">AI</span>' : ''}${p.folded ? '<span class="adm-dim">다이</span>' : ''}
+        <span class="adm-dim">${fmt(p.chips)}쩐</span>
+        <span class="adm-act">${p.id === ROOM.hostId ? '<span class="adm-dim">방장</span>' : `<button class="btn danger xs" type="button" data-admkick="${escapeHTML(p.id)}">강제 퇴장</button>`}</span>
+      </li>`).join('') || '<li class="adm-empty">앉은 사람이 없습니다.</li>';
+    box.innerHTML = `
+      <p class="adm-lead">‘${escapeHTML(ROOM.name || '방')}’ · ${ROOM.mode}장 · ${ROOM.players.length}/${ROOM.max}명 · 관전 ${ROOM.specs.length}명</p>
+      <ul class="adm-list">${rows}</ul>
+      <div class="adm-row">
+        <button class="btn danger sm" type="button" data-admroom="kill">방 강제 폭파</button>
+        <button class="btn ghost sm" type="button" data-admroom="kickSpecs">관전자 모두 내보내기</button>
+      </div>`;
+    openModal('modalAdmRoom');
+  }
+
+  function onAdmRoomClick(e) {
+    const kick = e.target.closest('[data-admkick]');
+    if (kick) {
+      const pid = kick.dataset.admkick;
+      const p = ROOM.players.find((q) => q.id === pid);
+      if (!p) return;
+      Net.sendRoom({ t: 'adminKick', from: Net.SID, to: pid, nick: p.nick });
+      toast(`${p.nick} 강제 퇴장 명령 전송`);
+      return;
+    }
+    const b = e.target.closest('[data-admroom]');
+    if (!b) return;
+    if (b.dataset.admroom === 'kill') {
+      Net.sendRoom({ t: 'adminClose', from: Net.SID, reason: 'admin', by: W.nick });
+      if (ROOM.id) Net.clearRegistry(ROOM.id);
+      closeModal('modalAdmRoom');
+      toast('방 폭파 명령을 보냈습니다');
+      return;
+    }
+    if (b.dataset.admroom === 'kickSpecs') {
+      Net.sendRoom({ t: 'adminKickSpecs', from: Net.SID });
+      toast('관전자 정리 명령 전송');
+    }
   }
 
   /* ---------------------------------------------------------
@@ -731,6 +1349,7 @@
     document.body.dataset.screen = name;
     if (name === 'scGame' && isSpec()) applySpecUi(); else clearSpecUi();
     renderReserve();
+    renderSysBars();
   }
 
   function toast(msg, bad) {
@@ -1030,6 +1649,8 @@
     const bankNow = bankVal();
     const broke = W.chips <= 0;
     $('#btnCharge').hidden = !(broke && bankNow <= 0);
+    const cb = $('#btnCharge');
+    if (cb) cb.textContent = '+ ' + fmt(sysFreeCharge()) + '쩐 충전';
     const bo = $('#btnBankOut');
     if (bo) bo.hidden = !(broke && bankNow > 0);
     $('#btnSound').textContent = W.muted ? '🔇' : '🔊';
@@ -1041,6 +1662,7 @@
     renderRankBits();
     renderBossCard();
     renderAchCard();
+    renderSysBars();
   }
 
   /* ---- 쿠폰 코드 — 1회용, 대소문자·공백 구분 없이 입력 가능. 홈 상단 '쿠폰함' 모달에서 넣는다 ---- */
@@ -1053,14 +1675,14 @@
 
   function couponMessage() {
     const used = (W.usedCoupons || []).length;
-    const all = Object.keys(COUPONS).length;
+    const all = allCouponCodes().length;
     return used >= all ? `사용한 쿠폰 ${used}/${all} · 모든 쿠폰을 사용했습니다` : `사용한 쿠폰 ${used}/${all}`;
   }
 
   function renderCouponState() {
     const msg = $('#couponMsg');
     const dot = $('#cpDot');
-    const left = Object.keys(COUPONS).length - (W.usedCoupons || []).length;
+    const left = allCouponCodes().length - (W.usedCoupons || []).length;
     if (dot) dot.hidden = left <= 0;
     const btn = $('#btnCouponBox');
     if (btn) btn.title = left > 0 ? `쿠폰 ${left}장 남음` : '쿠폰을 모두 사용했습니다';
@@ -1110,7 +1732,7 @@
       if (!W.muted && !r.already) sfx.win();
       return;
     }
-    const c = COUPONS[code];
+    const c = couponOf(code);
     if (!c) { show('사용할 수 없는 쿠폰 코드입니다.', true); toast('쿠폰 코드가 맞지 않습니다', true); return; }
     if (!Array.isArray(W.usedCoupons)) W.usedCoupons = [];
     if (W.usedCoupons.includes(code)) {
@@ -1316,8 +1938,12 @@
   }
 
   function newTable(players, mode, base) {
+    /* 기본 판돈(앤티)은 관리자 콘솔의 배율을 그대로 따른다 — 모든 탁에 즉시 적용 */
+    const rawBase = Math.max(100, Math.round(Number(base) || 1000));
+    const mult = Math.max(0.5, Math.min(3, Number(SYS.anteMult) || 1));
+    const tableBase = mult === 1 ? rawBase : Math.max(100, Math.round((rawBase * mult) / 100) * 100);
     T = {
-      mode, players, deck: [], dealer: -1, base: base || 1000,
+      mode, players, deck: [], dealer: -1, base: tableBase,
       highestBet: 0, raises: 0, round: 0, turnId: null, phase: 'idle',
       handNo: 0, revealAll: false, result: null, log: [], carry: false, carryNo: 0,
       concealWin: false, boss: null,
@@ -1861,7 +2487,10 @@
   /** 지금 레이팅 대역에 맞춰 탁의 AI 실력을 다시 맞춘다 — 판 시작·새 AI 입장 때 부른다 */
   function applyAiDifficulty(rating) {
     if (!T) return null;
-    const r = Number.isFinite(rating) ? rating : currentRating();
+    /* 관리자 콘솔에서 난이도를 지정했으면 레이팅 대신 그 대역으로 맞춘다 */
+    const FORCE = { easy: 900, normal: 1100, hard: 1500, pro: 2200 };
+    const forced = SYS.aiLevel && SYS.aiLevel !== 'auto' ? FORCE[SYS.aiLevel] : null;
+    const r = Number.isFinite(forced) ? forced : (Number.isFinite(rating) ? rating : currentRating());
     const bots = T.players.filter((p) => p.isBot);
     const n = Math.max(1, bots.length);
     bots.forEach((b, i) => {
@@ -2575,6 +3204,7 @@
       av: cos.av || 'a0', fr: cos.fr || 'f0', ti: cos.ti || '',
       title: titleName(cos.ti || ''),
       admin: !!adm,
+      hidden: !!(w && w.hideRank),
       maxTotal: Math.max(0, Math.round(Number(st.maxTotal) || 0)),
       played: Math.max(0, Math.round(Number(st.played) || 0)),
       wins: Math.max(0, Math.round(Number(st.wins) || 0)),
@@ -2606,6 +3236,8 @@
       base,
       maxTotal: Math.max(0, Math.round(Number(st.maxTotal) || 0)),
       admin: adminActive() || undefined,
+      /* 관리자가 순위표에서 숨긴 계정 — 본인 화면·다른 사람 순위표 모두에서 빠진다 */
+      hidden: W.hideRank ? true : undefined,
       mult: Math.round(capMult(total) * 100) / 100,
       dpct: base > 0 ? Math.round(((hand - base) / base) * 1000) / 10 : null,
       dmult: base > 0 ? Math.round((hand / base) * 100) / 100 : null,
@@ -2640,7 +3272,8 @@
     });
     return out;
   }
-  function rankRows() {
+  /** 순위표 원자료 — 관리자·숨김 계정도 포함한다(콘솔의 유저 관리가 이걸 쓴다) */
+  function rankRecords() {
     const map = new Map();
     const put = (rec) => {
       if (!rec || !rec.nick) return;
@@ -2659,6 +3292,7 @@
       r.mine = r._src === 'me';
       r.sameDay = !r.day || r.day === k;
       r.admin = !!(r.admin || (r._src === 'me' && adminActive()));
+      r.hidden = !!(r.hidden || (r._src === 'me' && W.hideRank));
       const base = Number(r.base) || 0;
       const total = Number(r.total) || 0;
       if (r._src === 'me' || r._src === 'local') {
@@ -2682,8 +3316,12 @@
         r.abs = r.chips - base;
       }
     });
-    /* 관리자 계정은 오늘·전체 어느 순위표에도 올리지 않는다 */
-    const shown = list.filter((r) => !r.admin);
+    return list;
+  }
+  function rankRows() {
+    const list = rankRecords();
+    /* 관리자 계정과 관리자가 숨긴 계정은 순위표에 올리지 않는다 */
+    const shown = list.filter((r) => !r.admin && !r.hidden);
     if (rkTab === 'today') {
       shown.sort((a, b) => {
         if (a.pct == null && b.pct == null) return (b.mult || 0) - (a.mult || 0);
@@ -4398,36 +5036,82 @@
     });
   }
 
+  /* ---------------------------------------------------------
+     결과를 '내 기준'으로 읽는다
+     · 관전자(제3자) / 내 승리 / 무승부 / 패배 / 무효 판을 한 곳에서 판정해
+       배너·결과 카드·효과음이 모두 같은 기준을 쓴다.
+     --------------------------------------------------------- */
+  function selfResultOf(res) {
+    const winInfo = (res && res.winInfo) || [];
+    const myId = VIEW.myId;
+    const inTable = !!(T && T.players && T.players.some((p) => p.id === myId));
+    const spec = VIEW.role === 'spec' || !inTable;
+    const me = myPlayer();
+    const winners = winInfo.filter((w) => (w.amt || 0) > 0);
+    const mine = winners.find((w) => w.pid === myId) || null;
+    const tied = !!((mine && mine.tied) || winners.some((w) => w.tied));
+    let kind;
+    if (res && res.voidHand) kind = 'void';
+    else if (spec) kind = winners.length ? (tied ? 'draw' : 'spec') : 'void';
+    else if (mine) kind = tied ? 'draw' : 'win';
+    else kind = 'lose';
+    const win = winners[0] || null;
+    const winP = win ? byId(win.pid) : null;
+    const winNick = (winP && winP.nick) || (res && res.winnerNick) || '';
+    return { kind, spec, me, mine, tied, winners, win, winNick, myWin: !!mine };
+  }
+
+  /** 결과 제목·부제 — 이겼을 때만 승리, 남이 이기면 반드시 패배(승자 안내) */
+  function resultTitleOf(res, r) {
+    const winHand = r.win && r.win.hand ? r.win.hand : '';
+    const potLine = `판돈 ${fmt((res && res.pot) || 0)}쩐`;
+    if (r.kind === 'void') return { title: '무효 판', cls: 'draw', sub: '판돈을 돌려받았습니다' };
+    if (r.kind === 'spec') {
+      return {
+        title: (r.winNick || '승자') + '님 승리!',
+        cls: 'spec',
+        sub: (winHand ? `족보 ${winHand} · ` : '') + potLine,
+      };
+    }
+    if (r.kind === 'draw') return { title: '무승부', cls: 'draw', sub: `같은 족보 — ${potLine}을 나눕니다` };
+    if (r.kind === 'win') {
+      const parts = [];
+      if (res && res.byFold) parts.push('모두 다이 · 기권승');
+      else if (winHand) parts.push('족보 ' + winHand);
+      parts.push(potLine);
+      return { title: '승리했습니다!', cls: 'win', sub: parts.join(' · ') };
+    }
+    /* 패배 — 누가 이겼는지·무슨 족보인지 부제로 알린다 */
+    const folded = !!(r.me && r.me.folded);
+    const who = r.winNick ? r.winNick + '님' : '상대';
+    const sub = (folded ? '다이했습니다 · ' : '') + `승자는 ${who}`
+      + (winHand ? ` · 족보 ${winHand}` : '') + ` · ${potLine}`;
+    return { title: '패배했습니다', cls: 'lose', sub };
+  }
+
   function showResultCard(res, canNext) {
     const el = $('#resultCard');
     const fel = $('#felt');
     scrollBoardTop();
     if (fel) fel.querySelectorAll('.bigbanner').forEach((n) => n.remove());
     el.hidden = false;
-    const me = myPlayer();
-    const myWin = res.winInfo.some((w) => w.pid === VIEW.myId);
-    const tied = res.winInfo.some((w) => w.pid === VIEW.myId && w.tied);
-    let title = '결과', cls = '';
-    if (res.byFold) {
-      title = myWin ? '모두 다이 — 내가 가져갑니다' : (res.winnerNick ? res.winnerNick + ' 승리' : '모두 다이');
-      cls = myWin ? 'win' : 'lose';
-    } else if (myWin) { title = tied ? '무승부 — 판돈 나눔' : '이겼습니다!'; cls = tied ? 'draw' : 'win'; }
-    else { title = me && me.folded ? '다이 — 다음 판에' : '아쉽습니다'; cls = 'lose'; }
+    const self = selfResultOf(res);
+    const tt = resultTitleOf(res, self);
 
     const order = [];
     res.winInfo.forEach((w) => { if (!order.includes(w.pid)) order.push(w.pid); });
     T.players.forEach((p) => { if (!order.includes(p.id)) order.push(p.id); });
 
     el.innerHTML = `
-      <div class="rc-title ${cls}">${title}</div>
-      <div class="rc-sub">${res.winInfo[0] && res.winInfo[0].hand ? `족보 <b>${res.winInfo[0].hand}</b> · 판돈 ${fmt(res.pot)}쩐` : `판돈 ${fmt(res.pot)}쩐`}</div>
+      <div class="rc-title ${tt.cls}">${tt.title}</div>
+      <div class="rc-sub">${tt.sub}</div>
       <div class="rc-list">
         ${order.map((pid) => {
           const p = byId(pid);
           if (!p) return '';
           const w = res.winInfo.find((x) => x.pid === pid);
           const d = (p.chips - (res.startChips[pid] || 0));
-          return `<div class="rc-row ${w ? 'win' : ''}">
+          return `<div class="rc-row ${w ? 'win' : ''}${p.id === VIEW.myId ? ' me' : ''}">
             <span class="rn">${escapeHTML(p.nick)}${p.id === VIEW.myId ? ' (나)' : ''}</span>
             <span class="rh">${p.folded ? '다이' : (res.conceal ? '비공개' : (p.showHand || (w ? (w.hand || '') : '—')))}</span>
             <span class="rd ${d < 0 ? 'minus' : ''}">${d > 0 ? '+' : ''}${fmt(d)}</span>
@@ -4731,7 +5415,6 @@
   const CHECK_SEC = 5;
   const OPEN_SEC = 5;
   const COMBO_SEC = 5;
-  const TURN_MS = 10000;
   const MAX_CARRY = 30;
 
   function pushHands() {
@@ -5029,7 +5712,7 @@
       const legal = SD.legalActions(p, ctxOf(p));
       const autoKey = (p.allIn || p.chips <= 0) ? 'check' : (legal.check ? 'check' : 'die');
       sync();
-      const key = await doAct(p, TURN_MS, legal, autoKey);
+      const key = await doAct(p, sysTurnMs(), legal, autoKey);
       if (dead()) return;
       const ok = applyAction(p, key && legal[key] && legal[key].enabled ? key : autoKey);
       if (!ok) applyAction(p, autoKey);
@@ -5336,10 +6019,18 @@
     sync();
 
     const best = full.reduce((a, b) => (b.h.value > (a ? a.h.value : -1) ? b : a), null);
+    /* 최고 패 연출은 '내가 이긴 판'에서만 — 관전자는 제3자 시점으로 본다.
+       진 판에서는 승리 연출(플래시·팡파레·배너)을 내지 않고 결과 카드에서 승자를 알린다. */
+    const selfNow = selfResultOf(res);
     if (best) {
       const h = best.h;
       const kind = h.kind === 'gwangttaeng' ? 'gold' : (h.kind === 'ttaeng' || h.kind === 'special') ? 'red' : '';
-      if (kind) { flashBoard(kind); sfx.big(); bigBanner(h.name + '!', h.sub); await sleep(1100); }
+      if (kind && (selfNow.kind === 'win' || selfNow.kind === 'spec' || selfNow.kind === 'draw')) {
+        flashBoard(kind);
+        if (selfNow.kind === 'win' || selfNow.kind === 'spec') sfx.big();
+        bigBanner(h.name + '!', h.sub);
+        await sleep(1100);
+      }
     }
 
     finishHand({
@@ -5384,8 +6075,11 @@
     bigBanner('모두 다이', w.nick + ' 기권승 · 패는 비공개', 'draw');
     await sleep(900);
     logSys(`${w.nick} — 모두 다이, 판돈 ${fmt(amount)}쩐 획득 (패 비공개)`);
-    if (w.id === VIEW.myId) { sfx.win(); bigBanner('내가 가져갑니다', `판돈 ${fmt(amount)}쩐 · 패 비공개`); }
-    else { sfx.lose(); bigBanner(`${w.nick} 승리`, '모두 다이 · 패 비공개'); }
+    /* 기권승도 내 기준으로 — 내가 가져갔으면 승리, 남이 가져갔으면 패배, 관전자는 제3자 시점 */
+    const specNow = VIEW.role === 'spec' || !(T && T.players && T.players.some((p) => p.id === VIEW.myId));
+    if (w.id === VIEW.myId) {sfx.win(); bigBanner('승리했습니다!', `기권승 · 판돈 ${fmt(amount)}쩐 · 패 비공개`); }
+    else if (specNow) { bigBanner(`${w.nick}님 승리!`, '모두 다이 · 패 비공개'); }
+    else { sfx.lose(); bigBanner('패배했습니다', `승자는 ${w.nick}님 · 모두 다이 · 패 비공개`); }
     await sleep(400);
     finishHand({
       list: alive.map((p) => ({ p, h: null })),
@@ -5443,7 +6137,9 @@
       publishLb();
     }
     sync();
-    if (myWin) { if (!epicFx) sfx.win(); } else if (!res.voidHand) sfx.lose();
+    /* 효과음도 내 기준 — 관전자는 승패 효과음을 울리지 않는다 */
+    const specMe = VIEW.role === 'spec' || !(T && T.players && T.players.some((p) => p.id === VIEW.myId));
+    if (myWin) { if (!epicFx) sfx.win(); } else if (!res.voidHand && !specMe) sfx.lose();
     /* 보스전 단두대 — 내 쩐이 입장금의 2배가 되면 축하 후 홈으로, 0원이면 패배 후 홈으로.
        연출이 결과 카드에 가리지 않도록 결과 카드는 띄우지 않는다 */
     if (!res.voidHand && T && T.boss) {
@@ -6261,6 +6957,7 @@
       const specFull = specN >= SPEC_MAX;
       const specOff = r.specAllow === false;
       const banned = isBanned(r.id);
+      const admNow = adminActive();
       /* 진행 중이어도 빈자리가 있으면 들어가서 관전하다 다음 판부터 참가할 수 있다 */
       const canQueue = playing && !full && !banned;
       return `<li class="roomrow" data-id="${r.id}">
@@ -6274,8 +6971,8 @@
         <span class="rsp">관전 ${specN}/${SPEC_MAX}</span>
         <span class="rs ${playing ? 'playing' : 'waiting'}">${playing ? (freeSeat ? `진행 중 · 빈자리 ${freeSeat}석` : '게임 중') : '대기'}</span>
         <div class="rbtns">
-          <button type="button" data-act="join" ${(full || banned) ? 'disabled' : ''} class="${canQueue ? 'queue' : ''}">${banned ? '입장 불가' : full ? '가득' : canQueue ? '다음 판 참가' : '참가'}</button>
-          <button type="button" class="spec" data-act="spec" ${(specFull || specOff || banned) ? 'disabled' : ''}>${specOff ? '관전 안함' : specFull ? '관전 가득' : '관전'}</button>
+          <button type="button" data-act="join" ${(full || banned || admNow) ? 'disabled' : ''} class="${canQueue ? 'queue' : ''}">${admNow ? '게임 참가 불가' : banned ? '입장 불가' : full ? '가득' : canQueue ? '다음 판 참가' : '참가'}</button>
+          <button type="button" class="spec${admNow ? ' adm' : ''}" data-act="spec" ${(specFull || (specOff && !admNow) || banned) ? 'disabled' : ''}>${admNow ? '관리자 관전' : specOff ? '관전 안함' : specFull ? '관전 가득' : '관전'}</button>
         </div>
       </li>`;
     }).join('');
@@ -6303,7 +7000,7 @@
     if (!room) return;
     if (isBanned(room.id)) { toast('방장이 내보낸 방입니다', true); return; }
     if (btn.dataset.act === 'spec') {
-      if (room.specAllow === false) { toast('이 방은 관전을 받지 않습니다', true); return; }
+      if (room.specAllow === false && !adminActive()) { toast('이 방은 관전을 받지 않습니다', true); return; }
       if ((room.spec || 0) >= SPEC_MAX) { toast(`관전은 최대 ${SPEC_MAX}명까지입니다`, true); return; }
       if (room.locked) { askPassword(room, 'spec'); return; }
       requestSpec(room, '');
@@ -6341,6 +7038,12 @@
   };
 
   function requestJoin(room, pw, inv) {
+    /* 관리자는 플레이어로 들어가지 못한다 — 관전으로만 */
+    if (adminActive()) {
+      notice('관리자 계정은 게임에 참가할 수 없습니다.\n\n방 왼쪽의 「관전」 버튼으로 「관리자 관전」하면 방을 돌려보면서 관리할 수 있습니다.\n플레이하려면 꾸미기 창에서 관리자 모드를 해제해 주세요.');
+      return;
+    }
+    if (sysLocked()) return;
     if (!Net.connected) { toast('실시간 연결을 기다리는 중입니다', true); Net.connect(); return; }
     if (isBanned(room.id)) { toast('방장이 내보낸 방입니다', true); renderRoomList(); return; }
     VIEW.role = 'guest';
@@ -6388,6 +7091,8 @@
      방 만들기 / 대기실
      --------------------------------------------------------- */
   function createRoom() {
+    if (adminPlayBlocked('온라인 대전')) return;
+    if (sysLocked()) return;
     if (!Net.connected) { toast('실시간 연결을 기다리는 중입니다', true); Net.connect(); return; }
     const name = $('#roomName').value.trim() || (W.nick + '의 방');
     const pw = $('#roomPw').value.trim();
@@ -6534,6 +7239,9 @@
   };
 
   function startMultiplayerGame() {
+    /* 점검 중에는 새 판을 시작하지 않는다(관리자는 예외) */
+    if (adminPlayBlocked('온라인 대전')) return;
+    if (sysLocked()) return;
     const players = ROOM.players.map((p) => newPlayer({
       id: p.id, nick: p.nick, chips: Math.max(100, p.chips), ready: true, sel: null,
       isAdmin: !!p.isAdmin || (String(p.nick).toLowerCase() === String(W.nick).toLowerCase() && adminActive()),
@@ -7556,6 +8264,35 @@
 
     if (!amIHost) return;
 
+    /* --- 관리자 조치 — 방 안의 관리자(관전 포함)가 보낸 명령이다. 방장이 대신 실행한다 --- */
+    if (msg.t === 'adminClose' || msg.t === 'adminKick' || msg.t === 'adminKickSpecs') {
+      const sp = ROOM.specs.find((q) => q.id === msg.from);
+      const pl = ROOM.players.find((q) => q.id === msg.from);
+      const admOk = !!((sp && sp.isAdmin) || (pl && pl.isAdmin) || adminOfNick((sp && sp.nick) || (pl && pl.nick) || msg.by));
+      if (!admOk) return;
+      if (msg.t === 'adminClose') {
+        chatSys(`${(msg.by || '관리자')}님이 방을 폭파했습니다`, true);
+        destroyRoom('admin', 'home');
+        notice('관리자가 방을 폭파했습니다.');
+        return;
+      }
+      if (msg.t === 'adminKick') {
+        const target = msg.to;
+        const p = ROOM.players.find((q) => q.id === target);
+        if (p) {
+          chatSys(`관리자가 ${p.nick}님을 내보냈습니다`, true);
+          kickPlayer(target, 'removed');
+        }
+        return;
+      }
+      if (msg.t === 'adminKickSpecs') {
+        const ids = ROOM.specs.map((q) => q.id).filter((id) => id !== msg.from);
+        ids.forEach((id) => kickSpec(id));
+        chatSys('관리자가 관전자를 정리했습니다', true);
+        return;
+      }
+    }
+
     /* --- 방장 처리 --- */
     if (msg.t === 'invAsk') {
       /* 방 안의 누구나 친구를 부를 수 있게, 방장이 초대권을 받아 둔다 (비번방 대비) */
@@ -7642,8 +8379,11 @@
         return;
       }
       if (!ROOM.specAllow) {
-        Net.sendRoom({ t: 'reject', to: from, reason: 'nospec', roomId: ROOM.id });
-        return;
+        /* 관리자 관전은 방 설정과 상관없이 받는다 — 운영·관리 목적 */
+        if (!(msg.isAdmin || adminOfNick(msg.nick))) {
+          Net.sendRoom({ t: 'reject', to: from, reason: 'nospec', roomId: ROOM.id });
+          return;
+        }
       }
       const already = ROOM.specs.some((s) => s.id === from);
       if (!already && ROOM.specs.length >= SPEC_MAX) {
@@ -7775,7 +8515,8 @@
     openLobby(mode);
     notice(reason === 'host-bankrupt' ? '방장이 파산하여 방이 닫혔습니다.'
       : reason === 'host-closed' ? '방장이 방을 파괴했습니다.'
-        : '방장이 방을 닫았습니다.');
+        : reason === 'admin' ? '관리자가 방을 폭파했습니다.'
+          : '방장이 방을 닫았습니다.');
   }
 
   /** 추방당한 쪽 처리 */
@@ -7846,7 +8587,9 @@
     const box = $('#acts');
     if (box) box.innerHTML = '';
     const hint = $('#actHint');
-    if (hint) hint.textContent = '관전 중 — 베팅에 참여하지 않습니다';
+    if (hint) hint.textContent = adminActive() ? '관리자 관전 중 — 게임에는 참가하지 않고 방을 관리합니다' : '관전 중 — 베팅에 참여하지 않습니다';
+    const adm = $('#gAdmRoom');
+    if (adm) adm.hidden = !adminActive();
   }
   function clearSpecUi() {
     const zone = $('#meZone');
@@ -7855,6 +8598,8 @@
     if (badge) badge.hidden = true;
     const gl = $('#gLeave');
     if (gl) gl.textContent = '나가기';
+    const adm = $('#gAdmRoom');
+    if (adm) adm.hidden = true;
   }
 
   function onDirect(msg) {
@@ -8076,6 +8821,9 @@
   }
 
   function startSolo() {
+    /* 관리자 계정은 플레이 금지 — 관전·운영 전용 */
+    if (adminPlayBlocked('AI 연습')) return;
+    if (sysLocked()) return;
     if (W.chips <= 0) {
       if (bankVal() > 0) {
         toast('손에 든 쩐이 없습니다 — 통장에서 출금해 주세요', true);
@@ -8222,6 +8970,9 @@
   }
 
   function startBoss(lv) {
+    if (adminPlayBlocked('보스전')) return;
+    if (sysLocked()) return;
+    if (!SYS.bossOpen && !adminActive()) { toast('지금은 보스전이 열려 있지 않습니다 — 잠시 후 다시 확인해 주세요', true); return; }
     const stage = bossStage(lv);
     if (!bossUnlocked(stage.lv)) { toast(`${stage.lv - 1}단계를 먼저 클리어해야 합니다`, true); return; }
     if (W.chips < stage.fee) {
@@ -8521,7 +9272,9 @@
         renderHome();
         return;
       }
-      W.chips = 20000; saveWallet(); renderHome(); toast('20,000쩐을 충전했습니다');    };
+      const charge = sysFreeCharge();
+      if (!charge) { toast('지금은 무료 충전이 잠겨 있습니다 — 운영자에게 문의해 주세요', true); return; }
+      W.chips = charge; saveWallet(); renderHome(); toast(`${fmt(W.chips)}쩐을 충전했습니다`);    };
     $('#btnBankOut').onclick = () => {
       if (bankVal() <= 0) return;
       toast('통장에서 쩐을 꺼내 다시 시작하세요');
@@ -8542,6 +9295,21 @@
     $('#btnSolo').onclick = openSolo;
     $('#btnBoss').onclick = openBoss;
     $('#btnAch').onclick = openAch;
+    /* 관리자 콘솔 · 방 안 관리자 패널 · 공지 닫기 */
+    const admBtn = $('#btnAdminConsole');
+    if (admBtn) admBtn.onclick = openAdminConsole;
+    const admBody = $('#adminBody');
+    if (admBody) {
+      admBody.addEventListener('click', onAdminConsoleClick);
+      admBody.addEventListener('input', onAdminConsoleInput);
+      admBody.addEventListener('change', onAdminConsoleInput);
+    }
+    const admRoomBody = $('#admRoomBody');
+    if (admRoomBody) admRoomBody.addEventListener('click', onAdmRoomClick);
+    const gAdmRoom = $('#gAdmRoom');
+    if (gAdmRoom) gAdmRoom.onclick = openAdmRoomPanel;
+    const sysX = $('#sysNoticeX');
+    if (sysX) sysX.onclick = () => { sysNoticeSeen = SYS.notice; renderSysBars(); };
     $('#btnProfile').onclick = openCos;
     $('#btnFriends').onclick = openFriends;
     $('#btnInvite').onclick = openInviteSheet;
@@ -8745,9 +9513,11 @@
      부팅 & 네트워크 연결
      --------------------------------------------------------- */
   function boot() {
+    loadSys();
     bind();
     fillModeCards();
     Net.init({
+      onSys: onSysMessage,
       onStatus: (s) => {
         setNetPill($('#netPill'), s);
         setNetPill($('#gNet'), s);
@@ -9002,7 +9772,7 @@
     openBank, bankTransfer, renderBank,
     band: () => { const r = currentRating(); const b = (T && T.aiBand) || SD.bandForRating(r); return { rating: Math.round(r), key: b.key, name: b.name, skill: b.skill.slice() }; },
     aiSkills: () => (T ? T.players.filter((p) => p.isBot).map((p) => ({ n: p.nick, lv: p.prof.lv, skill: p.prof.skill, band: p.prof.band, bluff: p.prof.bluff, chips: p.chips })) : []),
-    startSolo, openLobby, createRoom, requestJoin,
+    startSolo, openLobby, createRoom, requestJoin, requestSpec,
     /* a38 — 랭킹·꾸미기·업적·친구·단계별 보스 검증 훅 */
     openAch, openCos, openFriends, openLive, openUserStats, openAccountModal, openStats,
     lbRows: () => rankRows(), achList: () => achList(), prog: () => progOf(),
@@ -9030,6 +9800,13 @@
     /* 검증용 — 방장이 보내는 상태 메시지를 그대로 먹여 참가자 화면을 재현 */
     guestState: (s, myId) => { VIEW.role = 'guest'; VIEW.myId = myId || 'g1'; applyState(s); },
     openBoss, startBoss, renderBossSheet,
+    renderHome, renderGame, openAdminConsole, openAdmRoomPanel,
+    sysState: () => JSON.parse(JSON.stringify(SYS)),
+    /* 결과 문구 검증 — 승패를 내 기준으로 읽는 규칙 그대로 */
+    resTitle: (res) => {
+      const s = selfResultOf(res);
+      return Object.assign({ kind: s.kind }, resultTitleOf(res, s));
+    },
     bossStages: () => BOSS_STAGES.map((s) => ({ lv: s.lv, fee: s.fee, mult: s.mult, bossChips: bossChipsOf(s), label: s.label })),
     /* 방 초대 — 친구 부르기 · 수락 · 거절 */
     inviteState: () => ({

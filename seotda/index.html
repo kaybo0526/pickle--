@@ -12,14 +12,24 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="섯다">
 <meta name="application-name" content="섯다">
-<link rel="manifest" href="manifest.webmanifest?v=20261215f">
-<link rel="apple-touch-icon" sizes="180x180" href="icons/icon-180.png?v=20261215f">
-<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png?v=20261215f">
-<link rel="icon" type="image/png" sizes="512x512" href="icons/icon-512.png?v=20261215f">
+<link rel="manifest" href="manifest.webmanifest?v=20261215g">
+<link rel="apple-touch-icon" sizes="180x180" href="icons/icon-180.png?v=20261215g">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png?v=20261215g">
+<link rel="icon" type="image/png" sizes="512x512" href="icons/icon-512.png?v=20261215g">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2312240f'/%3E%3Ctext x='32' y='45' font-size='32' font-weight='900' text-anchor='middle' fill='%23e9c877' font-family='serif'%3E%E7%87%BB%3C/text%3E%3C/svg%3E">
-<link rel="stylesheet" href="styles.css?v=20261215f">
+<link rel="stylesheet" href="styles.css?v=20261215g">
 </head>
 <body>
+<!-- 서버 공지 · 점검 띠 (모든 화면 공통) -->
+<div class="sysbar" id="sysNotice" hidden>
+  <span class="sb-ico">📢</span>
+  <span class="sb-txt" id="sysNoticeText"></span>
+  <button class="sb-x" id="sysNoticeX" type="button" aria-label="공지 닫기">✕</button>
+</div>
+<div class="maintbar" id="sysMaint" hidden>
+  <span class="sb-ico">🛠️</span>
+  <span class="sb-txt" id="sysMaintText"></span>
+</div>
 <div id="app">
 
   <!-- ================= 계정 (로그인 · 새 계정) ================= -->
@@ -129,6 +139,11 @@
           <span class="mc-cards acharts" aria-hidden="true"></span>
           <b>업적</b>
           <small>달성 <i id="homeAchPct">0%</i> · 장식 해금</small>
+        </button>
+        <button class="modecard admconsole" id="btnAdminConsole" type="button" hidden>
+          <span class="mc-tag red">운영</span>
+          <b>🛠️ 관리자 콘솔</b>
+          <small>공지·점검 · 라이브 설정 · 이벤트 쿠폰 · 방/유저 관리</small>
         </button>
       </section>
 
@@ -270,6 +285,7 @@
         <button class="ghostbtn" id="gStats" type="button" title="내 전적">전적</button>
         <button class="ghostbtn" id="gRules" type="button">족보표</button>
         <button class="ghostbtn hostbtn" id="gHost" type="button" hidden>방 관리</button>
+        <button class="ghostbtn hostbtn" id="gAdmRoom" type="button" hidden title="관리자 방 관리">🛠️ 관리</button>
         <button class="ghostbtn" id="gInvite" type="button" title="친구 초대" aria-label="친구 초대" hidden>초대</button>
         <button class="ghostbtn leavebtn" id="gLeave" type="button">나가기</button>
       </div>
@@ -726,11 +742,35 @@
   </div>
 </div>
 
-<script src="mqtt.min.js?v=20261215f"></script>
-<script src="accounts.js?v=20261215f"></script>
-<script src="cards.js?v=20261215f"></script>
-<script src="engine.js?v=20261215f"></script>
-<script src="net.js?v=20261215f"></script>
-<script src="app.js?v=20261215f"></script>
+<!-- 🛠️ 관리자 콘솔 — 공지·점검 · 라이브 설정 · 쿠폰 · 방/유저 관리 -->
+<div class="modal" id="modalAdmin" hidden>
+  <div class="sheet wide admsheet" role="dialog" aria-modal="true" aria-labelledby="adminTitle">
+    <div class="sheet-head">
+      <h2 id="adminTitle">🛠️ 관리자 콘솔</h2>
+      <span class="st-nick">실시간 운영</span>
+      <button class="xbtn" data-close="modalAdmin" type="button" aria-label="닫기">✕</button>
+    </div>
+    <div class="sheet-body adm-body" id="adminBody"></div>
+  </div>
+</div>
+
+<!-- 🛠️ 방 안 관리자 패널 — 관전 중인 관리자가 방을 손본다 -->
+<div class="modal" id="modalAdmRoom" hidden>
+  <div class="sheet admsheet" role="dialog" aria-modal="true" aria-labelledby="admRoomTitle">
+    <div class="sheet-head">
+      <h2 id="admRoomTitle">🛠️ 방 관리</h2>
+      <span class="st-nick">관리자</span>
+      <button class="xbtn" data-close="modalAdmRoom" type="button" aria-label="닫기">✕</button>
+    </div>
+    <div class="sheet-body adm-body" id="admRoomBody"></div>
+  </div>
+</div>
+
+<script src="mqtt.min.js?v=20261215g"></script>
+<script src="accounts.js?v=20261215g"></script>
+<script src="cards.js?v=20261215g"></script>
+<script src="engine.js?v=20261215g"></script>
+<script src="net.js?v=20261215g"></script>
+<script src="app.js?v=20261215g"></script>
 </body>
 </html>
