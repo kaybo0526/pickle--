@@ -6574,25 +6574,26 @@
     }
     return el;
   }
-  /** 표 안에서 가리면 안 되는 것들 — 상대 좌석(카드·칩·닉네임·연승배지) · 내 자리 · 판돈 */
+  /** 표 안에서 가리면 안 되는 것들 — 상대 좌석(카드·칩·닉네임·연승배지) · 내 자리 · 판돈
+     w(가중치): 1 = 절대 가리면 안 되는 핵심 정보, 0.25 = 잠깐 떠 있는 안내 상자(공간이 없을 때만 양보) */
   function emoteBlockRects(felt) {
     const fr = felt.getBoundingClientRect();
     const out = [];
-    const push = (el, pad) => {
+    const push = (el, pad, weight) => {
       if (!el || el.hidden) return;
       const r = el.getBoundingClientRect();
       if (!r.width || !r.height) return;
-      out.push({ l: r.left - fr.left - pad, t: r.top - fr.top - pad, r: r.right - fr.left + pad, b: r.bottom - fr.top + pad });
+      out.push({ l: r.left - fr.left - pad, t: r.top - fr.top - pad, r: r.right - fr.left + pad, b: r.bottom - fr.top + pad, w: weight == null ? 1 : weight });
     };
-    document.querySelectorAll('#seats .seat').forEach((s) => push(s, 6));
-    push($('#meZone'), 6);
-    push($('#potBox'), 8);
-    push($('#roundPill'), 4);
-    push($('#aiHud'), 6);
-    /* 가운데 뜨는 안내 상자(카드 선택·결과 카드·쪼기)도 가리지 않는다 */
-    push($('#choiceBox'), 8);
-    push($('#resultCard'), 8);
-    push($('.jjogibox'), 8);
+    document.querySelectorAll('#seats .seat').forEach((s) => push(s, 6, 1));
+    push($('#meZone'), 6, 1);
+    push($('#potBox'), 8, 1);
+    push($('#roundPill'), 4, 0.25);
+    push($('#aiHud'), 6, 0.25);
+    /* 가운데 뜨는 안내 상자(카드 선택·결과 카드·쪼기)도 되도록 피한다 */
+    push($('#choiceBox'), 8, 0.25);
+    push($('#resultCard'), 8, 0.25);
+    push($('.jjogibox'), 8, 0.25);
     return out;
   }
   function rectOverlap(a, b) {
@@ -6612,7 +6613,7 @@
       for (let x = pad + w / 2; x <= W0 - pad - w / 2; x += stepX) {
         const box = { l: x - w / 2, t: y - h / 2, r: x + w / 2, b: y + h / 2 };
         let cover = 0;
-        for (let i = 0; i < blocks.length; i++) cover += rectOverlap(box, blocks[i]);
+        for (let i = 0; i < blocks.length; i++) cover += rectOverlap(box, blocks[i]) * (blocks[i].w || 1);
         const dist = Math.abs(x - ax) * 0.5 + Math.abs(y - ay) * 0.5;
         const score = cover * 14 + dist;
         if (!best || score < best.score) best = { x, y, score, cover };
@@ -13577,15 +13578,19 @@
       const fr = felt.getBoundingClientRect();
       out.felt = { w: Math.round(fr.width), h: Math.round(fr.height) };
       const blocks = emoteBlockRects(felt);
-      out.blocks = blocks.map((b) => ({ l: Math.round(b.l), t: Math.round(b.t), r: Math.round(b.r), b: Math.round(b.b) }));
+      out.blocks = blocks.filter((b) => (b.w || 1) >= 1).map((b) => ({ l: Math.round(b.l), t: Math.round(b.t), r: Math.round(b.r), b: Math.round(b.b) }));
       document.querySelectorAll('#emoteLayer .em-bubble').forEach((el) => {
         const r = el.getBoundingClientRect();
         const box = { l: r.left - fr.left, t: r.top - fr.top, r: r.right - fr.left, b: r.bottom - fr.top };
         let ov = 0;
-        blocks.forEach((b) => { ov += rectOverlap(box, b); });
+        let soft = 0;
+        blocks.forEach((b) => {
+          const a = rectOverlap(box, b);
+          if ((b.w || 1) >= 1) ov += a; else soft += a;
+        });
         out.overlap = Math.round(ov);
         out.inside = out.inside && box.l >= -1 && box.t >= -1 && box.r <= fr.width + 1 && box.b <= fr.height + 1;
-        out.bubbles.push({ x: Math.round(box.l), y: Math.round(box.t), w: Math.round(r.width), h: Math.round(r.height), cover: Math.round(ov), cls: String(el.className) });
+        out.bubbles.push({ x: Math.round(box.l), y: Math.round(box.t), w: Math.round(r.width), h: Math.round(r.height), cover: Math.round(ov), soft: Math.round(soft), cls: String(el.className) });
       });
       return out;
     },
