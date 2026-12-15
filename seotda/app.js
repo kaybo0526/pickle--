@@ -40,6 +40,10 @@
   function applyWalletState() {
     if (!W.stats) W.stats = normStats(null, W);
     W.wins = W.stats.wins; W.losses = W.stats.losses; W.draws = W.stats.draws;
+    /* 역대 최고 자금 — 처음 보는 지갑은 지금 자산(손+통장)에서 출발한다 */
+    if (!Number(W.stats.maxTotal || 0)) {
+      W.stats.maxTotal = Math.max(0, Math.round(W.chips)) + bankVal();
+    }
     /* 기준 자본이 없는 지갑(예전 버전·새 계정) — 지금 가진 자산에서 출발한다.
        금액을 순위표에 쓰지 않고 배율만 쓰기 위한 분모다. */
     if (!Number.isFinite(Number(W.cap0)) || Number(W.cap0) <= 0) {
@@ -54,7 +58,7 @@
     return {
       played: 0, wins: 0, losses: 0, draws: 0, byFoldWins: 0,
       profit: 0, streak: 0, bestStreak: 0,
-      maxWin: 0, maxLoss: 0, maxPot: 0,
+      maxWin: 0, maxLoss: 0, maxPot: 0, maxTotal: 0,
       byName: {},
       special: { jabi: 0, jabiWin: 0, amhaeng: 0, amhaengWin: 0, gusa: 0, gusaWin: 0, gusaLose: 0 },
       boss: { played: 0, wins: 0 },
@@ -89,6 +93,8 @@
     s.maxWin = Math.max(0, num(raw.maxWin));
     s.maxLoss = Math.min(0, num(raw.maxLoss));
     s.maxPot = Math.max(0, num(raw.maxPot));
+    /* 역대 최고 보유 자금(손 쩐 + 통장) — 없으면 지금 자산에서 출발한다 */
+    s.maxTotal = Math.max(0, num(raw.maxTotal));
     if (raw.byName && typeof raw.byName === 'object') {
       Object.keys(raw.byName).forEach((k) => { const v = num(raw.byName[k]); if (v > 0) s.byName[k] = v; });
     }
@@ -176,7 +182,94 @@
     };
   }
   function saveWallet() {
-    try { localStorage.setItem(WKEY, JSON.stringify(W)); } catch (e) { /* ignore */ }
+    try {
+      /* 역대 최고 자금 — 손 쩐 + 통장 합계의 최대치를 지갑을 쓸 때마다 갱신한다 */
+      if (W && W.stats) {
+        const total = Math.max(0, Math.round(Number(W.chips) || 0)) + Math.max(0, Math.round(Number(W.bank) || 0));
+        const prev = Math.max(0, Math.round(Number(W.stats.maxTotal) || 0));
+        if (total > prev) W.stats.maxTotal = total;
+      }
+      localStorage.setItem(WKEY, JSON.stringify(W));
+    } catch (e) { /* ignore */ }
+  }
+
+  /* ---------------------------------------------------------
+     관리자 모드 — 비밀코드는 평문으로 두지 않고 SHA-256 해시로만 비교한다
+     · 인증하면 계정(pickle.accounts.v1)에 isAdmin 이 남아 새로고침·재로그인에도 유지된다
+     · 관리자 계정은 오늘·전체 순위에서 빠지고, 닉네임 옆에 「관리자」 배지가 붙는다
+     --------------------------------------------------------- */
+  const ADMIN_CODE_HASH = 'bbfd54ca05d1d24df0a8de8227a912489f16fc449c23b6f5100d878a435f1d69';
+  let ADMIN = false;
+  function adminActive() { return !!ADMIN; }
+  /** 입력한 코드가 관리자 비밀코드인가 — 공백·대소문자·- _ 는 구분하지 않는다 */
+  function adminCodeOK(raw) {
+    const code = normCode(raw);
+    if (!code) return false;
+    try { return window.AccountKit.sha256HexJS(code) === ADMIN_CODE_HASH; } catch (e) { return false; }
+  }
+  function adminBadgeHTML(isAdm, cls) {
+    return isAdm ? `<span class="ad-badge${cls ? ' ' + cls : ''}">관리자</span>` : '';
+  }
+  /** 닉네임으로 관리자 여부 — 접속자·리더보드·이 기기 계정 순으로 본다 */
+  function adminOfNick(nick) {
+    const n = String(nick || '').trim().toLowerCase();
+    if (!n) return false;
+    if (W.nick && n === String(W.nick).trim().toLowerCase()) return adminActive();
+    if ((presenceCache || []).some((p) => p && p.admin && String(p.nick || '').trim().toLowerCase() === n)) return true;
+    const board = Net.boardList ? Net.boardList() : [];
+    if (board.some((r) => r && r.admin && String(r.nick || '').trim().toLowerCase() === n)) return true;
+    return Store.list().some((a) => a && a.isAdmin && String(a.nick || '').trim().toLowerCase() === n);
+  }
+  /** 관리자 모드를 켜고 끈 뒤 공통 처리 — 배지·꾸미기·순위표·접속자·방 정보를 모두 맞춘다 */
+  function adminAfterChange() {
+    try { Net.setAdmin(adminActive()); } catch (e) { /* ignore */ }
+    saveWallet();
+    renderHome();
+    if ($('#modalCos') && !$('#modalCos').hidden) renderCos();
+    if ($('#modalAccount') && !$('#modalAccount').hidden) openAccountModal();
+    if ($('#modalAch') && !$('#modalAch').hidden) renderAch();
+    if ($('#modalStats') && !$('#modalStats').hidden) renderStats();
+    publishLb(true);
+    /* 방에 앉아 있으면 좌석·방 정보에도 바로 반영한다 */
+    const me = ROOM.players.find((p) => p.id === VIEW.myId);
+    if (me) me.isAdmin = adminActive();
+    const mys = ROOM.specs.find((s) => s.id === VIEW.myId);
+    if (mys) mys.isAdmin = adminActive();
+    if (isHost()) syncRoom();
+    if (T && screen === 'scGame') renderSeats();
+  }
+  /** 관리자 인증 — 코드가 맞으면 계정에 isAdmin 을 남기고 전용 꾸미기를 달아 준다 */
+  function adminEnable(rawCode) {
+    if (!ACC) return { err: '계정으로 로그인해야 관리자 모드를 켤 수 있습니다.' };
+    if (!adminCodeOK(rawCode)) return { err: '관리자 코드가 맞지 않습니다.' };
+    if (adminActive()) return { ok: true, already: true };
+    const r = Store.setAdmin(ACC.id, true);
+    if (r.err) return r;
+    ACC = Store.get(ACC.id) || ACC;
+    ADMIN = true;
+    /* 인증 직후 바로 보이게 — 관리자 전용 테두리·칭호를 달고, 아바타는 기본일 때만 바꾼다 */
+    const c = cosOf();
+    c.fr = 'fa'; c.ti = 'ta';
+    if (!c.av || c.av === 'a0') c.av = 'a20';
+    W.cos = c;
+    adminAfterChange();
+    return { ok: true };
+  }
+  /** 관리자 모드 해제 — 계정에서 isAdmin 을 지우고 전용 꾸미기도 함께 내린다 */
+  function adminDisable(quiet) {
+    if (!ACC) return { err: '계정으로 로그인해야 합니다.' };
+    const r = Store.setAdmin(ACC.id, false);
+    if (r.err) return r;
+    ACC = Store.get(ACC.id) || ACC;
+    ADMIN = false;
+    const c = Object.assign({}, W.cos || {});
+    if (c.av === 'a20' || c.av === 'a21') c.av = 'a0';
+    if (c.fr === 'fa') c.fr = 'f0';
+    if (c.ti === 'ta' || c.ti === 'tb') c.ti = '';
+    W.cos = c;
+    adminAfterChange();
+    if (!quiet) toast('관리자 모드를 해제했습니다 — 다시 순위표에 오릅니다');
+    return { ok: true };
   }
 
   /* ---------------------------------------------------------
@@ -682,12 +775,14 @@
   /** 계정 지갑을 W 로 올린다 */
   function openAccountWallet(acc) {
     ACC = acc;
+    ADMIN = !!(acc && acc.isAdmin);
     WKEY = WKEY_OF(acc.id);
     W = loadWallet();
     applyWalletState();
     if (!W.nick) W.nick = acc.nick;
     Net.setNick(W.nick);
     Net.setAccount(acc.id);
+    try { Net.setAdmin(ADMIN); } catch (e) { /* ignore */ }
     return W;
   }
 
@@ -803,7 +898,7 @@
     body.innerHTML = `
       <div class="acc-me">
         <span class="am-av">👤</span>
-        <span class="am-info"><b class="am-nm">${escapeHTML(ACC.nick)}</b>
+        <span class="am-info"><b class="am-nm">${escapeHTML(ACC.nick)}${adminBadgeHTML(adminActive())}</b>
           <span class="am-sub">손에 든 쩐 ${fmt(W.chips)} · 통장 ${fmt(bankVal())} · ${st.played}판</span></span>
       </div>
       <label class="field"><span>닉네임 변경</span>
@@ -824,7 +919,15 @@
         <button class="btn ghost" id="accSave" type="button">저장 코드 내보내기 / 불러오기</button>
         <button class="btn ghost" id="accNew" type="button">새 계정 만들기</button>
         <button class="btn ghost" id="accLogout" type="button">로그아웃</button>
-      </div>`;
+      </div>
+      <label class="field"><span>관리자 코드 <i>${adminActive() ? '(관리자 모드 켜짐)' : '(선택)'}</i></span>
+        <div class="rename-row">
+          <input id="accAdminCode" type="text" maxlength="24" placeholder="관리자 코드" autocomplete="off" spellcheck="false" aria-label="관리자 코드">
+          <button class="btn ghost" id="accAdminGo" type="button">${adminActive() ? '관리자 해제' : '인증'}</button>
+        </div>
+      </label>
+      <p class="cp-msg" id="accAdminMsg" role="status"></p>
+      <p class="cos-hint">관리자 코드로 인증하면 이 계정은 <b>오늘·전체 순위에서 빠지고</b> 닉네임 옆에 「관리자」 배지가 붙습니다. 설정은 계정에 저장되어 새로고침·재로그인에도 유지됩니다.</p>`;
     openModal('modalAccount');
     const renameGo = $('#accRenameGo');
     if (renameGo) renameGo.onclick = () => {
@@ -862,6 +965,21 @@
       try { sessionStorage.setItem('seotda.acctTab', 'create'); } catch (e) { /* ignore */ }
       location.reload();
     };
+    const admGo = $('#accAdminGo');
+    const admIn = $('#accAdminCode');
+    const admMsg = $('#accAdminMsg');
+    if (admGo) admGo.onclick = () => {
+      if (adminActive()) { adminDisable(); openAccountModal(); return; }
+      const r = adminEnable(admIn ? admIn.value : '');
+      if (r.err) {
+        if (admMsg) { admMsg.textContent = r.err; admMsg.className = 'cp-msg bad'; }
+        toast(r.err, true);
+        return;
+      }
+      toast('관리자 모드 ON — 「관리자」 배지가 붙고 순위표에서 빠집니다');
+      openAccountModal();
+    };
+    if (admIn) admIn.addEventListener('keydown', (e) => { if (e.key === 'Enter' && admGo) admGo.click(); });
   }
 
   function fmtAtShort(ts) {
@@ -929,7 +1047,6 @@
   const COUPONS = {
     SEOTDA100K: { chips: 100000, name: '섯다 100K 쿠폰' },
     SEOTDA10M: { chips: 10000000, name: '섯다 1,000만 쩐 쿠폰' },
-    SEOTDA1B: { chips: 1000000000, name: '섯다 10억 쩐 쿠폰' },
     DUNEPART3: { chips: 100000, name: '듄 파티3 기념 쿠폰' },
   };
   const normCode = (raw) => String(raw || '').toUpperCase().replace(/[\s\-_]/g, '');
@@ -982,6 +1099,17 @@
       if (msg) { msg.textContent = text; msg.className = 'cp-msg' + (bad ? ' bad' : ' ok'); msg.dataset.auto = '0'; }
     };
     if (!code) { show('쿠폰 코드를 입력해 주세요.', true); toast('쿠폰 코드를 입력해 주세요', true); return; }
+    /* 관리자 비밀코드 — 돈 쿠폰이 아니라 관리자 인증으로 동작한다 */
+    if (adminCodeOK(code)) {
+      const r = adminEnable(code);
+      if (r.err) { show(r.err, true); toast(r.err, true); return; }
+      if (inp) inp.value = '';
+      show(r.already ? '이미 관리자 모드입니다' : '관리자 인증 완료 · 관리자 모드가 켜졌습니다', false);
+      toast(r.already ? '이미 관리자 모드입니다' : '관리자 모드 ON · 순위표에서 제외됩니다');
+      couponFlash();
+      if (!W.muted && !r.already) sfx.win();
+      return;
+    }
     const c = COUPONS[code];
     if (!c) { show('사용할 수 없는 쿠폰 코드입니다.', true); toast('쿠폰 코드가 맞지 않습니다', true); return; }
     if (!Array.isArray(W.usedCoupons)) W.usedCoupons = [];
@@ -1341,7 +1469,8 @@
       el.style.top = Math.max(1, pt.y - (short ? 15 : 0)) + '%';
       el.querySelector('.ch').innerHTML = fmt(p.chips) + '쩐'
         + (p.isBot && p.prof ? `<i class="sttag">${escapeHTML(SD.styleNameOf(p.prof))}</i>` : '');
-      el.querySelector('.nm').textContent = p.nick;
+      el.querySelector('.nm').innerHTML = escapeHTML(p.nick)
+        + adminBadgeHTML(!p.isBot && (!!p.isAdmin || adminOfNick(p.nick)), 'sm');
       const avEl = el.querySelector('.seat-av');
       if (avEl) {
         if (p.isBot) {
@@ -1414,7 +1543,9 @@
     }
     clearSpecUi();
     const iAmFirst = T.dealer >= 0 && T.players.indexOf(me) === firstPlayerIdx();
-    $('#meNick').textContent = me.nick + (iAmFirst ? ' · 선' : '') + (VIEW.role === 'host' ? ' (방장)' : '');
+    $('#meNick').innerHTML = escapeHTML(me.nick)
+      + adminBadgeHTML(!!me.isAdmin || adminActive(), 'sm')
+      + (iAmFirst ? ' · 선' : '') + (VIEW.role === 'host' ? ' (방장)' : '');
     const myAv = $('#meAv');
     if (myAv) {
       const ci = cosOfNick(me.nick);
@@ -2015,6 +2146,8 @@
         <div class="st-hero-sub">총 <b>${fmt(st.played)}</b>판${since ? ` · ${since}부터` : ''}</div>
       </div>
 
+      ${adminActive() ? '<p class="ad-note"><b>관리자 계정</b><span>오늘 순위·전체 순위 경쟁에서 제외됩니다. 전적·업적은 그대로 쌓입니다.</span></p>' : ''}
+
       ${st.played ? '' : '<div class="st-empty">아직 기록이 없습니다 — 한 판만 치르면 여기에 차곡차곡 쌓입니다.</div>'}
       ${carried ? `<div class="st-legacy"><b>이전 버전 기록 ${fmt(carried)}판</b><span>그 판들은 <b>판수·승패만</b> 이월됐습니다. 세부 족보·최대 손익·특수패 기록은 이번 업데이트 이후 치른 판부터 쌓입니다.</span></div>` : ''}
 
@@ -2031,6 +2164,7 @@
 
       <div class="st-sec-title">한 판 기록</div>
       <div class="st-grid three">
+        ${statCell('역대 최고 자금', fmt(Math.round(st.maxTotal || 0)), '손 쩐 + 통장 최대치', (st.maxTotal || 0) ? 'plus' : '')}
         ${statCell('최대 단일 수익', st.maxWin ? statMoney(st.maxWin) : '0', '한 판에 가장 많이 딴 금액', st.maxWin ? 'plus' : '')}
         ${statCell('최대 단일 손실', st.maxLoss ? statMoney(st.maxLoss) : '0', '한 판에 가장 많이 잃은 금액', st.maxLoss ? 'minus' : '')}
         ${statCell('최대 판돈', fmt(st.maxPot), '참여한 가장 큰 판', '')}
@@ -2191,6 +2325,9 @@
     { id: 'a9', e: '💀', name: '해골', req: 'streak7' },
     { id: 'a10', e: '👽', name: '외계인', req: 'play100' },
     { id: 'a11', e: '🎩', name: '신사', req: 'rich10m' },
+    /* 관리자 전용 — 비밀코드로 인증한 계정만 열린다 */
+    { id: 'a20', e: '🛡️', name: '운영자', admin: true },
+    { id: 'a21', e: '👑', name: 'GM', admin: true },
   ];
   const FRAMES = [
     { id: 'f0', name: '기본', free: true },
@@ -2202,6 +2339,8 @@
     { id: 'f6', name: '무지개', req: 'bossAll' },
     { id: 'f7', name: '용비늘', req: 'boss5' },
     { id: 'f8', name: '무쇠', req: 'play50' },
+    /* 관리자 전용 테두리 — 네온 그라데이션 */
+    { id: 'fa', name: '관리자', admin: true },
   ];
   const TITLES = [
     { id: '', name: '없음', free: true },
@@ -2219,6 +2358,9 @@
     { id: 't12', name: '멋쟁이', req: 'dressup' },
     { id: 't13', name: '최종 격파자', req: 'boss6' },
     { id: 't14', name: '첫 관문', req: 'boss1' },
+    /* 관리자 전용 칭호 */
+    { id: 'ta', name: '관리자', admin: true },
+    { id: 'tb', name: '총괄 운영자', admin: true },
   ];
 
   /* 중간 특수 족보 — 알리·독사·구붥·장붥·장사·세륙 */
@@ -2330,30 +2472,49 @@
   }
 
   /* ---- 장착 꾸미기 ---- */
-  function cosUnlocked(it) { return !!(it.free || !it.req || achDone(it.req)); }
+  function cosUnlocked(it) {
+    if (!it) return false;
+    if (it.admin) return adminActive();      /* 관리자 전용 — 인증한 계정만 */
+    return !!(it.free || !it.req || achDone(it.req));
+  }
   function cosOf() {
     const c = W.cos || {};
-    const av = AVATARS.some((a) => a.id === c.av) ? c.av : 'a0';
-    const fr = FRAMES.some((f) => f.id === c.fr) ? c.fr : 'f0';
-    const ti = TITLES.some((t) => t.id === c.ti) ? c.ti : '';
+    const ok = (list, id) => list.some((x) => x.id === id && (!x.admin || adminActive()));
+    const av = ok(AVATARS, c.av) ? c.av : 'a0';
+    const fr = ok(FRAMES, c.fr) ? c.fr : 'f0';
+    const ti = ok(TITLES, c.ti) ? c.ti : '';
     return { av, fr, ti };
   }
+  /** 장식 정보 — c.admin 이 있으면 그 계정의 관리자 여부, 없으면 내 상태를 쓴다 */
   function cosInfo(c) {
-    const av = AVATARS.find((a) => a.id === (c && c.av)) || AVATARS[0];
-    const fr = FRAMES.find((f) => f.id === (c && c.fr)) || FRAMES[0];
-    const ti = TITLES.find((t) => t.id === (c && c.ti)) || TITLES[0];
+    const adm = !!(c && typeof c.admin === 'boolean' ? c.admin : adminActive());
+    const pick = (list, id, def) => {
+      const it = list.find((x) => x.id === id);
+      if (!it || (it.admin && !adm)) return def;
+      return it;
+    };
+    const av = pick(AVATARS, c && c.av, AVATARS[0]);
+    const fr = pick(FRAMES, c && c.fr, FRAMES[0]);
+    const ti = pick(TITLES, c && c.ti, TITLES[0]);
     return { av: av.id, fr: fr.id, ti: ti.id, emoji: av.e, frameCls: fr.id, title: ti.name };
   }
   function titleName(id) { const t = TITLES.find((x) => x.id === id); return t ? (t.id ? t.name : '') : ''; }
   /** 다른 사람 꾸미기 — 리더보드에 실린 값(없으면 기본값) */
   function cosOfNick(nick) {
     const n = String(nick || '').trim().toLowerCase();
-    if (!n) return cosInfo(null);
-    if (W.nick && n === String(W.nick).trim().toLowerCase()) return cosInfo(cosOf());
+    if (!n) return cosInfo({ admin: false });
+    if (W.nick && n === String(W.nick).trim().toLowerCase()) return cosInfo(Object.assign(cosOf(), { admin: adminActive() }));
     const board = Net.boardList ? Net.boardList() : [];
     const rec = board.find((r) => r && String(r.nick || '').trim().toLowerCase() === n);
-    if (rec) return cosInfo({ av: rec.av, fr: rec.fr, ti: rec.ti });
-    return cosInfo(null);
+    if (rec) return cosInfo({ av: rec.av, fr: rec.fr, ti: rec.ti, admin: !!rec.admin });
+    /* 이 기기의 다른 계정이면 그 계정 지갑의 꾸미기를 그대로 보여 준다 */
+    const loc = Store.list().find((a) => a && String(a.nick || '').trim().toLowerCase() === n);
+    if (loc) {
+      const w = readRaw(WKEY_OF(loc.id));
+      const c = w && w.cos && typeof w.cos === 'object' ? w.cos : {};
+      return cosInfo({ av: c.av, fr: c.fr, ti: c.ti, admin: !!loc.isAdmin });
+    }
+    return cosInfo({ admin: adminOfNick(n) });
   }
 
   /* ---- 리더보드(랭킹) ----
@@ -2390,7 +2551,7 @@
     return s + a.toFixed(1) + '%';
   }
 
-  function recFromWallet(id, nick, w) {
+  function recFromWallet(id, nick, w, adm) {
     const st = w && w.stats && typeof w.stats === 'object' ? w.stats : {};
     const bn = st.byName && typeof st.byName === 'object' ? st.byName : {};
     const sp = st.special && typeof st.special === 'object' ? st.special : {};
@@ -2413,6 +2574,8 @@
       dmult: base > 0 && sameDay ? chips / base : null,
       av: cos.av || 'a0', fr: cos.fr || 'f0', ti: cos.ti || '',
       title: titleName(cos.ti || ''),
+      admin: !!adm,
+      maxTotal: Math.max(0, Math.round(Number(st.maxTotal) || 0)),
       played: Math.max(0, Math.round(Number(st.played) || 0)),
       wins: Math.max(0, Math.round(Number(st.wins) || 0)),
       losses: Math.max(0, Math.round(Number(st.losses) || 0)),
@@ -2435,9 +2598,14 @@
     const total = myAssets();
     const base = Math.max(0, Math.round(d.a || 0));
     const hand = Math.max(0, Math.round(W.chips));
-    /* 공개 기록에는 금액을 넣지 않는다 — 배율과 퍼센트만 */
+    /* 순위표·통계 모달에 보유 자금을 그대로 싣는다(관리자 계정은 순위에서 제외) */
     return {
       nick: W.nick || '',
+      chips: hand,
+      total: Math.max(0, Math.round(total)),
+      base,
+      maxTotal: Math.max(0, Math.round(Number(st.maxTotal) || 0)),
+      admin: adminActive() || undefined,
       mult: Math.round(capMult(total) * 100) / 100,
       dpct: base > 0 ? Math.round(((hand - base) / base) * 1000) / 10 : null,
       dmult: base > 0 ? Math.round((hand / base) * 100) / 100 : null,
@@ -2468,7 +2636,7 @@
       if (!a || !a.id || a.id === me) return;
       const w = readRaw(WKEY_OF(a.id));
       if (!w || typeof w !== 'object') return;
-      out.push(recFromWallet(a.id, a.nick, w));
+      out.push(recFromWallet(a.id, a.nick, w, a.isAdmin));
     });
     return out;
   }
@@ -2490,27 +2658,34 @@
       r.online = r._src === 'me' ? true : online.has(String(r.nick).trim().toLowerCase());
       r.mine = r._src === 'me';
       r.sameDay = !r.day || r.day === k;
+      r.admin = !!(r.admin || (r._src === 'me' && adminActive()));
       const base = Number(r.base) || 0;
       const total = Number(r.total) || 0;
       if (r._src === 'me' || r._src === 'local') {
         /* 내 기기 기록 — 금액을 알고 있으니 배율·퍼센트를 직접 계산한다 */
-        r.mult = capMult(total);
-        r.dmult = base > 0 ? (Number(r.chips) || 0) / base : null;
-        r.pct = base > 0 && r.sameDay ? (((Number(r.chips) || 0) - base) / base) * 100 : null;
-        r.abs = (Number(r.chips) || 0) - base;
+        r.total = Math.max(0, Math.round(Number(r.total) || 0));
+        r.chips = Math.max(0, Math.round(Number(r.chips) || 0));
+        r.mult = capMult(r.total);
+        r.dmult = base > 0 ? r.chips / base : null;
+        r.pct = base > 0 && r.sameDay ? ((r.chips - base) / base) * 100 : null;
+        r.abs = r.chips - base;
       } else {
-        /* 남의 기록 — 서버에 올라온 배율·퍼센트만 쓴다(금액은 받지 않는다) */
+        /* 남의 기록 — 서버가 올린 금액·배율을 그대로 쓴다 */
+        r.total = Math.max(0, Math.round(total));
+        r.chips = Math.max(0, Math.round(Number(r.chips) || 0));
         const m = Number(r.mult);
         r.mult = Number.isFinite(m) && m > 0 ? m : null;
         const dm = Number(r.dmult);
         r.dmult = r.sameDay && Number.isFinite(dm) && r.dmult != null ? dm : null;
         const dp = Number(r.dpct);
         r.pct = r.sameDay && Number.isFinite(dp) && r.dpct != null ? dp : null;
-        r.abs = 0;
+        r.abs = r.chips - base;
       }
     });
+    /* 관리자 계정은 오늘·전체 어느 순위표에도 올리지 않는다 */
+    const shown = list.filter((r) => !r.admin);
     if (rkTab === 'today') {
-      list.sort((a, b) => {
+      shown.sort((a, b) => {
         if (a.pct == null && b.pct == null) return (b.mult || 0) - (a.mult || 0);
         if (a.pct == null) return 1;
         if (b.pct == null) return -1;
@@ -2518,44 +2693,67 @@
       });
     } else {
       /* 전체 순위 — 금액이 아니라 자본 배율 순 */
-      list.sort((a, b) => {
+      shown.sort((a, b) => {
         if (a.mult == null && b.mult == null) return String(a.nick).localeCompare(String(b.nick), 'ko');
         if (a.mult == null) return 1;
         if (b.mult == null) return -1;
         return b.mult - a.mult;
       });
     }
-    return list;
+    return shown;
   }
   function renderRankBoard() {
     const ul = $('#rkList');
     if (!ul) return;
     const rows = rankRows();
     const colEl = $('#rkColVal');
-    if (colEl) colEl.textContent = rkTab === 'today' ? '오늘 손익' : '자본 배율';
+    if (colEl) colEl.textContent = rkTab === 'today' ? '오늘 손익 · 보유 쩐' : '자본 배율 · 보유 쩐';
     const sub = $('#rkSub');
     if (sub) {
       sub.textContent = rkTab === 'today'
-        ? `${rows.length}명 집계 · 오늘 첫 손 쩐 대비 (금액 비공개)`
-        : `${rows.length}명 집계 · 손+통장 배율 · 금액 비공개`;
+        ? `${rows.length}명 집계 · 오늘 첫 손 쩐 대비`
+        : `${rows.length}명 집계 · 손+통장 배율`;
     }
     ul.innerHTML = rows.slice(0, 40).map((r, i) => {
-      const info = cosInfo({ av: r.av, fr: r.fr, ti: r.ti });
+      const info = cosInfo({ av: r.av, fr: r.fr, ti: r.ti, admin: !!r.admin });
+      const money = fmt(Math.max(0, Number(r.total) || 0)) + '쩐';
       const val = rkTab === 'today'
-        ? `<b class="${r.pct > 0 ? 'up' : r.pct < 0 ? 'down' : ''}">${fmtPct(r.pct)}</b><small>${r.dmult ? fmtMultBadge(r.dmult) : '신규'}</small>`
-        : `<b class="${r.mult && r.mult > 1 ? 'up' : r.mult && r.mult < 1 ? 'down' : ''}">${fmtMultBadge(r.mult)}</b><small>${r.mult ? fmtPctShort((r.mult - 1) * 100) : '기록 없음'}</small>`;
+        ? `<b class="${r.pct > 0 ? 'up' : r.pct < 0 ? 'down' : ''}">${fmtPct(r.pct)}</b><small>${r.dmult ? fmtMultBadge(r.dmult) : '신규'} · ${money}</small>`
+        : `<b class="${r.mult && r.mult > 1 ? 'up' : r.mult && r.mult < 1 ? 'down' : ''}">${fmtMultBadge(r.mult)}</b><small>${r.mult ? fmtPctShort((r.mult - 1) * 100) : '기록 없음'} · ${money}</small>`;
       return `<li class="rk-row${r.mine ? ' me' : ''}" data-id="${escapeHTML(String(r.id || ''))}" data-nick="${escapeHTML(r.nick)}" tabindex="0" role="button">
         <span class="rk-no">${i + 1}</span>
         <span class="rk-who">
           <span class="rk-av ${info.frameCls}">${info.emoji}</span>
-          <span class="rk-nm"><b>${escapeHTML(r.nick)}</b>${info.title ? `<i>${escapeHTML(info.title)}</i>` : ''}</span>
+          <span class="rk-nm"><b>${escapeHTML(r.nick)}${adminBadgeHTML(r.admin, 'sm')}</b>${info.title ? `<i>${escapeHTML(info.title)}</i>` : ''}</span>
           ${r.online ? '<span class="rk-dot" title="접속 중"></span>' : ''}
         </span>
         <span class="rk-val">${val}</span>
       </li>`;
     }).join('');
     const empty = $('#rkEmpty');
-    if (empty) empty.hidden = rows.length > 0;
+    if (empty) {
+      empty.hidden = rows.length > 0;
+      empty.textContent = adminActive()
+        ? '관리자 계정은 오늘·전체 순위에 오르지 않습니다.'
+        : '기록을 모으는 중…';
+    }
+    /* 관리자 계정이면 순위표 위에 안내를 붙인다 */
+    const head = $('.rankboard');
+    if (head) {
+      let note = $('#rkAdminNote');
+      if (adminActive()) {
+        if (!note) {
+          note = document.createElement('p');
+          note.id = 'rkAdminNote';
+          note.className = 'rk-admin-note';
+          head.insertBefore(note, head.firstChild);
+        }
+        note.textContent = '관리자 모드 — 내 기록은 오늘·전체 순위에서 제외됩니다';
+        note.hidden = false;
+      } else if (note) {
+        note.hidden = true;
+      }
+    }
   }
   function openRankUser(id, nick) {
     const rec = rankRows().find((r) => (id && String(r.id) === String(id)) || (!id && r.nick === nick));
@@ -2564,7 +2762,7 @@
 
   /* ---- 남의(또는 내) 계정 통계 ---- */
   function userStatsHTML(r, mine) {
-    const info = cosInfo({ av: r.av, fr: r.fr, ti: r.ti });
+    const info = cosInfo({ av: r.av, fr: r.fr, ti: r.ti, admin: !!(r.admin || (mine && adminActive())) });
     const played = Number(r.played) || 0;
     const wins = Number(r.wins) || 0;
     const losses = Number(r.losses) || 0;
@@ -2577,25 +2775,28 @@
       : (base > 0 ? ((hand - base) / base) * 100 : (r.dpct != null ? Number(r.dpct) : null));
     const bossN = Number(r.bossCleared) || 0;
     const bossTxt = bossN >= BOSS_STAGES.length ? '올클리어' : `${bossN}/${BOSS_STAGES.length}`;
+    const isAdm = !!(r.admin || (mine && adminActive()));
+    const maxTotal = Math.max(0, Math.round(Number(r.maxTotal) || 0));
     const cell = (label, value, sub, cls) => `<div class="ucell"><span>${escapeHTML(label)}</span><b class="${cls || ''}">${value}</b>${sub ? `<i>${escapeHTML(sub)}</i>` : ''}</div>`;
-    /* 내 화면에서만 내 보유 쩐을 본다 — 남의 기록은 금액 없이 배율로만 */
-    const moneyCell = mine
-      ? cell('내 자산', fmt(total), '손+통장 · 쩐')
-      : cell('자본 배율', fmtMultBadge(mult), '계정 기준 자본 대비');
+    /* 자금은 이제 순위표·통계 모두에서 금액 그대로 보여 준다(관리자 계정은 순위에서만 제외) */
+    const moneyCell = cell(mine ? '내 자산' : '총 자금', fmt(total) + '쩐', '손+통장');
     return `
       <div class="uhero">
         <span class="rk-av ${info.frameCls}">${info.emoji}</span>
         <span class="uhero-txt">
-          <b>${escapeHTML(r.nick || '?')}</b>
+          <b>${escapeHTML(r.nick || '?')}${adminBadgeHTML(isAdm)}</b>
           ${info.title ? `<i>${escapeHTML(info.title)}</i>` : ''}
           <span>${r.online ? '● 접속 중' : '○ 오프라인'} · ${r.bossBest ? `최고 ${r.bossBest}단계` : '보스전 기록 없음'}</span>
         </span>
       </div>
+      ${isAdm ? '<p class="ad-note"><b>관리자 계정</b><span>오늘 순위·전체 순위 경쟁에서 제외됩니다.</span></p>' : ''}
       <div class="ugrid">
         ${cell('총 판수', fmt(played) + '판')}
         ${cell('승률', rate + '%', `${fmt(wins)}승 ${fmt(losses)}패`)}
         ${moneyCell}
-        ${cell('오늘 손익', fmtPct(pct), mine && base ? `기준 ${fmt(base)}쩐` : '금액 비공개', pct > 0 ? 'up' : pct < 0 ? 'down' : '')}
+        ${cell('자본 배율', fmtMultBadge(mult), '계정 기준 자본 대비')}
+        ${cell('역대 최고 자금', fmt(maxTotal) + '쩐', '손+통장 최대치')}
+        ${cell('오늘 손익', fmtPct(pct), base ? `기준 ${fmt(base)}쩐` : '오늘 첫 손 쩐 대비', pct > 0 ? 'up' : pct < 0 ? 'down' : '')}
         ${cell('최대 단일 수익', fmt(Math.max(0, Number(r.maxWin) || 0)), '한 판 최고')}
         ${cell('최다 연승', fmt(Number(r.bestStreak) || 0) + '연승')}
       </div>
@@ -2608,18 +2809,20 @@
         ${cell('구사 뒤집기', fmt(Number(r.gusa) || 0) + '회')}
         ${cell('보스전 클리어', bossTxt)}
       </div>
-      <p class="unote">통계는 그 계정이 자기 기기에서 만든 기록을 서버에 남긴 값입니다. 접속하지 않은 계정도 마지막으로 남긴 기록으로 순위에 오릅니다${mine ? '' : '. 보유 쩐 금액은 순위표에도 여기에도 공개하지 않습니다'}.</p>`;
+      <p class="unote">통계는 그 계정이 자기 기기에서 만든 기록을 서버에 남긴 값입니다. 접속하지 않은 계정도 마지막으로 남긴 기록으로 순위에 오릅니다. 보유 자금(손+통장)과 역대 최고 자금도 함께 표시합니다.</p>`;
   }
   function openUserStats(rec) {
     if (!rec) return;
     const nick = rec.nick || '? ';
     const mine = !!(W.nick && String(rec.nick).trim().toLowerCase() === String(W.nick).trim().toLowerCase());
-    const found = mine ? null : rankRows().find((r) =>
-      (rec.id && String(r.id) === String(rec.id))
-      || String(r.nick || '').trim().toLowerCase() === String(rec.nick || '').trim().toLowerCase());
+    /* 순위표에서 빠진 관리자 계정도 통계는 볼 수 있게, 서버 기록·이 기기 기록에서 직접 찾는다 */
+    const same = (r) => (rec.id && String(r.id) === String(rec.id))
+      || String(r.nick || '').trim().toLowerCase() === String(rec.nick || '').trim().toLowerCase();
+    const found = mine ? null
+      : (Net.boardList ? Net.boardList() : []).find(same) || localRecords().find(same) || null;
     const full = mine
-      ? Object.assign(recFromWallet(ACC ? ACC.id : 'me', W.nick, W), rec)
-      : Object.assign({}, found || {}, rec);
+      ? Object.assign(recFromWallet(ACC ? ACC.id : 'me', W.nick, W, adminActive()), rec)
+      : Object.assign({}, found || {}, rec, found ? {} : { admin: adminOfNick(rec.nick) });
     $('#userBody').innerHTML = userStatsHTML(full, mine) +
       `<div class="rowbtns">
         ${mine ? '<button class="btn primary" id="userMyStats" type="button">내 전적 자세히</button>' : `<button class="btn primary" id="userAddFr" type="button">친구 추가</button>`}
@@ -3137,7 +3340,7 @@
         const info = cosOfNick(p.nick);
         return `<div class="live-row${p.me ? ' me' : ''}" data-nick="${escapeHTML(p.nick)}" tabindex="0" role="button">
           <span class="rk-av ${info.frameCls}">${info.emoji}</span>
-          <span class="live-nm">${escapeHTML(p.nick)}${p.me ? ' <span class="dim">(나)</span>' : ''}</span>
+          <span class="live-nm">${escapeHTML(p.nick)}${adminBadgeHTML(!!p.admin || adminOfNick(p.nick), 'sm')}${p.me ? ' <span class="dim">(나)</span>' : ''}</span>
           <span class="live-tag on">● 접속 중</span>
         </div>`;
       }).join('')
@@ -3163,6 +3366,7 @@
         <span>${p.done} / ${p.total} 업적 달성</span>
         <div class="ach-bar"><i style="width:${pct}%"></i></div>
       </div>
+      ${adminActive() ? '<p class="ad-note"><b>관리자 계정</b><span>업적은 그대로 쌓이지만 오늘·전체 순위 경쟁에서는 제외됩니다. 관리자 전용 장식은 꾸미기의 「관리자 전용」 칸에 따로 있습니다.</span></p>' : ''}
       <p class="cos-hint">업적을 깨면 아바타 · 테두리 · 칭호가 열립니다. 이미 기록이 조건을 넘긴 업적은 자동으로 달성 처리됩니다.</p>
       <div class="ach-grid">
         ${list.map((a) => `
@@ -3188,11 +3392,12 @@
     const body = $('#cosBody');
     if (!body) return;
     const cur = cosOf();
-    const info = cosInfo(cur);
+    const info = cosInfo(Object.assign({}, cur, { admin: adminActive() }));
     const p = achProgress();
     const sub = $('#cosSub');
-    if (sub) sub.textContent = `업적 ${p.done}/${p.total} · 장식 해금`;
-    const avCards = AVATARS.map((a) => {
+    if (sub) sub.textContent = `업적 ${p.done}/${p.total} · 장식 해금${adminActive() ? ' · 관리자' : ''}`;
+    const adm = adminActive();
+    const avCards = AVATARS.filter((a) => !a.admin).map((a) => {
       const on = a.id === cur.av;
       const ok = cosUnlocked(a);
       return `<button type="button" class="cos-item${on ? ' on' : ''}${ok ? '' : ' lock'}" data-cos="av" data-id="${a.id}" ${ok ? '' : 'disabled'} title="${ok ? a.name : '업적 필요'}${a.req && !ok ? ` · ${escapeHTML(achName(a.req))}` : ''}">
@@ -3201,7 +3406,7 @@
         ${ok ? '' : `<span class="cos-lock">🔒 ${escapeHTML(achName(a.req))}</span>`}
       </button>`;
     }).join('');
-    const frCards = FRAMES.map((f) => {
+    const frCards = FRAMES.filter((f) => !f.admin).map((f) => {
       const on = f.id === cur.fr;
       const ok = cosUnlocked(f);
       return `<button type="button" class="cos-item${on ? ' on' : ''}${ok ? '' : ' lock'}" data-cos="fr" data-id="${f.id}" ${ok ? '' : 'disabled'}>
@@ -3210,7 +3415,7 @@
         ${ok ? '' : `<span class="cos-lock">🔒 ${escapeHTML(achName(f.req))}</span>`}
       </button>`;
     }).join('');
-    const tiCards = TITLES.map((t) => {
+    const tiCards = TITLES.filter((t) => !t.admin).map((t) => {
       const on = t.id === cur.ti;
       const ok = cosUnlocked(t);
       return `<button type="button" class="cos-item cos-title-item${on ? ' on' : ''}${ok ? '' : ' lock'}" data-cos="ti" data-id="${t.id}" ${ok ? '' : 'disabled'}>
@@ -3218,25 +3423,70 @@
         ${ok ? '' : `<span class="cos-lock">🔒 ${escapeHTML(achName(t.req))}</span>`}
       </button>`;
     }).join('');
+    /* 관리자 전용 꾸미기 — 일반 유저는 잠금, 인증하면 해금 */
+    const admCard = (kind, it, inner) => {
+      const on = (kind === 'av' ? cur.av : kind === 'fr' ? cur.fr : cur.ti) === it.id;
+      return `<button type="button" class="cos-item adm-item${on ? ' on' : ''}${adm ? '' : ' lock'}" data-cos="${kind}" data-id="${it.id}" ${adm ? '' : 'disabled'}>
+        ${inner}
+        <span class="cos-nm">${escapeHTML(it.name)}</span>
+        ${adm ? '' : '<span class="cos-lock">🔒 관리자 전용</span>'}
+      </button>`;
+    };
+    const admAv = AVATARS.filter((a) => a.admin).map((a) => admCard('av', a, `<span class="cos-av ${a.id === cur.av ? info.frameCls : ''}">${a.e}</span>`)).join('');
+    const admFr = FRAMES.filter((f) => f.admin).map((f) => admCard('fr', f, `<span class="cos-av ${f.id}">${info.emoji}</span>`)).join('');
+    const admTi = TITLES.filter((t) => t.admin).map((t) => admCard('ti', t, '<span class="cos-av">👑</span>')).join('');
     body.innerHTML = `
       <div class="cos-hero">
         <span class="rk-av ${info.frameCls}">${info.emoji}</span>
         <span class="cos-hero-txt">
-          <b>${escapeHTML(W.nick || '—')}</b>
+          <b>${escapeHTML(W.nick || '—')}${adminBadgeHTML(adm)}</b>
           <i>${info.title ? escapeHTML(info.title) : '칭호 없음'}</i>
           <span class="dim">랭킹표 · 게임 좌석 · 남의 통계 화면에 이 모습으로 보입니다</span>
         </span>
+      </div>
+      <div class="cos-sec adm-sec">
+        <h3>관리자 전용 <span>${adm ? '인증됨 · 바로 착용할 수 있습니다' : '관리자 코드를 넣으면 열립니다'}</span></h3>
+        <div class="cos-grid">${admAv}${admFr}${admTi}</div>
+        ${adm ? '' : '<p class="cos-hint">🔒 관리자 전용 장식은 아래 <b>관리자 코드</b>로 인증하면 자동으로 해금됩니다.</p>'}
       </div>
       <div class="cos-sec"><h3>아바타 <span>기본 2종은 처음부터 열려 있습니다</span></h3><div class="cos-grid">${avCards}</div></div>
       <div class="cos-sec"><h3>프로필 테두리</h3><div class="cos-grid">${frCards}</div></div>
       <div class="cos-sec"><h3>칭호</h3><div class="cos-grid">${tiCards}</div></div>
       <p class="cos-hint">🔒 가 붙은 장식은 업적을 달성하면 열립니다. 잠긴 항목의 이름은 그 업적 이름입니다.</p>
+      <div class="cos-sec adm-code-sec">
+        <h3>관리자 코드 <span>${adm ? '관리자 모드 켜짐' : '비밀코드 인증'}</span></h3>
+        <p class="cos-hint">코드를 넣으면 이 계정이 관리자 계정이 되고, 오늘·전체 순위에서 빠집니다. 설정은 계정에 저장되어 새로고침·재로그인에도 유지됩니다.</p>
+        ${adm
+    ? '<div class="rowbtns"><button class="btn ghost" id="admOff" type="button">관리자 모드 해제</button></div>'
+    : `<div class="cp-row">
+          <input id="admCodeInput" type="text" maxlength="24" placeholder="관리자 코드" autocomplete="off" spellcheck="false" aria-label="관리자 코드">
+          <button class="btn primary" id="admCodeGo" type="button">인증</button>
+        </div>
+        <p class="cp-msg" id="admCodeMsg" role="status"></p>`}
+      </div>
       <div class="rowbtns">
         <button class="btn ghost" id="cosToAch" type="button">업적 보기</button>
         <button class="btn primary" data-close="modalCos" type="button">완료</button>
       </div>`;
     const toAch = $('#cosToAch');
     if (toAch) toAch.onclick = () => { closeModal('modalCos'); openAch(); };
+    const go = $('#admCodeGo');
+    const cin = $('#admCodeInput');
+    const cmsg = $('#admCodeMsg');
+    const tryCode = () => {
+      const r = adminEnable(cin ? cin.value : '');
+      if (r.err) {
+        if (cmsg) { cmsg.textContent = r.err; cmsg.className = 'cp-msg bad'; }
+        toast(r.err, true);
+        return;
+      }
+      toast('관리자 모드 ON — 「관리자」 배지와 전용 장식이 적용됐습니다');
+      renderCos();
+    };
+    if (go) go.onclick = tryCode;
+    if (cin) cin.addEventListener('keydown', (e) => { if (e.key === 'Enter') tryCode(); });
+    const off = $('#admOff');
+    if (off) off.onclick = () => { adminDisable(); renderCos(); };
   }
   function achName(id) {
     const a = ACH.find((x) => x.id === id);
@@ -3273,11 +3523,15 @@
 
   /* ---- 홈에 꾸미기·랭킹·실시간·보스·업적 반영 ---- */
   function renderHomeCos() {
-    const info = cosInfo(cosOf());
+    const info = cosInfo(Object.assign(cosOf(), { admin: adminActive() }));
     const av = $('#homeAv');
     if (av) { av.className = 'pm-av ' + info.frameCls; av.textContent = info.emoji; }
     const ti = $('#homeTitle');
     if (ti) { ti.textContent = info.title || ''; ti.hidden = !info.title; }
+    const bd = $('#homeAdminBadge');
+    if (bd) bd.hidden = !adminActive();
+    const me = $('#btnProfile');
+    if (me) me.classList.toggle('is-admin', adminActive());
   }
   function renderRankBits() {
     renderRankBoard();
@@ -4507,6 +4761,7 @@
         id: p.id, nick: p.nick, chips: p.chips, committed: p.committed, roundCommitted: p.roundCommitted,
         folded: p.folded, allIn: p.allIn, acted: p.acted, sel: p.sel, winner: p.winner,
         showHand: p.showHand, isBot: false, sitOut: !!p.sitOut, profit: profitOf(p),
+        isAdmin: !!p.isAdmin,
         hw: p.hw | 0, hd: p.hd | 0,
         revealed: p.revealed, open: p.open,
         finalMode: !!p.finalMode, revN: p.revN || 0,
@@ -5790,9 +6045,10 @@
       locked: ROOM.locked, status: ROOM.status, count: ROOM.players.length,
       spec: ROOM.specs.length, specMax: SPEC_MAX, specAllow: !!ROOM.specAllow,
       host: ROOM.host, hostId: ROOM.hostId, pwHash: ROOM.pwHash,
+      admin: adminActive(),
       queue: ROOM.queue.length,
       /* 방장이 사라졌을 때 남은 참가자가 방을 이어받을 수 있게 명단·쩐을 함께 남긴다 */
-      roster: ROOM.players.map((p) => ({ id: p.id, nick: p.nick, chips: p.chips })),
+      roster: ROOM.players.map((p) => ({ id: p.id, nick: p.nick, chips: p.chips, isAdmin: !!p.isAdmin })),
       at: ROOM.at || (ROOM.at = Date.now()), hb: Date.now(),
     };
   }
@@ -5815,8 +6071,9 @@
       queue: ROOM.queue.map((q) => ({ id: q.id, nick: q.nick })),
       players: ROOM.players.map((p) => ({
         id: p.id, nick: p.nick, chips: p.chips, ready: !!p.ready, connected: p.connected !== false,
+        isAdmin: !!p.isAdmin,
       })),
-      specs: ROOM.specs.map((s) => ({ id: s.id, nick: s.nick, connected: s.connected !== false, pending: !!s.pending })),
+      specs: ROOM.specs.map((s) => ({ id: s.id, nick: s.nick, connected: s.connected !== false, pending: !!s.pending, isAdmin: !!s.isAdmin })),
       rev: ++roomRev,
     };
   }
@@ -5833,8 +6090,9 @@
     if (Array.isArray(r.banned)) ROOM.banned = r.banned.slice(0, 40);
     ROOM.players = (r.players || []).map((p) => ({
       id: p.id, nick: p.nick, chips: p.chips, ready: !!p.ready, connected: p.connected !== false,
+      isAdmin: !!p.isAdmin,
     }));
-    ROOM.specs = (r.specs || []).map((s) => ({ id: s.id, nick: s.nick, connected: s.connected !== false, pending: !!s.pending }));
+    ROOM.specs = (r.specs || []).map((s) => ({ id: s.id, nick: s.nick, connected: s.connected !== false, pending: !!s.pending, isAdmin: !!s.isAdmin }));
     if (Array.isArray(r.queue)) {
       ROOM.queue = r.queue.map((q) => ({ id: q.id, nick: q.nick }));
     }
@@ -5873,9 +6131,9 @@
     const nick = String(msg.nick || '익명').slice(0, 10);
     const chips = Math.max(100, Number(msg.chips) || 20000);
     ROOM.queue = ROOM.queue.filter((q) => q.id !== from);
-    ROOM.queue.push({ id: from, nick, chips, at: Date.now() });
+    ROOM.queue.push({ id: from, nick, chips, at: Date.now(), isAdmin: !!msg.isAdmin });
     ROOM.specs = ROOM.specs.filter((s) => s.id !== from);
-    ROOM.specs.push({ id: from, nick, connected: true, lostAt: 0, at: Date.now(), pending: true });
+    ROOM.specs.push({ id: from, nick, connected: true, lostAt: 0, at: Date.now(), pending: true, isAdmin: !!msg.isAdmin });
     syncRoom();
     Net.sendRoom({ t: 'joined', to: from, as: 'spec', pending: true, roomId: ROOM.id, room: roomPayload() });
     logSys(`${nick} 중도 참가 대기 — 다음 판부터`);
@@ -5899,7 +6157,7 @@
     for (const q of seated) {
       const nick = q.nick || '참가자';
       const chips = Math.max(100, Number(q.chips) || 20000);
-      ROOM.players.push({ id: q.id, nick, chips, ready: false, connected: true });
+      ROOM.players.push({ id: q.id, nick, chips, ready: false, connected: true, isAdmin: !!q.isAdmin });
       ROOM.specs = ROOM.specs.filter((s) => s.id !== q.id);
       if (T) T.players.push(newPlayer({ id: q.id, nick, chips }));
       Net.sendRoom({ t: 'joined', to: q.id, as: 'player', roomId: ROOM.id, room: roomPayload() });
@@ -6010,7 +6268,7 @@
           ${r.locked ? '<span class="lock">🔒</span>' : ''}
           <span class="rmode ${Number(r.mode) === 3 ? 'm3' : 'm2'}">${Number(r.mode) === 3 ? '3장' : '2장'}</span>
           <b>${escapeHTML(r.name || '이름 없는 방')}</b>
-          <span class="rh">방장 ${escapeHTML(r.host || '?')}</span>
+          <span class="rh">방장 ${escapeHTML(r.host || '?')}${adminBadgeHTML(!!r.admin || adminOfNick(r.host), 'sm')}</span>
         </div>
         <span class="rc">${count}/${max}</span>
         <span class="rsp">관전 ${specN}/${SPEC_MAX}</span>
@@ -6090,7 +6348,7 @@
     Net.enterRoom(room.id);
     pendingJoin = { id: room.id, at: Date.now() };
     /* 진행 중인 방이면 방장이 '다음 판 대기'로 받아 준다 — 이번 판은 관전, 다음 판부터 참가 */
-    Net.sendRoom({ t: 'join', from: Net.SID, nick: W.nick, chips: W.chips, pw: pw || '', inv: inv || '', queue: true });
+    Net.sendRoom({ t: 'join', from: Net.SID, nick: W.nick, chips: W.chips, pw: pw || '', inv: inv || '', queue: true, isAdmin: adminActive() });
     toast(room.status === 'playing' ? '진행 중인 방 — 이번 판을 관전하고 다음 판부터 참가합니다…' : '방에 참가하는 중…');
     setTimeout(() => {
       if (pendingJoin && pendingJoin.id === room.id && screen !== 'scWait') {
@@ -6112,7 +6370,7 @@
     VIEW.myId = Net.SID;
     Net.enterRoom(room.id);
     pendingSpec = { id: room.id, at: Date.now() };
-    Net.sendRoom({ t: 'joinSpec', from: Net.SID, nick: W.nick, pw: pw || '' });
+    Net.sendRoom({ t: 'joinSpec', from: Net.SID, nick: W.nick, pw: pw || '', isAdmin: adminActive() });
     toast('관전 입장 중…');
     setTimeout(() => {
       if (pendingSpec && pendingSpec.id === room.id && screen !== 'scWait' && screen !== 'scGame') {
@@ -6151,7 +6409,7 @@
     ROOM.specAllow = true;
     ROOM.banned = [];
     ROOM.at = Date.now();
-    ROOM.players = [{ id: Net.SID, nick: W.nick, chips: W.chips, ready: true, connected: true }];
+    ROOM.players = [{ id: Net.SID, nick: W.nick, chips: W.chips, ready: true, connected: true, isAdmin: adminActive() }];
     Net.enterRoom(ROOM.id);
     VIEW.room = { id: ROOM.id, name: ROOM.name, mode: ROOM.mode };
     startRoomHeartbeat();
@@ -6170,9 +6428,10 @@
     ROOM.players.forEach((p) => {
       const isMe = p.id === VIEW.myId;
       const isRoomHost = p.id === ROOM.hostId;
+      const pAdm = !!p.isAdmin || adminOfNick(p.nick);
       cards.push(`<div class="waitseat ${isRoomHost ? 'host' : ''}${isMe ? ' me' : ''}" data-pid="${p.id}">
         <div class="ws-top">
-          <span class="ws-nm">${escapeHTML(p.nick)}${isMe ? ' (나)' : ''}</span>
+          <span class="ws-nm">${escapeHTML(p.nick)}${adminBadgeHTML(pAdm, 'sm')}${isMe ? ' (나)' : ''}</span>
           ${isRoomHost ? '<span class="ws-tag">방장</span>' : ''}
           ${hostView && !isRoomHost ? `<button class="ws-kick" type="button" data-kick="${p.id}" title="내보내기" aria-label="${escapeHTML(p.nick)} 내보내기">✕</button>` : ''}
         </div>
@@ -6192,7 +6451,7 @@
       $('#waitSpecCount').textContent = `${ROOM.specs.length}/${SPEC_MAX}`;
       $('#waitSpecList').innerHTML = ROOM.specs.length
         ? ROOM.specs.map((s) => `<span class="wsp-chip${s.connected === false ? ' off' : ''}${s.id === VIEW.myId ? ' me' : ''}">
-            👀 ${escapeHTML(s.nick)}${hostView ? `<button type="button" data-kickspec="${s.id}" title="관전 내보내기" aria-label="${escapeHTML(s.nick)} 관전 내보내기">✕</button>` : ''}
+            👀 ${escapeHTML(s.nick)}${adminBadgeHTML(!!s.isAdmin || adminOfNick(s.nick), 'sm')}${hostView ? `<button type="button" data-kickspec="${s.id}" title="관전 내보내기" aria-label="${escapeHTML(s.nick)} 관전 내보내기">✕</button>` : ''}
           </span>`).join('')
         : '<span class="wsp-empty">아직 관전자가 없습니다</span>';
     }
@@ -6277,6 +6536,7 @@
   function startMultiplayerGame() {
     const players = ROOM.players.map((p) => newPlayer({
       id: p.id, nick: p.nick, chips: Math.max(100, p.chips), ready: true, sel: null,
+      isAdmin: !!p.isAdmin || (String(p.nick).toLowerCase() === String(W.nick).toLowerCase() && adminActive()),
     }));
     newTable(players, ROOM.mode, SD.baseStakeFor(players.map((p) => p.chips)));
     T._session = {};
@@ -7352,10 +7612,11 @@
       if (already) {
         already.connected = true;
         already.nick = nick;
+        already.isAdmin = !!msg.isAdmin;
       } else {
         ROOM.players.push({
           id: from, nick, chips: Math.max(100, Number(msg.chips) || 20000),
-          ready: false, connected: true,
+          ready: false, connected: true, isAdmin: !!msg.isAdmin,
         });
         if (T) logSys(nick + ' 입장');
       }
@@ -7391,7 +7652,7 @@
       }
       const nick = String(msg.nick || '익명').slice(0, 10);
       ROOM.specs = ROOM.specs.filter((s) => s.id !== from);
-      ROOM.specs.push({ id: from, nick, connected: true, lostAt: 0, at: Date.now() });
+      ROOM.specs.push({ id: from, nick, connected: true, lostAt: 0, at: Date.now(), isAdmin: !!msg.isAdmin });
       /* 플레이어로 앉아 있던 사람이 관전으로 들어오면 자리를 뺀다 */
       ROOM.players = ROOM.players.filter((p) => p.id !== from || p.id === ROOM.hostId);
       syncRoom();
@@ -8494,6 +8755,7 @@
         if (screen === 'scWait') setNetPill($('#waitNet'), s);
         if (s === 'on') {
           Net.setNick(W.nick);
+          try { Net.setAdmin(adminActive()); } catch (e) { /* ignore */ }
           Net.publishPresence(true);
           /* 방금 붙었을 때 첫 기록이 소켓 준비 전에 나가 버리지 않게 한 번 더 올린다 */
           if (ACC) publishLb(true);
@@ -8742,9 +9004,28 @@
     aiSkills: () => (T ? T.players.filter((p) => p.isBot).map((p) => ({ n: p.nick, lv: p.prof.lv, skill: p.prof.skill, band: p.prof.band, bluff: p.prof.bluff, chips: p.chips })) : []),
     startSolo, openLobby, createRoom, requestJoin,
     /* a38 — 랭킹·꾸미기·업적·친구·단계별 보스 검증 훅 */
-    openAch, openCos, openFriends, openLive, openUserStats,
+    openAch, openCos, openFriends, openLive, openUserStats, openAccountModal, openStats,
     lbRows: () => rankRows(), achList: () => achList(), prog: () => progOf(),
     equipCos, friendRequest, friendAccept, publishLb, renderRankBoard,
+    /* a40 — 관리자 모드 · 자금 공개 · 역대 최고 자금 검증 훅 */
+    admin: () => ({
+      on: adminActive(), account: !!(ACC && ACC.isAdmin), nick: W.nick,
+      codeOK: (c) => adminCodeOK(c),
+      badge: !!$('#homeAdminBadge') && !$('#homeAdminBadge').hidden,
+      of: (nick) => adminOfNick(nick),
+    }),
+    adminEnable: (code) => adminEnable(code),
+    adminDisable: () => adminDisable(true),
+    adminItems: () => ({
+      av: AVATARS.filter((a) => a.admin).map((a) => a.id),
+      fr: FRAMES.filter((f) => f.admin).map((f) => f.id),
+      ti: TITLES.filter((t) => t.admin).map((t) => t.id),
+    }),
+    cos: () => Object.assign({}, cosOf(), { info: cosInfo(Object.assign(cosOf(), { admin: adminActive() })) }),
+    myRecord: () => lbRecord(),
+    coupons: () => Object.keys(COUPONS),
+    maxTotal: () => Math.max(0, Math.round(Number(W.stats && W.stats.maxTotal) || 0)),
+    myAssets: () => myAssets(),
     bossFinish: (out) => bossDuelFinish(out),
     /* 검증용 — 방장이 보내는 상태 메시지를 그대로 먹여 참가자 화면을 재현 */
     guestState: (s, myId) => { VIEW.role = 'guest'; VIEW.myId = myId || 'g1'; applyState(s); },

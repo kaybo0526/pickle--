@@ -54,6 +54,7 @@
   /* 리더보드 — 계정별 retained 한 줄(오프라인 계정도 남는다) */
   const board = new Map();
   let accId = '';
+  let adminFlag = false;              /* 이 접속이 관리자 계정인가 — presence 로 함께 알린다 */
   let hbTimer = null;
   let watchTimer = null;
   let retryTimer = null;
@@ -112,6 +113,7 @@
       nick: msg.nick || (prev && prev.nick) || '익명',
       ts: Number(msg.ts) || Date.now(),
       online: msg.online !== false,
+      admin: !!msg.admin,
     };
     presence.set(msg.sid, next);
     if (cb.onPresence) { try { cb.onPresence(listPresence()); } catch (e) { /* ignore */ } }
@@ -123,7 +125,7 @@
     for (const p of presence.values()) {
       const live = p.online && now - p.ts < PRESENCE_TTL;
       if (!live) continue;
-      out.push({ sid: p.sid, nick: p.nick, me: p.sid === SID });
+      out.push({ sid: p.sid, nick: p.nick, me: p.sid === SID, admin: !!p.admin });
     }
     out.sort((a, b) => (a.me === b.me ? a.nick.localeCompare(b.nick, 'ko') : (a.me ? -1 : 1)));
     return out;
@@ -319,9 +321,10 @@
 
   function publishPresence(online) {
     if (!nick) return;
+    const body = { sid: SID, nick, ts: Date.now(), online: !!online, admin: !!adminFlag };
     /* 내 presence 는 브로커가 나에게 되돌려 주지 않는다 — 로컬에도 적어 둔다 */
-    knowPresence({ sid: SID, nick, ts: Date.now(), online: !!online });
-    publish(topic.presence(SID), { sid: SID, nick, ts: Date.now(), online: !!online }, { retain: true });
+    knowPresence(Object.assign({}, body));
+    publish(topic.presence(SID), body, { retain: true });
   }
 
   /** 접속 시도: 브로커를 차례로 시도. 성공하면 끝, 실패하면 백오프 후 다음 브로커 */
@@ -438,6 +441,15 @@
     get brokerUrl() { return brokerUrl(); },
     get status() { return status; },
     get connected() { return !!(client && client.connected); },
+    /** 접속자 목록·좌석·방 정보에 실을 관리자 표시 */
+    setAdmin(v) {
+      const on = !!v;
+      if (on === adminFlag) return;
+      adminFlag = on;
+      if (client && client.connected) publishPresence(true);
+      else knowPresence({ sid: SID, nick, ts: Date.now(), online: true, admin: on });
+    },
+    get isAdmin() { return adminFlag; },
     get nick() { return nick; },
     init(handlers) { cb = handlers || {}; },
     setNick(n) {
