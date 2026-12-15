@@ -12,12 +12,12 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="섯다">
 <meta name="application-name" content="섯다">
-<link rel="manifest" href="manifest.webmanifest?v=20261216a3">
-<link rel="apple-touch-icon" sizes="180x180" href="icons/icon-180.png?v=20261216a3">
-<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png?v=20261216a3">
-<link rel="icon" type="image/png" sizes="512x512" href="icons/icon-512.png?v=20261216a3">
+<link rel="manifest" href="manifest.webmanifest?v=20261216a4">
+<link rel="apple-touch-icon" sizes="180x180" href="icons/icon-180.png?v=20261216a4">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png?v=20261216a4">
+<link rel="icon" type="image/png" sizes="512x512" href="icons/icon-512.png?v=20261216a4">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2312240f'/%3E%3Ctext x='32' y='45' font-size='32' font-weight='900' text-anchor='middle' fill='%23e9c877' font-family='serif'%3E%E7%87%BB%3C/text%3E%3C/svg%3E">
-<link rel="stylesheet" href="styles.css?v=20261216a3">
+<link rel="stylesheet" href="styles.css?v=20261216a4">
 </head>
 <body>
 <!-- 서버 공지 · 점검 띠 (모든 화면 공통) -->
@@ -30,7 +30,11 @@
   <span class="sb-ico">🛠️</span>
   <span class="sb-txt" id="sysMaintText"></span>
 </div>
-<span class="verchip" id="verChip" aria-label="섯다 버전">v2.7.0</span>
+<div class="maintbar suspbar" id="sysSusp" hidden>
+  <span class="sb-ico">⛔</span>
+  <span class="sb-txt" id="sysSuspText"></span>
+</div>
+<span class="verchip" id="verChip" aria-label="섯다 버전">v2.8.0</span>
 <div id="app">
 
   <!-- ================= 계정 (로그인 · 새 계정) ================= -->
@@ -54,10 +58,6 @@
         <label class="field">
           <span>비밀번호</span>
           <input id="acctPw" type="password" maxlength="40" placeholder="비밀번호 (4자 이상)" autocomplete="current-password" aria-label="비밀번호">
-        </label>
-        <label class="field" id="acctPw2Field" hidden>
-          <span>비밀번호 확인</span>
-          <input id="acctPw2" type="password" maxlength="40" placeholder="한 번 더 입력" autocomplete="new-password" aria-label="비밀번호 확인">
         </label>
         <p class="nickerr" id="nickErr" role="alert"></p>
         <button id="nickGo" class="btn primary big" type="button">로그인</button>
@@ -112,7 +112,7 @@
         </button>
         <div class="wallet-today" id="homeToday">오늘 <b>0%</b></div>
         <div class="wallet-gemrow">
-          <button class="wallet-gem" id="btnGems" type="button" title="💎 보석 — 꾸미기 상점과 상자 뽑기에 씁니다">
+          <button class="wallet-gem" id="btnGems" type="button" title="💎 보석 — 🛒 상점과 상자 뽑기에 씁니다">
             <i>💎</i><b id="homeGemsVal">0</b><span>보석</span>
           </button>
           <button class="wallet-gacha" id="btnGacha" type="button"><i>🎁</i> 상자 뽑기</button>
@@ -142,13 +142,21 @@
           <small>1~6단계 · 입장료</small>
           <span class="mc-live" id="homeBossProg">1단계 도전 가능</span>
         </button>
-        <button class="modecard achmode" id="btnAch" type="button">
-          <span class="mc-tag blue">기록</span>
-          <span class="mc-badge" id="achBadge" hidden>0</span>
-          <span class="mc-cards acharts" aria-hidden="true"></span>
-          <b>업적</b>
-          <small>4개 챕터 <i id="homeAchPct">0%</i> · 장식 해금</small>
-        </button>
+        <div class="mc-split">
+          <button class="modecard achmode minicard" id="btnAch" type="button">
+            <span class="mc-tag blue">기록</span>
+            <span class="mc-badge" id="achBadge" hidden>0</span>
+            <span class="mc-art" aria-hidden="true">🏆</span>
+            <b>🏆 업적</b>
+            <small><i id="homeAchPct">0%</i></small>
+          </button>
+          <button class="modecard shopmode minicard" id="btnShop" type="button">
+            <span class="mc-tag gold">상점</span>
+            <span class="mc-art" aria-hidden="true">🛒</span>
+            <b>🛒 상점</b>
+            <small>사고팔기</small>
+          </button>
+        </div>
       </section>
 
       <!-- 🛠️ 관리자 콘솔 — 관리자 모드일 때 홈 메인 자체가 운영 화면이 된다 -->
@@ -157,6 +165,7 @@
           <span class="ha-tag">🛠️ 관리자 콘솔</span>
           <span class="ha-note">관리자 계정은 게임에 참가하지 않습니다 · 관전과 운영만</span>
           <button class="btn ghost xs" id="haAch" type="button">🏆 업적 보기</button>
+          <button class="btn ghost xs" id="haShop" type="button">🛒 상점</button>
           <button class="btn ghost xs" id="haLive" type="button">👥 실시간 접속자</button>
         </div>
         <div class="adm-body" id="adminBody"></div>
@@ -164,13 +173,12 @@
 
       <section class="rankboard">
         <div class="rk-head">
-          <div class="rk-tabs" id="rkTabs">
-            <button type="button" data-tab="today" class="on">오늘자 이익</button>
-            <button type="button" data-tab="all">전체 순위</button>
+          <div class="rk-title">
+            <b>🏅 전체 순위</b>
+            <span class="rk-sub" id="rkSub">집계 중…</span>
           </div>
-          <span class="rk-sub" id="rkSub">집계 중…</span>
         </div>
-        <div class="rk-cols"><span>#</span><span>계정</span><span id="rkColVal">오늘 손익</span></div>
+        <div class="rk-cols"><span>순위</span><span>계정</span><span id="rkColVal">보유 자본</span></div>
         <ul class="rk-list" id="rkList"></ul>
         <p class="rk-empty" id="rkEmpty">기록을 모으는 중…</p>
       </section>
@@ -762,15 +770,27 @@
   </div>
 </div>
 
-<!-- 내 계정 꾸미기 -->
+<!-- 내 계정 꾸미기 (보유 아이템 장착만) -->
 <div class="modal" id="modalCos" hidden>
   <div class="sheet wide cossheet" role="dialog" aria-modal="true" aria-labelledby="cosTitle">
     <div class="sheet-head">
-      <h2 id="cosTitle">내 계정 꾸미기</h2>
+      <h2 id="cosTitle">🎨 꾸미기</h2>
       <span class="st-nick" id="cosSub"></span>
       <button class="xbtn" data-close="modalCos" type="button" aria-label="닫기">✕</button>
     </div>
     <div class="sheet-body" id="cosBody"></div>
+  </div>
+</div>
+
+<!-- 🛒 상점 (사고팔기) -->
+<div class="modal" id="modalShop" hidden>
+  <div class="sheet wide cossheet" role="dialog" aria-modal="true" aria-labelledby="shopTitle">
+    <div class="sheet-head">
+      <h2 id="shopTitle">🛒 상점</h2>
+      <span class="st-nick" id="shopSub"></span>
+      <button class="xbtn" data-close="modalShop" type="button" aria-label="닫기">✕</button>
+    </div>
+    <div class="sheet-body" id="shopBody"></div>
   </div>
 </div>
 
@@ -819,11 +839,11 @@
   </div>
 </div>
 
-<script src="mqtt.min.js?v=20261216a3"></script>
-<script src="accounts.js?v=20261216a3"></script>
-<script src="cards.js?v=20261216a3"></script>
-<script src="engine.js?v=20261216a3"></script>
-<script src="net.js?v=20261216a3"></script>
-<script src="app.js?v=20261216a3"></script>
+<script src="mqtt.min.js?v=20261216a4"></script>
+<script src="accounts.js?v=20261216a4"></script>
+<script src="cards.js?v=20261216a4"></script>
+<script src="engine.js?v=20261216a4"></script>
+<script src="net.js?v=20261216a4"></script>
+<script src="app.js?v=20261216a4"></script>
 </body>
 </html>

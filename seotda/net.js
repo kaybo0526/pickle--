@@ -56,6 +56,7 @@
   let lastLb = null;                  /* 마지막으로 올린 내 순위 기록 — 하트비트마다 lastSeen 만 새로 찍어 다시 올린다 */
   let accId = '';
   let adminFlag = false;              /* 이 접속이 관리자 계정인가 — presence 로 함께 알린다 */
+  let streakN = 0;                    /* 현재 연승 — presence 로 함께 알려 좌석에 불꽃 배지로 띄운다 */
   let hbTimer = null;
   let watchTimer = null;
   let retryTimer = null;
@@ -119,6 +120,7 @@
       ts: Number(msg.ts) || Date.now(),
       online: msg.online !== false,
       admin: !!msg.admin,
+      streak: Math.max(0, Math.round(Number(msg.streak) || 0)),
     };
     presence.set(msg.sid, next);
     if (cb.onPresence) { try { cb.onPresence(listPresence()); } catch (e) { /* ignore */ } }
@@ -130,7 +132,7 @@
     for (const p of presence.values()) {
       const live = p.online && now - p.ts < PRESENCE_TTL;
       if (!live) continue;
-      out.push({ sid: p.sid, nick: p.nick, me: p.sid === SID, admin: !!p.admin, lastSeen: Number(p.ts) || 0 });
+      out.push({ sid: p.sid, nick: p.nick, me: p.sid === SID, admin: !!p.admin, streak: Math.max(0, Math.round(Number(p.streak) || 0)), lastSeen: Number(p.ts) || 0 });
     }
     out.sort((a, b) => (a.me === b.me ? a.nick.localeCompare(b.nick, 'ko') : (a.me ? -1 : 1)));
     return out;
@@ -352,7 +354,7 @@
   function publishPresence(online) {
     if (!nick) return;
     const now = Date.now();
-    const body = { sid: SID, nick, ts: now, lastSeen: now, online: !!online, admin: !!adminFlag };
+    const body = { sid: SID, nick, ts: now, lastSeen: now, online: !!online, admin: !!adminFlag, streak: streakN };
     /* 내 presence 는 브로커가 나에게 되돌려 주지 않는다 — 로컬에도 적어 둔다 */
     knowPresence(Object.assign({}, body));
     publish(topic.presence(SID), body, { retain: true });
@@ -480,6 +482,16 @@
       if (client && client.connected) publishPresence(true);
       else knowPresence({ sid: SID, nick, ts: Date.now(), online: true, admin: on });
     },
+    /** 현재 연승을 presence 에 싣는다 — 방 좌석의 불꽃 배지가 이 값을 읽는다 */
+    setStreak(n) {
+      const v = Math.max(0, Math.round(Number(n) || 0));
+      if (v === streakN) return v;
+      streakN = v;
+      if (client && client.connected) publishPresence(true);
+      else knowPresence({ sid: SID, nick, ts: Date.now(), online: true, admin: adminFlag, streak: v });
+      return v;
+    },
+    get streak() { return streakN; },
     get isAdmin() { return adminFlag; },
     get nick() { return nick; },
     init(handlers) { cb = handlers || {}; },
@@ -524,6 +536,16 @@
       }
       dropBoard(accId);
       lastLb = null;
+      return ok;
+    },
+    /** 관리자 — 남의 순위 기록(rettained)을 지운다 */
+    clearBoardOf(id) {
+      if (!id) return false;
+      let ok = false;
+      if (client && client.connected) {
+        try { client.publish(topic.lb(String(id)), '', { qos: 0, retain: true }); ok = true; } catch (e) { /* ignore */ }
+      }
+      dropBoard(String(id));
       return ok;
     },
     boardList: listBoard,
