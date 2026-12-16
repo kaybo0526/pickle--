@@ -447,6 +447,106 @@
       writeSession(null);
     }
 
+    /* ---------------- a211 — 복구 힌트 · 아이디/비밀번호 찾기 ----------------
+       답은 평문으로 두지 않고 계정 비밀번호처럼 salt + SHA-256 해시로만 저장한다.
+       그래서 '힌트 답이 맞는지'는 언제나 해시 비교로 확인한다(아이디 찾기도 같다). */
+    function normAns(raw) {
+      return String(raw == null ? '' : raw).trim().toLowerCase().replace(/\s+/g, '');
+    }
+    /** 이 계정에 등록된 복구 힌트(질문) — 없으면 null */
+    function hintQuizOf(id) {
+      const a = get(id);
+      if (!a || !a.rq) return null;
+      return { q: String(a.rq), at: Number(a.rqAt) || 0 };
+    }
+    function hasHint(id) { return !!hintQuizOf(id); }
+    /** 복구 힌트 등록 · 바꾸기 · 지우기(질문을 빈 값으로) */
+    async function setHint(id, q, answer) {
+      const d = read();
+      const a = d.accounts[id];
+      if (!a) return { err: '계정을 찾을 수 없습니다.' };
+      const qq = String(q == null ? '' : q).trim().slice(0, 40);
+      if (!qq) {
+        delete a.rq; delete a.rs; delete a.ra; delete a.rqAt;
+        write(d);
+        return { ok: true, cleared: true };
+      }
+      const ans = normAns(answer);
+      if (ans.length < 2) return { err: '힌트 답은 2자 이상으로 적어 주세요.' };
+      const salt = rid(16);
+      a.rq = qq;
+      a.rs = salt;
+      a.ra = await hashPw(ans, salt);
+      a.rqAt = Date.now();
+      write(d);
+      return { ok: true, q: qq };
+    }
+    /** 힌트 답 확인 — 맞으면 true */
+    async function checkHint(id, answer) {
+      const a = get(id);
+      if (!a || !a.rq || !a.ra || !a.rs) return false;
+      const ans = normAns(answer);
+      if (!ans.length) return false;
+      return (await hashPw(ans, a.rs)) === a.ra;
+    }
+    /** 비밀번호를 새로 정한다 — 본인 확인(힌트 답 · 저장 코드 · 기기 기록)을 마친 뒤에만 부른다 */
+    async function setPw(id, newPw) {
+      const d = read();
+      const a = d.accounts[id];
+      if (!a) return { err: '계정을 찾을 수 없습니다.' };
+      const pw = String(newPw == null ? '' : newPw);
+      if (pw.length < minPw) return { err: '비밀번호는 ' + minPw + '자 이상으로 해 주세요.' };
+      const salt = rid(16);
+      a.salt = salt;
+      a.hash = await hashPw(pw, salt);
+      delete a.alts;            /* 새 비밀번호로 바꾸면 예전 비밀번호는 더 이상 통하지 않는다 */
+      a.pwAt = Date.now();
+      write(d);
+      return { ok: true, account: a };
+    }
+    /** 지금 비밀번호를 아는 사람이 바꿔 넣기(계정 관리) */
+    async function changePw(id, oldPw, newPw) {
+      const a = get(id);
+      if (!a) return { err: '계정을 찾을 수 없습니다.' };
+      const old = String(oldPw == null ? '' : oldPw);
+      let ok = (await hashPw(old, a.salt)) === a.hash;
+      if (!ok) {
+        for (const alt of (Array.isArray(a.alts) ? a.alts : [])) {
+          if (alt && alt.s && alt.h && (await hashPw(old, alt.s)) === alt.h) { ok = true; break; }
+        }
+      }
+      if (!ok) return { err: '지금 비밀번호가 맞지 않습니다.' };
+      return setPw(id, newPw);
+    }
+    /** 이 기기에서 최근에 쓴 계정인지 — 보안 질문이 없는 계정의 재설정 안내에 쓴다 */
+    function deviceTrust(id, days) {
+      const a = get(id);
+      if (!a) return { ok: false };
+      const seen = Number(a.seen) || Number(a.created) || 0;
+      const span = (Number(days) || 90) * 86400000;
+      const cur = readSession() === id;
+      return { ok: !!seen && (cur || Date.now() - seen <= span), seen, current: cur };
+    }
+    /** 아이디 찾기 — 닉네임 조각 · 복구 키워드(힌트 답)로 이 기기의 계정을 찾는다 */
+    async function search(query) {
+      const q = normNick(query && query.nick).toLowerCase();
+      const key = String((query && query.key) == null ? '' : query.key).trim();
+      const d = read();
+      const cur = readSession();
+      const out = [];
+      for (const a of Object.values(d.accounts)) {
+        if (!a || typeof a.id !== 'string') continue;
+        if (q && String(a.nick || '').toLowerCase().indexOf(q) < 0) continue;
+        if (key && !(await checkHint(a.id, key))) continue;
+        out.push({
+          id: a.id, nick: a.nick, seen: Number(a.seen) || 0, created: Number(a.created) || 0,
+          hasHint: !!a.rq, hint: a.rq ? String(a.rq) : '', current: a.id === cur,
+        });
+      }
+      out.sort((x, y) => (y.seen || 0) - (x.seen || 0));
+      return out;
+    }
+
     /** 관리자 모드 — 계정에 남겨 새로고침·재로그인에도 유지된다 */
     function setAdmin(id, on) {
       const d = read();
@@ -498,7 +598,13 @@
       return { ok: true, account: acc, created: true };
     }
 
-    return { list, get, current, findNick, create, login, logout, rename, adopt, validateNick, hashPw, touch, setAdmin, isAdminOf, keys: { accountsKey, sessionKey } };
+    return {
+      list, get, current, findNick, create, login, logout, rename, adopt, validateNick, hashPw, touch,
+      setAdmin, isAdminOf,
+      /* a211 — 복구 힌트 · 아이디/비밀번호 찾기 */
+      hintQuizOf, hasHint, setHint, checkHint, setPw, changePw, deviceTrust, search, normAns,
+      keys: { accountsKey, sessionKey },
+    };
   }
 
   /** 섯다·미니게임이 함께 쓰는 계정 저장소 — 처음 열 때 예전 계정을 합쳐 둔다 */

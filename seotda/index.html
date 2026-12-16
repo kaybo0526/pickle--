@@ -12,12 +12,12 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="섯다">
 <meta name="application-name" content="섯다">
-<link rel="manifest" href="manifest.webmanifest?v=20261216a7">
-<link rel="apple-touch-icon" sizes="180x180" href="icons/icon-180.png?v=20261216a7">
-<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png?v=20261216a7">
-<link rel="icon" type="image/png" sizes="512x512" href="icons/icon-512.png?v=20261216a7">
+<link rel="manifest" href="manifest.webmanifest?v=20261216b1">
+<link rel="apple-touch-icon" sizes="180x180" href="icons/icon-180.png?v=20261216b1">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png?v=20261216b1">
+<link rel="icon" type="image/png" sizes="512x512" href="icons/icon-512.png?v=20261216b1">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2312240f'/%3E%3Ctext x='32' y='45' font-size='32' font-weight='900' text-anchor='middle' fill='%23e9c877' font-family='serif'%3E%E7%87%BB%3C/text%3E%3C/svg%3E">
-<link rel="stylesheet" href="styles.css?v=20261216a7">
+<link rel="stylesheet" href="styles.css?v=20261216b1">
 </head>
 <body>
 <!-- 서버 공지 · 점검 띠 (모든 화면 공통) -->
@@ -34,7 +34,7 @@
   <span class="sb-ico">⛔</span>
   <span class="sb-txt" id="sysSuspText"></span>
 </div>
-<span class="verchip" id="verChip" aria-label="섯다 버전">v2.10.0</span>
+<span class="verchip" id="verChip" aria-label="섯다 버전">v2.11.0</span>
 <div id="app">
 
   <!-- ================= 계정 (로그인 · 새 계정) ================= -->
@@ -60,6 +60,27 @@
           <input id="acctPw" type="password" maxlength="40" placeholder="비밀번호 (4자 이상)" autocomplete="current-password" aria-label="비밀번호">
         </label>
         <p class="nickerr" id="nickErr" role="alert"></p>
+
+        <!-- a211 — 계정 만들 때 복구 힌트(선택) -->
+        <div class="acct-rec" id="acctRec" hidden>
+          <label class="field">
+            <span>복구 힌트 <i>(선택)</i></span>
+            <select id="recQ" aria-label="복구 힌트 질문">
+              <option value="">정하지 않음 (나중에 정할 수 있어요)</option>
+              <option value="전화번호 뒷자리 4자리">전화번호 뒷자리 4자리</option>
+              <option value="내가 태어난 동네">내가 태어난 동네</option>
+              <option value="첫 반려동물 이름">첫 반려동물 이름</option>
+              <option value="가장 좋아하는 영화">가장 좋아하는 영화</option>
+              <option value="나만 아는 별명 · 힌트">나만 아는 별명 · 힌트</option>
+            </select>
+          </label>
+          <label class="field" id="recARow" hidden>
+            <span id="recALab">힌트 답</span>
+            <input id="recA" type="text" maxlength="40" placeholder="나만 아는 답" autocomplete="off" aria-label="복구 힌트 답">
+          </label>
+          <p class="acct-note mini">비밀번호를 잊어도 이 힌트로 아이디를 찾고 비밀번호를 다시 정할 수 있습니다. (답은 해시로만 저장됩니다)</p>
+        </div>
+
         <button id="nickGo" class="btn primary big" type="button">로그인</button>
 
         <div class="acct-others" id="acctOthers" hidden>
@@ -74,6 +95,7 @@
         계정은 <b>이 브라우저에만</b> 저장되고, 비밀번호는 <b>SHA-256 해시</b>로만 남습니다.<br>
         다른 기기로 옮기려면 로그인 뒤 <b>저장 코드</b>를 쓰세요.</p>
       <div class="acct-links">
+        <button class="linkbtn find" id="acctFind" type="button">🔍 계정 / 비밀번호 찾기</button>
         <button class="linkbtn" id="acctRestore" type="button">저장 코드로 계정 복원</button>
         <a class="linkbtn" href="../minigame/">서바이벌 바로가기 ›</a>
       </div>
@@ -457,7 +479,7 @@
     <button class="emotefab" id="gEmote" type="button" aria-label="이모티콘" title="이모티콘">😀</button>
 
     <div class="actionbar" id="actionBar">
-      <div class="turnmeter" id="turnMeter" hidden><i id="turnFill"></i><b id="turnNum">10</b></div>
+      <div class="turnmeter" id="turnMeter" hidden><span class="tm-track"><i id="turnFill"></i></span><b id="turnNum">10</b></div>
       <div class="acts" id="acts"></div>
       <div class="acthint" id="actHint"></div>
     </div>
@@ -698,6 +720,23 @@
   </div>
 </div>
 
+<!-- a211 — 계정 / 비밀번호 찾기 -->
+<div class="modal" id="modalFind" hidden>
+  <div class="sheet findsheet" role="dialog" aria-modal="true" aria-labelledby="findTitle">
+    <div class="sheet-head">
+      <h2 id="findTitle">🔍 계정 / 비밀번호 찾기</h2>
+      <button class="xbtn" data-close="modalFind" type="button" aria-label="닫기">✕</button>
+    </div>
+    <div class="sheet-body">
+      <div class="acct-tabs findtabs" id="findTabs">
+        <button type="button" data-find="id" class="on">아이디 찾기</button>
+        <button type="button" data-find="pw">비밀번호 재설정</button>
+      </div>
+      <div class="findbody" id="findBody"></div>
+    </div>
+  </div>
+</div>
+
 <!-- 내 정보 저장 코드 -->
 <div class="modal" id="modalSave" hidden>
   <div class="sheet saveheet" role="dialog" aria-modal="true" aria-labelledby="saveTitle">
@@ -876,11 +915,11 @@
   </div>
 </div>
 
-<script src="mqtt.min.js?v=20261216a7"></script>
-<script src="accounts.js?v=20261216a7"></script>
-<script src="cards.js?v=20261216a7"></script>
-<script src="engine.js?v=20261216a7"></script>
-<script src="net.js?v=20261216a7"></script>
-<script src="app.js?v=20261216a7"></script>
+<script src="mqtt.min.js?v=20261216b1"></script>
+<script src="accounts.js?v=20261216b1"></script>
+<script src="cards.js?v=20261216b1"></script>
+<script src="engine.js?v=20261216b1"></script>
+<script src="net.js?v=20261216b1"></script>
+<script src="app.js?v=20261216b1"></script>
 </body>
 </html>

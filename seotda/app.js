@@ -51,6 +51,9 @@
     suspLocal: null,
     /* a210 — 🎁 상자 무료 뽑기권(상자 id → 장수) · 🎉 이벤트 진행도 · 도전 횟수(하루) · 받은 전체 뿌리기 · 시크릿 감사 이벤트 수령 */
     tickets: {}, evProg: {}, evTries: {}, claimedBroadcasts: [], secretBoxFreeUsed: false };
+  /* a211 — 최근 10경기 기록 상수 (W 초기화보다 먼저 있어야 한다) */
+  const RECENT_MAX = 10;
+  const RECENT_KIND = ['win', 'lose', 'die', 'draw'];
   let W = loadWallet();
   /* 전적의 기준은 stats — 예전 승·패 카운터는 통계와 같은 숫자로 맞춰 둔다 */
   function applyWalletState() {
@@ -339,6 +342,42 @@
     return out;
   }
 
+  /* ---------------------------------------------------------
+     a211 — 최근 10경기 기록 (공개 정보)
+     결과(승리 / 패배 / 다이 / 무승부) · 내 패(족보·카드) · 손익 쩐을 남긴다.
+     순위표·친구 프로필(lbRecord)과 저장 코드에도 함께 실린다.
+     --------------------------------------------------------- */
+  function normRecentOne(x) {
+    if (!x || typeof x !== 'object') return null;
+    const r = RECENT_KIND.indexOf(x.r) >= 0 ? x.r : 'lose';
+    const hand = String(x.hand != null ? x.hand : (x.h || '')).slice(0, 12);
+    const src = Array.isArray(x.cards) ? x.cards : (Array.isArray(x.c) ? x.c : []);
+    const cards = src.filter((c) => typeof c === 'string' && c).slice(0, 2).map((c) => c.slice(0, 4));
+    const d = Math.max(-1e15, Math.min(1e15, Math.round(Number(x.d) || 0)));
+    const at = Math.max(0, Math.round(Number(x.at) || 0));
+    const pot = Math.max(0, Math.round(Number(x.pot) || 0));
+    return { r, hand, cards, d, at, pot };
+  }
+  function recentHands() {
+    if (!Array.isArray(W.recentHands)) W.recentHands = [];
+    return W.recentHands;
+  }
+  function addRecentHand(e) {
+    const one = normRecentOne(Object.assign({ at: Date.now() }, e || {}));
+    if (!one) return null;
+    const list = recentHands().map(normRecentOne).filter(Boolean);
+    list.unshift(one);
+    W.recentHands = list.slice(0, RECENT_MAX);
+    return one;
+  }
+  /** 남에게 보이는 최근 기록 — 필요한 것만(공개 정보) */
+  function recentPub(src) {
+    const list = Array.isArray(src) ? src : recentHands();
+    return list.map(normRecentOne).filter(Boolean)
+      .map((x) => ({ r: x.r, h: x.hand, c: x.cards, d: x.d, at: x.at }))
+      .slice(0, RECENT_MAX);
+  }
+
   function loadWallet() {
     let s = null;
     try { s = JSON.parse(localStorage.getItem(WKEY) || 'null'); } catch (e) { s = null; }
@@ -396,6 +435,8 @@
       evTries: normEvTries(s.evTries),
       claimedBroadcasts: Array.isArray(s.claimedBroadcasts) ? s.claimedBroadcasts.filter((x) => typeof x === 'string' && x.length <= 40).slice(-60) : [],
       secretBoxFreeUsed: !!s.secretBoxFreeUsed,
+      /* a211 — 최근 10경기 기록 */
+      recentHands: Array.isArray(s.recentHands) ? s.recentHands.map(normRecentOne).filter(Boolean).slice(0, RECENT_MAX) : [],
     };
   }
   function saveWallet() {
@@ -2744,6 +2785,16 @@
       ? '닉네임과 비밀번호만 정하면 바로 시작합니다.'
       : '계정으로 로그인하면 쩐·통장·전적이 계정에 쌓입니다.';
     $('#acctPw').setAttribute('autocomplete', acctTab === 'create' ? 'new-password' : 'current-password');
+    /* a211 — 복구 힌트 입력칸은 계정 만들기에서만 */
+    const rec = $('#acctRec');
+    if (rec) rec.hidden = acctTab !== 'create';
+    if (acctTab !== 'create') {
+      const q = $('#recQ');
+      if (q) q.value = '';
+      const a = $('#recA');
+      if (a) a.value = '';
+      syncRecRow();
+    }
     const others = $('#acctOthers');
     const box = $('#acctList');
     if (list.length) {
@@ -2782,8 +2833,20 @@
     if (btn) btn.disabled = true;
     try {
       if (acctTab === 'create') {
+        /* a211 — 복구 힌트(선택). 정했으면 답도 함께 적어야 한다 */
+        const qEl = $('#recQ');
+        const aEl = $('#recA');
+        const rq = qEl ? String(qEl.value || '').trim() : '';
+        const ra = aEl ? String(aEl.value || '').trim() : '';
+        if (rq && ra.replace(/\s+/g, '').length < 2) {
+          setNickErr('복구 힌트의 답을 2자 이상 적어 주세요.');
+          return;
+        }
         const r = await Store.create(nick, pw);
         if (r.err) { setNickErr(r.err); return; }
+        if (rq) {
+          try { await Store.setHint(r.account.id, rq, ra); } catch (e) { /* 힌트는 실패해도 가입은 진행 */ }
+        }
         const migrated = migrateLegacyTo(r.account);
         try { sessionStorage.setItem('seotda.justCreated', migrated ? 'migrated' : 'created'); } catch (e) { /* ignore */ }
         location.reload();
@@ -2799,11 +2862,311 @@
     }
   }
 
+  /* =========================================================
+     a211 — 계정(아이디) 찾기 · 비밀번호 재설정
+     · 아이디 찾기: 이 기기에 저장된 계정(pickle.accounts.v1)을 닉네임 조각·복구 키워드로 찾고,
+       저장 코드(SD1-...)를 넣으면 그 코드의 닉네임·아이디를 바로 확인해 준다.
+     · 비밀번호 재설정: 보안 질문(복구 힌트) 답 → 저장 코드 → 이 기기 최근 로그인 기록 순으로
+       본인 확인을 마치고 새 비밀번호(1칸)를 정하면 바로 로그인할 수 있다.
+     ========================================================= */
+  let findTab = 'id';
+  const FIND = { step: 'nick', nick: '', accId: '', code: null, how: '' };
+
+  function syncRecRow() {
+    const q = $('#recQ');
+    const row = $('#recARow');
+    const lab = $('#recALab');
+    if (!q || !row) return;
+    const v = String(q.value || '');
+    row.hidden = !v;
+    if (lab) lab.textContent = v === '전화번호 뒷자리 4자리' ? '전화번호 뒷자리' : '힌트 답';
+  }
+
+  function openFind(tab) {
+    findTab = tab === 'pw' ? 'pw' : 'id';
+    FIND.step = 'nick';
+    FIND.nick = '';
+    FIND.accId = '';
+    FIND.code = null;
+    FIND.how = '';
+    renderFind();
+    openModal('modalFind');
+  }
+
+  function findMsg(text, kind) {
+    const el = $('#findMsg');
+    if (!el) return;
+    el.textContent = text || '';
+    el.className = 'cp-msg' + (kind === 'ok' ? ' ok' : kind === 'bad' ? ' bad' : '');
+  }
+
+  function renderFind() {
+    const tabs = $('#findTabs');
+    if (tabs) $$('#findTabs button').forEach((b) => b.classList.toggle('on', b.dataset.find === findTab));
+    const body = $('#findBody');
+    if (!body) return;
+    /* 단계가 바뀌면 스크롤을 맨 위로 — 탭·입력칸이 잘려 보이지 않게 */
+    const scroller = body.closest ? body.closest('.sheet-body') : null;
+    if (scroller) scroller.scrollTop = 0;
+    const qs = [
+      '정하지 않음', '전화번호 뒷자리 4자리', '내가 태어난 동네', '첫 반려동물 이름', '가장 좋아하는 영화', '나만 아는 별명 · 힌트',
+    ];
+    if (findTab === 'id') {
+      body.innerHTML = `
+        <p class="find-lede">이 기기에 저장된 계정에서 찾습니다. 기억나는 닉네임 조각과<br>복구 키워드(가입할 때 정한 힌트 답이나 전화번호 뒷자리) 중 <b>하나는 꼭</b> 넣어 주세요.</p>
+        <p class="cp-msg" id="findMsg" role="status"></p>
+        <label class="field"><span>닉네임 조각 <i>(선택)</i></span>
+          <input id="findNickQ" type="text" maxlength="10" placeholder="예: 보준" autocomplete="off">
+        </label>
+        <label class="field"><span>복구 키워드 <i>(선택)</i></span>
+          <input id="findKeyQ" type="text" maxlength="40" placeholder="힌트 답 · 전화번호 뒷자리" autocomplete="off">
+        </label>
+        <div class="rowbtns"><button class="btn primary" id="findGoId" type="button">내 계정 찾기</button></div>
+        <div class="find-out" id="findOut" hidden></div>
+        <div class="save-hr"></div>
+        <p class="find-lede"><b>저장 코드(SD1-...)</b>가 있으면 그것만으로 닉네임·아이디를 바로 확인할 수 있습니다.</p>
+        <label class="field"><span>저장 코드</span>
+          <textarea id="findCodeIn" rows="2" placeholder="SD1-..." spellcheck="false"></textarea>
+        </label>
+        <div class="rowbtns"><button class="btn ghost" id="findCodeGo" type="button">코드로 확인</button></div>
+        <div class="find-out" id="findCodeOut" hidden></div>
+      `;
+      const go = $('#findGoId');
+      if (go) go.onclick = findByIds;
+      const cg = $('#findCodeGo');
+      if (cg) cg.onclick = findFromCode;
+      ['#findNickQ', '#findKeyQ'].forEach((id) => {
+        const el = $(id);
+        if (el) el.addEventListener('keydown', (e) => { if (e.key === 'Enter') findByIds(); });
+      });
+      return;
+    }
+    /* ---- 비밀번호 재설정 ---- */
+    if (FIND.step === 'nick') {
+      body.innerHTML = `
+        <p class="find-lede">아이디(닉네임)를 넣으면 본인 확인 방법을 알려 드립니다.</p>
+        <label class="field"><span>아이디(닉네임)</span>
+          <input id="findPwNick" type="text" maxlength="10" placeholder="닉네임" autocomplete="username">
+        </label>
+        <p class="cp-msg" id="findMsg" role="status"></p>
+        <div class="rowbtns"><button class="btn primary" id="findPwGo" type="button">다음</button></div>
+        <p class="find-note">아이디가 기억나지 않으면 위 「아이디 찾기」에서 먼저 찾아 주세요.</p>`;
+      const inp = $('#findPwNick');
+      if (inp && FIND.nick) inp.value = FIND.nick;
+      const go = $('#findPwGo');
+      if (go) go.onclick = findPwStart;
+      if (inp) inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') findPwStart(); });
+      return;
+    }
+    if (FIND.step === 'question' || FIND.step === 'code' || FIND.step === 'device') {
+      const acc = Store.get(FIND.accId) || {};
+      const head = `<div class="find-who"><b>${escapeHTML(acc.nick || FIND.nick)}</b><span>${FIND.step === 'question' ? '보안 질문으로 확인' : FIND.step === 'code' ? '저장 코드로 확인' : '이 기기 기록으로 확인'}</span></div>`;
+      let inner = '';
+      if (FIND.step === 'question') {
+        inner = `
+          <label class="field"><span>${escapeHTML(acc.rq || '보안 질문')}</span>
+            <input id="findAns" type="text" maxlength="40" placeholder="답" autocomplete="off">
+          </label>
+          <p class="cp-msg" id="findMsg" role="status"></p>
+          <div class="rowbtns"><button class="btn primary" id="findAnsGo" type="button">확인</button></div>`;
+      } else if (FIND.step === 'code') {
+        inner = `
+          <p class="find-lede">로그인했을 때 보관한 <b>저장 코드(SD1-...)</b>를 붙여넣으면 본인 확인이 됩니다.</p>
+          <label class="field"><span>저장 코드</span>
+            <textarea id="findCodePw" rows="2" placeholder="SD1-..." spellcheck="false"></textarea>
+          </label>
+          <p class="cp-msg" id="findMsg" role="status"></p>
+          <div class="rowbtns"><button class="btn primary" id="findCodePwGo" type="button">확인</button></div>`;
+      } else {
+        inner = `
+          <p class="find-lede">이 기기에서 <b>최근에 로그인한 기록</b>이 있는 계정입니다. 아래를 눌러 확인하면 새 비밀번호를 정할 수 있습니다.</p>
+          <p class="find-note">최근 로그인 ${escapeHTML(fmtAtShort(Number(acc.seen) || 0))} · 이 기기에 저장됨</p>
+          <p class="cp-msg" id="findMsg" role="status"></p>
+          <div class="rowbtns"><button class="btn primary" id="findDeviceGo" type="button">이 기기 계정으로 확인</button></div>`;
+      }
+      const alts = [];
+      if (FIND.step !== 'question' && acc.rq) alts.push('<button class="btn ghost" data-alt="question" type="button">보안 질문으로 확인</button>');
+      if (FIND.step !== 'code') alts.push('<button class="btn ghost" data-alt="code" type="button">저장 코드로 확인</button>');
+      if (FIND.step !== 'device' && Store.deviceTrust(FIND.accId).ok) alts.push('<button class="btn ghost" data-alt="device" type="button">이 기기 기록으로 확인</button>');
+      body.innerHTML = head + inner + (alts.length ? `<div class="find-alts">${alts.join('')}</div>` : '')
+        + '<div class="rowbtns"><button class="btn ghost" id="findBack" type="button">← 아이디 다시 넣기</button></div>';
+      const back = $('#findBack');
+      if (back) back.onclick = () => { FIND.step = 'nick'; renderFind(); };
+      [...body.querySelectorAll('[data-alt]')].forEach((b) => {
+        b.onclick = () => { FIND.step = b.dataset.alt === 'question' ? 'question' : b.dataset.alt === 'code' ? 'code' : 'device'; renderFind(); };
+      });
+      const g1 = $('#findAnsGo');
+      if (g1) g1.onclick = () => findCheckAnswer($('#findAns') ? $('#findAns').value : '');
+      const ai = $('#findAns');
+      if (ai) ai.addEventListener('keydown', (e) => { if (e.key === 'Enter') findCheckAnswer(ai.value); });
+      const g2 = $('#findCodePwGo');
+      if (g2) g2.onclick = () => findCheckCode($('#findCodePw') ? $('#findCodePw').value : '');
+      const g3 = $('#findDeviceGo');
+      if (g3) g3.onclick = () => { FIND.how = 'device'; goFindNewPw(); };
+      if (FIND.step === 'question' && $('#findAns')) $('#findAns').focus();
+      return;
+    }
+    /* 새 비밀번호 */
+    const acc = Store.get(FIND.accId) || {};
+    const canHint = !acc.rq;
+    body.innerHTML = `
+      <div class="find-who"><b>${escapeHTML(acc.nick || FIND.nick)}</b><span>확인 완료 · 새 비밀번호 정하기</span></div>
+      <label class="field"><span>새 비밀번호</span>
+        <input id="findNewPw" type="password" maxlength="40" placeholder="비밀번호 (4자 이상)" autocomplete="new-password">
+      </label>
+      <label class="field"><span>새 비밀번호 한 번 더</span>
+        <input id="findNewPw2" type="password" maxlength="40" placeholder="같은 비밀번호" autocomplete="new-password">
+      </label>
+      ${canHint ? `
+      <div class="acct-rec">
+        <label class="field"><span>복구 힌트도 함께 등록 <i>(선택)</i></span>
+          <select id="findRecQ" aria-label="복구 힌트 질문">
+            ${qs.map((q, i) => `<option value="${i === 0 ? '' : escapeHTML(q)}">${escapeHTML(q)}</option>`).join('')}
+          </select>
+        </label>
+        <label class="field" id="findRecARow" hidden><span>힌트 답</span>
+          <input id="findRecA" type="text" maxlength="40" placeholder="나만 아는 답" autocomplete="off">
+        </label>
+      </div>` : ''}
+      <p class="cp-msg" id="findMsg" role="status"></p>
+      <div class="rowbtns"><button class="btn primary" id="findNewGo" type="button">새 비밀번호로 저장하고 로그인</button></div>
+      <p class="find-note">새 비밀번호로 바꾸면 예전 비밀번호는 더 이상 통하지 않습니다.</p>`;
+    const q2 = $('#findRecQ');
+    if (q2) q2.onchange = () => { const r = $('#findRecARow'); if (r) r.hidden = !q2.value; };
+    const g = $('#findNewGo');
+    if (g) g.onclick = goFindSavePw;
+    const p1 = $('#findNewPw');
+    if (p1) p1.addEventListener('keydown', (e) => { if (e.key === 'Enter') goFindSavePw(); });
+    const p2 = $('#findNewPw2');
+    if (p2) p2.addEventListener('keydown', (e) => { if (e.key === 'Enter') goFindSavePw(); });
+    if (p1) p1.focus();
+  }
+
+  async function findByIds() {
+    const nick = $('#findNickQ') ? $('#findNickQ').value.trim() : '';
+    const key = $('#findKeyQ') ? $('#findKeyQ').value.trim() : '';
+    if (!nick && !key) { findMsg('닉네임 조각이나 복구 키워드 중 하나는 넣어 주세요.', 'bad'); return; }
+    const rows = await Store.search({ nick, key });
+    const out = $('#findOut');
+    if (!out) return;
+    if (!rows.length) {
+      out.hidden = false;
+      out.innerHTML = '<p class="find-empty">맞는 계정을 찾지 못했습니다. 키워드가 다르면 저장 코드(SD1-...)로도 찾을 수 있습니다.</p>';
+      findMsg('', '');
+      return;
+    }
+    out.hidden = false;
+    out.innerHTML = `<div class="ao-head">찾은 계정 ${rows.length}개</div>` + rows.map((r) => `
+      <div class="find-row">
+        <b>${escapeHTML(r.nick)}</b>
+        <span class="fr-meta">${r.current ? '사용 중 · ' : ''}${r.hasHint ? '힌트 ' + escapeHTML(r.hint) : '힌트 없음'}${r.seen ? ' · 최근 ' + escapeHTML(fmtAtShort(r.seen)) : ''}</span>
+        <button class="fr-btn" type="button" data-nick="${escapeHTML(r.nick)}">비밀번호 재설정</button>
+      </div>`).join('');
+    [...out.querySelectorAll('[data-nick]')].forEach((b) => {
+      b.onclick = () => {
+        findTab = 'pw';
+        FIND.step = 'nick';
+        FIND.nick = b.dataset.nick;
+        renderFind();
+        const i = $('#findPwNick');
+        if (i) { i.value = b.dataset.nick; findPwStart(); }
+      };
+    });
+    findMsg('아이디를 찾았습니다. 「비밀번호 재설정」으로 바로 이어 갈 수 있습니다.', 'ok');
+  }
+
+  function findFromCode() {
+    const raw = $('#findCodeIn') ? $('#findCodeIn').value : '';
+    const r = unpackSave(raw);
+    const out = $('#findCodeOut');
+    if (r.err) { findMsg(r.err, 'bad'); return; }
+    const d = r.data;
+    const acc = Store.findNick(d.nick);
+    FIND.code = d;
+    if (out) {
+      out.hidden = false;
+      out.innerHTML = `
+        <div class="ao-head">저장 코드로 확인한 계정</div>
+        <div class="find-row"><b>${escapeHTML(d.nick)}</b>
+          <span class="fr-meta">${acc ? '이 기기에 이미 있음' : '이 기기에 없음 — 복원할 수 있습니다'} · 쩐 ${fmt(d.chips)}</span>
+          <button class="fr-btn" id="findAdopt" type="button">${acc ? '이 계정으로 가기' : '이 기기에 복원'}</button>
+        </div>`;
+      const ad = $('#findAdopt');
+      if (ad) ad.onclick = () => {
+        const res = Store.adopt({ n: d.nick, s: d.salt, h: d.hash, c: Date.now() });
+        if (res.err) { findMsg(res.err, 'bad'); return; }
+        findMsg('계정을 확인했습니다 — 새로고침하면 로그인됩니다.', 'ok');
+        setTimeout(() => location.reload(), 500);
+      };
+    }
+    findMsg('코드가 맞습니다. 닉네임(아이디)은 「' + d.nick + '」입니다.', 'ok');
+  }
+
+  function findPwStart() {
+    const nick = $('#findPwNick') ? $('#findPwNick').value.trim() : '';
+    if (!nick) { findMsg('아이디(닉네임)를 넣어 주세요.', 'bad'); return; }
+    const acc = Store.findNick(nick);
+    if (!acc) { findMsg('그 닉네임의 계정이 이 기기에 없습니다. 「아이디 찾기」에서 먼저 찾아 주세요.', 'bad'); return; }
+    FIND.nick = acc.nick;
+    FIND.accId = acc.id;
+    FIND.step = acc.rq ? 'question' : (Store.deviceTrust(acc.id).ok ? 'device' : 'code');
+    renderFind();
+  }
+
+  async function findCheckAnswer(ans) {
+    if (!String(ans || '').trim()) { findMsg('힌트 답을 넣어 주세요.', 'bad'); return; }
+    const ok = await Store.checkHint(FIND.accId, ans);
+    if (!ok) { findMsg('힌트 답이 맞지 않습니다.', 'bad'); return; }
+    FIND.how = 'question';
+    goFindNewPw();
+  }
+
+  function findCheckCode(raw) {
+    const r = unpackSave(raw);
+    if (r.err) { findMsg(r.err, 'bad'); return; }
+    const acc = Store.get(FIND.accId);
+    if (!acc) { findMsg('계정을 찾을 수 없습니다.', 'bad'); return; }
+    if (r.data.nick !== acc.nick) { findMsg('이 계정의 저장 코드가 아닙니다.', 'bad'); return; }
+    const mine = (r.data.salt && r.data.hash && r.data.salt === acc.salt && r.data.hash === acc.hash);
+    const alt = (Array.isArray(acc.alts) ? acc.alts : []).some((x) => x && x.s === r.data.salt && x.h === r.data.hash);
+    if (!mine && !alt) { findMsg('저장 코드가 지금 비밀번호와 맞지 않습니다. 최신 저장 코드를 넣어 주세요.', 'bad'); return; }
+    FIND.how = 'code';
+    goFindNewPw();
+  }
+
+  function goFindNewPw() {
+    FIND.step = 'new';
+    renderFind();
+  }
+
+  async function goFindSavePw() {
+    const p1 = $('#findNewPw');
+    const p2 = $('#findNewPw2');
+    const pw = p1 ? p1.value : '';
+    const pw2 = p2 ? p2.value : '';
+    if (pw.length < 4) { findMsg('비밀번호는 4자 이상으로 해 주세요.', 'bad'); return; }
+    if (pw !== pw2) { findMsg('두 비밀번호가 서로 다릅니다.', 'bad'); return; }
+    const r = await Store.setPw(FIND.accId, pw);
+    if (r.err) { findMsg(r.err, 'bad'); return; }
+    const q = $('#findRecQ');
+    const a = $('#findRecA');
+    if (q && q.value && a && a.value.trim().length >= 2) {
+      try { await Store.setHint(FIND.accId, q.value, a.value); } catch (e) { /* ignore */ }
+    }
+    const lg = await Store.login(FIND.nick, pw);
+    if (lg.err) { findMsg('비밀번호는 바뀌었습니다. 로그인 화면에서 새 비밀번호로 로그인해 주세요.', 'ok'); return; }
+    findMsg('새 비밀번호로 바뀌었습니다 — 로그인합니다.', 'ok');
+    try { sessionStorage.removeItem('seotda.acctTab'); } catch (e) { /* ignore */ }
+    setTimeout(() => location.reload(), 450);
+  }
+
   function openAccountModal() {
     if (!ACC) { goNick(); return; }
     const list = Store.list();
     const body = $('#accountBody');
     const st = statsOf();
+    const hint = Store.hintQuizOf(ACC.id);
+    const curQ = hint ? String(hint.q) : '';
     body.innerHTML = `
       <div class="acc-me">
         <span class="am-av">👤</span>
@@ -2823,6 +3186,28 @@
           ${a.current ? '<span class="acc-cur">사용 중</span>' : `<button type="button" data-switch="${escapeHTML(a.id)}">전환</button>`}
           <span class="dim">${fmtAtShort(a.seen)}</span>
         </div>`).join('')}
+      </div>
+      <div class="acc-sec">
+        <div class="as-head">🔑 비밀번호 · 복구 힌트</div>
+        <label class="field"><span>지금 비밀번호</span>
+          <input id="accOldPw" type="password" maxlength="40" placeholder="지금 비밀번호" autocomplete="current-password">
+        </label>
+        <label class="field"><span>새 비밀번호</span>
+          <input id="accNewPw" type="password" maxlength="40" placeholder="새 비밀번호 (4자 이상)" autocomplete="new-password">
+        </label>
+        <div class="rowbtns"><button class="btn ghost" id="accPwGo" type="button">비밀번호 바꾸기</button></div>
+        <label class="field"><span>복구 힌트 <i>${curQ ? '(등록됨)' : '(선택)'}</i></span>
+          <select id="accRecQ" aria-label="복구 힌트 질문">
+            ${['', '전화번호 뒷자리 4자리', '내가 태어난 동네', '첫 반려동물 이름', '가장 좋아하는 영화', '나만 아는 별명 · 힌트']
+              .map((q) => `<option value="${escapeHTML(q)}"${q === curQ ? ' selected' : ''}>${escapeHTML(q || '정하지 않음')}</option>`).join('')}
+            ${curQ && ['', '전화번호 뒷자리 4자리', '내가 태어난 동네', '첫 반려동물 이름', '가장 좋아하는 영화', '나만 아는 별명 · 힌트'].indexOf(curQ) < 0 ? `<option value="${escapeHTML(curQ)}" selected>${escapeHTML(curQ)}</option>` : ''}
+          </select>
+        </label>
+        <label class="field" id="accRecARow"${curQ ? '' : ' hidden'}><span>힌트 답</span>
+          <input id="accRecA" type="text" maxlength="40" placeholder="나만 아는 답 (바꿀 때만)" autocomplete="off">
+        </label>
+        <div class="rowbtns"><button class="btn ghost" id="accRecGo" type="button">복구 힌트 저장</button></div>
+        <p class="cp-msg" id="accPwMsg" role="status"></p>
       </div>
       <div class="acc-actions">
         <button class="btn ghost" id="accSave" type="button">저장 코드 내보내기 / 불러오기</button>
@@ -2889,6 +3274,40 @@
       openAccountModal();
     };
     if (admIn) admIn.addEventListener('keydown', (e) => { if (e.key === 'Enter' && admGo) admGo.click(); });
+    /* a211 — 비밀번호 바꾸기 · 복구 힌트 저장 */
+    const pwMsg = $('#accPwMsg');
+    const say = (text, bad) => {
+      if (!pwMsg) return;
+      pwMsg.textContent = text || '';
+      pwMsg.className = 'cp-msg' + (bad ? ' bad' : ' ok');
+    };
+    const pwGo = $('#accPwGo');
+    if (pwGo) pwGo.onclick = async () => {
+      const oldPw = $('#accOldPw') ? $('#accOldPw').value : '';
+      const newPw = $('#accNewPw') ? $('#accNewPw').value : '';
+      if (!oldPw) { say('지금 비밀번호를 넣어 주세요.', true); return; }
+      if (newPw.length < 4) { say('새 비밀번호는 4자 이상으로 해 주세요.', true); return; }
+      const r = await Store.changePw(ACC.id, oldPw, newPw);
+      if (r.err) { say(r.err, true); return; }
+      const o = $('#accOldPw');
+      const n = $('#accNewPw');
+      if (o) o.value = '';
+      if (n) n.value = '';
+      say('비밀번호를 바꿨습니다. 다음 로그인부터 새 비밀번호를 쓰세요.');
+    };
+    const recSel2 = $('#accRecQ');
+    const recRow2 = $('#accRecARow');
+    if (recSel2) recSel2.onchange = () => { if (recRow2) recRow2.hidden = !recSel2.value; };
+    const recGo = $('#accRecGo');
+    if (recGo) recGo.onclick = async () => {
+      const q = recSel2 ? recSel2.value : '';
+      const a = $('#accRecA') ? $('#accRecA').value : '';
+      const r = await Store.setHint(ACC.id, q, a);
+      if (r.err) { say(r.err, true); return; }
+      const ia = $('#accRecA');
+      if (ia) ia.value = '';
+      say(r.cleared ? '복구 힌트를 지웠습니다.' : '복구 힌트를 저장했습니다 — 비밀번호를 잊으면 이 답으로 찾을 수 있습니다.');
+    };
   }
 
   function fmtAtShort(ts) {
@@ -3487,9 +3906,13 @@
   }
 
   function timerPct() {
-    if (!TIMER.kind || !TIMER.ms) return 100;
+    /* a211 — 남은 시간이 0이 되면 TIMER.ms 가 0이 되는데, 그걸 "시간 없음"으로 보고
+       100%를 돌려주면 마지막 순간에 바가 꽉 차 버렸다. 총 시간(TIMER.total)로 계산한다. */
+    if (!TIMER.kind) return 100;
+    const total = Number(TIMER.total) || 0;
+    if (!total) return 100;
     const left = Math.max(0, TIMER.ms - (performance.now() - TIMER.at));
-    return clamp((left / TIMER.total) * 100, 0, 100);
+    return clamp((left / total) * 100, 0, 100);
   }
   function timerLeftSec() {
     if (!TIMER.kind || !TIMER.ms) return 0;
@@ -3664,9 +4087,22 @@
     const meter = $('#turnMeter');
     const isActor = T.turnId && (T.phase === 'betting');
     meter.hidden = !isActor;
+    /* 턴이 끝나면 가득·기본 색으로 되돌려 둔다 — 다음 턴은 100%에서 줄어든다 */
+    if (!isActor) {
+      meter.classList.remove('hot');
+      const fill = $('#turnFill');
+      if (fill) fill.style.width = '100%';
+    }
     if (isActor) {
-      $('#turnFill').style.width = timerPct() + '%';
+      const fill = $('#turnFill');
+      if (fill) {
+        /* 새 차례는 100%에서 바로 시작 — 이전 턴의 짧은 막대에서 늘어나는 애니메이션이 보이지 않게 */
+        fill.style.transition = 'none';
+        fill.style.width = timerPct().toFixed(2) + '%';
+        requestAnimationFrame(() => { try { fill.style.transition = ''; } catch (e) { /* ignore */ } });
+      }
       $('#turnNum').textContent = Math.ceil(timerLeftSec()) || 0;
+      meter.classList.toggle('hot', timerPct() <= 25);
     }
     if (!myTurn) {
       if (T.phase === 'betting' && T.turnId) {
@@ -3761,17 +4197,18 @@
     const on = !!(T && T.boss);
     el.hidden = !on;
     if (!on) return;
-    const me = myPlayer();
-    const start = Math.max(1, T.boss.startChips | 0);
-    const target = Math.max(start + 1, (T.boss.target | 0) || start * 2);
-    const chips = me ? Math.max(0, me.chips) : 0;
-    const pct = chips >= target ? 100 : clamp(((chips - start) / (target - start)) * 100, 0, 100);
+    /* a211 — 바는 '보스 자금이 얼마나 남았나'를 보여 준다. 0이 되면 파산 = 클리어 */
+    const boss = bossOpponent();
+    const bossStart = Math.max(1, (T.boss.bossChips | 0) || bossChipsOf(bossStage(T.boss.stage)));
+    const left = boss ? Math.max(0, Math.round(Number(boss.chips) || 0)) : bossStart;
+    const pct = clamp(((bossStart - left) / bossStart) * 100, 0, 100);
     const nm = $('#bbName');
     if (nm) nm.textContent = T.boss.name;
     const fill = $('#bbFill');
     if (fill) fill.style.width = Math.max(2, Math.round(pct)) + '%';
     const val = $('#bbVal');
-    if (val) val.textContent = `${fmt(chips)} / ${fmt(target)}쩐`;
+    if (val) val.textContent = `${fmt(left)} / ${fmt(bossStart)}쩐`;
+    el.classList.toggle('dead', left <= 0);
   }
 
   /* 세로 화면 — 판은 화면에 꼭 차게, 정보는 아래로 스크롤. 단계가 바뀌면 판이 보이도록 위로 올린다 */
@@ -3874,7 +4311,7 @@
     const df = $('#ahDiff');
     if (df) df.textContent = T && T.boss ? '보스' : band.name;
     el.title = (T && T.boss)
-      ? `보스전 · ${T.boss.name} — 실력 1.00(보스) · 단두대 ${fmt(T.boss.target)}쩐 달성 시 승리`
+      ? `보스전 · ${T.boss.name} — 실력 1.00(보스) · 보스 자금 ${fmt((T.boss.bossChips | 0) || bossChipsOf(bossStage(T.boss.stage)))}쩐을 전부 잃게 만들면(파산) 클리어`
       : `레이팅 ${fmt(rating)} → AI 난이도 ${band.name} (실력 ${band.skill[0].toFixed(2)}~${band.skill[1].toFixed(2)}) · 레이팅 = 기본 1,000 + 평균 쩐(기준 20,000의 2배마다 +300) + 내보낸 AI 1명당 +150 · 지금 평균 ${fmt(avg)}쩐`;
     scheduleHudPlace();
   }
@@ -4009,6 +4446,49 @@
     });
   }
 
+  /* ---------------------------------------------------------
+     연승 판정 — a211
+     그 판에서 순수익(들어온 쩐 − 나간 쩐)이 가장 큰 단 한 명만 연승 +1.
+     돈을 조금 땄어도 1위가 아니면(2위 이하) · 패자 · 다이 전원은 연승 0으로 리셋.
+     완전 동률 1위(쩐이 똑같이 늘어난 공동 1위)는 무승부로 보아 아무도 +1을 받지 않고
+     그 동률자들의 연승은 그대로 둔다(무승부는 연승을 끊지 않는다).
+     --------------------------------------------------------- */
+  /** 그 판 참가자별 순수익 — 시작 쩐 → 지금 쩐. 볼 수 없을 때만 획득 금액으로 대신한다 */
+  function handProfitMap(res) {
+    const out = {};
+    if (res && res.deltas && typeof res.deltas === 'object') {
+      for (const k of Object.keys(res.deltas)) out[k] = Math.round(Number(res.deltas[k]) || 0);
+      return out;
+    }
+    const starts = (res && res.startChips && typeof res.startChips === 'object') ? res.startChips : {};
+    if (T && Array.isArray(T.players) && T.players.length) {
+      T.players.forEach((p) => {
+        if (!p || !Object.prototype.hasOwnProperty.call(starts, p.id)) return;
+        const s0 = Number(starts[p.id]);
+        if (!Number.isFinite(s0) || !Number.isFinite(Number(p.chips))) return;
+        out[p.id] = Math.round(Number(p.chips) - s0);
+      });
+      if (Object.keys(out).length) return out;
+    }
+    /* 폴백 — 쩐을 볼 수 없을 때는 받은 금액(winInfo)만으로 순위를 매긴다 */
+    ((res && res.winInfo) || []).forEach((w) => {
+      if (!w || !w.pid) return;
+      const amt = Math.round(Number(w.amt) || 0);
+      if (amt > 0) out[w.pid] = (out[w.pid] || 0) + amt;
+    });
+    return out;
+  }
+
+  /** 연승을 받을 단 한 명 — { top, tops, tied, best, map }. top 은 동률이면 null */
+  function streakTopOf(res) {
+    const map = handProfitMap(res);
+    const ids = Object.keys(map);
+    let best = 0;
+    ids.forEach((id) => { if (map[id] > best) best = map[id]; });
+    const tops = best > 0 ? ids.filter((id) => map[id] === best) : [];
+    return { top: tops.length === 1 ? tops[0] : null, tops, tied: tops.length > 1, best, map };
+  }
+
   /**
    * 한 판 기록 — res: 정산 결과 · ctx: { start, chips, mode, boss, handNo }
    *  · 승/패/기권승·연승, 누적 손익, 최대 수익/손실, 최대 판돈, 족보별 승리, 특수패 적중
@@ -4050,12 +4530,19 @@
     } else if (myWin) {
       st.wins += 1;
       if (foldWin) st.byFoldWins += 1;
-      st.streak += 1;
-      if (st.streak > st.bestStreak) st.bestStreak = st.streak;
       const key = statHandKey(myWin.hand);
       if (key) st.byName[key] = (st.byName[key] || 0) + 1;
     } else {
       st.losses += 1;
+    }
+    /* a211 — 연승은 그 판 순이익 1위 단 한 명만. 2위 이하·패자·다이는 0으로 리셋,
+       완전 동률 1위는 무승부로 보아 연승을 그대로 둔다 */
+    const stTop = streakTopOf(res);
+    const topTiedMine = stTop.tied && stTop.tops.indexOf(VIEW.myId) >= 0;
+    if (stTop.top === VIEW.myId) {
+      st.streak += 1;
+      if (st.streak > st.bestStreak) st.bestStreak = st.streak;
+    } else if (!topTiedMine) {
       st.streak = 0;
     }
     /* a47 — 현재 연승을 접속 표시(presence)에 실어 다른 화면의 좌석 불꽃 배지와 맞춘다 */
@@ -4117,6 +4604,25 @@
       st.hstreak[k] = k === grp ? cur + 1 : 0;
       if (st.hstreak[k] > (Number(st.hbest[k]) || 0)) st.hbest[k] = st.hstreak[k];
     });
+    /* a211 — 최근 10경기 기록 (결과 · 내 패 · 손익) */
+    try {
+      const meRH = myPlayer();
+      /* 재경기에서 관전으로 빠진 사람은 그 판을 치른 게 아니라 남기지 않는다 */
+      if (!(meRH && meRH.sitOut)) {
+        const foldedMe = !!(meRH && meRH.folded);
+        const kind = foldedMe ? 'die' : (myWin && tied) ? 'draw' : myWin ? 'win' : 'lose';
+        const srcCards = (meRH && Array.isArray(meRH.final) && meRH.final.length >= 2)
+          ? meRH.final : ((meRH && Array.isArray(meRH.cards)) ? meRH.cards : []);
+        const cards = srcCards.slice(0, 2)
+          .map((c) => (c ? String(c.month) + (c.type === 'gwang' ? '광' : '') : ''));
+        /* 다이한 판은 쇼다운 공개가 없으니 내 패로 직접 족보 이름을 구한다 */
+        let handName = String(myName || '');
+        if (!handName) {
+          try { const hf = SD.handFor(meRH); if (hf && hf.name) handName = String(hf.name); } catch (e) { /* ignore */ }
+        }
+        addRecentHand({ r: kind, hand: handName, cards, d: delta, pot });
+      }
+    } catch (e) { /* ignore */ }
     st.lastAt = Date.now();
     if (hno != null) statHandDone = hno;
     syncHomeRecord();
@@ -4170,6 +4676,38 @@
     const detail = Object.keys(st.byName || {}).reduce((s, k) => s + (st.byName[k] || 0), 0);
     if (st.played > 0 && detail === 0 && st.maxPot === 0 && st.maxWin === 0 && st.maxLoss === 0) return st.played;
     return 0;
+  }
+
+  /**
+   * a211 — 최근 10경기 목록 HTML (내 전적·다른 사람 프로필 공용)
+   * 행: 결과 배지 · 내 패(족보 + 카드) · 손익 쩐
+   */
+  function recentHandsHTML(src, opts) {
+    const list = (Array.isArray(src) ? src : []).map(normRecentOne).filter(Boolean);
+    const LBL = { win: '승리', lose: '패배', die: '다이', draw: '무승부' };
+    if (!list.length) {
+      return '<div class="st-empty">아직 기록이 없습니다 — 한 판만 치르면 여기에 차곡차곡 쌓입니다.</div>';
+    }
+    const pad = (n) => String(n).padStart(2, '0');
+    const when = (ts) => {
+      if (!ts) return '';
+      const dt = new Date(ts);
+      return `${pad(dt.getMonth() + 1)}/${pad(dt.getDate())} ${pad(dt.getHours())}:${pad(dt.getMinutes())}`;
+    };
+    return `<div class="sr-list">${list.map((x, i) => {
+      const k = LBL[x.r] || '패배';
+      const money = Math.round(Number(x.d) || 0);
+      const cards = x.cards || [];
+      const hand = x.hand || '';
+      const handTxt = hand ? escapeHTML(hand) : '<i>족보 미공개</i>';
+      const cardTxt = cards.length ? `<em>${cards.map((c) => escapeHTML(c)).join(' · ')}</em>` : '';
+      return `<div class="sr-row ${x.r}${i === 0 ? ' newest' : ''}">
+        <span class="sr-badge">${k}</span>
+        <span class="sr-hand">${handTxt}${cardTxt}</span>
+        <b class="sr-d ${money > 0 ? 'plus' : money < 0 ? 'minus' : ''}">${money > 0 ? '+' : ''}${fmt(money)}</b>
+        <span class="sr-at">${when(x.at)}</span>
+      </div>`;
+    }).join('')}</div>`;
   }
 
   function statsHTML() {
@@ -4228,6 +4766,9 @@
 
       <div class="st-sec-title">족보별 승리 <small>${fmt(handSum)}승 집계 · 특수패·기권승 제외</small></div>
       <div class="st-hgroups">${handGroups}</div>
+
+      <div class="st-sec-title">최근 10경기 <small>가장 최근 순 · 결과 · 내 패 · 손익</small></div>
+      ${recentHandsHTML(recentHands(), { mine: true })}
 
       <div class="st-sec-title">특수패</div>
       <div class="st-specials">
@@ -5015,6 +5556,8 @@
       gems: Math.max(0, Math.round(Number(w && w.gems) || 0)),
       admin: !!adm,
       hidden: !!(w && w.hideRank),
+      /* a211 — 최근 10경기(공개 정보) */
+      recent: recentPub(w && w.recentHands),
       maxTotal: Math.max(0, Math.round(Number(st.maxTotal) || 0)),
       played: Math.max(0, Math.round(Number(st.played) || 0)),
       playSec: Math.max(0, Math.round(Number(w && w.playSec) || 0)),
@@ -5111,6 +5654,8 @@
         gusaMeong: Math.round(Number(st.special.gusaMeong) || 0), gusaMeongWin: Math.round(Number(st.special.gusaMeongWin) || 0),
       },
       ach: achList().filter((a) => a.done).map((a) => a.id),
+      /* a211 — 최근 10경기(공개 정보) */
+      recent: recentPub(),
       room: ROOM.id ? { id: ROOM.id, name: ROOM.name, mode: ROOM.mode } : null,
     };
   }
@@ -5120,6 +5665,8 @@
     clearTimeout(lbTimer);
     lbTimer = setTimeout(() => {
       try { Net.publishLb(lbRecord()); } catch (e) { /* ignore */ }
+      /* a211 — 최근 10경기(공개)를 접속 표시에도 싣는다 */
+      try { if (Net.setRecent) Net.setRecent(recentPub()); } catch (e) { /* ignore */ }
       if (screen === 'scHome') renderRankBoard();
     }, now ? 0 : 500);
   }
@@ -5350,6 +5897,8 @@
         ${cell('자본 배율', fmtMultBadge(Number(r.mult) || 0), '계정 기준 자본 대비')}
         ${cell('오늘 손익', fmtPct(dayPctOf(r)), dayBaseOf(r) ? `기준 ${fmt(dayBaseOf(r))}쩐` : '오늘 첫 손 쩐 대비', dayPctOf(r) > 0 ? 'up' : dayPctOf(r) < 0 ? 'down' : '')}
       </div>
+      <div class="st-sec-title">최근 10경기 <small>공개 정보 · 결과 · 내 패 · 손익</small></div>
+      ${recentHandsHTML(r.recent, { mine })}
       <div class="st-sec-title">족보별 승리 <small>${hands ? fmt(handSum) + '승 집계' : '기록 없음'}</small></div>
       <div class="ad-hands">${handHTML}</div>
       <div class="st-sec-title">특수패 적중</div>
@@ -5409,6 +5958,8 @@
         ${cell('구사 뒤집기', fmt(Number(r.gusa) || 0) + '회')}
         ${cell('보스전 클리어', bossTxt)}
       </div>
+      <div class="st-sec-title">최근 10경기 <small>공개 정보 · 결과 · 내 패 · 손익</small></div>
+      ${recentHandsHTML(r.recent, { mine })}
       <p class="unote">통계는 그 계정이 자기 기기에서 만든 기록을 서버에 남긴 값입니다. 접속하지 않은 계정도 마지막으로 남긴 기록으로 순위에 오릅니다. 보유 자금(손+통장)과 역대 최고 자금도 함께 표시합니다.</p>`;
     /* 관리자 모드에서는 간단한 통계 대신 「전체 전적 + 업적 현황」을 보여 준다 */
     /* 남의 상세에도 그 사람이 고른 배경을 은은하게 깔아 준다 */
@@ -5437,6 +5988,12 @@
     const full = mine
       ? Object.assign(recFromWallet(ACC ? ACC.id : 'me', W.nick, W, adminActive()), rec)
       : Object.assign({}, found || {}, rec, found ? {} : { admin: adminOfNick(rec.nick) });
+    /* a211 — 순위 기록에 없으면 접속 표시(presence)에 실린 최근 10경기를 쓴다 */
+    if (!mine && (!Array.isArray(full.recent) || !full.recent.length)) {
+      const key = String(rec.nick || '').trim().toLowerCase();
+      const pr = (presenceCache || []).find((x) => String(x.nick || '').trim().toLowerCase() === key);
+      if (pr && Array.isArray(pr.recent) && pr.recent.length) full.recent = pr.recent;
+    }
     $('#userBody').innerHTML = userStatsHTML(full, mine) +
       `<div class="rowbtns">
         ${mine ? '<button class="btn primary" id="userMyStats" type="button">내 전적 자세히</button>' : `<button class="btn primary" id="userAddFr" type="button">친구 추가</button>`}
@@ -7021,28 +7578,61 @@
     const h = Math.min(a.b, b.b) - Math.max(a.t, b.t);
     return w > 0 && h > 0 ? w * h : 0;
   }
-  /** 말풍선 자리 — 가리는 넓이가 가장 작고 기준점(좌석)에서 가까운 곳을 고른다 */
-  function emoteSlot(felt, w, h, ax, ay) {
-    const W0 = felt.clientWidth, H0 = felt.clientHeight;
+  /**
+   * a211 — 말풍선 자리: 좌석마다 미리 정해 둔 '고정 스팟' 한 곳.
+   * 예전에는 보낼 때마다 겹침이 적은 자리를 새로 찾아서, 같은 자리에서 같은 임티를 보내도
+   * 말풍선이 매번 다른 곳에 떴다. 이제는 좌석 기준으로 한 번 계산한 자리에만 뜨고,
+   * 화면 밖으로 잘리지 않게만 안쪽으로 잘라 낸다(390×844 · 1440 모두).
+   *  · 내 자리  — 내 아바타(닉네임 줄) 바로 위 왼쪽
+   *  · 상대 좌석 — 그 좌석 바로 위(위가 좁으면 바로 아래), 좌석 가운데에 맞춤
+   */
+  function emoteFixedSlot(felt, target, w, h) {
+    const W0 = felt.clientWidth || felt.offsetWidth || 0;
+    const H0 = felt.clientHeight || felt.offsetHeight || 0;
     const pad = 6;
-    const blocks = emoteBlockRects(felt);
-    const stepX = Math.max(14, Math.round(W0 / 18));
-    const stepY = Math.max(12, Math.round(H0 / 16));
-    let best = null;
-    for (let y = pad + h / 2; y <= H0 - pad - h / 2; y += stepY) {
-      for (let x = pad + w / 2; x <= W0 - pad - w / 2; x += stepX) {
-        const box = { l: x - w / 2, t: y - h / 2, r: x + w / 2, b: y + h / 2 };
-        let cover = 0;
-        for (let i = 0; i < blocks.length; i++) cover += rectOverlap(box, blocks[i]) * (blocks[i].w || 1);
-        const dist = Math.abs(x - ax) * 0.5 + Math.abs(y - ay) * 0.5;
-        const score = cover * 14 + dist;
-        if (!best || score < best.score) best = { x, y, score, cover };
-      }
+    const halfW = Math.max(1, w / 2);
+    const halfH = Math.max(1, h / 2);
+    const fitX = (x) => Math.min(Math.max(x, pad + halfW), Math.max(pad + halfW, W0 - pad - halfW));
+    const fitY = (y) => Math.min(Math.max(y, pad + halfH), Math.max(pad + halfH, H0 - pad - halfH));
+    const tr = target ? target.getBoundingClientRect() : null;
+    if (!tr || !tr.width || !tr.height || !W0 || !H0) {
+      const cx = W0 / 2 || 0;
+      return { x: cx, y: H0 / 2 || 0, ax: cx, ay: 0, tailUp: false };
     }
-    if (!best) return { x: W0 / 2, y: Math.min(H0 - pad - h / 2, pad + h / 2), cover: 0 };
-    return best;
+    const fr = felt.getBoundingClientRect();
+    const l = tr.left - fr.left;
+    const t = tr.top - fr.top;
+    const r = l + tr.width;
+    const b = t + tr.height;
+    const cx = l + tr.width / 2;
+    /* 내 자리 — 아바타 위 왼쪽 고정 */
+    if (target && target.id === 'meZone') {
+      const ax = l + Math.min(Math.max(22, tr.width * 0.16), 60);
+      const bx = l + Math.min(Math.max(50, tr.width * 0.21), 90);
+      return { x: fitX(bx), y: fitY(t - 10 - halfH), ax, ay: t, tailUp: false };
+    }
+    /* 상대 좌석 — 좌석 위/아래 어느 한 곳(위가 넓으면 늘 위).
+       아래에 놓을 때는 좌석 바깥쪽으로 붙여서 표 가운데(판돈)를 가리지 않게 한다 — 좌석마다 늘 같은 쪽 */
+    const gap = 8;
+    const aboveTop = t - gap - h;
+    const belowTop = b + gap;
+    const roomAbove = aboveTop >= pad;
+    const roomBelow = belowTop + h <= H0 - pad;
+    const up = roomAbove || !roomBelow;
+    let bx = cx;
+    if (!up) {
+      const mid = W0 / 2;
+      /* 좌석 바로 바깥 옆으로 — 좌석 카드도, 가운데 판돈도 가리지 않고 좌석마다 늘 같은 쪽 */
+      if (cx <= mid + 12) bx = l - 6 - halfW;
+      else bx = r + 6 + halfW;
+    }
+    return {
+      x: fitX(bx),
+      y: fitY(up ? aboveTop + halfH : belowTop + halfH),
+      ax: cx, ay: up ? t : b, tailUp: !up,
+    };
   }
-  /** 말풍선 한 개 띄우기 — 표의 안전한 빈 자리에(나·상대 모두), 2.8초 */
+  /** 말풍선 한 개 띄우기 — 좌석마다 정해진 고정 자리에(나·상대 모두), 2.8초 */
   function showEmoteBubble(target, it, mine) {
     if (!it) return;
     const felt = $('#felt');
@@ -7065,20 +7655,16 @@
          엉뚱한 자리에 걸리기 때문에, 한 프레임 뒤에 한 번 더 잡아 준다. */
       const place = () => {
         if (!el.parentNode) return;
-        const fr = felt.getBoundingClientRect();
-        const tr = target ? target.getBoundingClientRect() : null;
         const w = el.offsetWidth || 96;
         const h = el.offsetHeight || 60;
-        const ax = tr && tr.width ? tr.left - fr.left + tr.width / 2 : felt.clientWidth / 2;
-        const ay = tr && tr.height ? tr.top - fr.top + tr.height / 2 : felt.clientHeight / 2;
-        const slot = emoteSlot(felt, w, h, ax, ay);
+        const slot = emoteFixedSlot(felt, target, w, h);
         el.style.setProperty('--ex', Math.round(slot.x) + 'px');
         el.style.setProperty('--ey', Math.round(slot.y) + 'px');
         /* 꼬리는 보낸 사람 자리 쪽을 가리킨다 */
-        const dx = clamp(ax - slot.x, -(w / 2 - 16), w / 2 - 16);
+        const dx = clamp(slot.ax - slot.x, -(w / 2 - 16), w / 2 - 16);
         el.style.setProperty('--emax', Math.round(dx) + 'px');
-        el.classList.toggle('tail-up', ay < slot.y);
-        el.classList.toggle('tail-down', ay >= slot.y);
+        el.classList.toggle('tail-up', !!slot.tailUp);
+        el.classList.toggle('tail-down', !slot.tailUp);
       };
       place();
       el.__place = place;
@@ -9079,7 +9665,10 @@
     const win = winners[0] || null;
     const winP = win ? byId(win.pid) : null;
     const winNick = (winP && winP.nick) || (res && res.winnerNick) || '';
-    return { kind, spec, me, mine, tied, winners, win, winNick, myWin: !!mine };
+    /* a211 — 다이(폴드)로 접은 판인지 — 결과 문구가 '죽었습니다.'로 바뀐다.
+       재경기에서 관전으로 빠진 사람(sitOut)은 다이한 것이 아니므로 제외한다. */
+    const folded = !!((res && res.myFold) || (me && me.folded && !me.sitOut));
+    return { kind, spec, me, mine, tied, winners, win, winNick, myWin: !!mine, folded };
   }
 
   /** 결과 제목·부제 — 이겼을 때만 승리, 남이 이기면 반드시 패배(승자 안내) */
@@ -9102,12 +9691,13 @@
       parts.push(potLine);
       return { title: '승리했습니다!', cls: 'win', sub: parts.join(' · ') };
     }
-    /* 패배 — 누가 이겼는지·무슨 족보인지 부제로 알린다 */
-    const folded = !!(r.me && r.me.folded);
+    /* 패배 — 누가 이겼는지·무슨 족보인지 부제로 알린다.
+       a211 — 다이(폴드)해서 끝난 판은 '죽었습니다.', 족보로 끝까지 겨루고 진 판만 '패배했습니다' */
+    const folded = !!r.folded;
     const who = r.winNick ? r.winNick + '님' : '상대';
     const sub = (folded ? '다이했습니다 · ' : '') + `승자는 ${who}`
       + (winHand ? ` · 족보 ${winHand}` : '') + ` · ${potLine}`;
-    return { title: '패배했습니다', cls: 'lose', sub };
+    return { title: folded ? '죽었습니다.' : '패배했습니다', cls: 'lose', sub };
   }
 
   function showResultCard(res, canNext) {
@@ -9406,12 +9996,16 @@
         if (c) c.textContent = sec > 0 ? `${sec}초 뒤 다음 판` : '';
       } else {
         const f = $('#turnFill');
-        if (f && !$('#turnMeter').hidden) {
-          f.style.width = pct + '%';
-          $('#turnNum').textContent = sec;
+        const meter = $('#turnMeter');
+        if (f && meter && !meter.hidden) {
+          f.style.width = pct.toFixed(2) + '%';
+          const num = $('#turnNum');
+          if (num) num.textContent = sec;
+          /* 마지막 몇 초 — 주황·빨강으로 강조 */
+          meter.classList.toggle('hot', pct <= 25 || sec <= 3);
         }
         const el = TIMER.id ? (TIMER.id === VIEW.myId ? null : seatMap.get(TIMER.id)) : null;
-        if (el) el.querySelector('.seat-timer i').style.width = pct + '%';
+        if (el && el.querySelector('.seat-timer i')) el.querySelector('.seat-timer i').style.width = pct + '%';
       }
     }
     requestAnimationFrame(tickLoop);
@@ -10100,7 +10694,12 @@
     const specNow = VIEW.role === 'spec' || !(T && T.players && T.players.some((p) => p.id === VIEW.myId));
     if (w.id === VIEW.myId) {sfx.win(); bigBanner('승리했습니다!', `기권승 · 판돈 ${fmt(amount)}쩐 · 패 비공개`); }
     else if (specNow) { bigBanner(`${w.nick}님 승리!`, '모두 다이 · 패 비공개'); }
-    else { sfx.lose(); bigBanner('패배했습니다', `승자는 ${w.nick}님 · 모두 다이 · 패 비공개`); }
+    else {
+      /* a211 — 내가 다이해서 남이 기권승을 가져간 판: '죽었습니다.' (관전으로 빠진 사람은 패배 문구) */
+      const meNow = myPlayer();
+      const foldedOut = !!(meNow && meNow.folded && !meNow.sitOut);
+      sfx.lose(); bigBanner(foldedOut ? '죽었습니다.' : '패배했습니다', `승자는 ${w.nick}님 · 모두 다이 · 패 비공개`);
+    }
     await sleep(400);
     finishHand({
       list: alive.map((p) => ({ p, h: null })),
@@ -10117,20 +10716,30 @@
     T.turnId = null;
     clearTimer();
     if (res.startChips && T._startChips) res.startChips = T._startChips;
+    /* a211 — 내가 이 판을 다이로 접었는지 결과에 실어 둔다(결과 창 '죽었습니다.' 판정) */
+    const meFold = myPlayer();
+    if (res.myFold == null) res.myFold = !!(meFold && meFold.folded && !meFold.sitOut);
     const winners = (res.winInfo || []).filter((w) => (w.amt || 0) > 0);
     T.lastWinnerId = winners.length ? winners[0].pid : null;
-    /* a47 — 테이블 안의 연승(모든 플레이어·AI) — 좌석 불꽃 배지가 이 값을 쓴다 */
+    /* a47 — 테이블 안의 연승(모든 플레이어·AI) — 좌석 불꽃 배지가 이 값을 쓴다.
+       a211 — 그 판 순이익 1위 단 한 명만 +1, 나머지(2위 이하·패자·다이)는 0으로 리셋.
+       동률 1위는 무승부로 보아 연승을 그대로 둔다. 방장이 판정해 방 상태로 모두에게 보낸다. */
     if (!res.voidHand) {
-      const winSet = new Set(winners.map((w) => w.pid));
+      if (!res.deltas) res.deltas = handProfitMap(res);
+      const top = streakTopOf(res);
       T.players.forEach((p) => {
         if (!p) return;
-        p.streak = winSet.has(p.id) ? (Math.max(0, Math.round(Number(p.streak) || 0)) + 1) : 0;
+        if (!Object.prototype.hasOwnProperty.call(res.deltas, p.id)) return;   /* 이번 판에 안 앉았던 사람 */
+        const cur = Math.max(0, Math.round(Number(p.streak) || 0));
+        if (top.top === p.id) p.streak = cur + 1;
+        else if (top.tied && top.tops.indexOf(p.id) >= 0) p.streak = cur;
+        else p.streak = 0;
       });
     }
     T.result = {
       winInfo: res.winInfo, pot: res.pot, byFold: !!res.byFold, voidHand: !!res.voidHand,
       startChips: res.startChips, winnerNick: res.winnerNick || '', conceal: !!res.conceal,
-      showHands: res.showHands || [],
+      showHands: res.showHands || [], deltas: res.deltas || null,
     };
     const me = myPlayer();
     const myWin = res.winInfo.some((w) => w.pid === VIEW.myId);
@@ -10170,7 +10779,7 @@
     /* 효과음도 내 기준 — 관전자는 승패 효과음을 울리지 않는다 */
     const specMe = VIEW.role === 'spec' || !(T && T.players && T.players.some((p) => p.id === VIEW.myId));
     if (myWin) { if (!epicFx) sfx.win(); } else if (!res.voidHand && !specMe) sfx.lose();
-    /* 보스전 단두대 — 내 쩐이 입장금의 2배가 되면 축하 후 홈으로, 0원이면 패배 후 홈으로.
+    /* 보스전 단두대 — 보스 쩐이 0(파산)이 되면 축하 후 홈으로, 내 쩐이 0원이면 패배 후 홈으로.
        연출이 결과 카드에 가리지 않도록 결과 카드는 띄우지 않는다 */
     if (!res.voidHand && T && T.boss) {
       const duel = bossDuelState();
@@ -10712,6 +11321,7 @@
           winInfo: s.result.winInfo || [], pot: s.result.pot || 0, byFold: s.result.byFold,
           startChips: s.result.startChips || {}, winnerNick: s.result.winnerNick || '',
           conceal: !!s.result.conceal, showHands: s.result.showHands || [],
+          deltas: s.result.deltas || null,
           list: T.players.map((p) => ({ p })),
         };
         const epic = epicWinCheck(guestRes);
@@ -11941,6 +12551,8 @@
       nc: Array.isArray(W.newCos) ? W.newCos.slice(0, 200) : [],
       as: W.aiSent | 0, ar: W.aiRating | 0, ah: W.aiHist || [], ra: W.recentAi || [], ro: W.aiRoster || [],
       mo: W.mode, ac: W.aiCount,
+      /* a211 — 최근 10경기 기록 */
+      rh: recentPub(),
       /* 계정 정보 — 다른 기기에서 같은 계정으로 이어서 로그인할 수 있게 */
       s: ACC ? ACC.salt : '', h: ACC ? ACC.hash : '',
     };
@@ -11990,6 +12602,7 @@
         aiRoster: Array.isArray(obj.ro) ? obj.ro.filter((r) => r && r.prof && typeof r.prof.name === 'string').slice(0, 8) : [],
         mode: obj.mo === 3 ? 3 : 2,
         aiCount: [1, 2, 3, 4].includes(obj.ac) ? obj.ac : 2,
+        recentHands: Array.isArray(obj.rh) ? obj.rh.map(normRecentOne).filter(Boolean).slice(0, RECENT_MAX) : [],
       },
     };
   }
@@ -12046,6 +12659,7 @@
       aiSent: d.aiSent, aiRating: d.aiRating,
       aiHist: d.aiHist, recentAi: d.recentAi, aiRoster: d.aiRoster,
       mode: d.mode, aiCount: d.aiCount,
+      recentHands: Array.isArray(d.recentHands) ? d.recentHands.map(normRecentOne).filter(Boolean).slice(0, RECENT_MAX) : [],
     });
   }
 
@@ -12948,7 +13562,7 @@
      · 상대: 최고 실력 보스 1명 (skill 1.00)
      · 3장 패방 규칙 그대로 (1장 공개 → 베팅 → 쪼기 → 5초 조합 → 쇼다운)
      · 보스 자금 = 내가 들고 들어간 쩐과 같은 금액
-     · 내 쩐이 입장금의 2배가 되면 즉시 승리, 0원이면 패배 — 어느 쪽이든 홈으로 복귀
+     · 보스의 쩐이 0이 되면(완전 파산) 즉시 승리, 내 쩐이 0원이면 패배 — 어느 쪽이든 홈으로 복귀
      · 덱은 SD.shuffle 로 100% 무작위로 섞기만 한다 (패 몰아주기·조작 없음)
      --------------------------------------------------------- */
   const BOSS = { next: null };
@@ -13008,7 +13622,7 @@
     const need = BOSS_STAGES.find((s) => bossUnlocked(s.lv) && chips < s.fee);
     const feeLine = BOSS_STAGES.map((s) => `${s.lv}단계 ${fmt(s.fee)}`).join(' · ');
     $('#bossBody').innerHTML = `
-      <p class="pwlead">단계가 올라갈수록 입장료가 커지고 상대도 강해집니다. 이기면 입장료의 2배를 들고 나오고, 지면 입장료를 잃습니다. 40만 쩐부터는 보스가 <b>1.5배</b>, 70만 쩐부터는 <b>2배</b>의 자금을 들고 나옵니다.</p>
+      <p class="pwlead">단계가 올라갈수록 입장료가 커지고 상대도 강해집니다. <b>보스의 쩐을 0으로 만들어(완전 파산)야 클리어</b>이고, 지면 입장료를 잃습니다. 40만 쩐부터는 보스가 <b>1.5배</b>, 70만 쩐부터는 <b>2배</b>의 자금을 들고 나와도 똑같이 <b>파산</b>시켜야 이깁니다.</p>
       ${rows}
       ${all ? '<div class="boss-rescue"><b>올클리어 달성!</b> 1~6단계 보스를 모두 격파했습니다. 어느 단계든 다시 도전할 수 있습니다.</div>' : ''}
       ${need ? `<div class="boss-rescue">${need.lv}단계 입장료는 <b>${fmt(need.fee)}쩐</b>입니다. 지금 손에 든 쩐은 <b>${fmt(chips)}쩐</b>${bank ? ` · 통장에 ${fmt(bank)}쩐` : ''}.<br>통장에서 출금하면 바로 도전할 수 있습니다.</div>` : ''}
@@ -13082,21 +13696,28 @@
     runHand(false);
     logSys(`── ${stage.lv}단계 보스전 · ${prof.name} · 1대1 3장패 단두대 ──`);
     logSys(`입장료 ${fmt(stage.fee)}쩐 · 보스 자금 ${fmt(bossChips)}쩐${stage.mult > 1 ? ` (입장료의 ${bossMultTag(stage.mult)})` : ''}`);
-    logSys(`${fmt(start * 2)}쩐을 만들면 승리, 지면 입장료를 잃습니다`);
+    logSys(`보스의 ${fmt(bossChips)}쩐을 전부 잃게 만들면(파산) 클리어 · 내 쩐이 0이 되면 패배`);
     publishLb(true);
   }
 
-  /** 단두대 판정 — 'win' | 'lose' | null */
+  /*
+     a211 — 보스전 클리어 조건을 하나로 고정: **보스의 보유 쩐이 0(완전 파산)이 되어야 클리어**.
+     보스가 내 자금보다 많이 들고 있어도(40만 1.5배 · 70만·100만 2배) 마찬가지다.
+     내 쩐이 늘어난 것만으로는(옛 "입장금 2배 달성" 규칙) 이길 수 없다.
+  */
+  function bossOpponent() {
+    if (!T || !T.boss) return null;
+    return T.players.find((p) => p.isBot) || null;
+  }
+  /** 단두대 판정 — 'win'(보스 파산) | 'lose'(내 파산) | null */
   function bossDuelState() {
     if (!T || !T.boss) return null;
     const me = myPlayer();
     if (!me) return null;
-    const target = Math.max(1, T.boss.target | 0 || T.boss.startChips * 2);
-    if (me.chips >= target) return 'win';
-    /* 보스가 먼저 파산했어도 승리 — 내 쩐이 입장금보다 늘어나 있어야 한다 */
-    const bossDead = T.players.some((p) => p.isBot && p.chips <= 0);
-    if (bossDead && me.chips > T.boss.startChips) return 'win';
-    if (me.chips <= 0) return 'lose';
+    const boss = bossOpponent();
+    /* 보스 자금 0 = 파산 = 클리어 (보스가 더 많이 들고 있었어도 같다) */
+    if (boss && Math.round(Number(boss.chips) || 0) <= 0) return 'win';
+    if (Math.round(Number(me.chips) || 0) <= 0) return 'lose';
     return null;
   }
 
@@ -13140,11 +13761,11 @@
     if (win) {
       const last = stageLv >= BOSS_STAGES.length;
       bigBanner(last ? '최종 보스 격파!' : `${stageLv}단계 클리어!`,
-        `${fmt(chips)}쩐 · 입장 ${fmt(start)}쩐의 2배 돌파`, 'mega');
+        `${bossName} 파산 · ${fmt(chips)}쩐 회수 (입장 ${fmt(start)}쩐)` , 'mega');
       flashBoard('rainbow');
       screenFlash();
       if (felt) for (let i = 0; i < 5; i++) setTimeout(() => { if (felt.isConnected) epicFirework(felt, i, 26, true); }, i * 230);
-      logSys(`${stageLv}단계 보스 클리어 — ${fmt(chips)}쩐 (입장 ${fmt(start)}쩐 × 2 달성)`);
+      logSys(`${stageLv}단계 보스 클리어 — ${bossName} 파산 · ${fmt(chips)}쩐 (입장 ${fmt(start)}쩐)`);
     } else {
       bigBanner(rescued ? '최종 문턱 · 구제!' : '단두대 패배',
         rescued ? '넘어졌지만 100만 쩐을 지원받았습니다' : `${bossName}에게 입장료 ${fmt(start)}쩐을 잃었습니다`, rescued ? 'mega' : 'lose');
@@ -13287,7 +13908,7 @@
         <h4>보스전 — 1대1 · 3장패 단두대</h4>
         <p>홈의 <b>보스전</b> 카드로 들어갑니다. 상대는 <b>최고 실력 보스</b>(실력 1.00) 한 명이고, <b>3장 패방</b>으로 진행합니다 — 두 장 중 1장 공개 → 1차 베팅 → 세 번째 장 쪼기 → 마지막 베팅 → 5초 조합 선택 → 쇼다운.</p>
         <p><b>보스 자금은 내가 들고 들어간 쩐과 같은 금액</b>입니다. 보스는 상대 공개패 위협, 베팅 심리(블러프·접는 빈도), 팟 오즈와 남은 쩐, 3장 조합을 가장 정교하게 판단합니다. 그래도 <b>덱은 100% 무작위로 섞습니다</b> — 패를 몰아주거나 조작하지 않습니다.</p>
-        <p><b>단두대</b>: 판이 끝나 내 쩐이 <b>입장금의 2배</b>가 되면 즉시 <b>승리 축하 연출</b> 후 홈으로 돌아옵니다. <b>0원</b>이 되면 패배하고 홈으로 돌아옵니다. 보스전 결과도 전적에 그대로 쌓입니다.</p>
+        <p><b>단두대</b>: 판이 끝나 <b>보스의 쩐이 0(완전 파산)</b>이 되면 즉시 <b>승리 축하 연출</b> 후 홈으로 돌아옵니다. 보스 자금이 내 자금보다 많아도(1.5배·2배) <b>파산시켜야만</b> 클리어입니다. 내 쩐이 <b>0원</b>이 되면 패배하고 홈으로 돌아옵니다. 보스전 결과도 전적에 그대로 쌓입니다.</p>
       </div>
       <div class="special-box">
         <h4>쿠폰함</h4>
@@ -13317,6 +13938,22 @@
     $('#btnChangeNick').onclick = openAccountModal;
     const restoreBtn = $('#acctRestore');
     if (restoreBtn) restoreBtn.onclick = () => openSaveCode();
+    /* a211 — 계정 / 비밀번호 찾기 */
+    const findBtn = $('#acctFind');
+    if (findBtn) findBtn.onclick = () => openFind('id');
+    const findTabs = $('#findTabs');
+    if (findTabs) findTabs.addEventListener('click', (e) => {
+      const b = e.target.closest('button[data-find]');
+      if (!b) return;
+      findTab = b.dataset.find === 'pw' ? 'pw' : 'id';
+      FIND.step = 'nick';
+      FIND.code = null;
+      renderFind();
+    });
+    const recSel = $('#recQ');
+    if (recSel) recSel.onchange = syncRecRow;
+    const recInp = $('#recA');
+    if (recInp) recInp.addEventListener('keydown', (e) => { if (e.key === 'Enter') submitNick(); });
     $('#btnCopyUrl').onclick = async () => {
       const url = 'https://kaybo0526.github.io/pickle--/seotda/';
       try {
@@ -14509,6 +15146,20 @@
     maxTotal: () => Math.max(0, Math.round(Number(W.stats && W.stats.maxTotal) || 0)),
     myAssets: () => myAssets(),
     bossFinish: (out) => bossDuelFinish(out),
+    /* a211 — 보스전 클리어 조건(보스 완전 파산) 검증 훅 */
+    bossClear: () => bossDuelState(),
+    bossInfo: () => {
+      if (!T || !T.boss) return null;
+      const me = myPlayer();
+      const boss = bossOpponent();
+      const val = $('#bbVal');
+      return {
+        stage: T.boss.stage, fee: T.boss.fee, mult: T.boss.mult,
+        bossStartChips: T.boss.bossChips | 0, bossChips: boss ? Math.round(Number(boss.chips) || 0) : null,
+        myChips: me ? Math.round(Number(me.chips) || 0) : null,
+        targeted: T.boss.target | 0, bar: val ? String(val.textContent) : '',
+      };
+    },
     /* 검증용 — 방장이 보내는 상태 메시지를 그대로 먹여 참가자 화면을 재현 */
     guestState: (s, myId) => { VIEW.role = 'guest'; VIEW.myId = myId || 'g1'; applyState(s); },
     openBoss, startBoss, renderBossSheet,
@@ -14861,7 +15512,28 @@
         top: before.length ? Math.max(...before) : 0,
       };
     },
+    /* a211 — 연승(순이익 1위만) · 계정 찾기 검증 훅 */
+    streaks: () => (T && T.players ? T.players.map((p) => ({
+      id: p.id, nick: p.nick, streak: Math.max(0, Math.round(Number(p.streak) || 0)), chips: p.chips, folded: !!p.folded,
+    })) : []),
+    streakTop: (res) => {
+      const t = streakTopOf(res || (T && T.result) || {});
+      return { top: t.top, tops: t.tops, tied: t.tied, best: t.best, map: t.map };
+    },
+    acct: () => ({
+      id: ACC && ACC.id, nick: ACC && ACC.nick,
+      hint: ACC ? Store.hintQuizOf(ACC.id) : null,
+      list: Store.list(),
+      accounts: (() => { try { return JSON.parse(localStorage.getItem('pickle.accounts.v1') || '{}'); } catch (e) { return null; } })(),
+    }),
+    acctSearch: (q) => Store.search(q || {}),
+    openFind: (tab) => { openFind(tab || 'id'); return true; },
+    findState: () => ({ tab: findTab, step: FIND.step, nick: FIND.nick, accId: FIND.accId, how: FIND.how, open: !!(($('#modalFind') || {}).hidden === false) }),
     stats: () => JSON.parse(JSON.stringify(statsOf())),
+    /* a211 — 최근 10경기 검증 훅 */
+    recent: () => recentPub(),
+    presenceList: () => (Net.presenceList ? Net.presenceList() : []),
+    recentAdd: (e) => { const r = addRecentHand(e || {}); saveWallet(); return r; },
     openStats: () => openStats(),
     resetStats: () => { resetStats(); return JSON.parse(JSON.stringify(statsOf())); },
     specialRoll: () => specialRoll(),

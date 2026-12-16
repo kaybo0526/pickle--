@@ -376,6 +376,7 @@ b,strong{font-weight:800}
 }
 .mkroom h2{font-size:13px;font-weight:800;letter-spacing:.1em;color:var(--dim)}
 .field{display:flex;flex-direction:column;gap:6px;font-size:12px;font-weight:700;color:#cfe0d5}
+.field[hidden]{display:none}
 .field i{font-style:normal;color:var(--dim);font-weight:600}
 .field input,.sheet-body input{
   height:44px;border-radius:11px;padding:0 13px;font-size:15px;font-weight:700;
@@ -778,12 +779,33 @@ b,strong{font-weight:800}
 .btn-act.hot{box-shadow:0 0 0 2px rgba(242,214,139,.5),0 8px 22px rgba(242,214,139,.2)}
 .acthint{font-size:12px;color:var(--dim);font-weight:700;display:flex;align-items:center;gap:8px;min-height:20px}
 .acthint .thinking{color:#ffe9b8;font-weight:900}
+/* 데스크톱처럼 넓은 화면에서는 바가 화면 끝까지 늘어나지 않게 폭만 적당히 */
+@media (min-width:781px){ .turnmeter{max-width:820px} }
 .turnmeter{
-  display:flex;align-items:center;gap:8px;min-width:150px;flex:0 1 240px;
+  display:flex;align-items:center;gap:10px;min-width:0;flex:1 1 100%;width:100%;
 }
-.turnmeter[hidden]{display:none}
-.turnmeter i{display:block;height:8px;border-radius:5px;flex:1;background:linear-gradient(90deg,#5ce39b,#f2d68b);transition:width .12s linear}
-.turnmeter b{font-size:15px;font-weight:900;color:#ffe9b8;min-width:26px;text-align:right}
+.turnmeter[hidden]{visibility:hidden}
+/* 숨겨도 자리는 차지한다 — 턴이 돌아올 때마다 액션바·표 높이가 출렁이지 않게 */
+/* a211 — 트랙(전체 길이)과 줄어드는 막대를 분리한다. 예전에는 막대가 flex:1 이라
+   width:% 를 줘도 늘어난 채로 고정돼 시간이 지나도 줄지 않았다. */
+.turnmeter .tm-track{
+  position:relative;flex:1 1 auto;min-width:0;height:12px;border-radius:999px;overflow:hidden;
+  background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.14);
+  box-shadow:inset 0 1px 3px rgba(0,0,0,.45);
+}
+.turnmeter i{
+  display:block;height:100%;width:100%;border-radius:999px;
+  background:linear-gradient(90deg,#5ce39b,#f2d68b);
+  transition:width .16s linear,background .35s ease;
+}
+.turnmeter b{font-size:16px;font-weight:900;color:#ffe9b8;min-width:30px;text-align:right;font-variant-numeric:tabular-nums}
+/* 마지막 몇 초 — 주황→빨강으로 바뀌며 은은하게 맥박 */
+.turnmeter.hot i{background:linear-gradient(90deg,#ffb757,#ff5a3c);box-shadow:0 0 12px rgba(255,90,60,.75)}
+.turnmeter.hot b{color:#ffb59f;text-shadow:0 0 10px rgba(255,90,60,.6)}
+.turnmeter.hot .tm-track{border-color:rgba(255,120,90,.5);box-shadow:inset 0 1px 3px rgba(0,0,0,.45),0 0 10px rgba(255,90,60,.3)}
+@keyframes tmHotPulse{0%,100%{opacity:1}50%{opacity:.72}}
+.turnmeter.hot i{animation:tmHotPulse .7s ease-in-out infinite}
+@media (prefers-reduced-motion:reduce){ .turnmeter.hot i{animation:none} }
 
 /* ---- 토스트 / 모달 ---- */
 .toast{
@@ -998,8 +1020,9 @@ b,strong{font-weight:800}
   .actionbar{padding:6px 10px 8px;gap:8px}
   .btn-act{height:38px;min-width:54px;font-size:12px;padding:0 8px}
   .btn-act small{display:none}
-  .turnmeter{min-width:80px;flex:0 1 120px}
-  .turnmeter b{font-size:12px}
+  .turnmeter{min-width:0;flex:0 0 auto;width:100%}
+  .turnmeter .tm-track{height:9px}
+  .turnmeter b{font-size:13px;min-width:22px}
   .acthint{font-size:11px}
   .handpanel{flex:1 1 100%}
   .logpanel{display:none}
@@ -1714,9 +1737,9 @@ b,strong{font-weight:800}
   .gbar{gap:6px;padding:6px 8px;min-height:44px}
   .gmychip{padding:4px 8px}
   .actionbar{display:flex;flex-direction:column;align-items:stretch;gap:6px;padding:6px 8px 8px}
-  .turnmeter{width:100%;min-width:0;flex:none;gap:6px}
-  .turnmeter i{height:6px}
-  .turnmeter b{font-size:12px;min-width:18px}
+  .turnmeter{width:100%;min-width:0;flex:0 0 auto;gap:8px}
+  .turnmeter .tm-track{height:11px}
+  .turnmeter b{font-size:14px;min-width:24px}
   .acts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;width:100%;flex:none}
   .btn-act{min-width:0;width:100%;height:44px;font-size:13px;padding:0 2px;border-radius:11px}
   .btn-act small{font-size:8.5px;line-height:1.15;margin-top:1px}
@@ -1837,7 +1860,7 @@ b,strong{font-weight:800}
 /* 태블릿·좁은 창(641~780px): 액션바가 세로로 밀리지 않게 */
 @media (min-width:641px) and (max-width:780px){
   .actionbar{display:flex;flex-direction:column;align-items:stretch;gap:6px}
-  .turnmeter{width:100%;min-width:0;flex:none}
+  .turnmeter{width:100%;min-width:0;flex:0 0 auto}
   .acts{display:grid;grid-template-columns:repeat(auto-fit,minmax(86px,1fr));gap:6px;width:100%}
   .btn-act{min-width:0;width:100%}
 }
@@ -1979,6 +2002,10 @@ b,strong{font-weight:800}
 
 /* 아주 짧은 가로 화면(작은 폰 가로): HUD를 두 줄로 줄여 빈 자리에 들어가게 */
 @media (max-height:430px){
+  /* a211 — 짧은 가로 화면에서는 턴 바를 얇게(액션바가 화면을 밀지 않게) */
+  .turnmeter{flex:0 0 auto;width:100%;gap:8px}
+  .turnmeter .tm-track{height:8px}
+  .turnmeter b{font-size:12px;min-width:20px}
   .aihud{flex-direction:column;align-items:flex-start;gap:1px;padding:3px 6px 4px;border-radius:8px}
   .aihud .ah-r{gap:4px}
   .aihud .ah-r span{font-size:8px;letter-spacing:0}
@@ -2146,9 +2173,9 @@ b,strong{font-weight:800}
     padding:10px 10px 10px;
   }
   /* 턴 제한 시간은 액션바 위쪽 얇은 띠로 — 버튼 자리를 넓게 */
-  .turnmeter{position:absolute;left:0;right:0;top:0;height:3px;min-width:0;width:auto;flex:none;gap:0}
-  .turnmeter i{height:3px;border-radius:0}
-  .turnmeter b{position:absolute;right:8px;top:3px;font-size:10px;line-height:1;min-width:0;padding:2px 5px;border-radius:6px;background:rgba(4,14,10,.75);color:#ffe9b8}
+  .turnmeter{position:relative;left:auto;right:auto;top:auto;height:auto;width:100%;min-width:0;flex:0 0 auto;gap:8px;margin-bottom:1px}
+  .turnmeter .tm-track{height:12px}
+  .turnmeter b{position:static;right:auto;top:auto;font-size:14px;line-height:1.1;min-width:24px;padding:0;background:none;color:#ffe9b8}
   .acts{grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
   .btn-act{height:40px;font-size:13px}
   .btn-act small{font-size:8.5px}
@@ -2156,7 +2183,7 @@ b,strong{font-weight:800}
   /* 세로 화면은 판이 이미 크게 보이므로 '가로로 돌리세요' 안내는 띄우지 않는다 */
   .rotatehint{display:none}
   /* 토스트가 액션 버튼을 가리지 않게 액션바 위로 */
-  .toast{bottom:122px}
+  .toast{bottom:150px}
   .center{top:52%}
 
   /* 정보 패널은 판 아래로 — 세로로 쌓여 스크롤로 내려 본다 */
@@ -2383,6 +2410,97 @@ body[data-screen="scWait"] .chatdock{display:flex}
   .tuto-head h3{font-size:15px}
   .tuto-btns{width:100%;justify-content:space-between}
   .tuto-btns .btn{padding:9px 12px}
+}
+
+/* =========================================================
+   a211 — 계정 만들기 복구 힌트 · 계정 / 비밀번호 찾기
+   ========================================================= */
+.field select{
+  height:44px;border-radius:11px;padding:0 12px;font-size:14px;font-weight:700;
+  background:rgba(0,0,0,.28);border:1px solid rgba(255,255,255,.13);color:var(--ink);outline:none;
+  font-family:inherit;
+}
+.field select:focus{border-color:rgba(242,214,139,.55);box-shadow:0 0 0 3px rgba(242,214,139,.1)}
+.acct-rec{display:flex;flex-direction:column;gap:0;margin:2px 0 12px;padding:10px 11px 4px;border-radius:12px;
+  background:rgba(120,200,255,.05);border:1px solid rgba(140,200,240,.16)}
+.acct-rec[hidden]{display:none}
+.acct-note.mini{margin:2px 0 8px;text-align:left;font-size:10.5px;line-height:1.55;color:var(--dim)}
+.acct-links .linkbtn.find{color:#a8e6ff;border:1px solid rgba(140,210,245,.32);border-radius:8px}
+.acct-links .linkbtn.find:hover{background:rgba(140,210,245,.14)}
+
+.findsheet{width:min(480px,94vw)}
+.findsheet .sheet-body{display:flex;flex-direction:column;gap:4px}
+/* 탭은 스크롤해도 위에 붙어 있게 — 아래 입력칸으로 내려가도 탭이 사라지지 않는다 */
+.findsheet #findTabs{position:sticky;top:-1px;z-index:3;margin:0 0 6px;
+  background:linear-gradient(180deg,#0f2a1e 60%,rgba(15,42,30,.92));
+  box-shadow:0 6px 12px rgba(4,12,9,.45)}
+.findbody{display:flex;flex-direction:column;gap:2px;min-height:0}
+.find-lede{margin:4px 0 10px;font-size:12px;line-height:1.6;color:#c8dacf;word-break:keep-all;text-align:left}
+.find-lede b{color:#ffe9b8}
+.find-note{margin:8px 0 0;font-size:11px;line-height:1.55;color:var(--dim);text-align:left}
+.findsheet .field{margin-bottom:10px}
+.findsheet textarea{
+  width:100%;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;line-height:1.45;
+  border-radius:10px;padding:9px 10px;resize:vertical;
+  background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.14);color:#e6f0e9;word-break:break-all;
+}
+.findsheet textarea:focus{outline:none;border-color:rgba(242,214,139,.5)}
+.find-out{margin:4px 0 0;display:flex;flex-direction:column;gap:6px}
+.find-out[hidden]{display:none}
+.find-empty{margin:2px 0 8px;font-size:11.5px;line-height:1.55;color:#ffb59f;text-align:left}
+.find-row{
+  display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;padding:9px 11px;border-radius:11px;
+  background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.09);text-align:left;
+}
+.find-row b{font-size:13.5px;font-weight:900;color:#fff3d0;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.find-row .fr-meta{flex:1 1 120px;font-size:11px;color:var(--dim);line-height:1.4}
+.find-row .fr-btn{
+  flex:0 0 auto;height:30px;padding:0 11px;border-radius:9px;font-size:11.5px;font-weight:900;
+  color:#2a1e05;background:linear-gradient(160deg,#ffe9b8,#e1bf6d);border:none;
+}
+.find-who{
+  display:flex;flex-direction:column;gap:2px;padding:10px 12px;margin:2px 0 10px;border-radius:12px;
+  background:rgba(242,214,139,.08);border:1px solid rgba(242,214,139,.22);text-align:left;
+}
+.find-who b{font-size:14px;font-weight:900;color:#fff3d0}
+.find-who span{font-size:11px;color:var(--dim)}
+.find-alts{display:flex;flex-wrap:wrap;gap:7px;margin:10px 0 4px}
+.find-alts .btn{flex:1 1 46%;min-width:0;font-size:11.5px;height:36px}
+.acc-sec{display:flex;flex-direction:column;gap:2px;padding:11px;border-radius:12px;
+  background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.07)}
+.acc-sec .as-head{font-size:11px;font-weight:900;letter-spacing:.1em;color:var(--dim);margin-bottom:6px;text-align:left}
+.acc-sec .field{margin-bottom:8px}
+.acc-sec .rowbtns{margin:0 0 10px}
+
+/* =========================================================
+   a211 — 최근 10경기 기록 (내 전적 · 프로필 공용)
+   ========================================================= */
+.sr-list{display:flex;flex-direction:column;gap:6px;margin:0 0 14px}
+.sr-row{
+  display:flex;align-items:center;gap:8px;padding:7px 10px;border-radius:10px;
+  background:rgba(255,255,255,.045);border:1px solid rgba(255,255,255,.08);
+  font-size:12px;text-align:left;
+}
+.sr-row.newest{border-color:rgba(242,214,139,.32);background:rgba(242,214,139,.07)}
+.sr-row .sr-badge{
+  flex:0 0 auto;min-width:38px;text-align:center;font-size:10.5px;font-weight:900;letter-spacing:-.01em;
+  padding:3px 6px;border-radius:999px;color:#cfe0d5;background:rgba(255,255,255,.1);
+}
+.sr-row.win .sr-badge{color:#0f2a1e;background:linear-gradient(160deg,#8ef0bb,#3fbf84)}
+.sr-row.lose .sr-badge{color:#2a0f0a;background:linear-gradient(160deg,#ffb59f,#e0603f)}
+.sr-row.die .sr-badge{color:#e7dcc0;background:rgba(255,255,255,.14)}
+.sr-row.draw .sr-badge{color:#241f05;background:linear-gradient(160deg,#ffe9b8,#d8b463)}
+.sr-row .sr-hand{flex:1 1 auto;min-width:0;font-weight:800;color:#eef6f0;display:flex;gap:5px;align-items:baseline;overflow:hidden}
+.sr-row .sr-hand i{font-style:normal;font-weight:600;color:var(--dim);font-size:11px}
+.sr-row .sr-hand em{font-style:normal;font-weight:700;color:#a9cbbb;font-size:10.5px;white-space:nowrap}
+.sr-row .sr-d{flex:0 0 auto;font-size:12px;font-weight:900;color:#cfe0d5;font-variant-numeric:tabular-nums}
+.sr-row .sr-d.plus{color:#8ef0bb}
+.sr-row .sr-d.minus{color:#ffb59f}
+.sr-row .sr-at{flex:0 0 auto;font-size:10px;color:rgba(201,219,208,.45);font-variant-numeric:tabular-nums}
+@media (max-width:420px){
+  .sr-row{flex-wrap:wrap;gap:4px 8px}
+  .sr-row .sr-hand{flex:1 1 100%;order:3}
+  .sr-row .sr-at{margin-left:auto}
 }
 
 /* =========================================================

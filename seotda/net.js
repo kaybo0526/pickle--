@@ -57,6 +57,7 @@
   let accId = '';
   let adminFlag = false;              /* 이 접속이 관리자 계정인가 — presence 로 함께 알린다 */
   let streakN = 0;                    /* 현재 연승 — presence 로 함께 알려 좌석에 불꽃 배지로 띄운다 */
+  let recentN = [];                   /* a211 — 최근 10경기(공개) — presence 로 함께 알린다 */
   let hbTimer = null;
   let watchTimer = null;
   let retryTimer = null;
@@ -124,6 +125,9 @@
       online: msg.online !== false,
       admin: !!msg.admin,
       streak: Math.max(0, Math.round(Number(msg.streak) || 0)),
+      /* a211 — 최근 10경기(공개 정보). 없으면 직전 값을 그대로 둔다 */
+      recent: Array.isArray(msg.recent) ? msg.recent.slice(0, 10).filter((x) => x && typeof x === 'object')
+        : ((prev && prev.recent) || []),
     };
     presence.set(msg.sid, next);
     if (cb.onPresence) { try { cb.onPresence(listPresence()); } catch (e) { /* ignore */ } }
@@ -135,7 +139,7 @@
     for (const p of presence.values()) {
       const live = p.online && now - p.ts < PRESENCE_TTL;
       if (!live) continue;
-      out.push({ sid: p.sid, nick: p.nick, me: p.sid === SID, admin: !!p.admin, streak: Math.max(0, Math.round(Number(p.streak) || 0)), lastSeen: Number(p.ts) || 0 });
+      out.push({ sid: p.sid, nick: p.nick, me: p.sid === SID, admin: !!p.admin, streak: Math.max(0, Math.round(Number(p.streak) || 0)), lastSeen: Number(p.ts) || 0, recent: p.recent || [] });
     }
     out.sort((a, b) => (a.me === b.me ? a.nick.localeCompare(b.nick, 'ko') : (a.me ? -1 : 1)));
     return out;
@@ -359,6 +363,7 @@
     if (!nick) return;
     const now = Date.now();
     const body = { sid: SID, nick, ts: now, lastSeen: now, online: !!online, admin: !!adminFlag, streak: streakN };
+    if (recentN.length) body.recent = recentN;
     /* 내 presence 는 브로커가 나에게 되돌려 주지 않는다 — 로컬에도 적어 둔다 */
     knowPresence(Object.assign({}, body));
     publish(topic.presence(SID), body, { retain: true });
@@ -492,9 +497,20 @@
       if (v === streakN) return v;
       streakN = v;
       if (client && client.connected) publishPresence(true);
-      else knowPresence({ sid: SID, nick, ts: Date.now(), online: true, admin: adminFlag, streak: v });
+      else knowPresence({ sid: SID, nick, ts: Date.now(), online: true, admin: adminFlag, streak: v, recent: recentN });
       return v;
     },
+    /** a211 — 최근 10경기(공개 정보)를 presence 에 싣는다 — 방·친구창에서 프로필을 열 때 함께 보인다 */
+    setRecent(list) {
+      const arr = Array.isArray(list) ? list.slice(0, 10) : [];
+      const sig = JSON.stringify(arr);
+      if (sig === JSON.stringify(recentN)) return recentN;
+      recentN = arr;
+      if (client && client.connected) publishPresence(true);
+      else knowPresence({ sid: SID, nick, ts: Date.now(), online: true, admin: adminFlag, streak: streakN, recent: recentN });
+      return recentN;
+    },
+    get recent() { return recentN; },
     get streak() { return streakN; },
     get isAdmin() { return adminFlag; },
     get nick() { return nick; },
