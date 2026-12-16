@@ -18,18 +18,34 @@
   /* =========================================================
      v2.13.0 — 💳 신용 · 대출 기본값 (W 를 읽기 전에 있어야 한다)
      · 대출은 10만 쩐 단위 · 이자 50% · 기한 24시간
+     v2.14.0 — 등급별 우대(대출 이자 · 통장 이자) · 💰 통장 일 이자 10%
      ========================================================= */
   const CREDIT_UNIT = 100000;
   const LOAN_RATE = 0.5;
   const LOAN_TERM_MS = 24 * 60 * 60 * 1000;
+  /* 💰 통장 예금 이자 — 24시간(하루)마다 잔액의 10%. 등급이 높으면 우대가 붙는다 */
+  const BANK_INT_RATE = 0.10;
+  const BANK_INT_MS = 24 * 60 * 60 * 1000;
+  const BANK_INT_CAP = 1e15;
+  /* 등급별 실제 혜택 — rate = 대출 이자율, bankRate = 통장 일 이자율 */
   const CREDIT_GRADES = [
-    { g: 1, name: '최우량', min: 800, limit: 1000000, desc: '신용 최상위' },
-    { g: 2, name: '우량', min: 700, limit: 800000, desc: '우량 신용' },
-    { g: 3, name: '양호', min: 600, limit: 600000, desc: '양호한 신용' },
-    { g: 4, name: '보통', min: 480, limit: 400000, desc: '보통 신용' },
-    { g: 5, name: '주의', min: 360, limit: 200000, desc: '주의 단계' },
-    { g: 6, name: '신용불량', min: -1, limit: 0, desc: '신용불량 · 연체' },
+    { g: 1, name: '최우량', min: 800, limit: 1000000, desc: '신용 최상위', rate: 0.30, bankRate: 0.12 },
+    { g: 2, name: '우량', min: 700, limit: 800000, desc: '우량 신용', rate: 0.40, bankRate: 0.11 },
+    { g: 3, name: '양호', min: 600, limit: 600000, desc: '양호한 신용', rate: 0.50, bankRate: 0.10 },
+    { g: 4, name: '보통', min: 480, limit: 400000, desc: '보통 신용', rate: 0.50, bankRate: 0.10 },
+    { g: 5, name: '주의', min: 360, limit: 200000, desc: '주의 단계', rate: 0.60, bankRate: 0.10 },
+    { g: 6, name: '신용불량', min: -1, limit: 0, desc: '신용불량 · 연체', rate: 0, bankRate: 0.10 },
   ];
+  /** 등급 정보 — 번호로 찾기 */
+  function gradeMetaOf(g) {
+    const n = Math.max(1, Math.min(6, Math.round(Number(g) || 4)));
+    return CREDIT_GRADES.find((x) => x.g === n) || CREDIT_GRADES[3];
+  }
+  /** 그 등급의 대출 이자율 · 통장 일 이자율 */
+  function loanRateOfGrade(g) { const m = gradeMetaOf(g); return Number(m.rate) || 0; }
+  function bankRateOfGrade(g) { const m = gradeMetaOf(g); return Number(m.bankRate) || BANK_INT_RATE; }
+  /** 이자율 표기 — 0.1 → 10% */
+  const fmtRate = (r) => (Math.round(Number(r) * 1000) / 10) + '%';
   /** 저장된 대출을 안전한 모양으로 정리 — 없으면 null */
   function normLoan(raw) {
     if (!raw || typeof raw !== 'object') return null;
@@ -45,6 +61,9 @@
       overdueAt: Math.max(0, Math.round(Number(raw.overdueAt) || 0)),
     };
   }
+  /** 통장 이자 계열 숫자 정리 — 저장값이 깨져 있어도 안전하게 */
+  const num0 = (v) => Math.max(0, Math.round(Number(v) || 0));
+
   /** 아직 갚지 않은 원리금(빚) — 대출이 없으면 0 */
   function loanDebtOf(w) {
     const ln = w && w.loan;
@@ -95,6 +114,10 @@
     day: { d: '', a: 0, s: 0 }, friends: [], frIn: [], frOut: [], hideRank: false, sysDone: [],
     /* v2.13.0 — 💳 신용 · 대출: 대출 1건(원금·원리금·상환액·기한) · 누적 연체 · 정상 상환 · 상점 소비 누계 */
     loan: null, creditPenalty: 0, repaidCount: 0, spentMoney: 0,
+    /* v2.14.0 — 💰 통장 예금 이자: 마지막 정산 시각 · 누적 이자 수익 · 이자 받은 횟수 */
+    bankInterestAt: 0, bankInterestTotal: 0, bankInterestCount: 0,
+    /* v2.14.0 — 신용·업적용 누적 기록: 대출 실행 횟수 · 최고 신용 등급 · 누적 출석 · 7일 완주 · 보석 선물 · 고액 무연체 완납 */
+    loanTakenCount: 0, creditBest: 0, attendTotal: 0, attendCycles: 0, giftSentTotal: 0, bigLoanClean: 0,
     /* a212 — 친구끼리 무료 💎1 보석 선물: 보낸 날(sent) · 받은 기록(got) · 받음 확인(ack) */
     friendGiftSent: {}, friendGiftGot: {}, friendGiftAck: {}, frRejected: {},
     /* a47 — 관리자 정지 명령으로 이 기기에 남은 정지 상태(서버 정지 목록과 함께 본다) */
@@ -114,6 +137,16 @@
     W.creditPenalty = Math.max(0, Math.round(Number(W.creditPenalty) || 0));
     W.repaidCount = Math.max(0, Math.round(Number(W.repaidCount) || 0));
     W.spentMoney = Math.max(0, Math.round(Number(W.spentMoney) || 0));
+    /* v2.14.0 — 💰 통장 이자 · 신용 누적 기록 */
+    W.bankInterestAt = num0(W.bankInterestAt);
+    W.bankInterestTotal = num0(W.bankInterestTotal);
+    W.bankInterestCount = num0(W.bankInterestCount);
+    W.loanTakenCount = num0(W.loanTakenCount);
+    W.creditBest = Math.max(0, Math.min(6, Math.round(Number(W.creditBest) || 0)));
+    W.attendTotal = num0(W.attendTotal);
+    W.attendCycles = num0(W.attendCycles);
+    W.giftSentTotal = num0(W.giftSentTotal);
+    W.bigLoanClean = num0(W.bigLoanClean);
     /* a45 — 보석은 항상 0 이상의 정수 — 예전 지갑에는 없는 값이다 */
     W.gems = Math.max(0, Math.round(Number(W.gems) || 0));
     /* a48 — 출석·무료 상자·특가는 항상 쓸 수 있는 모양으로 맞춰 둔다 */
@@ -3622,10 +3655,12 @@
     $$('#bankQuick button').forEach((b) => { b.disabled = !home; });
     const inp = $('#bankAmt');
     if (inp) inp.disabled = !home;
+    renderBankInterest();
     renderBankTabs();
     if (CREDIT.tab === 'credit') renderCredit();
   }
   function openBank(mode, tab) {
+    try { settleBankInterest(); } catch (e) { /* ignore */ }
     try { syncLoanState(); } catch (e) { /* ignore */ }
     BANK.mode = mode === 'out' ? 'out' : 'in';
     CREDIT.tab = tab === 'credit' ? 'credit' : 'bank';
@@ -3667,18 +3702,166 @@
   }
 
   /* =========================================================
+     v2.14.0 — 💰 통장 예금 이자 (하루 24시간마다 잔액의 10% · 등급 우대)
+     · W.bankInterestAt 에 마지막 정산 시각을 두고, 하루가 지날 때마다
+       그 시점의 통장 잔액으로 이자를 계산해 통장에 더한다(복리)
+     · 연체 중에는 이자가 멈춘다(기산점만 현재로 옮긴다) — 자동 추심과 충돌 없음
+     · 이자로 늘어난 돈은 플레이 성과가 아니므로 오늘 기준금(day.a)과
+       계정 기준 자본(cap0)도 함께 올려 순위 배율이 부풀지 않게 한다
+     ========================================================= */
+  /** 지금 내 신용 등급(1~6) — 통장·대출 이자 우대에 쓰인다 */
+  function myCreditGrade() {
+    const sc = creditScoreOf(W, achProgress().done, ACH.length);
+    return sc.overdue ? 6 : gradeMetaOf((CREDIT_GRADES.find((g) => sc.score >= g.min) || CREDIT_GRADES[4]).g).g;
+  }
+  /** 통장 이자 화면·계산에 쓰는 값 모음 */
+  function bankInterestInfo() {
+    const now = Date.now();
+    const last = Math.max(0, Math.round(Number(W.bankInterestAt) || 0));
+    const grade = myCreditGrade();
+    const rate = bankRateOfGrade(grade);
+    const bal = bankVal();
+    const base = last || now;
+    const nextAt = base + BANK_INT_MS;
+    const left = Math.max(0, nextAt - now);
+    const elapsed = clamp(now - base, 0, BANK_INT_MS);
+    return {
+      rate, grade, bankRate: Number(gradeMetaOf(grade).bankRate) || BANK_INT_RATE,
+      bonus: Math.round((rate - BANK_INT_RATE) * 1000) / 1000,
+      bal, last, nextAt, left, pct: Math.round((elapsed / BANK_INT_MS) * 100),
+      expect: Math.floor(bal * rate),
+      total: Math.max(0, Math.round(Number(W.bankInterestTotal) || 0)),
+      count: Math.max(0, Math.round(Number(W.bankInterestCount) || 0)),
+      overdue: loanIsOverdue(W),
+      frozen: loanIsOverdue(W),
+    };
+  }
+  /** 통장 이자 정산 — 하루(24시간)마다 10%씩, 여러 날이 지났으면 그만큼 */
+  function settleBankInterest(opts) {
+    const silent = !!(opts && opts.silent);
+    const now = Date.now();
+    let last = Math.round(Number(W.bankInterestAt) || 0);
+    /* 처음 보는 지갑 — 지금부터 기산한다(과거 시간은 이자 없다) */
+    if (!last) { W.bankInterestAt = now; try { saveWallet(); } catch (e) { /* ignore */ } return { days: 0, paid: 0 }; }
+    if (last > now) { W.bankInterestAt = now; return { days: 0, paid: 0 }; }
+    let days = Math.floor((now - last) / BANK_INT_MS);
+    if (days <= 0) return { days: 0, paid: 0 };
+    /* 시계가 크게 틀어진 경우까지 하루 3,650일을 넘기지 않는다 */
+    days = Math.min(3650, days);
+    /* 연체 중 — 이자 정지. 기산점만 옮겨 나중에 몰아 받지 않는다 */
+    if (loanIsOverdue(W)) {
+      W.bankInterestAt = now;
+      try { saveWallet(); } catch (e) { /* ignore */ }
+      if (!silent) toast('⚠️ 연체 중 — 통장 이자가 멈춰 있습니다(대출을 갚으면 다시 시작)', true);
+      return { days: 0, paid: 0, paused: true };
+    }
+    const rate = bankRateOfGrade(myCreditGrade());
+    let bal = bankVal();
+    let paid = 0;
+    let done = 0;
+    for (let i = 0; i < days; i++) {
+      if (bal <= 0) break;
+      const add = Math.floor(bal * rate);
+      if (add <= 0) break;
+      bal = Math.min(BANK_INT_CAP, bal + add);
+      paid += add;
+      done++;
+    }
+    W.bankInterestAt = last + days * BANK_INT_MS;
+    if (W.bankInterestAt > now) W.bankInterestAt = now;
+    if (paid > 0) {
+      W.bank = bal;
+      W.bankInterestTotal = Math.max(0, Math.round(Number(W.bankInterestTotal) || 0)) + paid;
+      W.bankInterestCount = Math.max(0, Math.round(Number(W.bankInterestCount) || 0)) + done;
+      /* 이자로 늘어난 몫은 플레이 성과가 아니다 — 오늘 기준금·기준 자본도 함께 올린다 */
+      try {
+        const d = dayBase();
+        d.a = Math.max(0, Math.round(Number(d.a) || 0)) + paid;
+      } catch (e) { /* ignore */ }
+      W.cap0 = Math.max(1, Math.round(Number(W.cap0) || 20000)) + paid;
+    }
+    try { saveWallet(); } catch (e) { /* ignore */ }
+    if (paid > 0 && !silent) {
+      toast(`💰 통장 이자 ${fmt(paid)}쩐 (${done}일치 · 통장 ${fmt(bankVal())}쩐)`);
+      if (!W.muted) { try { sfx.chips(); } catch (e) { /* ignore */ } }
+    }
+    if (paid > 0) {
+      try { announceAchievements(); } catch (e) { /* ignore */ }
+      try { publishLb(true); } catch (e) { /* ignore */ }
+      try { renderHome(); } catch (e) { /* ignore */ }
+      try { if ($('#modalBank') && !$('#modalBank').hidden) renderBank(); } catch (e) { /* ignore */ }
+    }
+    return { days: done, paid, paused: false, rate, bank: bankVal() };
+  }
+  /** 통장 화면의 이자 카드 — 남은 시간·예상 이자·누적 수익 */
+  function renderBankInterest() {
+    const el = $('#bankInt');
+    if (!el) return;
+    const bi = bankInterestInfo();
+    const set = (id, txt) => { const n = $(id); if (n) n.textContent = txt; };
+    set('#bankIntRate', fmtRate(bi.rate));
+    set('#bankIntNext', bi.frozen ? '연체 중 · 지급 정지' : fmtLeftMs(bi.left));
+    set('#bankIntExpect', bi.bal > 0 ? '+' + fmt(bi.expect) + '쩐' : '0쩐');
+    set('#bankIntTotal', fmt(bi.total) + '쩐');
+    set('#bankIntCount', fmt(bi.count) + '회');
+    const fill = $('#bankIntFill');
+    if (fill) fill.style.width = Math.max(0, Math.min(100, bi.frozen ? 0 : bi.pct)) + '%';
+    el.classList.toggle('frozen', !!bi.frozen);
+    const perk = $('#bankIntPerk');
+    if (perk) {
+      if (bi.bonus > 0) { perk.textContent = `${bi.grade}등급 우대 +${Math.round(bi.bonus * 1000) / 10}%p`; perk.hidden = false; }
+      else { perk.hidden = true; }
+    }
+    const note = $('#bankIntNote');
+    if (note) {
+      note.innerHTML = bi.frozen
+        ? '⚠️ <b>연체 중에는 이자가 멈춥니다.</b> 대출을 갚으면 그때부터 다시 24시간마다 이자가 쌓입니다.'
+        : `통장에 넣어 둔 쩐에 <b>24시간마다 통장 잔액의 ${fmtRate(bi.rate)}</b>가 이자로 더해집니다(복리). 여러 날 만에 들어와도 지난 날수만큼 한 번에 정산되고, 손에 든 쩐·판돈과는 따로 움직입니다.`;
+    }
+  }
+
+  /* =========================================================
      v2.13.0 — 💳 신용 평가 · 10만 쩐 단위 대출 (이자 50% · 24시간)
      ========================================================= */
   const CREDIT = { tab: 'bank', pick: CREDIT_UNIT };
+  /* v2.14.0 — 「무슨형」 성향 태그 19종(+예전 이름 1종)
+     · 위쪽에 있을수록 특색 있는 조건 — 먼저 맞는 하나를 고른다 */
   const STYLE_TAG_CLASS = {
-    '연체주의': 't-overdue', '소비형': 't-spend', '수집가형': 't-coll', '올인형': 't-allin',
-    '타짜형': 't-shark', '공격형': 't-aggro', '신중형': 't-safe',
+    '연체주의': 't-overdue', '신용불량': 't-bad', '금융왕': 't-banker', '사채단골': 't-loan',
+    '재벌형': 't-tycoon', '큰손소비형': 't-spend', '소확행소비형': 't-small',
+    '땡장인': 't-ttaeng', '광땡헌터': 't-gwang', '올인광': 't-allin', '올인형': 't-allin',
+    '타짜형': 't-shark', '끈기형': 't-grind', '개근왕': 't-attend', '인싸형': 't-social',
+    '수집가형': 't-coll', '소비형': 't-spend', '공격형': 't-aggro', '신중형': 't-safe', '새싹형': 't-rookie',
+  };
+  /* 태그 설명 — 닉네임 배지 설명·도움말에 쓴다 */
+  const STYLE_TAG_DESC = {
+    '연체주의': '대출 기한을 넘겼거나 연체가 2회 이상',
+    '신용불량': '연체 기록이 있어 신용이 망가진 상태',
+    '금융왕': '1등급 신용 + 정상 상환 2회 이상',
+    '사채단골': '대출을 3번 이상 빌린 단골',
+    '재벌형': '역대 최고 자금 1,000만 쩐 이상',
+    '큰손소비형': '상점에 30만 쩐 이상 크게 지름',
+    '소확행소비형': '상점에 5만 쩐 이상 소소하게 지름',
+    '땡장인': '땡으로 3판 이상 승리',
+    '광땡헌터': '광땡으로 2판 이상 승리',
+    '올인광': '올인 승리 3회 이상',
+    '올인형': '올인 승리 1회 이상',
+    '타짜형': '10판 이상 · 승률 55% 이상',
+    '끈기형': '100판 이상 꾸준히 플레이',
+    '개근왕': '누적 출석 7일 이상',
+    '인싸형': '친구 3명 이상 또는 보석 선물 5회 이상',
+    '수집가형': '업적 10개 이상 달성',
+    '소비형': '예전 이름 — 상점 소비가 많은 유형',
+    '공격형': '승률 50% 이상이거나 수익이 손실보다 큰 배팅',
+    '신중형': '아직 특색이 드러나지 않은 안정형',
+    '새싹형': '3판 미만 — 이제 막 시작한 입문',
   };
   const STYLE_TAGS = Object.keys(STYLE_TAG_CLASS);
   const loanDebt = () => loanDebtOf(W);
   const loanOverdueNow = () => loanIsOverdue(W);
 
-  /** 신용 점수 산정 — 승률·최고/최저 손익·역대 최고 자금·업적 달성/남음·소비 누계·정상 상환·연체 */
+  /** 신용 점수 산정 — 승률·최고/최저 손익·역대 최고 자금·업적·소비·정상 상환·연체
+      v2.14.0 — 통장 이자·통장 잔액·출석·성실 플레이·친구 활동 추가 */
   function creditScoreOf(w, achDone, achTotal) {
     const st = (w && w.stats) || {};
     const wins = Math.max(0, Math.round(Number(st.wins) || 0));
@@ -3698,12 +3881,27 @@
     const spent = Math.max(0, Math.round(Number(w && w.spentMoney) || 0));
     const spendAdj = Math.min(70, Math.round(Math.log10(1 + spent) * 14));
     const repaid = Math.max(0, Math.round(Number(w && w.repaidCount) || 0));
-    const repayAdj = Math.min(140, repaid * 28);
+    const bigClean = Math.max(0, Math.round(Number(w && w.bigLoanClean) || 0));
+    /* 무연체 상환 보너스 — 1회 30점, 50만 쩐 이상 무연체 완납은 한 번에 30점 더 */
+    const repayAdj = Math.min(190, repaid * 30 + bigClean * 30);
     const pen = Math.max(0, Math.round(Number(w && w.creditPenalty) || 0));
     const penAdj = -Math.min(400, pen * 110);
     const od = loanIsOverdue(w);
     const odAdj = od ? -120 : 0;
-    const score = clamp(Math.round(500 + wrAdj + winAdj + lossAdj + mtAdj + achAdj + spendAdj + repayAdj + penAdj + odAdj), 0, 1000);
+    /* v2.14.0 — 통장 이자 · 통장 잔액 · 출석 · 성실 플레이 · 친구 활동 */
+    const intCount = Math.max(0, Math.round(Number(w && w.bankInterestCount) || 0));
+    const intTotal = Math.max(0, Math.round(Number(w && w.bankInterestTotal) || 0));
+    const intAdj = Math.min(70, intCount * 8) + Math.min(30, Math.round(Math.log10(1 + intTotal) * 8));
+    const bankBal = Math.max(0, Math.round(Number(w && w.bank) || 0));
+    const bankAdj = bankBal >= 1000000 ? 60 : bankBal >= 300000 ? 45 : bankBal >= 100000 ? 30 : bankBal >= 30000 ? 18 : bankBal >= 10000 ? 10 : 0;
+    const att = Math.max(0, Math.round(Number(w && w.attendTotal) || 0));
+    const attAdj = Math.min(70, att * 7);
+    const played = Math.max(0, Math.round(Number(st.played) || 0));
+    const playAdj = Math.min(70, Math.round(played * 1.2));
+    const friends = Array.isArray(w && w.friends) ? w.friends.length : 0;
+    const gifts = Math.max(0, Math.round(Number(w && w.giftSentTotal) || 0));
+    const socialAdj = Math.min(50, friends * 8 + gifts * 5);
+    const score = clamp(Math.round(500 + wrAdj + winAdj + lossAdj + mtAdj + achAdj + spendAdj + repayAdj + intAdj + bankAdj + attAdj + playAdj + socialAdj + penAdj + odAdj), 0, 1000);
     const parts = [
       { k: '승률', v: decided ? `${Math.round(wr * 100)}% (${fmt(wins)}승 ${fmt(losses)}패)` : '기록 없음', d: wrAdj },
       { k: '최고 수익', v: maxWin ? '+' + fmt(maxWin) + '쩐' : '기록 없음', d: winAdj },
@@ -3711,30 +3909,60 @@
       { k: '역대 최고 자금', v: mt ? fmt(mt) + '쩐' : '기록 없음', d: mtAdj },
       { k: '업적 달성', v: totalAch ? `${fmt(doneAch)}/${fmt(totalAch)}개 · 남은 ${fmt(Math.max(0, totalAch - doneAch))}개` : '기록 없음', d: achAdj },
       { k: '소비 누계', v: spent ? fmt(spent) + '쩐 (잃은 돈 제외)' : '0쩐', d: spendAdj },
-      { k: '정상 상환', v: `${fmt(repaid)}회`, d: repayAdj },
+      { k: '정상 상환', v: `${fmt(repaid)}회${bigClean ? ` · 고액 무연체 ${fmt(bigClean)}회` : ''}`, d: repayAdj },
+      { k: '통장 이자', v: intCount ? `${fmt(intCount)}회 · +${fmt(intTotal)}쩐` : '아직 없음', d: intAdj },
+      { k: '통장 잔액', v: bankBal ? fmt(bankBal) + '쩐' : '0쩐', d: bankAdj },
+      { k: '출석', v: att ? `${fmt(att)}일` : '기록 없음', d: attAdj },
+      { k: '성실 플레이', v: played ? `${fmt(played)}판` : '기록 없음', d: playAdj },
+      { k: '친구 활동', v: `친구 ${fmt(friends)}명 · 선물 ${fmt(gifts)}회`, d: socialAdj },
       { k: '연체 횟수', v: `${fmt(pen)}회${od ? ' · 지금 연체 중' : ''}`, d: penAdj + odAdj },
     ];
-    return { score, parts, overdue: od, penalty: pen };
+    /* 올리는 방법 체크리스트 — 지금 내 기여도가 붙는다 */
+    const earn = [
+      { k: '정상 상환', d: repayAdj, max: 190, hint: '대출을 기한 안에 갚기 · 1회 +30 (50만 쩐 이상 무연체 완납 +30 더)' },
+      { k: '승률', d: wrAdj, max: 180, hint: '이긴 판을 늘려 승률을 45% 위로 올리기' },
+      { k: '역대 최고 자금', d: mtAdj, max: 110, hint: '손+통장 합계로 최고 자금을 키우기' },
+      { k: '최고 수익', d: winAdj, max: 110, hint: '한 판 최고 수익을 키우기' },
+      { k: '통장 이자', d: intAdj, max: 100, hint: `통장에 예치해 이자를 받기 · 1회 +8 (24시간마다)` },
+      { k: '업적 달성', d: achAdj, max: 60, hint: '업적을 깨면 깰수록 비례해서 오름' },
+      { k: '출석', d: attAdj, max: 70, hint: '매일 출석 · 1일 +7 (7일 완주하면 업적도)' },
+      { k: '성실 플레이', d: playAdj, max: 70, hint: '판을 꾸준히 · 1판 +1 (100판이면 만점)' },
+      { k: '소비 누계', d: spendAdj, max: 70, hint: '상점·상자에서 산 금액 (잃은 돈은 제외)' },
+      { k: '통장 잔액', d: bankAdj, max: 60, hint: '통장 잔액 유지 · 10만/30만/100만 쩐에서 올라감' },
+      { k: '친구 활동', d: socialAdj, max: 50, hint: '친구 맺기 +8 · 보석 선물 +5' },
+    ];
+    return { score, parts, earn, overdue: od, penalty: pen };
   }
 
   function creditInfo() {
     const sc = creditScoreOf(W, achProgress().done, ACH.length);
     const gd = sc.overdue ? CREDIT_GRADES[5] : (CREDIT_GRADES.find((g) => sc.score >= g.min) || CREDIT_GRADES[4]);
     const ln = W.loan ? normLoan(W.loan) : null;
+    /* 지금까지 닿은 가장 좋은 등급 — 업적(1·2·3등급) 판정에 쓴다 */
+    if (gd.g < 6) {
+      const best = Math.max(0, Math.min(6, Math.round(Number(W.creditBest) || 0)));
+      if (!best || gd.g < best) { W.creditBest = gd.g; try { saveWallet(); } catch (e) { /* ignore */ } }
+    }
+    const meta = gradeMetaOf(gd.g);
     return {
       score: sc.score, grade: gd.g, gradeName: gd.name, gradeDesc: gd.desc, limit: gd.limit,
+      rate: loanRateOfGrade(gd.g), bankRate: bankRateOfGrade(gd.g), best: Math.max(0, Math.round(Number(W.creditBest) || 0)),
       overdue: sc.overdue, loan: ln, debt: loanDebt(), paidTotal: ln ? ln.paid : 0,
       creditPenalty: W.creditPenalty | 0, repaidCount: W.repaidCount | 0, spentMoney: W.spentMoney | 0,
-      parts: sc.parts,
+      loanTakenCount: W.loanTakenCount | 0, bigLoanClean: W.bigLoanClean | 0,
+      parts: sc.parts, earn: sc.earn,
+      meta,
     };
   }
 
-  /** 플레이 성향 「무슨형」 — 통계에서 한 가지를 고른다 */
+  /** 플레이 성향 「무슨형」 — 통계에서 한 가지를 고른다 (v2.14.0 · 19종) */
   function playStyleTagOf(w, achDone, achTotal) {
     const ww = w || W;
     const st = ww.stats || {};
     const pen = Math.max(0, Math.round(Number(ww.creditPenalty) || 0));
+    /* 신용 상태가 가장 먼저 드러난다 */
     if (loanIsOverdue(ww) || pen >= 2) return '연체주의';
+    if (pen >= 1) return '신용불량';
     const played = Math.max(0, Math.round(Number(st.played) || 0));
     const wins = Math.max(0, Math.round(Number(st.wins) || 0));
     const losses = Math.max(0, Math.round(Number(st.losses) || 0));
@@ -3745,13 +3973,33 @@
     const maxTotal = Math.max(0, Math.round(Number(st.maxTotal) || 0));
     const spent = Math.max(0, Math.round(Number(ww.spentMoney) || 0));
     const allInWins = Math.max(0, Math.round(Number(st.allInWins) || 0));
+    const bn = st.byName || {};
+    const ttaengWins = TTAENG_NAMES.reduce((s, n) => s + (bn[n] || 0), 0);
+    const gwangWins = GWANG_NAMES.reduce((s, n) => s + (bn[n] || 0), 0);
     const totalAch = Math.max(0, Math.round(Number(achTotal) || 0));
     const doneAch = Math.max(0, Math.round(Number(achDone) || 0));
-    if (spent >= 100000 && spent >= Math.max(100000, maxTotal * 0.5)) return '소비형';
-    if (doneAch >= 10 || (totalAch > 0 && doneAch >= 6 && doneAch / totalAch >= 0.2)) return '수집가형';
-    if (allInWins >= 2 || (maxWin >= 300000 && maxWin >= maxTotal)) return '올인형';
+    const repaid = Math.max(0, Math.round(Number(ww.repaidCount) || 0));
+    const best = Math.max(0, Math.min(6, Math.round(Number(ww.creditBest) || 0)));
+    const loans = Math.max(0, Math.round(Number(ww.loanTakenCount) || 0));
+    const att = Math.max(0, Math.round(Number(ww.attendTotal) || 0));
+    const gifts = Math.max(0, Math.round(Number(ww.giftSentTotal) || 0));
+    const friends = Array.isArray(ww.friends) ? ww.friends.length : 0;
+    if (best === 1 && repaid >= 2) return '금융왕';
+    if (loans >= 3) return '사채단골';
+    if (maxTotal >= 10000000) return '재벌형';
+    if (spent >= 300000 && spent >= Math.max(300000, maxTotal * 0.5)) return '큰손소비형';
+    if (ttaengWins >= 3) return '땡장인';
+    if (gwangWins >= 2) return '광땡헌터';
+    if (allInWins >= 3) return '올인광';
+    if (played >= 100) return '끈기형';
     if (played >= 10 && decided >= 5 && wr >= 0.55) return '타짜형';
+    if (att >= 7) return '개근왕';
+    if (friends >= 3 || gifts >= 5) return '인싸형';
+    if (doneAch >= 10 || (totalAch > 0 && doneAch >= 6 && doneAch / totalAch >= 0.2)) return '수집가형';
+    if (spent >= 50000) return '소확행소비형';
+    if (allInWins >= 1 && maxWin >= 100000) return '올인형';
     if (played >= 3 && (wr >= 0.5 || (maxWin > 0 && maxWin >= lossAbs * 1.5))) return '공격형';
+    if (played < 3) return '새싹형';
     return '신중형';
   }
   const myStyleTag = () => playStyleTagOf(W, achProgress().done, ACH.length);
@@ -3764,8 +4012,9 @@
   function tagOfRecord(r) {
     if (!r) return '';
     if (STYLE_TAGS.indexOf(String(r.tag || '')) >= 0) return String(r.tag);
-    const st = { played: r.played, wins: r.wins, losses: r.losses, maxWin: r.maxWin, maxLoss: r.maxLoss, maxTotal: r.maxTotal, allInWins: r.allInWins };
-    const ww = { stats: st, spentMoney: r.spentMoney || 0, creditPenalty: r.creditPenalty || 0, repaidCount: r.repaidCount || 0, loan: r.loan || null };
+    const st = { played: r.played, wins: r.wins, losses: r.losses, maxWin: r.maxWin, maxLoss: r.maxLoss, maxTotal: r.maxTotal, allInWins: r.allInWins, byName: r.hands || {} };
+    const ww = { stats: st, spentMoney: r.spentMoney || 0, creditPenalty: r.creditPenalty || 0, repaidCount: r.repaidCount || 0, loan: r.loan || null,
+      loanTakenCount: r.loanTakenCount || 0, creditBest: r.creditBest || 0, attendTotal: r.attendTotal || 0, giftSentTotal: r.giftSentTotal || 0 };
     return playStyleTagOf(ww, Array.isArray(r.ach) ? r.ach.length : 0, ACH.length);
   }
 
@@ -3857,11 +4106,14 @@
     if (ci.overdue || ci.grade >= 6 || ci.limit < CREDIT_UNIT) return { err: '신용등급이 낮아 지금은 대출할 수 없습니다.' };
     if (amt > ci.limit) return { err: `신용 한도(${fmt(ci.limit)}쩐)를 넘습니다.` };
     const now = Date.now();
-    const repay = Math.round(amt * (1 + LOAN_RATE));
+    /* v2.14.0 — 이자율은 등급 우대(1등급 30% · 2등급 40% · 3~4등급 50% · 5등급 60%) */
+    const rate = loanRateOfGrade(ci.grade);
+    const repay = Math.round(amt * (1 + rate));
     W.chips = Math.max(0, Math.round(Number(W.chips) || 0)) + amt;
     W.loan = { principal: amt, repay, paid: 0, at: now, due: now + LOAN_TERM_MS, penalized: false, overdueAt: 0 };
+    W.loanTakenCount = Math.max(0, Math.round(Number(W.loanTakenCount) || 0)) + 1;
     saveWallet();
-    toast(`💳 ${fmt(amt)}쩐 대출 실행 — 24시간 안에 ${fmt(repay)}쩐 상환 (이자 50%)`);
+    toast(`💳 ${fmt(amt)}쩐 대출 실행 — 24시간 안에 ${fmt(repay)}쩐 상환 (이자 ${fmtRate(rate)})`);
     if (!W.muted) { try { sfx.chips(); } catch (e) { /* ignore */ } }
     renderHome();
     if ($('#modalBank') && !$('#modalBank').hidden) { renderBank(); renderCredit(); }
@@ -3894,10 +4146,15 @@
     W.chips = hand - fromHand;
     if (fromBank > 0) W.bank = Math.max(0, bank - fromBank);
     const wasOverdue = loanIsOverdue(W);
+    const principal = Math.max(0, Math.round(Number(W.loan.principal) || 0));
     W.loan.paid = Math.min(W.loan.repay, Math.max(0, Math.round(Number(W.loan.paid) || 0)) + pay);
     const cleared = W.loan.paid >= W.loan.repay;
     if (cleared) {
-      if (!wasOverdue) W.repaidCount = Math.max(0, Math.round(Number(W.repaidCount) || 0)) + 1;
+      if (!wasOverdue) {
+        W.repaidCount = Math.max(0, Math.round(Number(W.repaidCount) || 0)) + 1;
+        /* 50만 쩐 이상 고액 대출을 연체 없이 완납 */
+        if (principal >= 500000) W.bigLoanClean = Math.max(0, Math.round(Number(W.bigLoanClean) || 0)) + 1;
+      }
       W.loan = null;
     }
     saveWallet();
@@ -3919,6 +4176,19 @@
     return out;
   }
 
+  /** 📖 신용 등급 안내 — 1~6등급 이점·단점 (실제 우대와 연결) */
+  function creditGradeGuide() {
+    const won = (n) => fmt(n) + '쩐';
+    return [
+      { g: 1, min: 800, pros: ['대출 한도 100만 쩐', '대출 이자 30% (기본 50%에서 40% 우대)', '통장 이자 12% (+2%p 보너스)'], cons: ['점수 800 이상을 계속 유지해야 함 — 한 번 연체하면 바로 6등급'] },
+      { g: 2, min: 700, pros: ['대출 한도 80만 쩐', '대출 이자 40% (20% 우대)', '통장 이자 11% (+1%p 보너스)'], cons: ['최고 우대(1등급)는 못 받음 — 한도·이자가 한 단계 아래'] },
+      { g: 3, min: 600, pros: ['대출 한도 60만 쩐', '대출 이자 50% · 통장 이자 10% (표준)'], cons: ['이자·한도 우대 없음 — 신용을 더 쌓으면 2등급'] },
+      { g: 4, min: 480, pros: ['대출 한도 40만 쩐', '10만 쩐 단위로 대출 가능'], cons: ['한도 40만 쩐 · 표준 이자 50%', '연체하면 바로 6등급으로 떨어짐'] },
+      { g: 5, min: 360, pros: ['대출 한도 20만 쩐 (10만 단위만)'], cons: ['대출 이자 60% (표준보다 불리)', '한도 20만 쩐 — 한 번만 연체해도 6등급'] },
+      { g: 6, min: 0, pros: ['이점 없음 — 연체를 갚으면 신용 회복이 시작됩니다'], cons: ['상점·이벤트 이용 정지', '신규 대출 불가 · 한도 0', '보유 쩐(손+통장)이 10만 쩐을 넘을 때마다 10만 쩐 단위 자동 추심', '플레이 성향 태그에 「연체주의 · 신용불량」 표시'] },
+    ].map((r) => Object.assign({}, gradeMetaOf(r.g), { min: r.min, pros: r.pros, cons: r.cons, won }));
+  }
+
   function renderCredit() {
     const pane = $('#creditPane');
     if (!pane) return;
@@ -3927,7 +4197,27 @@
     const pickOpts = loanPickOptions(ci.limit);
     if (pickOpts.length && pickOpts.indexOf(CREDIT.pick) < 0) CREDIT.pick = pickOpts[0];
     const money = Math.max(0, Math.round(Number(W.chips) || 0)) + bankVal();
-    const partsHTML = ci.parts.map((p) => `<div class="cr-part"><span>${escapeHTML(p.k)}</span><b>${escapeHTML(p.v)}</b><i class="${p.d > 0 ? 'plus' : p.d < 0 ? 'minus' : ''}">${p.d > 0 ? '+' : ''}${fmt(p.d)}</i></div>`).join('');
+    const rateTxt = fmtRate(ci.rate);
+    const partsHTML = ci.parts.map((p) => `<div class="cr-part"><span>${escapeHTML(p.k)}</span><b>${escapeHTML(p.v)}</b><i class="${p.d > 0 ? 'plus' : p.d < 0 ? 'minus' : ''}">${p.d > 0 ? '+' : ''}${p.d === 0 ? '0' : fmt(p.d)}</i></div>`).join('');
+    /* 📈 신용 올리는 방법 체크리스트 — 지금 내 기여도까지 */
+    const checkHTML = ci.earn.map((e) => {
+      const pct = e.max > 0 ? clamp(Math.round((Math.max(0, e.d) / e.max) * 100), 0, 100) : 0;
+      return `<div class="cr-check">
+        <span class="cc-top"><b>${escapeHTML(e.k)}</b><i>${e.d > 0 ? '+' + fmt(e.d) : '0'} / ${fmt(e.max)}</i></span>
+        <span class="cc-hint">${escapeHTML(e.hint)}</span>
+        <span class="cc-bar"><i style="width:${pct}%"></i></span>
+      </div>`;
+    }).join('');
+    /* 📖 등급 안내 — 1~6등급 이점·단점 */
+    const guideHTML = creditGradeGuide().map((r) => `<div class="cg-row cg-${r.g}${r.g === ci.grade ? ' now' : ''}">
+        <div class="cg-top">
+          <b><em>${r.g}</em>${escapeHTML(r.name)}</b>
+          <span>${r.min}점+ · 한도 ${r.limit >= CREDIT_UNIT ? fmt(r.limit) + '쩐' : '0쩐(불가)'} · 이자 ${r.rate > 0 ? fmtRate(r.rate) : '불가'}</span>
+          ${r.g === ci.grade ? '<i class="cg-now">지금</i>' : ''}
+        </div>
+        <ul class="cg-plus">${r.pros.map((t) => `<li>${escapeHTML(t)}</li>`).join('')}</ul>
+        <ul class="cg-minus">${r.cons.map((t) => `<li>${escapeHTML(t)}</li>`).join('')}</ul>
+      </div>`).join('');
     let loanHTML = '';
     if (ln) {
       const remaining = Math.max(0, ln.repay - ln.paid);
@@ -3935,12 +4225,13 @@
       const canFull = money >= remaining;
       const canUnit = remaining > CREDIT_UNIT && money >= CREDIT_UNIT;
       const dueTxt = od ? `연체 ${fmtLeftMs(Date.now() - ln.due)} 경과` : `남은 시간 ${fmtLeftMs(ln.due - Date.now())}`;
+      const loanRate = Math.max(0, Math.round((ln.repay / Math.max(1, ln.principal) - 1) * 1000) / 1000);
       loanHTML = `
         <div class="cr-card" id="creditLoanCard">
           <h3>진행 중인 대출${od ? ' · ⚠️ 연체' : ''}</h3>
           <div class="cr-loan-grid">
             <span>빌린 원금<b class="gold">${fmt(ln.principal)}쩐</b></span>
-            <span>상환할 원리금 (이자 50%)<b class="gold">${fmt(ln.repay)}쩐</b></span>
+            <span>상환할 원리금 (이자 ${fmtRate(loanRate)})<b class="gold">${fmt(ln.repay)}쩐</b></span>
             <span>지금까지 갚은 돈<b>${fmt(ln.paid)}쩐</b></span>
             <span>남은 빚<b class="${od ? 'warn' : ''}">${fmt(remaining)}쩐</b></span>
           </div>
@@ -3949,20 +4240,20 @@
             ${remaining > CREDIT_UNIT ? `<button class="btn ghost sm" type="button" data-loanpay="unit" ${canUnit ? '' : 'disabled'}>10만 쩐 상환</button>` : ''}
             <button class="btn primary sm" type="button" data-loanpay="full" ${canFull ? '' : 'disabled'}>전액 상환 · ${fmt(remaining)}쩐</button>
           </div>
-          ${od ? '<p class="cr-note bad">연체 중입니다 — 빚을 모두 갚기 전까지 상점 이용과 신규 대출이 막히고, 보유 쩐(손+통장)이 10만 쩐을 넘을 때마다 10만 쩐 단위로 자동 추심됩니다.</p>' : '<p class="cr-note">기한 안에 모두 갚으면 신용을 지키고 정상 상환 횟수가 +1 됩니다. 10만 쩐 단위 또는 전액 상환할 수 있습니다.</p>'}
+          ${od ? '<p class="cr-note bad">연체 중입니다 — 빚을 모두 갚기 전까지 상점·이벤트 이용과 신규 대출이 막히고, 보유 쩐(손+통장)이 10만 쩐을 넘을 때마다 10만 쩐 단위로 자동 추심됩니다.</p>' : '<p class="cr-note">기한 안에 모두 갚으면 신용을 지키고 정상 상환 횟수가 +1 됩니다. 10만 쩐 단위 또는 전액 상환할 수 있습니다.</p>'}
         </div>`;
     } else if (pickOpts.length) {
       const amt = CREDIT.pick;
-      const repay = Math.round(amt * (1 + LOAN_RATE));
+      const repay = Math.round(amt * (1 + ci.rate));
       loanHTML = `
         <div class="cr-card" id="creditApplyCard">
-          <h3>대출 신청 · 10만 쩐 단위 · 이자 50% · 기한 24시간</h3>
+          <h3>대출 신청 · 10만 쩐 단위 · 이자 ${rateTxt} · 기한 24시간</h3>
           <div class="cr-picks">
             ${pickOpts.map((a) => `<button type="button" class="cr-pick${a === amt ? ' on' : ''}" data-loanpick="${a}">${fmt(a / 10000)}만</button>`).join('')}
           </div>
-          <p class="cr-preview">빌리는 돈 <b>${fmt(amt)}쩐</b> · 이자 50% <b>+${fmt(repay - amt)}쩐</b><br>24시간 뒤 갚을 원리금 <b>${fmt(repay)}쩐</b></p>
+          <p class="cr-preview">빌리는 돈 <b>${fmt(amt)}쩐</b> · 이자 ${rateTxt} <b>+${fmt(repay - amt)}쩐</b><br>24시간 뒤 갚을 원리금 <b>${fmt(repay)}쩐</b>${ci.rate < LOAN_RATE ? ` · <b class="gold">${ci.grade}등급 우대 적용</b>` : ''}</p>
           <div class="cr-btnrow"><button class="btn primary" id="loanGo" type="button">💳 ${fmt(amt)}쩐 빌리기</button></div>
-          <p class="cr-note">기한 내 완납하면 신용 등급이 오르고 정상 상환 횟수가 쌓입니다. 못 갚으면 신용 등급이 떨어지고 상점 이용이 잠기며, 보유 쩐(손+통장)이 10만 쩐을 넘을 때마다 10만 쩐 단위로 은행이 자동 추심해 10만 쩐 미만만 남깁니다.</p>
+          <p class="cr-note">기한 내 완납하면 정상 상환 +1 · 신용 점수 +30 (50만 쩐 이상 무연체 완납은 +30 더). 못 갚으면 신용 등급이 떨어지고 상점·이벤트 이용이 잠기며, 보유 쩐(손+통장)이 10만 쩐을 넘을 때마다 10만 쩐 단위로 은행이 자동 추심해 10만 쩐 미만만 남깁니다.</p>
         </div>`;
     } else {
       loanHTML = `<div class="cr-card" id="creditApplyCard"><h3>대출 불가</h3><p class="cr-note bad">지금 신용등급은 ${ci.grade}등급(${escapeHTML(ci.gradeName)})입니다. 연체를 갚고 판을 이어 가며 신용을 회복하면 다시 대출할 수 있습니다.</p></div>`;
@@ -3973,14 +4264,19 @@
         <span class="cr-main">
           <b class="cr-grade">${ci.grade}등급 · ${escapeHTML(ci.gradeName)}</b>
           <span class="cr-score">신용 점수 <b>${fmt(ci.score)}</b> / 1000</span>
-          <span class="cr-limit">대출 한도 <b>${ci.limit >= CREDIT_UNIT ? fmt(ci.limit) + '쩐' : '대출 불가'}</b></span>
+          <span class="cr-limit">대출 한도 <b>${ci.limit >= CREDIT_UNIT ? fmt(ci.limit) + '쩐' : '대출 불가'}</b> · 이자 <b>${ci.rate > 0 ? fmtRate(ci.rate) : '—'}</b></span>
+          <span class="cr-limit">통장 이자 <b>${fmtRate(ci.bankRate)}</b>${ci.bankRate > BANK_INT_RATE ? ` <i class="gold">+${Math.round((ci.bankRate - BANK_INT_RATE) * 1000) / 10}%p</i>` : ''}</span>
         </span>
       </div>
       <div class="cr-bar"><i style="width:${clamp(ci.score / 10, 0, 100)}%"></i></div>
-      ${ci.overdue ? `<p class="cr-warn">⚠️ 연체 중! 연체 중인 대출을 갚아야 상점을 이용할 수 있습니다. (누적 연체 ${fmt(ci.creditPenalty)}회)</p>` : ''}
+      ${ci.overdue ? `<p class="cr-warn">⚠️ 연체 중! 연체 중인 대출을 갚아야 상점·이벤트를 이용할 수 있습니다. (누적 연체 ${fmt(ci.creditPenalty)}회)</p>` : ''}
       ${loanHTML}
+      <div class="cr-card" id="creditCheckCard"><h3>📈 신용 등급 올리는 방법</h3><div class="cr-checks">${checkHTML}</div>
+        <p class="cr-note">위 항목이 실제 점수에 그대로 들어갑니다 — 초록 숫자가 지금 내가 받고 있는 점수입니다. 연체 1회는 <b class="warn">-110점</b>, 연체 중이면 <b class="warn">-120점</b>이 더 빠집니다.</p></div>
+      <div class="cr-card" id="creditGuideCard"><h3>📖 신용 등급 안내 — 이점과 단점</h3><div class="cg-list">${guideHTML}</div>
+        <p class="cr-note">등급은 신용 점수로 정해지고, 이자·한도·통장 이자는 <b>지금 등급 그대로</b> 적용됩니다. 6등급(연체·신용불량)은 상점과 이벤트까지 모두 잠기니 기한을 꼭 지켜 주세요.</p></div>
       <div class="cr-card"><h3>신용 산정 내역</h3><div class="cr-parts">${partsHTML}</div></div>
-      <p class="cr-note">신용 점수는 승률 · 최고/최저 손익 · 역대 최고 자금 · 업적 달성 수 vs 남은 업적 · 상점 소비 누계(잃은 돈 제외) · 정상 상환 · 연체 횟수를 함께 비교해 500점에서 가감합니다. 대출금은 순자산·순위에서 부채로 빼므로 빌린 돈으로 순위가 부풀지 않습니다.</p>`;
+      <p class="cr-note">신용 점수는 승률 · 최고/최저 손익 · 역대 최고 자금 · 업적 달성 수 vs 남은 업적 · 상점 소비 누계(잃은 돈 제외) · 정상 상환 · 통장 이자 · 통장 잔액 · 출석 · 성실 플레이 · 친구 활동 · 연체 횟수를 합쳐 500점에서 가감합니다. 대출금은 순자산·순위에서 부채로 빼므로 빌린 돈으로 순위가 부풀지 않습니다.</p>`;
     pane.querySelectorAll('[data-loanpick]').forEach((b) => {
       b.onclick = () => { CREDIT.pick = Number(b.dataset.loanpick) || CREDIT_UNIT; renderCredit(); };
     });
@@ -4010,7 +4306,7 @@
     const g = $('#homeCreditGrade'), s = $('#homeCreditSub'), btn = $('#btnCredit');
     if (g) g.textContent = `신용 ${ci.grade}등급 · ${ci.gradeName}`;
     if (s) {
-      if (ci.overdue) s.textContent = `⚠️ 연체 중 · 빚 ${fmt(ci.debt)}쩐 · 상점 잠금`;
+      if (ci.overdue) s.textContent = `⚠️ 연체 중 · 빚 ${fmt(ci.debt)}쩐 · 상점·이벤트 잠금`;
       else if (ci.loan) s.textContent = `빚 ${fmt(ci.debt)}쩐 · ${fmtLoanDue(ci.loan.due)}`;
       else s.textContent = ci.limit >= CREDIT_UNIT ? `대출 한도 ${fmt(ci.limit)}쩐 · 가능` : '대출 불가 · 신용 회복 필요';
     }
@@ -4022,7 +4318,7 @@
     const tag = $('#homeTag');
     if (tag) {
       const tg = myStyleTag();
-      if (tg) { tag.textContent = tg; tag.hidden = false; tag.className = 'style-tag ' + styleTagClass(tg); }
+      if (tg) { tag.textContent = tg; tag.hidden = false; tag.className = 'style-tag ' + styleTagClass(tg); tag.title = STYLE_TAG_DESC[tg] || ''; }
       else tag.hidden = true;
     }
     const shBtn = $('#btnShop');
@@ -4031,6 +4327,7 @@
       shBtn.classList.toggle('locked', locked);
       shBtn.title = locked ? (shopLockReason() || '') : '';
     }
+    /* v2.14.0 — 신용불량·연체면 이벤트 버튼도 잠금 표시(잠금 계산은 여기서 한 곳만) */
   }
 
   let presenceCache = [];
@@ -5471,6 +5768,13 @@
     { id: 't17', name: '전설', ch: 4 },
     /* a48 — 땡 5연속 승리 업적 보상 칭호 */
     { id: 't18', name: '땡의 지배자', req: 'ttaengStreak5' },
+    /* v2.14.0 — 💰 통장 이자 · 신용 · 출석 업적 보상 칭호 */
+    { id: 't19', name: '예금주', req: 'intFirst' },
+    { id: 't20', name: '신용의 시작', req: 'loanClean1' },
+    { id: 't21', name: '신용 우수자', req: 'loanClean3' },
+    { id: 't22', name: '개근왕', req: 'attend7' },
+    { id: 't23', name: '이자의 지배자', req: 'int10m' },
+    { id: 't24', name: '최우량 신용', req: 'credit1' },
     /* a43 — 쩐으로 사는 프리미엄 칭호(영구 소장) */
     { id: 'tp1', name: '타짜의 후예', price: 200000 },
     { id: 'tp2', name: '밤의 승부사', price: 800000 },
@@ -5552,6 +5856,25 @@
       case 'ttaengAny': return TTAENG_NAMES.reduce((s, n) => s + (bn[n] || 0), 0);
       case 'gwangAny': return GWANG_NAMES.reduce((s, n) => s + (bn[n] || 0), 0);
       case 'bankIn': return st.bankIn || 0;
+      /* v2.14.0 — 통장 이자 · 신용 · 출석 · 보석 선물 */
+      case 'intFirst':
+      case 'int100k':
+      case 'int1m':
+      case 'int10m': return Math.max(0, Math.round(Number(W.bankInterestTotal) || 0));
+      case 'loanClean1':
+      case 'loanClean3': return Math.max(0, Math.round(Number(W.repaidCount) || 0));
+      case 'bigClean': return Math.max(0, Math.round(Number(W.bigLoanClean) || 0));
+      /* creditBest: 6등급 1 · 5등급 2 · 4등급 3 · 3등급 4 · 2등급 5 · 1등급 6 (아직 없으면 0) */
+      case 'credit3':
+      case 'credit2':
+      case 'credit1': {
+        const best = Math.max(0, Math.min(6, Math.round(Number(W.creditBest) || 0)));
+        return best ? 7 - best : 0;
+      }
+      case 'attend1': return Math.max(0, Math.round(Number(W.attendTotal) || 0));
+      case 'attend7': return Math.max(0, Math.round(Number(W.attendCycles) || 0));
+      case 'gift1':
+      case 'gift10': return Math.max(0, Math.round(Number(W.giftSentTotal) || 0));
       case 'friend1': return (W.friends || []).length;
       case 'mult2': return Math.round(capMult(myAssets()) * 100) / 100;
       case 'allin1': return st.allInWins || 0;
@@ -5619,6 +5942,10 @@
     { id: 'ttaengAny', ch: 1, ic: '💠', name: '첫 땡', desc: '땡(같은 월 두 장)으로 한 판 승리', goal: 1, chips: 8000, gm: 3 },
     { id: 'gwangAny', ch: 1, ic: '✨', name: '첫 광땡', desc: '13·18·38광땡 중 하나로 한 판 승리', goal: 1, chips: 10000, gm: 3 },
     { id: 'bankIn', ch: 1, ic: '🏦', name: '통장 입금', desc: '홈 통장에 쩐을 한 번 넣어 봅니다', goal: 1, chips: 5000, gm: 2 },
+    /* v2.14.0 — 새 시스템 연계 업적 (통장 이자 · 출석 · 보석 선물 · 신용) */
+    { id: 'intFirst', ch: 1, ic: '💰', name: '첫 예금 이자', desc: '통장에 넣어 둔 쩐으로 이자를 한 번 받습니다', goal: 1, chips: 8000, gm: 3, reward: '칭호 「예금주」' },
+    { id: 'attend1', ch: 1, ic: '📅', name: '첫 출석', desc: '7일 출석표에서 하루를 출석합니다', goal: 1, chips: 5000, gm: 2 },
+    { id: 'gift1', ch: 1, ic: '🎁', name: '첫 보석 선물', desc: '친구에게 💎 보석을 한 번 선물합니다', goal: 1, chips: 5000, gm: 2 },
     { id: 'friend1', ch: 1, ic: '👥', name: '친구 추가', desc: '친구를 한 명 맺습니다', goal: 1, chips: 5000, gm: 2 },
     { id: 'dressup', ch: 1, ic: '🎩', name: '꾸미기 장착', desc: '업적으로 연 아바타·테두리·칭호를 장착', goal: 1, chips: 5000, gm: 3, reward: '칭호 「멋쟁이」' },
 
@@ -5634,6 +5961,10 @@
     { id: 'ttaeng', ch: 2, ic: '💎', name: '장땡 승리', desc: '장땡으로 한 판 승리', goal: 1, chips: 30000, gm: 8, reward: '테두리 은빛' },
     { id: 'ttaengStreak2', ch: 2, ic: '💠', name: '땡 2연속 승리', desc: '땡(같은 월 두 장)으로 2판 연속 승리', goal: 2, chips: 30000, gm: 8 },
     { id: 'foldwin', ch: 2, ic: '🤝', name: '기권승 5회', desc: '모두 다이해서 이기는 판 5번', goal: 5, chips: 20000, gm: 6 },
+    /* v2.14.0 — 금융 업적 */
+    { id: 'int100k', ch: 2, ic: '💵', name: '이자 10만 쩐', desc: '통장 이자로 누적 10만 쩐을 법니다', goal: 100000, chips: 25000, gm: 6 },
+    { id: 'loanClean1', ch: 2, ic: '✅', name: '첫 정상 상환', desc: '대출을 기한 안에 모두 갚습니다', goal: 1, chips: 25000, gm: 7, reward: '칭호 「신용의 시작」' },
+    { id: 'credit3', ch: 2, ic: '💳', name: '신용 3등급', desc: '신용 점수를 올려 3등급(양호)에 닿습니다', goal: 4, chips: 30000, gm: 8 },
 
     /* ── Chapter 3 · 고수 (보통 II) ── */
     { id: 'win30', ch: 3, ic: '🏆', name: '30승', desc: '누적 30승', goal: 30, chips: 45000, gm: 12, reward: '아바타 사자' },
@@ -5651,6 +5982,12 @@
     { id: 'aliStreak2', ch: 3, ic: '🅰️', name: '알리 2연속 승리', desc: '알리(1+2)로 2판 연속 승리', goal: 2, chips: 50000, gm: 15 },
     { id: 'ttaengStreak3', ch: 3, ic: '🌀', name: '땡 3연속 승리', desc: '땡으로 3판 연속 승리', goal: 3, chips: 60000, gm: 16 },
     { id: 'gwangStreak2', ch: 3, ic: '🌈', name: '광땡 2연속 승리', desc: '13·18·38광땡으로 2판 연속 승리', goal: 2, chips: 60000, gm: 18 },
+    /* v2.14.0 — 금융·출석·친구 업적 */
+    { id: 'int1m', ch: 3, ic: '💴', name: '이자 100만 쩐', desc: '통장 이자로 누적 100만 쩐을 법니다', goal: 1000000, chips: 60000, gm: 14 },
+    { id: 'loanClean3', ch: 3, ic: '🔁', name: '정상 상환 3회', desc: '대출을 기한 안에 모두 갚기를 3번', goal: 3, chips: 60000, gm: 14, reward: '칭호 「신용 우수자」' },
+    { id: 'credit2', ch: 3, ic: '🏅', name: '신용 2등급', desc: '신용 점수를 올려 2등급(우량)에 닿습니다', goal: 5, chips: 70000, gm: 16 },
+    { id: 'attend7', ch: 3, ic: '🗓️', name: '7일 출석 완주', desc: '7일 출석을 한 바퀴 다 채웁니다', goal: 1, chips: 70000, gm: 16, reward: '칭호 「개근왕」' },
+    { id: 'gift10', ch: 3, ic: '💞', name: '보석 선물 10번', desc: '친구에게 💎 보석을 10번 선물합니다', goal: 10, chips: 80000, gm: 18 },
 
     /* ── Chapter 4 · 전설 (어려움) ── */
     { id: 'gwang38x2', ch: 4, ic: '🌠', name: '연속 3·8광땡', desc: '38광땡으로 2판 연속 승리', goal: 2, chips: 200000, gm: 28 },
@@ -5669,6 +6006,10 @@
     { id: 'rich10m', ch: 4, ic: '🏦', name: '1,000만 쩐', desc: '손+통장 합쳐 1,000만 쩐', goal: 1, chips: 120000, gm: 22, reward: '아바타 신사' },
     { id: 'rich100m', ch: 4, ic: '💰', name: '1억 쩐', desc: '손+통장 합쳐 1억 쩐', goal: 1, chips: 200000, gm: 30 },
     { id: 'rescue', ch: 4, ic: '🪂', name: '최종 문턱 구제', desc: '6단계 보스에게 한 번 넘어지면 열립니다', goal: 1, chips: 0, gm: 22, reward: '칭호 「살아난 자」 · 구제금 100만 쩐은 보스전에서 지급' },
+    /* v2.14.0 — 금융 최상위 업적 */
+    { id: 'int10m', ch: 4, ic: '🏦', name: '이자 1,000만 쩐', desc: '통장 이자로 누적 1,000만 쩐을 법니다', goal: 10000000, chips: 150000, gm: 26, reward: '칭호 「이자의 지배자」' },
+    { id: 'credit1', ch: 4, ic: '👑', name: '신용 1등급', desc: '신용 점수를 올려 1등급(최우량)에 닿습니다', goal: 6, chips: 180000, gm: 30, reward: '칭호 「최우량 신용」' },
+    { id: 'bigClean', ch: 4, ic: '💎', name: '고액 무연체 완납', desc: '50만 쩐 이상 고액 대출을 연체 없이 완납합니다', goal: 1, chips: 150000, gm: 26 },
   ];
   function achList() {
     return ACH.map((a) => {
@@ -6031,8 +6372,14 @@
     const creditPen = Math.max(0, Math.round(Number(w && w.creditPenalty) || 0));
     const repaidCnt = Math.max(0, Math.round(Number(w && w.repaidCount) || 0));
     const styleW = {
-      stats: { played: st.played, wins: st.wins, losses: st.losses, maxWin: st.maxWin, maxLoss: st.maxLoss, maxTotal: st.maxTotal, allInWins: st.allInWins },
+      stats: { played: st.played, wins: st.wins, losses: st.losses, maxWin: st.maxWin, maxLoss: st.maxLoss, maxTotal: st.maxTotal, allInWins: st.allInWins, byName: bn },
       spentMoney: spendTotal, creditPenalty: creditPen, repaidCount: repaidCnt, loan: normLoan(w && w.loan),
+      /* v2.14.0 — 새 성향 태그 조건(대출·신용·출석·친구·이자)도 같은 지관으로 */
+      loanTakenCount: Math.max(0, Math.round(Number(w && w.loanTakenCount) || 0)),
+      creditBest: Math.max(0, Math.min(6, Math.round(Number(w && w.creditBest) || 0))),
+      attendTotal: Math.max(0, Math.round(Number(w && w.attendTotal) || 0)),
+      giftSentTotal: Math.max(0, Math.round(Number(w && w.giftSentTotal) || 0)),
+      friends: Array.isArray(w && w.friends) ? w.friends : [],
     };
     return {
       id, nick, chips, bank, total, debt,
@@ -6132,6 +6479,10 @@
       day: d.d,
       tag: myStyleTag(),
       creditPenalty: W.creditPenalty | 0, repaidCount: W.repaidCount | 0, spentMoney: W.spentMoney | 0,
+      /* v2.14.0 — 성향 태그·신용 계산에 쓰는 누적 기록도 함께 공개 */
+      creditBest: W.creditBest | 0, loanTakenCount: W.loanTakenCount | 0, attendTotal: W.attendTotal | 0,
+      giftSentTotal: W.giftSentTotal | 0, bigLoanClean: W.bigLoanClean | 0,
+      bankInterestTotal: W.bankInterestTotal | 0, bankInterestCount: W.bankInterestCount | 0,
       av: c.av, fr: c.fr, ti: c.ti, bd: c.bd, nt: c.nt, title: titleName(c.ti),
       played: st.played, wins: st.wins, losses: st.losses, draws: st.draws,
       playSec: Math.max(0, Math.round(Number(W.playSec) || 0)),
@@ -6633,6 +6984,8 @@
     W.friendGiftSent[key] = Date.now();
     const keys = Object.keys(W.friendGiftSent);
     if (keys.length > 60) keys.slice(0, keys.length - 60).forEach((k) => { delete W.friendGiftSent[k]; });
+    /* v2.14.0 — 누적 선물 횟수(업적·신용·성향 태그) */
+    W.giftSentTotal = Math.max(0, Math.round(Number(W.giftSentTotal) || 0)) + 1;
     saveFr();
     if (!quiet) toast(`💎1 보석을 ${rec.nick}님에게 보냈습니다`);
     if (!W.muted && !quiet) { try { sfx.gem(); } catch (e) { /* ignore */ } }
@@ -8114,6 +8467,16 @@
     return '';
   };
   const shopLockedNow = () => !!shopLockReason();
+  /* v2.14.0 — 신용불량·연체(6등급 또는 연체 중)면 이벤트도 함께 잠긴다 */
+  const eventLockReason = () => {
+    if (adminActive()) return '';
+    if (loanOverdueNow()) return '신용불량·연체 상태에서는 이벤트를 이용할 수 없습니다. 대출을 갚아 신용을 회복하세요';
+    let g = 0;
+    try { g = creditInfo().grade; } catch (e) { g = 0; }
+    if (g >= 6) return '신용불량·연체 상태에서는 이벤트를 이용할 수 없습니다. 대출을 갚아 신용을 회복하세요';
+    return '';
+  };
+  const eventLockedNow = () => !!eventLockReason();
   const achBoost = () => clamp(Math.round((Number(SYS.achMult) || 1) * 10) / 10, 1, 5);
   /** 상품의 원가(카탈로그 가격) */
   function listPriceOf(it) { return Math.max(0, Math.round(Number(it && it.price) || 0)); }
@@ -9157,6 +9520,9 @@
     a.day = d;
     a.last = info.today;
     W.att = a;
+    /* v2.14.0 — 누적 출석·바퀴 완주 기록(업적·신용·성향 태그) */
+    W.attendTotal = Math.max(0, Math.round(Number(W.attendTotal) || 0)) + 1;
+    if (d === 7) W.attendCycles = Math.max(0, Math.round(Number(W.attendCycles) || 0)) + 1;
     saveWallet();
     if (!W.muted) { try { sfx.chips(); setTimeout(() => { try { sfx.gem(); } catch (e) { /* ignore */ } }, 150); if (d === 7) setTimeout(() => { try { sfx.cheer(); } catch (e) { /* ignore */ } }, 320); } catch (e) { /* ignore */ } }
     toast(`${d}일차 출석 · +${rewardText(chips, gems + gemSub)}${cosGiven ? ` · 🏷️ ${cosGiven} 획득!` : ''}`);
@@ -13256,6 +13622,16 @@
       cp: Math.max(0, Math.round(Number(W.creditPenalty) || 0)),
       rc: Math.max(0, Math.round(Number(W.repaidCount) || 0)),
       sm: Math.max(0, Math.round(Number(W.spentMoney) || 0)),
+      /* v2.14.0 — 💰 통장 이자(기산점·누적·횟수) · 신용·출석·선물 누적 */
+      bia: Math.max(0, Math.round(Number(W.bankInterestAt) || 0)),
+      bit: Math.max(0, Math.round(Number(W.bankInterestTotal) || 0)),
+      bic: Math.max(0, Math.round(Number(W.bankInterestCount) || 0)),
+      ltc: Math.max(0, Math.round(Number(W.loanTakenCount) || 0)),
+      cb: Math.max(0, Math.min(6, Math.round(Number(W.creditBest) || 0))),
+      atn: Math.max(0, Math.round(Number(W.attendTotal) || 0)),
+      atc: Math.max(0, Math.round(Number(W.attendCycles) || 0)),
+      gst: Math.max(0, Math.round(Number(W.giftSentTotal) || 0)),
+      blc: Math.max(0, Math.round(Number(W.bigLoanClean) || 0)),
       /* 계정 정보 — 다른 기기에서 같은 계정으로 이어서 로그인할 수 있게 */
       s: ACC ? ACC.salt : '', h: ACC ? ACC.hash : '',
     };
@@ -13311,6 +13687,16 @@
         creditPenalty: Math.max(0, Math.min(9999, num(obj.cp, 0))),
         repaidCount: Math.max(0, Math.min(999999, num(obj.rc, 0))),
         spentMoney: Math.max(0, Math.min(1e15, num(obj.sm, 0))),
+        /* v2.14.0 — 💰 통장 이자 · 신용·출석·선물 누적 */
+        bankInterestAt: Math.max(0, num(obj.bia, 0)),
+        bankInterestTotal: Math.max(0, Math.min(1e15, num(obj.bit, 0))),
+        bankInterestCount: Math.max(0, Math.min(9999999, num(obj.bic, 0))),
+        loanTakenCount: Math.max(0, Math.min(9999999, num(obj.ltc, 0))),
+        creditBest: Math.max(0, Math.min(6, num(obj.cb, 0))),
+        attendTotal: Math.max(0, Math.min(9999999, num(obj.atn, 0))),
+        attendCycles: Math.max(0, Math.min(9999999, num(obj.atc, 0))),
+        giftSentTotal: Math.max(0, Math.min(9999999, num(obj.gst, 0))),
+        bigLoanClean: Math.max(0, Math.min(9999999, num(obj.blc, 0))),
       },
     };
   }
@@ -13369,6 +13755,10 @@
       mode: d.mode, aiCount: d.aiCount,
       recentHands: Array.isArray(d.recentHands) ? d.recentHands.map(normRecentOne).filter(Boolean).slice(0, RECENT_MAX) : [],
       loan: normLoan(d.loan), creditPenalty: d.creditPenalty || 0, repaidCount: d.repaidCount || 0, spentMoney: d.spentMoney || 0,
+      bankInterestAt: d.bankInterestAt || 0, bankInterestTotal: d.bankInterestTotal || 0, bankInterestCount: d.bankInterestCount || 0,
+      loanTakenCount: d.loanTakenCount || 0, creditBest: d.creditBest || 0,
+      attendTotal: d.attendTotal || 0, attendCycles: d.attendCycles || 0,
+      giftSentTotal: d.giftSentTotal || 0, bigLoanClean: d.bigLoanClean || 0,
     });
   }
 
@@ -15049,6 +15439,8 @@
       Net.connect();
       /* 오늘의 기준 자산을 처음 한 번 잡고, 기록을 서버에 올린다 */
       dayBase();
+      /* v2.14.0 — 접속하면 통장 이자를 먼저 정산한다(여러 날 만에 들어와도 한 번에) */
+      try { settleBankInterest(); } catch (e) { /* ignore */ }
       announceAchievements();
       publishLb(true);
       setInterval(() => {
@@ -15375,9 +15767,16 @@
   function renderEventBadge() {
     const dot = $('#evDot');
     const btn = $('#btnEvent');
-    const on = evHasClaim();
+    /* v2.14.0 — 신용불량·연체면 이벤트 잠금 표시(받을 보상 점도 감춘다) */
+    let lock = '';
+    try { lock = eventLockReason(); } catch (e) { lock = ''; }
+    const on = !lock && evHasClaim();
     if (dot) dot.hidden = !on;
-    if (btn) btn.classList.toggle('has-claim', on);
+    if (btn) {
+      btn.classList.toggle('has-claim', on);
+      btn.classList.toggle('locked', !!lock);
+      btn.title = lock || '🎉 진행 중인 이벤트';
+    }
   }
 
   /* ---- 섯다 미션 진행 — 한 판이 끝날 때마다 ---- */
@@ -15409,6 +15808,7 @@
 
   /** 이벤트 보상 수령 */
   function evClaim(id) {
+    if (eventLockedNow()) return { err: eventLockReason(), locked: true };
     if (id === SECRET_EV_ID) return evSecretClaim();
     const ev = EVS.list.find((x) => x.id === id);
     if (!ev) return { err: '없는 이벤트입니다' };
@@ -15441,6 +15841,7 @@
 
   /* ---- 🤫 시크릿 코드 감사 이벤트 — 코드를 넣은 계정만 보인다 ---- */
   function evSecretClaim() {
+    if (eventLockedNow()) return { err: eventLockReason(), locked: true };
     if (secretUnlockedCount() <= 0) return { err: '지금은 진행 중인 이벤트가 없습니다' };
     if (W.secretBoxFreeUsed) return { err: '이미 무료 뽑기권을 받았습니다' };
     W.secretBoxFreeUsed = true;
@@ -15457,12 +15858,15 @@
 
   /* ---- ⏱️ 10초 정확히 맞추기 ---- */
   const EVT = { id: '', on: false, t0: 0, raf: 0, hide: false, last: null };
+  /* v2.14.0 — 이벤트 화면의 잠금 안내(신용불량·연체). renderEvent 가 채운다 */
+  let EV_UI_LOCK = '';
   function evTimerReset() {
     if (EVT.raf) { try { cancelAnimationFrame(EVT.raf); } catch (e) { /* ignore */ } }
     EVT.id = ''; EVT.on = false; EVT.t0 = 0; EVT.raf = 0; EVT.hide = false; EVT.last = null;
   }
   function evTimerStart(ev) {
     if (!ev) return { err: '없는 이벤트입니다' };
+    if (eventLockedNow()) return { err: eventLockReason(), locked: true };
     if (!evLive(ev)) return { err: '지금은 진행 중인 이벤트가 아닙니다' };
     if (evReached(ev)) return { err: '이미 성공했습니다 — 보상을 받아 주세요' };
     if (evTriesLeft(ev) <= 0) return { err: `오늘 도전 횟수를 다 썼습니다 — 내일 다시 도전할 수 있습니다` };
@@ -15513,6 +15917,7 @@
   const RPS = ['✊', '✌️', '✋'];
   function evRpsPlay(ev, pick) {
     if (!ev) return { err: '없는 이벤트입니다' };
+    if (eventLockedNow()) return { err: eventLockReason(), locked: true };
     if (!evLive(ev)) return { err: '지금은 진행 중인 이벤트가 아닙니다' };
     if (evReached(ev)) return { err: '이미 성공했습니다 — 보상을 받아 주세요' };
     if (evTriesLeft(ev) <= 0) return { err: '오늘 도전 횟수를 다 썼습니다 — 내일 다시 도전할 수 있습니다' };
@@ -15536,6 +15941,7 @@
   /* ---- 🎲 행운 숫자 뽑기 ---- */
   function evLuckyPlay(ev, pick) {
     if (!ev) return { err: '없는 이벤트입니다' };
+    if (eventLockedNow()) return { err: eventLockReason(), locked: true };
     if (!evLive(ev)) return { err: '지금은 진행 중인 이벤트가 아닙니다' };
     if (evReached(ev)) return { err: '이미 성공했습니다 — 보상을 받아 주세요' };
     if (evTriesLeft(ev) <= 0) return { err: '오늘 도전 횟수를 다 썼습니다 — 내일 다시 도전할 수 있습니다' };
@@ -15574,6 +15980,7 @@
   }
   function evCardHTML(ev) {
     if (ev && ev.builtin === 'secret') return evSecretCardHTML();
+    const lock = EV_UI_LOCK;
     const k = evKindOf(ev.kind);
     const p = evProgOf(ev.id);
     const done = evReached(ev);
@@ -15593,14 +16000,14 @@
         <div class="ev-foot">
           ${running
             ? '<button class="ev-btn" type="button" data-evstop="1">⏹ 지금 멈추기</button>'
-            : `<button class="ev-btn" type="button" data-evstart="${ev.id}" ${done ? 'disabled' : ''}>▶ 도전 시작</button>`}
+            : `<button class="ev-btn" type="button" data-evstart="${ev.id}" ${done || lock ? 'disabled' : ''}>▶ 도전 시작</button>`}
         </div></div>`;
     } else if (ev.kind === 'rps') {
       inner = `<div class="ev-rps">
-        ${RPS.map((s, i) => `<button type="button" data-evrps="${ev.id}" data-pick="${i}">${s}<small>${['바위', '보', '가위'][i]}</small></button>`).join('')}
+        ${RPS.map((s, i) => `<button type="button" data-evrps="${ev.id}" data-pick="${i}" ${lock ? 'disabled' : ''}>${s}<small>${['바위', '보', '가위'][i]}</small></button>`).join('')}
       </div>`;
     } else if (ev.kind === 'lucky') {
-      inner = `<div class="ev-pick">${Array.from({ length: 10 }, (_, i) => i + 1).map((n) => `<button type="button" data-evlucky="${ev.id}" data-num="${n}">${n}</button>`).join('')}</div>`;
+      inner = `<div class="ev-pick">${Array.from({ length: 10 }, (_, i) => i + 1).map((n) => `<button type="button" data-evlucky="${ev.id}" data-num="${n}" ${lock ? 'disabled' : ''}>${n}</button>`).join('')}</div>`;
     }
     const triesLeft = evTriesLeft(ev);
     return `<section class="${cls}" data-evcard="${ev.id}">
@@ -15608,6 +16015,7 @@
         <span class="ev-ic">${k.ic}</span>
         <span class="ev-tt"><b>${escapeHTML(ev.title)}</b><i>${escapeHTML(evMissionLine(ev))}</i></span>
         ${claimed ? '<span class="ev-tag gray">수령 완료</span>' : done ? '<span class="ev-tag">보상 준비!</span>' : (dday ? `<span class="ev-tag gray">${dday}</span>` : '')}
+        ${lock ? '<span class="ev-tag lock">🔒 잠김</span>' : ''}
       </div>
       ${ev.desc ? `<p class="ev-body">${escapeHTML(ev.desc)}</p>` : ''}
       ${ev.kind === 'mission' || ev.kind === 'rps' ? `<div class="ev-prog"><div class="ev-bar"><i style="width:${clamp(pct, 0, 100)}%"></i></div><b>${fmt(cur)} / ${fmt(goal)}</b></div>` : ''}
@@ -15615,7 +16023,7 @@
       ${inner}
       <div class="ev-foot">
         ${done && !claimed
-          ? `<button class="ev-btn" type="button" data-evclaim="${ev.id}">🎁 보상 받기</button>`
+          ? `<button class="ev-btn" type="button" data-evclaim="${ev.id}" ${lock ? 'disabled' : ''}>🎁 보상 받기</button>`
           : claimed ? '<span class="ev-hint">보상을 받았습니다 · 다음 이벤트를 기다려 주세요</span>' : ''}
         ${!claimed && !done && ev.kind !== 'mission' ? `<span class="ev-hint">${ev.tries ? `오늘 남은 도전 ${triesLeft === Infinity ? '∞' : fmt(triesLeft)}회` : '도전 횟수 제한 없음'}</span>` : ''}
         ${!claimed && !done && ev.kind === 'mission' ? '<span class="ev-hint">게임을 하면 진행도가 저절로 쌓입니다</span>' : ''}
@@ -15637,7 +16045,7 @@
       <div class="ev-foot">
         ${claimed
           ? `<button class="ev-btn" type="button" data-evsecret="go">🎁 상점 › 상자에서 열기${tickets ? ` (보유 ${tickets}장)` : ''}</button><span class="ev-hint">무료권은 한 번만 드립니다</span>`
-          : '<button class="ev-btn" type="button" data-evsecret="claim">🎁 무료 뽑기권 받기</button><span class="ev-hint">이 카드를 눌러야 지급됩니다</span>'}
+          : `<button class="ev-btn" type="button" data-evsecret="claim" ${EV_UI_LOCK ? 'disabled' : ''}>🎁 무료 뽑기권 받기</button><span class="ev-hint">${EV_UI_LOCK ? '🔒 지금은 이벤트를 이용할 수 없습니다' : '이 카드를 눌러야 지급됩니다'}</span>`}
       </div>
     </section>`;
   }
@@ -15651,6 +16059,7 @@
   function renderEvent() {
     const body = $('#eventBody');
     if (!body) return;
+    EV_UI_LOCK = eventLockReason();
     const cards = evCards();
     const sub = $('#evSub');
     if (sub) sub.textContent = cards.length ? `진행 중 ${cards.length}개` : '진행 중인 이벤트 없음';
@@ -15660,7 +16069,7 @@
     const list = cards.length
       ? `<div class="ev-list">${cards.map(evCardHTML).join('')}</div>`
       : `<div class="ev-empty"><b>진행 중인 이벤트가 없습니다.</b>새 이벤트가 열리면 이 화면에 카드가 뜨고, 받을 보상이 있으면 🎉 버튼에 빨간 점이 붙습니다.</div>`;
-    body.innerHTML = `${evTutorialHTML()}${giftLine}${list}
+    body.innerHTML = `${evTutorialHTML()}${EV_UI_LOCK ? `<p class="ev-locknote">🔒 ${escapeHTML(EV_UI_LOCK)}</p>` : ''}${giftLine}${list}
       <div class="rowbtns">
         <button class="btn ghost" id="evToShop" type="button">🛒 상점</button>
         <button class="btn primary" data-close="modalEvent" type="button">닫기</button>
@@ -15793,6 +16202,27 @@
     setBankTab, renderCredit,
     credit: () => creditInfo(),
     creditScore: (w, achDone, achTotal) => creditScoreOf(w || W, achDone == null ? achProgress().done : achDone, achTotal == null ? ACH.length : achTotal),
+    /* v2.14.0 — 💰 통장 이자 · 신용 등급 안내 · 성향 태그 검증 훅 */
+    bankInterest: () => bankInterestInfo(),
+    bankSettle: (days) => {
+      const d = Math.max(1, Math.round(Number(days) || 1));
+      W.bankInterestAt = Date.now() - d * BANK_INT_MS - 2000;
+      saveWallet();
+      return settleBankInterest({ silent: true });
+    },
+    bankAdvance: (ms) => {
+      W.bankInterestAt = Math.max(0, (Math.round(Number(W.bankInterestAt) || Date.now())) - Math.max(0, Math.round(Number(ms) || 0)));
+      saveWallet();
+      return settleBankInterest({ silent: true });
+    },
+    bankSet: (n) => { W.bank = Math.max(0, Math.round(Number(n) || 0)); saveWallet(); renderBank(); return bankVal(); },
+    bankRateFor: (g) => bankRateOfGrade(g),
+    loanRateFor: (g) => loanRateOfGrade(g),
+    creditGuide: () => creditGradeGuide().map((r) => ({ g: r.g, name: r.name, min: r.min, limit: r.limit, rate: r.rate, bankRate: r.bankRate, pros: r.pros, cons: r.cons })),
+    creditCheck: () => creditInfo().earn.map((e) => ({ k: e.k, d: e.d, max: e.max, hint: e.hint })),
+    styleTags: () => STYLE_TAGS.map((t) => ({ tag: t, cls: STYLE_TAG_CLASS[t], desc: STYLE_TAG_DESC[t] || '' })),
+    eventLock: () => ({ locked: eventLockedNow(), reason: eventLockReason() }),
+    evSecretClaim: () => evSecretClaim(),
     loanTake: (amt) => takeLoan(amt),
     loanRepay: (mode) => repayLoan(mode || 'full'),
     loanSync: () => syncLoanState(),
@@ -16348,4 +16778,18 @@
       if ($('#modalGacha') && !$('#modalGacha').hidden) { try { renderGacha(); } catch (e) { /* ignore */ } }
     }
   }, 15000);
+  /* v2.14.0 — 💰 통장 이자 정산: 하루가 지나면 앱을 켜 둔 동안에도 자동 지급
+     판이 돌아가는 중에는 알림 없이(silent) 통장에만 더한다 */
+  setInterval(() => {
+    try {
+      const playing = screen === 'scGame' && T && T.phase !== 'result' && T.phase !== 'idle';
+      settleBankInterest({ silent: playing });
+    } catch (e) { /* ignore */ }
+  }, 20000);
+  /* 통장 화면의 다음 이자 카운트다운 — 창이 열려 있을 때만 1초마다 */
+  setInterval(() => {
+    if (!$('#modalBank') || $('#modalBank').hidden) return;
+    if (CREDIT.tab !== 'bank') return;
+    try { renderBankInterest(); } catch (e) { /* ignore */ }
+  }, 1000);
 })();

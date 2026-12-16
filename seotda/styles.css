@@ -5021,3 +5021,84 @@ body[data-screen="scGame"] .emotefab{display:inline-flex}
 .cr-btnrow .btn{flex:1 1 46%;min-width:0}
 .modecard.locked{opacity:.72}
 @media (max-width:380px){ .cr-picks{grid-template-columns:repeat(3,minmax(0,1fr))} }
+
+/* =========================================================
+   v2.14.0 — 💰 통장 이자 · 📈 신용 올리는 방법 · 📖 등급 안내 · 🏷️ 성향 태그 확장
+   ========================================================= */
+/* 🏷️ 성향 태그 — 새로 늘어난 유형 색 */
+.style-tag.t-bad{color:#ffc9c0;background:linear-gradient(150deg,rgba(255,90,80,.32),rgba(150,20,20,.26));border-color:rgba(255,110,90,.65)}
+.style-tag.t-banker{color:#d9ffe9;background:linear-gradient(150deg,rgba(120,240,180,.26),rgba(30,140,90,.2));border-color:rgba(120,240,180,.55)}
+.style-tag.t-loan{color:#ffe0f0;background:linear-gradient(150deg,rgba(255,140,200,.24),rgba(160,40,110,.18));border-color:rgba(255,150,205,.5)}
+.style-tag.t-tycoon{color:#fff6cf;background:linear-gradient(150deg,rgba(255,225,120,.3),rgba(190,140,20,.22));border-color:rgba(255,225,140,.6)}
+.style-tag.t-small{color:#ffeede;background:linear-gradient(150deg,rgba(255,200,140,.2),rgba(180,120,60,.14));border-color:rgba(255,205,150,.42)}
+.style-tag.t-ttaeng{color:#dff0ff;background:linear-gradient(150deg,rgba(130,190,255,.26),rgba(50,110,200,.18));border-color:rgba(140,195,255,.5)}
+.style-tag.t-gwang{color:#fff0c9;background:linear-gradient(150deg,rgba(255,235,150,.28),rgba(200,150,20,.2));border-color:rgba(255,235,160,.6)}
+.style-tag.t-grind{color:#e6e6ff;background:linear-gradient(150deg,rgba(160,160,255,.22),rgba(80,80,190,.16));border-color:rgba(170,170,255,.45)}
+.style-tag.t-attend{color:#d8ffe1;background:linear-gradient(150deg,rgba(150,235,150,.24),rgba(60,150,80,.16));border-color:rgba(150,235,160,.5)}
+.style-tag.t-social{color:#ffe4f6;background:linear-gradient(150deg,rgba(255,150,220,.24),rgba(170,50,140,.16));border-color:rgba(255,160,225,.5)}
+.style-tag.t-rookie{color:#e8f7d8;background:linear-gradient(150deg,rgba(190,240,130,.24),rgba(100,160,50,.16));border-color:rgba(195,240,140,.5)}
+/* 잠긴 버튼 — 상점·이벤트 */
+.eventbtn.locked,#btnShop.locked{opacity:.55;filter:grayscale(.35)}
+.eventbtn.locked{color:#ffd8cd;border-color:rgba(255,120,100,.55)}
+
+/* 💰 통장 이자 카드 */
+.bank-int{display:flex;flex-direction:column;gap:7px;padding:11px 12px;border-radius:13px;text-align:left;
+  background:linear-gradient(160deg,rgba(120,220,180,.14),rgba(30,90,70,.16));border:1px solid rgba(120,230,190,.3)}
+.bank-int.frozen{background:linear-gradient(160deg,rgba(255,120,100,.14),rgba(120,30,20,.18));border-color:rgba(255,130,110,.45)}
+.bi-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.bi-rate{font-size:11.5px;font-weight:900;color:#d9f7e7}
+.bi-rate b{font-size:15px;color:#9df5c4;font-variant-numeric:tabular-nums}
+.bank-int.frozen .bi-rate b{color:#ffb9a8}
+.bi-perk{font-size:9.5px;font-weight:900;padding:2px 6px;border-radius:999px;color:#0b2b20;
+  background:linear-gradient(140deg,#ffe9a8,#f7c96b);border:1px solid rgba(255,225,150,.8)}
+.bi-perk[hidden]{display:none!important}
+.bi-nextrow{display:flex;align-items:baseline;justify-content:space-between;gap:8px;font-size:10.5px;font-weight:800;color:#b6d2c4}
+.bi-nextrow b{font-size:12.5px;font-weight:900;color:#eafaf1;font-variant-numeric:tabular-nums}
+.bank-int.frozen .bi-nextrow b{color:#ffb9a8}
+.bi-bar{height:6px;border-radius:999px;background:rgba(0,0,0,.32);overflow:hidden;border:1px solid rgba(255,255,255,.1)}
+.bi-bar i{display:block;height:100%;border-radius:999px;background:linear-gradient(90deg,#6fe0b0,#bff7a0);transition:width .3s linear}
+.bank-int.frozen .bi-bar i{background:linear-gradient(90deg,#ff8f78,#ffbfa8)}
+.bi-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+.bi-grid span{display:flex;flex-direction:column;gap:1px;font-size:9.5px;font-weight:800;color:#a9c8bb;min-width:0}
+.bi-grid span b{font-size:11.5px;font-weight:900;color:#fff0c8;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.bank-int .bank-note{margin:0;font-size:10.5px;line-height:1.45}
+
+/* 📈 신용 올리는 방법 체크리스트 */
+.cr-checks{display:flex;flex-direction:column;gap:7px}
+.cr-check{display:flex;flex-direction:column;gap:3px}
+.cc-top{display:flex;align-items:baseline;justify-content:space-between;gap:8px;font-size:11px}
+.cc-top b{font-weight:900;color:#eaf6f0}
+.cc-top i{font-style:normal;font-weight:900;font-size:10.5px;color:#8ef0bb;font-variant-numeric:tabular-nums;white-space:nowrap}
+.cc-hint{font-size:9.5px;line-height:1.4;color:var(--dim);word-break:keep-all}
+.cc-bar{height:4px;border-radius:999px;background:rgba(255,255,255,.09);overflow:hidden}
+.cc-bar i{display:block;height:100%;border-radius:999px;background:linear-gradient(90deg,#6fc9ff,#8ef0bb)}
+
+/* 📖 신용 등급 안내 */
+.cg-list{display:flex;flex-direction:column;gap:7px}
+.cg-row{padding:9px 10px;border-radius:11px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.09);display:flex;flex-direction:column;gap:5px}
+.cg-row.now{border-color:rgba(255,225,150,.6);background:rgba(255,225,150,.1);box-shadow:0 0 0 1px rgba(255,225,150,.2) inset}
+.cg-top{display:flex;align-items:baseline;gap:6px;flex-wrap:wrap}
+.cg-top b{font-size:11.5px;font-weight:900;color:#eaf6f0;display:inline-flex;align-items:center;gap:4px}
+.cg-top b em{font-style:normal;display:inline-flex;align-items:center;justify-content:center;width:15px;height:15px;border-radius:5px;font-size:10px;
+  background:rgba(140,205,245,.22);border:1px solid rgba(140,205,245,.45);color:#eaf7ff}
+.cg-row.cg-1 .cg-top b em{background:rgba(110,230,170,.25);border-color:rgba(120,240,180,.55);color:#e6fff1}
+.cg-row.cg-5 .cg-top b em{background:rgba(255,190,110,.22);border-color:rgba(255,190,110,.5);color:#ffeecc}
+.cg-row.cg-6 .cg-top b em{background:rgba(255,110,90,.26);border-color:rgba(255,120,100,.55);color:#ffd6cf}
+.cg-top span{font-size:9.5px;font-weight:800;color:#a9c8bb;min-width:0;overflow-wrap:anywhere}
+.cg-top .cg-now{font-style:normal;margin-left:auto;font-size:9px;font-weight:900;padding:2px 6px;border-radius:999px;color:#0b2b20;
+  background:linear-gradient(140deg,#ffe9a8,#f7c96b);border:1px solid rgba(255,225,150,.8)}
+.cg-plus,.cg-minus{margin:0;padding:0 0 0 13px;display:flex;flex-direction:column;gap:2px;font-size:10px;line-height:1.4;word-break:keep-all}
+.cg-plus li{color:#cdeedb;list-style:none;position:relative}
+.cg-plus li::before{content:'+';position:absolute;left:-11px;font-weight:900;color:#8ef0bb}
+.cg-minus li{color:#f0c4b8;list-style:none;position:relative}
+.cg-minus li::before{content:'!';position:absolute;left:-11px;font-weight:900;color:#ff9c84}
+@media (max-width:380px){
+  .bi-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .cr-part span{flex:0 0 70px}
+}
+
+/* 🎉 이벤트 잠금 안내 */
+.ev-locknote{margin:0 0 8px;padding:9px 11px;border-radius:11px;font-size:11px;font-weight:800;line-height:1.45;word-break:keep-all;
+  color:#ffd6cf;background:linear-gradient(160deg,rgba(255,110,90,.18),rgba(120,30,20,.22));border:1px solid rgba(255,120,100,.45)}
+.ev-tag.lock{color:#ffd6cf;background:rgba(255,110,90,.2);border:1px solid rgba(255,120,100,.5)}
+.ev-card .ev-btn:disabled,.ev-card .ev-rps button:disabled,.ev-card .ev-pick button:disabled{opacity:.4;cursor:not-allowed}
