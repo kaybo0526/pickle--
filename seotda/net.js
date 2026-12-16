@@ -1,24 +1,28 @@
 'use strict';
 /* =========================================================
-   실시간 통신 — 공개 MQTT(WSS) 브로커 (v3 · 안정화)
-   · 접속자 presence (retained + LWT)
-   · 방 목록 registry (retained) — 브로커 키를 함께 실어 브로커가 갈라져도 목록이 섞이지 않게
-   · 방 채널 브로드캐스트 / 개인 채널(내 패 전용)
-   · 지수 백오프 재연결 · 브로커 자동 폴백 · 모바일 복귀(resume) 즉시 복구
+   실시간 통신 — Firebase Realtime Database (v4 · v2.19.0)
+   · 예전 공개 MQTT 브로커 대신 Firebase RTDB(싱가포르)로 그대로 옮겼다.
+     바깥에 보이는 API(SDNet)와 토픽 이름은 그대로라 app.js 호출부는 손대지 않았다.
+   · 접속자 presence   seotda/presence/{sid}      — onDisconnect().remove() 로 유령 접속자 자동 정리
+   · 방 목록 registry  seotda/rooms/{id}          — 방장이 나가면 onDisconnect().remove() 로 유령 방 자동 정리
+   · 방 채널  seotda/room/{방}/m/{키}  · 개인 채널 seotda/dm/{방}/{사람}/m/{키}
+       → 밀어 넣는 목록(push). 30초 지난 메시지는 주기적으로 청소해 DB 가 비대해지지 않는다.
+   · 보관(상태) 노드: 설정·공지·이벤트·친구 메일박스·보석 선물·순위·관리자 명령
+       → 값을 덮어쓰는 방식이라 새로 접속한 사람도 현재 값을 그대로 받는다.
+   · Firebase 키에는 . # $ [ ] / 를 쓸 수 없어 %XX 로 피한다(enc/dec).
+   · 재연결은 SDK 가 알아서 — .info/connected 로 상태를 따라가고, 실패하면 백오프 재시도.
    ========================================================= */
 (function () {
-  const NS = 'kaybo0526-seotda-v2';
+  const NS = 'kaybo0526-seotda-v2';          /* 내부 토픽 이름 — 예전과 같은 모양 유지(호환) */
   const APP = 'seotda';
-  /* 주 브로커 + 예비 브로커. 키는 방 목록에 함께 실려 같은 브로커끼리만 보인다. */
-  const BROKERS = [
-    { key: 'emqx', url: 'wss://broker.emqx.io:8084/mqtt' },
-    { key: 'hivemq', url: 'wss://broker.hivemq.com:8884/mqtt' },
-    { key: 'mosq', url: 'wss://test.mosquitto.org:8081/mqtt' },
-  ];
-  const KEEPALIVE = 20;           /* 모바일 친화 — 20초 */
+  const DB_URL = 'https://seotda-3458e-default-rtdb.asia-southeast1.firebasedatabase.app';
+  const ROOT = 'seotda';                     /* RTDB 안에서 섯다가 쓰는 구역 */
+  /* 예전 브로커 목록 자리에 Firebase 하나 — Net.broker 는 'Firebase' 로 보인다 */
+  const BROKERS = [{ key: 'Firebase', url: DB_URL }];
   const PRESENCE_TTL = 60000;     /* presence 신선도 */
   const ROOM_TTL = 75000;         /* 방장 하트비트 신선도 */
-  const STALE_MS = 30000;         /* 연결은 살아있다는데 30초 넘게 아무 패킷도 없으면 의심 */
+  const LIST_TTL = 30000;         /* 방·개인 채널 메시지 보관 시간 — 지나면 청소 */
+  const PRUNE_MS = 12000;         /* 청소 주기 */
   const BACKOFF = [600, 1200, 2400, 4000, 6500, 9000, 12000];
 
   function rid(n) {
@@ -39,10 +43,9 @@
   }
 
   const SID = sessionId();
-  const CLIENT_ID = 'sd2' + SID + rid(4);
 
-  let client = null;
-  let brokerIdx = 0;
+  let db = null;                    /* firebase.database() */
+  let client = null;                /* 지금 연결(Conn) */
   let status = 'idle';
   let nick = '';
   let joinRoomId = null;
@@ -51,7 +54,7 @@
   const subs = new Set();
   const presence = new Map();
   const rooms = new Map();
-  /* 리더보드 — 계정별 retained 한 줄(오프라인 계정도 남는다) */
+  /* 리더보드 — 계정별 한 줄(오프라인 계정도 남는다) */
   const board = new Map();
   let lastLb = null;                  /* 마지막으로 올린 내 순위 기록 — 하트비트마다 lastSeen 만 새로 찍어 다시 올린다 */
   let accId = '';
@@ -60,7 +63,6 @@
   let recentN = [];                   /* a211 — 최근 10경기(공개) — presence 로 함께 알린다 */
   let tagN = '';                      /* v2.13.0 — 플레이 성향 「무슨형」 — presence 로 함께 알린다 */
   let hbTimer = null;
-  let watchTimer = null;
   let retryTimer = null;
   let retryNo = 0;
   let failStreak = 0;
@@ -73,7 +75,7 @@
 
   const DBG = {
     topics: [], subacks: [], connects: 0, closes: 0, reconnects: 0,
-    resumes: 0, failovers: 0, rx: 0, tx: 0, lastErr: '',
+    resumes: 0, failovers: 0, rx: 0, tx: 0, lastErr: '', prunes: 0,
   };
 
   const topic = {
@@ -86,30 +88,30 @@
     lb: (id) => `${NS}/lb/${id}`,
     lbAll: `${NS}/lb/+`,
     fr: (id) => `${NS}/fr/${id}`,
-    /* a212 — 친구 요청·수락은 유저별 retained 메일박스에 남긴다
-       · frq/{받는사람}/{보낸사람} : 친구 요청(수락·거절 전까지 브로커에 보관)
+    /* a212 — 친구 요청·수락은 유저별 메일박스에 남긴다
+       · frq/{받는사람}/{보낸사람} : 친구 요청(수락·거절 전까지 보관)
        · fra/{받는사람}/{보낸사람} : 수락·거절 답장(보낸 사람이 접속할 때 받는다)
-       보낸 사람·받는 사람 한 쌍마다 토픽이 하나라, 여러 명이 요청해도 서로 덮어쓰지 않는다. */
+       보낸 사람·받는 사람 한 쌍마다 노드가 하나라, 여러 명이 요청해도 서로 덮어쓰지 않는다. */
     frq: (toId) => `${NS}/frq/${toId}`,
     fra: (toId) => `${NS}/fra/${toId}`,
     frqTopic: (toId, fromId) => `${NS}/frq/${toId}/${fromId}`,
     fraTopic: (toId, fromId) => `${NS}/fra/${toId}/${fromId}`,
-    /* a212 — 친구끼리 무료 💎1 보석 선물(retained) · 받음 확인 */
+    /* a212 — 친구끼리 무료 💎1 보석 선물(보관) · 받음 확인 */
     gift: (toId) => `${NS}/fg/${toId}`,
     giftTopic: (toId, fromId) => `${NS}/fg/${toId}/${fromId}`,
     giftAck: (toId) => `${NS}/fga/${toId}`,
     giftAckTopic: (toId, fromId) => `${NS}/fga/${toId}/${fromId}`,
-    /* 관리자 콘솔 — retained 설정·공지와 계정별 명령 */
+    /* 관리자 콘솔 — 보관 설정·공지와 계정별 명령 */
     sys: `${NS}/sys/config`,
     sysNotice: `${NS}/sys/notice`,
     sysCmd: (id) => `${NS}/sys/cmd/${id}`,
-    /* a210 — 🎁 전체 뿌리기(retained · 1인 1회 수령)와 🎉 이벤트 목록(retained) */
+    /* a210 — 🎁 전체 뿌리기(1인 1회 수령)와 🎉 이벤트 목록 */
     sysGift: `${NS}/sys/broadcast`,
     sysEvents: `${NS}/sys/events`,
   };
 
-  const brokerKey = () => (BROKERS[brokerIdx % BROKERS.length] || BROKERS[0]).key;
-  const brokerUrl = () => (BROKERS[brokerIdx % BROKERS.length] || BROKERS[0]).url;
+  const brokerKey = () => (BROKERS[0] || {}).key || 'Firebase';
+  const brokerUrl = () => (BROKERS[0] || {}).url || DB_URL;
 
   function setStatus(s, extra) {
     if (status === s && !extra) return;
@@ -121,16 +123,321 @@
     try { return JSON.stringify(obj); } catch (e) { return '{}'; }
   }
 
-  function decode(buf) {
-    try {
-      const txt = buf.toString();
-      if (!txt) return null;
-      return JSON.parse(txt);
-    } catch (e) { return null; }
+  /* ---------------------------------------------------------
+     토픽 이름 ↔ Firebase 경로
+     --------------------------------------------------------- */
+
+  /* Firebase 키에 못 쓰는 문자(. # $ [ ] /)와 제어문자를 %XX 로 */
+  const BAD_KEY = new RegExp('[.#$/\\[\\]%\\x00-\\x1f\\x7f]', 'g');
+  function enc(k) {
+    if (k === '+') return '+';
+    return String(k == null ? '' : k).replace(BAD_KEY, (c) => '%' + c.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0'));
+  }
+  function dec(k) {
+    return String(k == null ? '' : k).replace(/%([0-9A-Fa-f]{2})/g, (m, h) => String.fromCharCode(parseInt(h, 16)));
   }
 
-  /* 화면에 실제로 보이는 값만 비교하는 지문 — 하트비트(ts)만 바뀐 presence 는 다시 그리지 않는다.
-     접속자 20명이 18초마다 하트비트를 쏘면 1분에 60번 넘게 좌석·순위표를 다시 그려 UI 가 버벅였다. */
+  /* 메시지 키 — 보낸 시각을 9자리 36진수로 적어 두면 사전순 = 시간순이라
+     오래된 것만 골라 지우는 청소(endAt)가 아주 싸다. */
+  let seq = 0;
+  function cutoffKey(ts) { return Math.floor(ts).toString(36).padStart(9, '0'); }
+  function msgKey() {
+    const ts = cutoffKey(Date.now());
+    seq = (seq + 1) % 1296;
+    return ts + '-' + seq.toString(36).padStart(2, '0') + Math.floor(Math.random() * 1296).toString(36).padStart(2, '0');
+  }
+
+  const KIND = {
+    presence: 'map', rooms: 'map', lb: 'map',
+    frq: 'map', fra: 'map', fg: 'map', fga: 'map',
+    room: 'list', dm: 'list', fr: 'list',
+    sys: 'value', syscmd: 'value',
+  };
+
+  /** 토픽 문자열 → { segs: Firebase 경로 조각, kind, wc: 끝이 + 인가, head } */
+  function chan(t) {
+    const p = String(t).slice(NS.length + 1).split('/');
+    const wc = p[p.length - 1] === '+';
+    const head = p[0];
+    const k = (i) => enc(p[i]);
+    let segs;
+    if (head === 'room' && p[2] === 'p') segs = [ROOT, 'dm', k(1), k(3)];
+    else if (head === 'room') segs = [ROOT, 'room', k(1)];
+    else if (head === 'sys' && p[1] === 'cmd') segs = [ROOT, 'syscmd', k(2)];
+    else if (head === 'sys') segs = [ROOT, 'sys', p[1]];
+    else if (head === 'frq' || head === 'fra' || head === 'fg' || head === 'fga') segs = [ROOT, head, k(1), k(2)];
+    else segs = [ROOT, head, k(1)].filter((x) => x !== undefined);
+    return { segs, wc, head, kind: KIND[head] || 'value' };
+  }
+
+  /* ---------------------------------------------------------
+     청소 — 오래된 밀어넣기 메시지 지우기
+     --------------------------------------------------------- */
+  const prunePaths = new Map();       /* path → 마지막 청소 시각 */
+  let pruneTimer = null;
+
+  function touchPrune(path) {
+    if (!path) return;
+    if (!prunePaths.has(path)) prunePaths.set(path, 0);
+    if (pruneTimer) return;
+    pruneTimer = setInterval(runPrune, PRUNE_MS);
+  }
+
+  function runPrune() {
+    if (!db || !client || !client.connected) return;
+    const now = Date.now();
+    const cut = cutoffKey(now - LIST_TTL);
+    for (const [path, last] of prunePaths) {
+      if (now - last < PRUNE_MS - 500) continue;
+      prunePaths.set(path, now);
+      const ref = db.ref(path);
+      ref.orderByKey().endAt(cut).once('value').then((snap) => {
+        if (!snap.exists()) return;
+        const upd = {};
+        let n = 0;
+        snap.forEach((ch) => { upd[ch.key] = null; n++; });
+        if (!n) return;
+        DBG.prunes++;
+        ref.update(upd).catch(() => { /* ignore */ });
+      }).catch(() => { /* ignore */ });
+    }
+  }
+
+  /* ---------------------------------------------------------
+     연결 객체 — 예전 mqtt 클라이언트와 같은 모양(on/subscribe/publish/end)
+     --------------------------------------------------------- */
+  function fire(c, ev, a, b) {
+    const hs = c._h[ev];
+    if (!hs || !hs.length) return;
+    for (const fn of hs.slice()) { try { fn(a, b); } catch (e) { /* ignore */ } }
+  }
+
+  function safeStr(v) {
+    try { return JSON.stringify(v); } catch (e) { return '{}'; }
+  }
+
+  function parseJSON(txt) {
+    try { return JSON.parse(txt); } catch (e) { return null; }
+  }
+
+  function emit(c, t, txt) {
+    if (c._dead) return;
+    DBG.rx++;
+    DBG.topics.push(t);
+    if (DBG.topics.length > 40) DBG.topics.shift();
+    lastRx = Date.now();
+    fire(c, 'message', t, txt);
+  }
+
+  function fbDb() {
+    try {
+      const fb = (typeof window !== 'undefined') ? window.firebase : null;
+      if (!fb || !fb.database) return null;
+      let app = null;
+      try { app = (fb.apps && fb.apps.length) ? fb.apps[0] : fb.initializeApp({ databaseURL: DB_URL }); } catch (e) { app = (fb.apps && fb.apps[0]) || null; }
+      if (!app) return null;
+      return fb.database(app);
+    } catch (e) {
+      DBG.lastErr = 'firebase init: ' + ((e && e.message) || e);
+      return null;
+    }
+  }
+
+  /** 밀어넣기 목록 구독 — 접속 전에 쌓여 있던 메시지는 흘려보내고 새 메시지만 전한다.
+      먼저 지금 목록을 한 번 읽어 「접속 전 메시지」 목록을 만들고, 그 뒤에 붙는다.
+      붙는 사이에 들어온 새 메시지는 목록에 없으므로 그대로 전달된다(놓치지 않는다). */
+  function subList(c, t, base) {
+    const ref = db.ref(base);
+    touchPrune(base);
+    const offs = [];
+    const seen = new Set();
+    const order = [];
+    const deliver = (k, v) => {
+      if (seen.has(k)) return;
+      seen.add(k);
+      order.push(k);
+      if (order.length > 400) seen.delete(order.shift());
+      emit(c, t, safeStr(v));
+    };
+    const attach = (before) => {
+      if (c._dead) return;
+      const ha = ref.on('child_added', (snap) => {
+        if (c._dead) return;
+        lastRx = Date.now();
+        if (before && before.has(snap.key)) { seen.add(snap.key); return; }
+        deliver(snap.key, snap.val());
+      });
+      offs.push(() => ref.off('child_added', ha));
+    };
+    ref.once('value').then((snap) => {
+      if (c._dead) return;
+      const before = new Set();
+      try { snap.forEach((ch) => { before.add(ch.key); }); } catch (e) { /* ignore */ }
+      attach(before);
+    }).catch(() => { attach(null); });
+    return () => { for (const f of offs) { try { f(); } catch (e) { /* ignore */ } } };
+  }
+
+  /** 토픽 하나 구독 — kind 에 따라 value / 자식 / 목록 */
+  function subTopic(c, t) {
+    const ch = chan(t);
+    const offs = [];
+    if (ch.kind === 'list' && !ch.wc) {
+      return subList(c, t, ch.segs.join('/') + '/m');
+    }
+    if (ch.kind === 'map' && ch.wc) {
+      const base = ch.segs.slice(0, -1).join('/');
+      const ref = db.ref(base);
+      const prefix = t.slice(0, -1);          /* '.../presence/' */
+      const isPresence = ch.head === 'presence';
+      const add = (snap) => emit(c, prefix + dec(snap.key), safeStr(snap.val()));
+      const rem = (snap) => {
+        const k = dec(snap.key);
+        /* 접속 표시는 노드가 사라진 것 = 오프라인. 나머지는 빈 값 = 지워짐 신호 */
+        emit(c, prefix + k, isPresence ? JSON.stringify({ sid: k, nick: '', ts: Date.now(), online: false }) : '');
+      };
+      const ha = ref.on('child_added', add);
+      const hc = ref.on('child_changed', add);
+      const hr = ref.on('child_removed', rem);
+      offs.push(() => { ref.off('child_added', ha); ref.off('child_changed', hc); ref.off('child_removed', hr); });
+      return () => { for (const f of offs) { try { f(); } catch (e) { /* ignore */ } } };
+    }
+    /* 값 하나(보관 노드) — 접속하면 지금 값이 곧바로 오고, 바뀔 때마다 다시 온다 */
+    const ref = db.ref(ch.segs.join('/'));
+    const h = ref.on('value', (snap) => {
+      const v = snap.val();
+      emit(c, t, v == null ? '' : safeStr(v));
+    });
+    offs.push(() => ref.off('value', h));
+    return () => { for (const f of offs) { try { f(); } catch (e) { /* ignore */ } } };
+  }
+
+  function makeConn(myGen) {
+    const c = {
+      connected: false,
+      _h: { message: [], connect: [], close: [], error: [], reconnect: [] },
+      _subs: new Map(),
+      _offs: [],
+      _dead: false,
+    };
+    c.on = (ev, fn) => { (c._h[ev] = c._h[ev] || []).push(fn); return c; };
+    c.once = (ev, fn) => {
+      const wrap = (a) => {
+        try { c.off(ev, wrap); } catch (e) { /* ignore */ }
+        try { fn(a); } catch (e) { /* ignore */ }
+      };
+      return c.on(ev, wrap);
+    };
+    c.off = (ev, fn) => {
+      const hs = c._h[ev];
+      if (!hs) return c;
+      const i = hs.indexOf(fn);
+      if (i >= 0) hs.splice(i, 1);
+      return c;
+    };
+    c.removeAllListeners = () => { for (const k of Object.keys(c._h)) c._h[k] = []; };
+    c.subscribe = (t) => {
+      if (c._dead || !db || !c.connected) return;
+      if (c._subs.has(t)) return;
+      c._subs.set(t, subTopic(c, t));
+      DBG.subacks.push({ t, err: '', granted: 1 });
+      if (DBG.subacks.length > 24) DBG.subacks.shift();
+    };
+    c.unsubscribe = (t) => {
+      const off = c._subs.get(t);
+      if (!off) return;
+      c._subs.delete(t);
+      try { off(); } catch (e) { /* ignore */ }
+    };
+    c.publish = (t, payload, opts) => {
+      if (c._dead || !db || !c.connected) return false;
+      return writeTopic(t, payload, opts || {});
+    };
+    /* 내 접속 표시·방 등록에 onDisconnect 를 건다 — 브라우저를 닫으면 서버가 알아서 지운다 */
+    c._armRoom = () => {
+      if (!db || !c.connected) return;
+      try {
+        if (!hostRoomId) return;
+        const rRef = db.ref(`${ROOT}/rooms/${enc(hostRoomId)}`);
+        if (typeof document !== 'undefined' && document.hidden) rRef.onDisconnect().cancel().catch(() => { /* ignore */ });
+        else rRef.onDisconnect().remove().catch(() => { /* ignore */ });
+      } catch (e) { /* ignore */ }
+    };
+    c._arm = () => {
+      if (!db || !c.connected) return;
+      try { db.ref(`${ROOT}/presence/${enc(SID)}`).onDisconnect().remove().catch(() => { /* ignore */ }); } catch (e) { /* ignore */ }
+      c._armRoom();
+    };
+    c.end = (hard) => {
+      if (c._dead) return;
+      c._dead = true;
+      c.connected = false;
+      for (const off of c._subs.values()) { try { off(); } catch (e) { /* ignore */ } }
+      c._subs.clear();
+      for (const f of c._offs) { try { f(); } catch (e) { /* ignore */ } }
+      c._offs.length = 0;
+      try { c._h.message = []; c._h.connect = []; c._h.close = []; } catch (e) { /* ignore */ }
+      if (hard && db) { try { db.goOffline(); } catch (e) { /* ignore */ } }
+    };
+
+    const infoRef = db.ref('.info/connected');
+    const onInfo = (snap) => {
+      if (c._dead) return;
+      const on = snap.val() === true;
+      if (on === c.connected) return;
+      c.connected = on;
+      if (on) {
+        lastRx = Date.now();
+        failStreak = 0;
+        c._arm();
+        fire(c, 'connect');
+      } else {
+        for (const off of c._subs.values()) { try { off(); } catch (e) { /* ignore */ } }
+        c._subs.clear();
+        if (wantUp) fire(c, 'close');
+      }
+    };
+    infoRef.on('value', onInfo);
+    c._offs.push(() => infoRef.off('value', onInfo));
+    void myGen;
+    return c;
+  }
+
+  /* ---------------------------------------------------------
+     발행 — 토픽을 경로로 옮겨 set / push / remove
+     --------------------------------------------------------- */
+  function writeTopic(t, payload, opts) {
+    if (!db) return false;
+    const ch = chan(t);
+    const path = ch.segs.join('/');
+    let txt = payload == null ? '' : String(payload);
+    let val = null;
+    if (txt && txt !== 'null') {
+      try { val = JSON.parse(txt); } catch (e) { return false; }
+    }
+    const empty = !txt || txt === 'null';
+    try {
+      if (ch.kind === 'list') {
+        if (empty) { db.ref(path).remove(); touchPrune(path + '/m'); return true; }
+        db.ref(path + '/m/' + msgKey()).set(val);
+        touchPrune(path + '/m');
+        DBG.tx++;
+        return true;
+      }
+      if (empty || (typeof val === 'object' && val && !Object.keys(val).length)) db.ref(path).remove();
+      else db.ref(path).set(val);
+      DBG.tx++;
+      return true;
+    } catch (e) {
+      DBG.lastErr = String((e && e.message) || e);
+      return false;
+    }
+  }
+
+  /* ---------------------------------------------------------
+     접속자 · 방 목록 · 순위
+     --------------------------------------------------------- */
+  /* 화면에 실제로 보이는 값만 비교하는 지문 — 하트비트(ts)만 바뀐 presence 는 다시 그리지 않는다. */
   let presenceSig = '';
   function presenceStamp(list) {
     return list.length + '|' + list.map((p) => `${p.sid}:${p.accId}:${p.nick}:${p.admin ? 1 : 0}:${p.streak}:${p.tag}`).join(',');
@@ -186,7 +493,7 @@
       }
       out.push(e);
     }
-    /* 계정 id 가 없는 옛 기록(이전 버전이 남긴 retained)은 같은 닉네임의 계정 기록이 있으면 겹쳐 보이지 않게 뺀다 */
+    /* 계정 id 가 없는 옛 기록(이전 버전이 남긴 값)은 같은 닉네임의 계정 기록이 있으면 겹쳐 보이지 않게 뺀다 */
     const accNicks = new Set(out.filter((e) => e.accId).map((e) => String(e.nick || '').trim().toLowerCase()));
     const list = out.filter((e) => e.accId || !accNicks.has(String(e.nick || '').trim().toLowerCase()));
     list.sort((a, b) => (a.me === b.me ? a.nick.localeCompare(b.nick, 'ko') : (a.me ? -1 : 1)));
@@ -204,7 +511,7 @@
     if (cb.onRooms) { try { cb.onRooms(listRooms()); } catch (e) { /* ignore */ } }
   }
 
-  /** retained 가 지워진 방(빈 payload) — 즉시 목록에서 제거 */
+  /** 지워진 방(빈 값) — 즉시 목록에서 제거 */
   function dropRoom(id) {
     if (!id) return;
     if (!rooms.delete(id)) return;
@@ -231,8 +538,6 @@
     for (const r of rooms.values()) {
       if (now - (r._hb || r._ts || 0) > ROOM_TTL) continue;
       if (r.closed) continue;
-      /* 다른 브로커에 있는 방은 보이지 않는다 — 목록과 참가가 갈라지지 않게 */
-      if (r.b && r.b !== brokerKey()) continue;
       out.push(r);
     }
     out.sort((a, b) => (b.at || b._ts || 0) - (a.at || a._ts || 0));
@@ -252,80 +557,69 @@
     if (hbTimer) { clearInterval(hbTimer); hbTimer = null; }
     hbTimer = setInterval(() => {
       publishPresence(true);
-      /* v2.18.1 — presence 만 18초마다. 순위 기록(retained 1KB)은 36초마다 통째로 다시 올리지 않는다.
-         접속 중 표시는 presence(ts) 로 판단하므로 기록을 되풀이해 올릴 이유가 없다(트래픽 1/3 절감). */
+      /* v2.18.1 — presence 만 18초마다. 순위 기록은 통째로 다시 올리지 않는다. */
     }, 18000);
-    if (watchTimer) { clearInterval(watchTimer); watchTimer = null; }
-    watchTimer = setInterval(() => {
-      if (!wantUp) return;
-      if (!client || !client.connected) return;
-      /* 연결은 살아있다는데 오래 조용하면 소켓이 죽은 것 — 스스로 다시 붙는다 */
-      if (lastRx && Date.now() - lastRx > STALE_MS) forceReconnect('stale');
-    }, 5000);
   }
   function stopHeartbeat() {
     if (hbTimer) { clearInterval(hbTimer); hbTimer = null; }
-    if (watchTimer) { clearInterval(watchTimer); watchTimer = null; }
   }
 
+  /* ---------------------------------------------------------
+     연결 관리
+     --------------------------------------------------------- */
   function attach(c, myGen) {
     c.on('message', (t, payload) => {
       if (myGen !== gen) return;
-      DBG.topics.push(t);
-      if (DBG.topics.length > 40) DBG.topics.shift();
-      lastRx = Date.now();
-      /* 관리자 콘솔 — 설정·공지(retained)와 내 계정 명령 */
+      const txt = payload == null ? '' : String(payload);
+      /* 관리자 콘솔 — 설정·공지(보관)와 내 계정 명령 */
       if (t === topic.sys || t === topic.sysNotice || t === topic.sysGift || t === topic.sysEvents || t.startsWith(`${NS}/sys/cmd/`)) {
-        const txt = payload.toString();
         const kind = t === topic.sys ? 'config' : t === topic.sysNotice ? 'notice'
           : t === topic.sysGift ? 'gift' : t === topic.sysEvents ? 'events' : 'cmd';
-        const data = txt ? decode(payload) : null;
+        const data = txt ? parseJSON(txt) : null;
         if (cb.onSys) { try { cb.onSys(kind, data, t); } catch (e) { /* ignore */ } }
         return;
       }
-      /* 방 목록 토픽은 빈 payload(빈 retained)도 의미가 있다 — 방 파괴 신호 */
+      /* 방 목록 — 빈 값은 방이 지워졌다는 신호 */
       if (t.startsWith(`${NS}/rooms/`)) {
-        const txt = payload.toString();
         if (!txt) { dropRoom(t.slice(`${NS}/rooms/`.length)); return; }
-        const rmsg = decode(payload);
+        const rmsg = parseJSON(txt);
         if (rmsg) knowRoom(rmsg);
         return;
       }
-      /* 리더보드 · 친구 — 빈 retained 는 지워진 기록 */
+      /* 리더보드 · 친구 — 빈 값은 지워진 기록 */
       if (t.startsWith(`${NS}/lb/`)) {
-        const txt = payload.toString();
         if (!txt) { dropBoard(t.slice(`${NS}/lb/`.length)); return; }
-        const bmsg = decode(payload);
+        const bmsg = parseJSON(txt);
         if (bmsg) knowBoard(bmsg);
         return;
       }
       if (t.startsWith(`${NS}/fr/`)) {
-        const fmsg = decode(payload);
+        if (!txt) return;
+        const fmsg = parseJSON(txt);
         if (fmsg && cb.onFriend) { try { cb.onFriend(fmsg, 'fr'); } catch (e) { /* ignore */ } }
         return;
       }
       /* a212 — 친구 메일박스(보관됨): 요청은 frq, 수락·거절 답장은 fra */
       if (t.startsWith(`${NS}/frq/`) || t.startsWith(`${NS}/fra/`)) {
-        const txt = payload.toString();
-        if (!txt) return;                       /* 지워진 retained — 처리 끝 */
+        if (!txt) return;                       /* 지워진 노드 — 처리 끝 */
         const parts = t.split('/');
-        const fmsg = decode(payload);
+        const fmsg = parseJSON(txt);
         if (!fmsg) return;
         if (cb.onFriend) { try { cb.onFriend(fmsg, parts[1] === 'frq' ? 'q' : 'a'); } catch (e) { /* ignore */ } }
         return;
       }
       /* a212 — 친구끼리 무료 💎1 보석 선물·받음 확인(보관됨) */
       if (t.startsWith(`${NS}/fg/`) || t.startsWith(`${NS}/fga/`)) {
-        const txt = payload.toString();
         if (!txt) return;
         const parts = t.split('/');
-        const gmsg = decode(payload);
+        const gmsg = parseJSON(txt);
         if (!gmsg) return;
         if (parts[1] === 'fg') { if (cb.onFriendGift) { try { cb.onFriendGift(gmsg); } catch (e) { /* ignore */ } } }
         else if (cb.onFriendGiftAck) { try { cb.onFriendGiftAck(gmsg); } catch (e) { /* ignore */ } }
         return;
       }
-      const msg = decode(payload);
+      if (!txt) return;
+      const msg = parseJSON(txt);
       if (!msg) return;
       if (t.startsWith(`${NS}/presence/`)) { knowPresence(msg); return; }
       if (joinRoomId && t === topic.direct(joinRoomId, SID)) {
@@ -336,7 +630,6 @@
         if (cb.onRoomEvent) { try { cb.onRoomEvent(msg); } catch (e) { /* ignore */ } }
       }
     });
-    c.on('packetreceive', () => { if (myGen === gen) lastRx = Date.now(); });
     c.on('connect', () => {
       if (myGen !== gen) return;
       DBG.connects++;
@@ -348,7 +641,7 @@
       for (const s of [topic.presenceAll, topic.rooms, topic.lbAll, topic.sys, topic.sysNotice, topic.sysGift, topic.sysEvents]) sub(s);
       if (accId) {
         sub(topic.fr(accId));
-        /* a212 — 친구 요청·답장·보석 선물은 오프라인에도 보관되는 retained 메일박스로 받는다 */
+        /* a212 — 친구 요청·답장·보석 선물은 오프라인에도 보관되는 메일박스로 받는다 */
         sub(`${topic.frq(accId)}/+`);
         sub(`${topic.fra(accId)}/+`);
         sub(`${topic.gift(accId)}/+`);
@@ -370,8 +663,6 @@
       setStatus('retry', { broker: brokerKey() });
       scheduleReconnect();
     });
-    c.on('reconnect', () => { if (myGen === gen) DBG.reconnects++; });
-    c.on('offline', () => { if (myGen === gen && wantUp) setStatus('retry', { broker: brokerKey() }); });
     c.on('error', (err) => { DBG.lastErr = String((err && err.message) || err || ''); });
   }
 
@@ -389,20 +680,22 @@
     }, base + jitter);
   }
 
-  function teardown() {
+  function teardown(hard) {
     const c = client;
     client = null;
-    if (!c) return;
-    try { c.removeAllListeners && c.removeAllListeners(); } catch (e) { /* ignore */ }
-    try { c.end(true); } catch (e) { /* ignore */ }
+    if (!c) {
+      if (hard && db) { try { db.goOffline(); } catch (e) { /* ignore */ } }
+      return;
+    }
+    try { c.end(hard); } catch (e) { /* ignore */ }
   }
 
-  /** 지금 브로커를 버리고 (또는 잠깐 붙었다 끊고) 새로 연결한다 */
+  /** 지금 연결을 버리고 새로 연결한다 */
   function forceReconnect(why) {
     if (!wantUp) return;
     gen++;
     connecting = null;
-    teardown();
+    teardown(true);
     stopHeartbeat();
     retryNo = 0;
     DBG.reconnects++;
@@ -414,38 +707,30 @@
     if (!client || !client.connected) return;
     if (subs.has(t)) return;
     subs.add(t);
-    const qos = t.includes('/room/') ? 1 : 0;
-    client.subscribe(t, { qos }, (err, granted) => {
-      DBG.subacks.push({ t, err: err ? String(err.message || err) : '', granted: granted ? granted.length : -1 });
-      if (DBG.subacks.length > 24) DBG.subacks.shift();
-    });
+    client.subscribe(t);
   }
   function unsub(t) {
     subs.delete(t);
-    if (client && client.connected) client.unsubscribe(t, {}, () => {});
+    if (client) client.unsubscribe(t);
   }
 
   function publish(t, obj, opts) {
     if (!client || !client.connected) return false;
-    const o = Object.assign({ qos: 0, retain: false }, opts || {});
-    client.publish(t, encode(obj), o);
-    DBG.tx++;
-    return true;
+    return client.publish(t, encode(obj), opts || {});
   }
 
   function publishPresence(online) {
     if (!nick) return;
     const now = Date.now();
-    /* v2.18.1 — presence 는 「지금 접속 중」을 알리는 작은 신호만 싣는다.
-       최근 10경기(recent)는 순위 기록(lb)에 이미 있으므로 18초마다 통째로 다시 보내지 않는다. */
+    /* v2.18.1 — presence 는 「지금 접속 중」을 알리는 작은 신호만 싣는다. */
     const body = { sid: SID, nick, ts: now, online: !!online, admin: !!adminFlag, streak: streakN, accId: accId || '' };
     if (tagN) body.tag = tagN;
-    /* 내 presence 는 브로커가 나에게 되돌려 주지 않는다 — 로컬에도 적어 둔다 */
     knowPresence(Object.assign({}, body));
     publish(topic.presence(SID), body, { retain: true });
   }
 
-  /** a212 — 접속을 내릴 때: 접속 표시(retained)와 순위 기록의 online 을 즉시 내린다 */
+  /** 접속을 내릴 때: 접속 표시와 순위 기록의 online 을 즉시 내린다.
+      (브라우저가 그대로 닫히면 onDisconnect 가 서버에서 노드를 지운다) */
   function offlineNow() {
     if (nick) { try { publishPresence(false); } catch (e) { /* ignore */ } }
     if (accId && lastLb) {
@@ -458,63 +743,43 @@
     }
   }
 
-  /** 접속 시도: 브로커를 차례로 시도. 성공하면 끝, 실패하면 백오프 후 다음 브로커 */
   function connect(newNick) {
     nick = newNick || nick || '익명';
     if (!wantUp) wantUp = true;
     if (!connecting && client && client.connected) { publishPresence(true); return Promise.resolve(true); }
     if (connecting) return connecting;
     const myGen = ++gen;
-    const url = brokerUrl();
+    if (client && !client.connected) teardown(false);
+    if (!db) db = fbDb();
+    if (!db) {
+      DBG.lastErr = DBG.lastErr || 'firebase sdk 없음';
+      failStreak++;
+      setStatus('retry', { broker: brokerKey() });
+      scheduleReconnect();
+      return Promise.resolve(false);
+    }
     setStatus('connecting', { broker: brokerKey() });
     connecting = new Promise((resolve) => {
       let settled = false;
-      const c = (() => {
-        try {
-          return window.mqtt.connect(url, {
-            clientId: CLIENT_ID,
-            clean: true,
-            keepalive: KEEPALIVE,
-            reconnectPeriod: 0,        /* 재연결은 우리가 직접 (브로커 폴백·백오프) */
-            connectTimeout: 9000,
-            protocolVersion: 4,
-            resubscribe: false,
-            will: {
-              topic: topic.presence(SID),
-              payload: encode({ sid: SID, nick, ts: Date.now(), online: false }),
-              qos: 0, retain: true,
-            },
-          });
-        } catch (e) {
-          DBG.lastErr = String((e && e.message) || e);
-          return null;
-        }
-      })();
+      const c = makeConn(myGen);
       const done = (ok) => {
         if (settled) return;
         settled = true;
         if (connecting) connecting = null;
         if (ok) { resolve(true); return; }
         if (myGen !== gen) { resolve(false); return; }
-        if (c) { try { c.removeAllListeners && c.removeAllListeners(); c.end(true); } catch (e) { /* ignore */ } }
-        if (client === c) client = null;
+        if (client === c) teardown(false);
         failStreak++;
-        if (failStreak >= 2) {
-          /* 두 번 실패하면 다음 브로커로 — 목록·참가가 갈라지지 않게 키를 함께 실어 보낸다 */
-          brokerIdx++;
-          failStreak = 0;
-          DBG.failovers++;
-        }
         setStatus('retry', { broker: brokerKey() });
         scheduleReconnect();
         resolve(false);
       };
-      if (!c) { done(false); return; }
       client = c;
       attach(c, myGen);
       c.once('connect', () => done(true));
       c.once('error', () => setTimeout(() => { if (!c.connected) done(false); }, 1200));
       setTimeout(() => { if (myGen === gen && !c.connected) done(false); }, 10500);
+      try { db.goOnline(); } catch (e) { /* ignore */ }
     });
     return connecting;
   }
@@ -534,19 +799,18 @@
     hiddenSince = 0;
     DBG.resumes++;
     if (!client || !client.connected) {
-      /* 백그라운드에 오래 있다 돌아오면 소켓은 이미 죽어 있다 — 바로 새로 붙는다 */
       forceReconnect(why || 'resume');
       return;
     }
-    if (lastRx && Date.now() - lastRx > STALE_MS) { forceReconnect(why || 'stale'); return; }
     publishPresence(true);
     if (cb.onResume) { try { cb.onResume({ why: why || 'resume', away: since }); } catch (e) { /* ignore */ } }
   }
 
   if (typeof document !== 'undefined') {
     document.addEventListener('visibilitychange', () => {
-      if (document.hidden) { hiddenSince = Date.now(); return; }
+      if (document.hidden) { hiddenSince = Date.now(); if (client && client.connected) client._armRoom(); return; }
       resume('visibility');
+      if (client && client.connected) client._arm();
     });
     window.addEventListener('pageshow', (e) => { if (e && e.persisted) resume('pageshow'); });
   }
@@ -563,7 +827,8 @@
         subs: [...subs], topics: DBG.topics.slice(-12), subacks: DBG.subacks.slice(-12),
         connects: DBG.connects, closes: DBG.closes, reconnects: DBG.reconnects,
         resumes: DBG.resumes, failovers: DBG.failovers, rx: DBG.rx, tx: DBG.tx,
-        lastErr: DBG.lastErr, brokerIdx, broker: brokerKey(), status,
+        lastErr: DBG.lastErr, brokerIdx: 0, broker: brokerKey(), status,
+        db: DB_URL, root: ROOT, prunes: DBG.prunes,
       };
     },
     NS, APP, SID, rid,
@@ -589,8 +854,7 @@
       else knowPresence({ sid: SID, nick, ts: Date.now(), online: true, admin: adminFlag, streak: v });
       return v;
     },
-    /** a211 — 최근 10경기(공개 정보). v2.18.1 — 순위 기록(lb)에 실리므로 presence 발행은 하지 않는다
-       (판이 끝날 때마다 접속자 전원에게 수백 바이트를 다시 뿌리던 원인) */
+    /** a211 — 최근 10경기(공개 정보). v2.18.1 — 순위 기록(lb)에 실리므로 presence 발행은 하지 않는다 */
     setRecent(list) {
       const arr = Array.isArray(list) ? list.slice(0, 10) : [];
       const sig = JSON.stringify(arr);
@@ -598,7 +862,7 @@
       recentN = arr;
       return recentN;
     },
-    /** v2.13.0 — 플레이 성향 「무슨형」을 presence 에 싣는다 — 좌석·접속자·순위 태그가 이 값을 읽는다 */
+    /** v2.13.0 — 플레이 성향 「무슨형」을 presence 에 싣는다 */
     setTag(v) {
       const s = String(v || '').slice(0, 8);
       if (s === tagN) return s;
@@ -644,7 +908,7 @@
       if (nick && client && client.connected) publishPresence(true);
     },
     get accountId() { return accId; },
-    /** 내 기록을 retained 로 올린다 — 접속을 끊어도 브로커에 남아 순위에 계속 보인다 */
+    /** 내 기록을 보관 노드로 올린다 — 접속을 끊어도 남아 순위에 계속 보인다 */
     publishLb(rec) {
       if (!rec || !accId) return false;
       const now = Date.now();
@@ -659,20 +923,16 @@
     clearLb() {
       if (!accId) return false;
       let ok = false;
-      if (client && client.connected) {
-        try { client.publish(topic.lb(accId), '', { qos: 0, retain: true }); ok = true; } catch (e) { /* ignore */ }
-      }
+      if (client && client.connected) ok = client.publish(topic.lb(accId), '', { retain: true });
       dropBoard(accId);
       lastLb = null;
       return ok;
     },
-    /** 관리자 — 남의 순위 기록(rettained)을 지운다 */
+    /** 관리자 — 남의 순위 기록을 지운다 */
     clearBoardOf(id) {
       if (!id) return false;
       let ok = false;
-      if (client && client.connected) {
-        try { client.publish(topic.lb(String(id)), '', { qos: 0, retain: true }); ok = true; } catch (e) { /* ignore */ }
-      }
+      if (client && client.connected) ok = client.publish(topic.lb(String(id)), '', { retain: true });
       dropBoard(String(id));
       return ok;
     },
@@ -685,30 +945,26 @@
       const body = Object.assign({}, obj, { fromId: String(fromId), to: String(toId), at: Date.now() });
       if (obj.t === 'req') {
         if (!fromId) return false;
-        return publish(topic.frqTopic(String(toId), String(fromId)), body, { qos: 1, retain: true });
+        return publish(topic.frqTopic(String(toId), String(fromId)), body, { retain: true });
       }
       if (obj.t === 'acc' || obj.t === 'rej') {
         if (!fromId) return false;
-        return publish(topic.fraTopic(String(toId), String(fromId)), body, { qos: 1, retain: true });
+        return publish(topic.fraTopic(String(toId), String(fromId)), body, { retain: true });
       }
       /* 방 초대는 지금 한 번만 가면 되는 알림 — 보관하지 않는다 */
-      return publish(topic.fr(String(toId)), body, { qos: 1 });
+      return publish(topic.fr(String(toId)), body);
     },
-    /** a212 — 처리 끝난 친구 요청·답장의 retained 를 비운다 */
+    /** a212 — 처리 끝난 친구 요청·답장의 보관 노드를 비운다 */
     clearFriendReq(fromId) {
       if (!accId || !fromId) return false;
       let ok = false;
-      if (client && client.connected) {
-        try { client.publish(topic.frqTopic(accId, String(fromId)), '', { qos: 0, retain: true }); ok = true; } catch (e) { /* ignore */ }
-      }
+      if (client && client.connected) ok = client.publish(topic.frqTopic(accId, String(fromId)), '', { retain: true });
       return ok;
     },
     clearFriendAns(fromId) {
       if (!accId || !fromId) return false;
       let ok = false;
-      if (client && client.connected) {
-        try { client.publish(topic.fraTopic(accId, String(fromId)), '', { qos: 0, retain: true }); ok = true; } catch (e) { /* ignore */ }
-      }
+      if (client && client.connected) ok = client.publish(topic.fraTopic(accId, String(fromId)), '', { retain: true });
       return ok;
     },
     /* ---- a212 — 친구끼리 무료 💎1 보석 선물 ---- */
@@ -716,29 +972,25 @@
     sendGift(toId, obj) {
       if (!toId || !obj || !accId) return false;
       const body = Object.assign({}, obj, { fromId: accId, to: String(toId), at: Date.now() });
-      return publish(topic.giftTopic(String(toId), accId), body, { qos: 1, retain: true });
+      return publish(topic.giftTopic(String(toId), accId), body, { retain: true });
     },
-    /** 내가 받은 선물의 retained 를 비운다(두 번 지급 금지) */
+    /** 내가 받은 선물의 보관 노드를 비운다(두 번 지급 금지) */
     clearGift(fromId) {
       if (!accId || !fromId) return false;
       let ok = false;
-      if (client && client.connected) {
-        try { client.publish(topic.giftTopic(accId, String(fromId)), '', { qos: 0, retain: true }); ok = true; } catch (e) { /* ignore */ }
-      }
+      if (client && client.connected) ok = client.publish(topic.giftTopic(accId, String(fromId)), '', { retain: true });
       return ok;
     },
     /** 받았음을 보낸 친구에게 알린다(보관) */
     sendGiftAck(toId, obj) {
       if (!toId || !accId) return false;
       const body = Object.assign({}, obj || {}, { fromId: accId, to: String(toId), at: Date.now() });
-      return publish(topic.giftAckTopic(String(toId), accId), body, { qos: 1, retain: true });
+      return publish(topic.giftAckTopic(String(toId), accId), body, { retain: true });
     },
     clearGiftAck(fromId) {
       if (!accId || !fromId) return false;
       let ok = false;
-      if (client && client.connected) {
-        try { client.publish(topic.giftAckTopic(accId, String(fromId)), '', { qos: 0, retain: true }); ok = true; } catch (e) { /* ignore */ }
-      }
+      if (client && client.connected) ok = client.publish(topic.giftAckTopic(accId, String(fromId)), '', { retain: true });
       return ok;
     },
     /** a212 — 로그아웃·계정 전환: 내 접속 표시와 순위 기록을 즉시 오프라인으로 내린다 */
@@ -746,7 +998,6 @@
       offlineNow();
       const prev = presence.get(SID);
       if (nick) {
-        /* 내 presence 는 브로커가 돌려주지 않는다 — 로컬 목록에서도 바로 내린다 */
         knowPresence({ sid: SID, nick, ts: Date.now(), online: false, accId: accId || '', admin: adminFlag, streak: 0, recent: (prev && prev.recent) || [] });
       }
       return !!accId;
@@ -772,74 +1023,78 @@
       }
     },
     get roomId() { return joinRoomId; },
-    sendRoom(obj) { return joinRoomId ? publish(topic.room(joinRoomId), obj, { qos: 1 }) : false; },
-    sendDirect(pid, obj) { return joinRoomId ? publish(topic.direct(joinRoomId, pid), obj, { qos: 1 }) : false; },
+    sendRoom(obj) { return joinRoomId ? publish(topic.room(joinRoomId), obj) : false; },
+    sendDirect(pid, obj) { return joinRoomId ? publish(topic.direct(joinRoomId, pid), obj) : false; },
     publishRegistry(room) {
       if (!room || !room.id) return false;
       return publish(topic.registry(room.id), Object.assign({}, room, { b: brokerKey(), hb: Date.now(), ts: Date.now() }), { retain: true });
     },
-    /** 방 파괴 — retained 를 비워 브로커에서도 완전히 지운다(새 접속자에게 유령 방이 안 뜨게) */
+    /** 방 파괴 — 노드를 지워 새 접속자에게 유령 방이 안 뜨게 한다 */
     clearRegistry(roomId) {
       if (!roomId) return false;
       let ok = false;
-      if (client && client.connected) {
-        try { client.publish(topic.registry(roomId), '', { qos: 0, retain: true }); ok = true; } catch (e) { /* ignore */ }
-      }
+      if (client && client.connected) ok = client.publish(topic.registry(roomId), '', { retain: true });
       dropRoom(roomId);
       return ok;
     },
-    /** 로컬 목록에서만 지운다(브로커 retained 는 그대로) */
+    /** 로컬 목록에서만 지운다(서버 노드는 그대로) */
     forgetRoom(roomId) { dropRoom(roomId); },
-    /* ---- 관리자 콘솔 — retained 설정·공지·개인 명령 ---- */
+    /* ---- 관리자 콘솔 — 보관 설정·공지·개인 명령 ---- */
     get sysTopics() { return { config: topic.sys, notice: topic.sysNotice, cmd: topic.sysCmd('{id}'), gift: topic.sysGift, events: topic.sysEvents }; },
-    /** a210 — 🎁 전체 뿌리기(retained) — 접속 중인 모두가 즉시, 새 접속자도 1회 받는다 */
+    /** a210 — 🎁 전체 뿌리기 — 접속 중인 모두가 즉시, 새 접속자도 1회 받는다 */
     publishSysGift(obj) {
-      return publish(topic.sysGift, Object.assign({}, obj, { at: Date.now(), src: SID }), { qos: 1, retain: true });
+      return publish(topic.sysGift, Object.assign({}, obj, { at: Date.now(), src: SID }), { retain: true });
     },
-    /** 뿌리기 지우기 — retained 를 비워 새로 들어온 사람에게 더 이상 지급되지 않게 */
+    /** 뿌리기 지우기 — 새로 들어온 사람에게 더 이상 지급되지 않게 */
     clearSysGift() {
       let ok = false;
-      if (client && client.connected) {
-        try { client.publish(topic.sysGift, '', { qos: 0, retain: true }); ok = true; } catch (e) { /* ignore */ }
-      }
+      if (client && client.connected) ok = client.publish(topic.sysGift, '', { retain: true });
       return ok;
     },
-    /** a210 — 🎉 이벤트 목록(retained) */
+    /** a210 — 🎉 이벤트 목록 */
     publishSysEvents(obj) {
-      return publish(topic.sysEvents, Object.assign({}, obj, { at: Date.now(), src: SID }), { qos: 1, retain: true });
+      return publish(topic.sysEvents, Object.assign({}, obj, { at: Date.now(), src: SID }), { retain: true });
     },
-    /** 라이브 설정 발행(retained) — 접속 중인 모두가 즉시, 새 접속자도 받는다 */
+    /** 라이브 설정 발행 — 접속 중인 모두가 즉시, 새 접속자도 받는다 */
     publishSysConfig(obj) {
-      return publish(topic.sys, Object.assign({}, obj, { at: Date.now(), src: SID }), { qos: 1, retain: true });
+      return publish(topic.sys, Object.assign({}, obj, { at: Date.now(), src: SID }), { retain: true });
     },
-    /** 공지·점검 발행(retained) — 빈 객체를 보내면 내려간다 */
+    /** 공지·점검 발행 — 빈 객체를 보내면 내려간다 */
     publishSysNotice(obj) {
-      return publish(topic.sysNotice, Object.assign({}, obj, { at: Date.now(), src: SID }), { qos: 1, retain: true });
+      return publish(topic.sysNotice, Object.assign({}, obj, { at: Date.now(), src: SID }), { retain: true });
     },
-    /** 계정(또는 접속 세션) 하나에게 명령 — retained 라 나중에 접속해도 한 번은 받는다 */
+    /** 계정(또는 접속 세션) 하나에게 명령 — 나중에 접속해도 한 번은 받는다 */
     publishSysCmd(targetId, obj) {
       if (!targetId || !obj) return false;
-      return publish(topic.sysCmd(targetId), Object.assign({}, obj, { at: Date.now(), src: SID }), { qos: 1, retain: true });
+      return publish(topic.sysCmd(targetId), Object.assign({}, obj, { at: Date.now(), src: SID }), { retain: true });
     },
-    /** 보낸 명령 지우기(retained 비우기) — 같은 명령이 다시 적용되지 않게 */
+    /** 보낸 명령 지우기 — 같은 명령이 다시 적용되지 않게 */
     clearSysCmd(targetId) {
       if (!targetId) return false;
       let ok = false;
-      if (client && client.connected) {
-        try { client.publish(topic.sysCmd(targetId), '', { qos: 0, retain: true }); ok = true; } catch (e) { /* ignore */ }
-      }
+      if (client && client.connected) ok = client.publish(topic.sysCmd(targetId), '', { retain: true });
       return ok;
     },
     /** 방에 들어가지 않고도 그 방에 한 줄 보내기 — 관리자 강제 조치용 */
     publishToRoom(roomId, obj) {
       if (!roomId || !obj) return false;
-      return publish(topic.room(roomId), obj, { qos: 1 });
+      return publish(topic.room(roomId), obj);
     },
     registryOf(roomId) { return roomId ? (rooms.get(roomId) || null) : null; },
     presenceOf(sid) { return sid ? (presence.get(sid) || null) : null; },
     get roomTTL() { return ROOM_TTL; },
     get presenceTTL() { return PRESENCE_TTL; },
-    setHostRoom(id) { hostRoomId = id || null; },
+    setHostRoom(id) {
+      const next = id ? String(id) : null;
+      if (next === hostRoomId) return;
+      const prev = hostRoomId;
+      hostRoomId = next;
+      if (!db || !client || !client.connected) return;
+      try {
+        if (prev && prev !== next) db.ref(`${ROOT}/rooms/${enc(prev)}`).onDisconnect().cancel().catch(() => { /* ignore */ });
+      } catch (e) { /* ignore */ }
+      if (next) client._armRoom();
+    },
     setRegStatus(roomId, patch) {
       const r = rooms.get(roomId);
       if (!r) return;
@@ -855,19 +1110,17 @@
       connecting = null;
       if (client && client.connected) {
         publishPresence(false);
-        try { client.end(true); } catch (e) { /* ignore */ }
+        try { client.publish(topic.presence(SID), '', { retain: true }); } catch (e) { /* ignore */ }
       }
-      client = null;
+      teardown(true);
       setStatus('idle');
     },
     /** 방장이 방을 닫을 때 */
     closeRoom(roomId) { this.clearRegistry(roomId); },
   };
 
-  /* 새로고침·닫기 — presence 만 내리고 방은 유예(75초 TTL) 뒤에 정리된다.
-     모바일에서 앱을 잠깐 벗어나는 것만으로 방이 사라지지 않게 한다. */
+  /* 새로고침·닫기 — presence 만 내린다. 브라우저가 닫히면 onDisconnect 가 서버에서 지운다. */
   window.addEventListener('pagehide', () => { try { offlineNow(); } catch (e) { /* ignore */ } });
   window.addEventListener('beforeunload', () => { try { offlineNow(); } catch (e) { /* ignore */ } });
   window.__NET__ = window.SDNet;
-  void hostRoomId;
 })();

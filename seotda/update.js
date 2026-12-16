@@ -1,6 +1,6 @@
 /* ==========================================================================
    update.js — 섯다 · 새 버전 알림 + 화면 내 「업데이트」 버튼 + 📋 패치 노트
-   v2.18.1 (2026-12-17)
+   v2.19.0 (2026-12-17)
 
    · 50초마다 + 탭 복귀(visibilitychange · focus · online) 시 version.json 을
      캐시 없이(no-store) 확인한다.
@@ -16,8 +16,8 @@
   /* ---------- 지금 이 화면의 버전 (index.html 의 meta 로 주입) ---------- */
   const metaV = document.querySelector('meta[name="app-version"]');
   const metaB = document.querySelector('meta[name="app-build"]');
-  const APP_VERSION = (metaV && metaV.content ? metaV.content : '2.18.1').trim();
-  const APP_BUILD = (metaB && metaB.content ? metaB.content : '20261217a3').trim();
+  const APP_VERSION = (metaV && metaV.content ? metaV.content : '2.19.0').trim();
+  const APP_BUILD = (metaB && metaB.content ? metaB.content : '20261217a4').trim();
 
   const VERSION_URL = 'version.json';
   const POLL_MS = 50000;          // 50초마다
@@ -27,7 +27,17 @@
   /* ---------- 패치 노트 (최신이 맨 위) ---------- */
   const NOTES = [
     {
-      v: '2.18.1', latest: true,
+      v: '2.19.0', latest: true,
+      items: [
+        '🚀 실시간 서버를 Firebase Realtime Database(싱가포르)로 옮겼습니다 — 지금까지 쓰던 공개 무료 브로커(emqx·hivemq·mosquitto)는 남의 트래픽과 섞이고 자주 끊겼는데, 이제 우리 전용 서버에서 돌아갑니다',
+        '🧹 접속자를 닫으면 서버가 알아서 지웁니다(onDisconnect) — 브라우저를 그냥 닫거나 연결이 뚝 끊겨도 유령 접속자·유령 방이 남지 않습니다. 방장이 나간 방은 목록에서 바로 사라집니다',
+        '📉 방 안에서 오가는 대화(베팅·카드·이모티콘·채팅)는 30초가 지나면 서버에서 자동으로 청소합니다 — 오래 켜 두어도 데이터가 쌓이지 않습니다',
+        '🔁 끊기면 Firebase 가 스스로 다시 붙고, 돌아오면 방 상태·좌석·패를 그대로 다시 맞춥니다. 친구 요청·보석 선물·관리자 공지·순위 기록은 예전처럼 접속하지 않아도 보관됩니다',
+        '🧪 라이브 서버에서 두 사람이 실제로 방을 만들고 한 판을 끝까지 진행해 확인했습니다(베팅·카드·이모티콘·카드 스킨 동기화·관리자 쩐 지급·친구·선물 포함)'
+      ]
+    },
+    {
+      v: '2.18.1', latest: false,
       items: [
         '🛠️ 관리자 쩐·보석 지급/차감/직접 설정이 게임 중에도 그대로 먹힙니다 — 원인은 관리자 명령이 「지갑」만 고치고 「지금 앉아 있는 자리(좌석 쩐)」는 그대로 두었던 것. 판이 끝나면 그 좌석 쩐으로 지갑을 덮어써서 다음 판에 조용히 되돌아갔습니다',
         '🎯 이제 지갑·좌석·방 명단(참가자 화면·방장 화면)을 함께 맞춰, 홈·게임 화면·순위표 어디서 봐도 같은 값입니다. 대기방에서 차감해도 게임을 시작할 때 그 값으로 앉습니다',

@@ -1642,7 +1642,7 @@
     const br = Net.debug || {};
     el.innerHTML = `
       <span class="adm-pill ${Net.connected ? 'on' : 'off'}">${Net.connected ? '실시간 연결됨' : '연결 중…'}</span>
-      <span>브로커 <b>${escapeHTML(String(br.broker || '—'))}</b></span>
+      <span>서버 <b>${escapeHTML(String(br.broker || '—'))}</b></span>
       <span>설정 갱신 <b>${SYS.at ? new Date(SYS.at).toLocaleTimeString('ko-KR') : '—'}</b>${SYS.by ? ' · ' + escapeHTML(SYS.by) : ''}</span>`;
   }
 

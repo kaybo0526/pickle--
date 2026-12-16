@@ -1,8 +1,8 @@
 {
   "app": "seotda",
   "name": "섯다 · 멀티 대전",
-  "version": "2.18.1",
-  "build": "20261217a3",
-  "summary": "🛠️ 관리자 쩐·보석 지급/차감이 게임 중에도 즉시 반영(좌석·방 명단 동기화) · 🔁 중복 적용 방지 · 📉 멀티 패킷 경량화(presence·순위 기록·상태·타이머·방 목록)",
-  "releasedAt": "2026-12-17T01:40:00+09:00"
+  "version": "2.19.0",
+  "build": "20261217a4",
+  "summary": "🚀 실시간 서버를 Firebase Realtime Database 로 전환 · 🧹 접속자·방 자동 정리(onDisconnect) · 📉 오래된 메시지 자동 청소",
+  "releasedAt": "2026-12-17T02:40:00+09:00"
 }
