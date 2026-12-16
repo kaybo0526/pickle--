@@ -17,7 +17,7 @@
   const metaV = document.querySelector('meta[name="app-version"]');
   const metaB = document.querySelector('meta[name="app-build"]');
   const APP_VERSION = (metaV && metaV.content ? metaV.content : '2.2.0').trim();
-  const APP_BUILD = (metaB && metaB.content ? metaB.content : '20261216t6').trim();
+  const APP_BUILD = (metaB && metaB.content ? metaB.content : '20261216t7').trim();
 
   const VERSION_URL = 'version.json';
   const POLL_MS = 50000;          // 50초마다

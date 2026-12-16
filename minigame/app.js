@@ -9232,16 +9232,15 @@
     /* 메인매치 종목 — 1세트는 방장, 2세트부터는 직전 메인매치 1등이 고른다 */
     TOUR.pair = null;
     TOUR.mainPicker = tourMainPickerId();
-    TOUR.mainGame = null;
     TOUR.duelPicker = null;
-    TOUR.phase = 'pick-main';
     const picker = tourP(TOUR.mainPicker);
+    const aiPicks = !!(picker && picker.ai);
+    TOUR.mainGame = aiPicks ? tourPickMainAI(alive.length, TOUR.lastMain ? TOUR.lastMain.game : null) : null;
+    TOUR.phase = 'pick-main';
     go('scTour');
     tourRender();
-    if (picker && picker.ai) {
-      /* AI 가 고르면 안내만 하고 바로 대기 화면으로 */
-      TOUR.mainGame = tourPickMainAI(alive.length, TOUR.lastMain ? TOUR.lastMain.game : null);
-      tourRender();
+    if (aiPicks) {
+      /* AI 가 고르면 그 선택을 보여 주고 바로 대기 화면으로 */
       tourAfter(1500, () => {
         if (!TOUR.on || TOUR.phase !== 'pick-main') return;
         TOUR.phase = 'ready-main';
