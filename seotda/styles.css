@@ -5102,3 +5102,105 @@ body[data-screen="scGame"] .emotefab{display:inline-flex}
   color:#ffd6cf;background:linear-gradient(160deg,rgba(255,110,90,.18),rgba(120,30,20,.22));border:1px solid rgba(255,120,100,.45)}
 .ev-tag.lock{color:#ffd6cf;background:rgba(255,110,90,.2);border:1px solid rgba(255,120,100,.5)}
 .ev-card .ev-btn:disabled,.ev-card .ev-rps button:disabled,.ev-card .ev-pick button:disabled{opacity:.4;cursor:not-allowed}
+
+/* =========================================================
+   v2.16.0 — 전설 최고 희귀 칭호 「✨ 10배 역전의 신」 반짝이는 쉬머
+   · 홈 프로필 · 순위표 · 통계 · 꾸미기 미리보기 · 게임 좌석까지
+     칭호가 표시되는 모든 곳에 금빛·오로라 쉬머와 스파클이 흐른다
+   ========================================================= */
+.ti-tx1{
+  display:inline-block;
+  max-width:100%;
+  font-weight:900!important;
+  color:#fff6d0!important;
+  background:linear-gradient(100deg,#ffe17a 0%,#fffbe6 16%,#ffc6ef 30%,#9be8ff 44%,#fff3b0 58%,#ffe17a 74%,#fffbe6 88%,#ffe17a 100%);
+  background-size:280% 100%;
+  -webkit-background-clip:text;background-clip:text;
+  -webkit-text-fill-color:transparent;
+  filter:drop-shadow(0 0 5px rgba(255,214,120,.78));
+  animation:txShimmer 2.6s linear infinite, txGlow 1.8s ease-in-out infinite;
+}
+.ti-tx1::after{
+  content:"✦";
+  margin-left:3px;
+  font-size:.9em;
+  line-height:1;
+  background:none;
+  -webkit-text-fill-color:#ffe9a8;
+  color:#ffe9a8;
+  display:inline-block;
+  text-shadow:0 0 6px rgba(255,236,170,.95),0 0 12px rgba(150,220,255,.7);
+  animation:txSpark 1.5s ease-in-out infinite;
+}
+@keyframes txShimmer{
+  0%{background-position:130% 0}
+  100%{background-position:-130% 0}
+}
+@keyframes txGlow{
+  0%,100%{filter:drop-shadow(0 0 4px rgba(255,214,120,.55))}
+  50%{filter:drop-shadow(0 0 9px rgba(255,236,170,.95)) drop-shadow(0 0 16px rgba(150,220,255,.6))}
+}
+@keyframes txSpark{
+  0%,100%{opacity:.45;transform:scale(.82) rotate(-10deg)}
+  50%{opacity:1;transform:scale(1.2) rotate(12deg)}
+}
+@media (prefers-reduced-motion:reduce){
+  .ti-tx1{animation:none;background-position:40% 0}
+  .ti-tx1::after{animation:none;opacity:1}
+}
+
+/* 좌석·내 자리에도 칭호 표시 */
+.seat-ti{
+  display:block;
+  font-style:normal;
+  font-size:9.5px;
+  font-weight:800;
+  line-height:1.15;
+  color:#ffe6ab;
+  max-width:132px;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+}
+.seat-ti[hidden]{display:none}
+.seats.crowded .seat-ti{max-width:88px;font-size:8.5px}
+@media (max-width:600px){ .seat-ti{max-width:96px;font-size:8.5px} }
+.me-ti{
+  font-style:normal;
+  font-size:11px;
+  font-weight:800;
+  color:#ffe6ab;
+  margin-left:4px;
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  max-width:110px;
+  vertical-align:middle;
+}
+@media (max-width:600px){ .me-ti{font-size:9px;max-width:76px;margin-left:2px} }
+
+/* 보스 선택 모달 — 클리어 보상 배지 */
+.bs-txt .bs-clear{
+  align-self:flex-start;
+  margin-top:2px;
+  font-style:normal;
+  font-size:10px;
+  font-weight:900;
+  line-height:1.25;
+  color:#ffe9a8;
+  background:linear-gradient(160deg,rgba(255,214,120,.18),rgba(255,180,90,.08));
+  border:1px solid rgba(255,214,120,.45);
+  border-radius:999px;
+  padding:2px 8px;
+  white-space:nowrap;
+  box-shadow:0 0 10px rgba(255,200,110,.16) inset;
+}
+@media (max-width:600px){ .bs-txt .bs-clear{font-size:9px;padding:1px 6px} }
+
+/* 🪙 쩐 상자 (💎 보석 결제) */
+.gz-price.gem b{color:#bfe6ff}
+.gz-price .gz-have{font-size:9.5px;font-weight:800;color:#9dbcb0}
+.gz-price .gz-have.short{color:#ffb59f}
+.gzcard.gem{border-color:rgba(255,214,120,.55)}
+.shop-gzcard.chipbox{border-color:rgba(255,214,120,.5);background:linear-gradient(160deg,rgba(255,214,120,.13),rgba(255,255,255,.03))}
+.shop-gzcard.chipbox small{color:#cfe7ff}

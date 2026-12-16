@@ -1,6 +1,6 @@
 /* ==========================================================================
    update.js — 섯다 · 새 버전 알림 + 화면 내 「업데이트」 버튼 + 📋 패치 노트
-   v2.15.0 (2026-12-16)
+   v2.16.0 (2026-12-16)
 
    · 50초마다 + 탭 복귀(visibilitychange · focus · online) 시 version.json 을
      캐시 없이(no-store) 확인한다.
@@ -17,7 +17,7 @@
   const metaV = document.querySelector('meta[name="app-version"]');
   const metaB = document.querySelector('meta[name="app-build"]');
   const APP_VERSION = (metaV && metaV.content ? metaV.content : '2.15.0').trim();
-  const APP_BUILD = (metaB && metaB.content ? metaB.content : '20261216e2').trim();
+  const APP_BUILD = (metaB && metaB.content ? metaB.content : '20261216f1').trim();
 
   const VERSION_URL = 'version.json';
   const POLL_MS = 50000;          // 50초마다
@@ -27,7 +27,17 @@
   /* ---------- 패치 노트 (최신이 맨 위) ---------- */
   const NOTES = [
     {
-      v: '2.15.0', latest: true,
+      v: '2.16.0', latest: true,
+      items: [
+        '🌠 전설 최고 희귀 업적 「10배 역전의 신」 — 보스 자금이 내 자금의 10배 이상이던 순간을 넘어 보스 파산 승리! 💰1,500,000쩐 · 💎60 · 반짝이는 칭호 「✨ 10배 역전의 신」',
+        '🎁 보스 클리어 보상 — 1~6단계 보스를 깰 때마다 업적과 별도로 쩐 + 💎 즉시 지급 (보스 선택 카드에 표기)',
+        '⚔️ 숙련 업적 7종 신규 — 신용불량자 되기 · 신용 회복 · 블러핑의 달인 · 임티 심리전 · 벼랑 끝 부활 · 큰손 입금 · 보석 나눔 천사',
+        '🏹 고수 업적 7종 신규 — 3연속 올인 승리 · 특수패 보스 사냥 · 하프·따당의 미학 · 올인 받아치기 · 비밀 수집가 · 일일 백만장자 · 무패 행진 10판',
+        '🪙 쩐 상자 신설 — 💎 보석으로 사는 쩐 상자(💎5) · 고급 쩐 상자(💎15), 1회/5연차 · 최대 500만 쩐 잭팟!'
+      ]
+    },
+    {
+      v: '2.15.0',
       items: [
         '✨ 새 버전이 나오면 화면 위에 바로 알려 주는 배너가 뜹니다',
         '🔄 「업데이트」 버튼 한 번이면 캐시를 비우고 새 버전으로 바로 바뀝니다',

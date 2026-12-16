@@ -122,6 +122,10 @@
     friendGiftSent: {}, friendGiftGot: {}, friendGiftAck: {}, frRejected: {},
     /* a47 — 관리자 정지 명령으로 이 기기에 남은 정지 상태(서버 정지 목록과 함께 본다) */
     suspLocal: null,
+    /* v2.16.0 — 업적 판정용 누적 기록(신용불량·회복 · 벼랑 끝 부활 · 큰손 입금 · 보석 나눔 · 일일 백만장자) */
+    creditBadEver: false, creditRecoveredLoan: false, creditRecovered: false,
+    cliffLowAt: 0, cliffRevives: 0, bigDeposits: 0,
+    gemSantaDays: 0, gemSantaDay: '', dailyMillionDone: false,
     /* a210 — 🎁 상자 무료 뽑기권(상자 id → 장수) · 🎉 이벤트 진행도 · 도전 횟수(하루) · 받은 전체 뿌리기 · 시크릿 감사 이벤트 수령 */
     tickets: {}, evProg: {}, evTries: {}, claimedBroadcasts: [], secretBoxFreeUsed: false };
   /* a211 — 최근 10경기 기록 상수 (W 초기화보다 먼저 있어야 한다) */
@@ -147,6 +151,16 @@
     W.attendCycles = num0(W.attendCycles);
     W.giftSentTotal = num0(W.giftSentTotal);
     W.bigLoanClean = num0(W.bigLoanClean);
+    /* v2.16.0 — 업적 판정용 누적 기록 */
+    W.creditBadEver = !!W.creditBadEver;
+    W.creditRecoveredLoan = !!W.creditRecoveredLoan;
+    W.creditRecovered = !!W.creditRecovered;
+    W.cliffLowAt = num0(W.cliffLowAt);
+    W.cliffRevives = num0(W.cliffRevives);
+    W.bigDeposits = num0(W.bigDeposits);
+    W.gemSantaDays = num0(W.gemSantaDays);
+    W.gemSantaDay = typeof W.gemSantaDay === 'string' ? W.gemSantaDay.slice(0, 10) : '';
+    W.dailyMillionDone = !!W.dailyMillionDone;
     /* a45 — 보석은 항상 0 이상의 정수 — 예전 지갑에는 없는 값이다 */
     W.gems = Math.max(0, Math.round(Number(W.gems) || 0));
     /* a48 — 출석·무료 상자·특가는 항상 쓸 수 있는 모양으로 맞춰 둔다 */
@@ -241,6 +255,9 @@
       /* a48 — 족보별 연속 승리(땡·광땡·알리) 현재/최고 */
       hstreak: { ttaeng: 0, gwang: 0, ali: 0 }, hbest: { ttaeng: 0, gwang: 0, ali: 0 },
       kill0: 0, allInWins: 0, maxAllInWin: 0, fiveWins: 0, bigPotWins: 0, bankIn: 0,
+      /* v2.16.0 — 새 업적 카운터 */
+      bluffWins: 0, emoteWinCount: 0, allinStreak: 0, bestAllinStreak: 0,
+      bossSpecialWins: 0, aggroPotWins: 0, callAllinWins: 0, noLossStreak: 0, bestNoLoss: 0, clutch10Wins: 0,
       boss: { played: 0, wins: 0 },
       carried: 0, since: 0, lastAt: 0,
     };
@@ -293,6 +310,17 @@
     s.fiveWins = Math.max(0, num(raw.fiveWins));
     s.bigPotWins = Math.max(0, num(raw.bigPotWins));
     s.bankIn = Math.max(0, num(raw.bankIn));
+    /* v2.16.0 — 새 업적 카운터 */
+    s.bluffWins = Math.max(0, num(raw.bluffWins));
+    s.emoteWinCount = Math.max(0, num(raw.emoteWinCount));
+    s.allinStreak = Math.max(0, num(raw.allinStreak));
+    s.bestAllinStreak = Math.max(s.allinStreak, num(raw.bestAllinStreak));
+    s.bossSpecialWins = Math.max(0, num(raw.bossSpecialWins));
+    s.aggroPotWins = Math.max(0, num(raw.aggroPotWins));
+    s.callAllinWins = Math.max(0, num(raw.callAllinWins));
+    s.noLossStreak = Math.max(0, num(raw.noLossStreak));
+    s.bestNoLoss = Math.max(s.noLossStreak, num(raw.bestNoLoss));
+    s.clutch10Wins = Math.max(0, num(raw.clutch10Wins));
     const bs = raw.boss && typeof raw.boss === 'object' ? raw.boss : {};
     s.boss.played = Math.max(0, num(bs.played));
     s.boss.wins = Math.min(s.boss.played, Math.max(0, num(bs.wins)));
@@ -540,6 +568,22 @@
       creditPenalty: Math.max(0, Math.round(Number(s.creditPenalty) || 0)),
       repaidCount: Math.max(0, Math.round(Number(s.repaidCount) || 0)),
       spentMoney: Math.max(0, Math.round(Number(s.spentMoney) || 0)),
+      /* v2.16.0 — 업적 판정용 누적 기록 */
+      bankInterestAt: Math.max(0, Math.round(Number(s.bankInterestAt) || 0)),
+      bankInterestTotal: Math.max(0, Math.round(Number(s.bankInterestTotal) || 0)),
+      bankInterestCount: Math.max(0, Math.round(Number(s.bankInterestCount) || 0)),
+      loanTakenCount: Math.max(0, Math.round(Number(s.loanTakenCount) || 0)),
+      creditBest: Math.max(0, Math.min(6, Math.round(Number(s.creditBest) || 0))),
+      attendTotal: Math.max(0, Math.round(Number(s.attendTotal) || 0)),
+      attendCycles: Math.max(0, Math.round(Number(s.attendCycles) || 0)),
+      giftSentTotal: Math.max(0, Math.round(Number(s.giftSentTotal) || 0)),
+      bigLoanClean: Math.max(0, Math.round(Number(s.bigLoanClean) || 0)),
+      creditBadEver: !!s.creditBadEver, creditRecoveredLoan: !!s.creditRecoveredLoan, creditRecovered: !!s.creditRecovered,
+      cliffLowAt: Math.max(0, Math.round(Number(s.cliffLowAt) || 0)), cliffRevives: Math.max(0, Math.round(Number(s.cliffRevives) || 0)),
+      bigDeposits: Math.max(0, Math.round(Number(s.bigDeposits) || 0)),
+      gemSantaDays: Math.max(0, Math.round(Number(s.gemSantaDays) || 0)),
+      gemSantaDay: typeof s.gemSantaDay === 'string' ? s.gemSantaDay.slice(0, 10) : '',
+      dailyMillionDone: !!s.dailyMillionDone,
     };
   }
   function saveWallet() {
@@ -3683,10 +3727,14 @@
       W.bank = bankVal() + amt;
       const stB = statsOf();
       stB.bankIn = (stB.bankIn || 0) + 1;
+      /* v2.16.0 — 큰손 입금: 한 번에 50만 쩐 이상 입금 */
+      if (amt >= 500000) W.bigDeposits = Math.max(0, Math.round(Number(W.bigDeposits) || 0)) + 1;
       saveWallet();
       renderBank(); renderHome();
       setBankMsg(`통장에 ${fmt(amt)}쩐을 넣었습니다.`, 'ok');
       toast(`입금 ${fmt(amt)}쩐 · 통장 ${fmt(bankVal())}쩐`);
+      try { tickEconomyAchievements(); } catch (e) { /* ignore */ }
+      try { announceAchievements(); } catch (e) { /* ignore */ }
     } else {
       if (amt > bankVal()) { setBankMsg(`통장 잔액이 ${fmt(bankVal())}쩐뿐입니다.`, 'bad'); return; }
       W.bank = bankVal() - amt;
@@ -3938,6 +3986,8 @@
     const sc = creditScoreOf(W, achProgress().done, ACH.length);
     const gd = sc.overdue ? CREDIT_GRADES[5] : (CREDIT_GRADES.find((g) => sc.score >= g.min) || CREDIT_GRADES[4]);
     const ln = W.loan ? normLoan(W.loan) : null;
+    /* v2.16.0 — 6등급(신용불량) 도달 기록 — ‘신용불량자 되기’ 업적 판정 */
+    if (gd.g >= 6 && !W.creditBadEver) { W.creditBadEver = true; try { saveWallet(); } catch (e) { /* ignore */ } }
     /* 지금까지 닿은 가장 좋은 등급 — 업적(1·2·3등급) 판정에 쓴다 */
     if (gd.g < 6) {
       const best = Math.max(0, Math.min(6, Math.round(Number(W.creditBest) || 0)));
@@ -4025,6 +4075,8 @@
     W.loan.penalized = true;
     W.loan.overdueAt = Date.now();
     W.creditPenalty = Math.max(0, Math.round(Number(W.creditPenalty) || 0)) + 1;
+    /* v2.16.0 — 연체 = 신용불량 6등급 도달 */
+    W.creditBadEver = true;
     return true;
   }
   /** 연체 중 자동 추심 — 10만 쩐 단위로 회수해 10만 쩐 미만만 남긴다(0원 돈 복사 방지) */
@@ -4068,13 +4120,18 @@
         const col = autoCollectLoan();
         if (col.taken > 0) {
           res.taken = col.taken; res.cleared = col.cleared;
+          if (col.cleared && W.creditBadEver) W.creditRecoveredLoan = true;
           saveWallet();
           if (!(opts && opts.silent)) {
             toast(`💳 자동 추심 — 연체 대출 상환으로 ${fmt(col.taken)}쩐을 회수했습니다${col.cleared ? ' · 대출 완납' : ` (남은 빚 ${fmt(loanDebt())}쩐)`}`, !col.cleared);
           }
         }
       }
-      if (res.marked || res.taken) { try { publishLb(true); } catch (e) { /* ignore */ } }
+      if (res.marked || res.taken) {
+        try { tickEconomyAchievements(); } catch (e) { /* ignore */ }
+        try { publishLb(true); } catch (e) { /* ignore */ }
+        try { if (res.taken && res.cleared) announceAchievements(); } catch (e) { /* ignore */ }
+      }
       return res;
     } finally { loanSyncing = false; }
   }
@@ -4157,7 +4214,11 @@
       }
       W.loan = null;
     }
+    /* v2.16.0 — 신용불량을 겪은 뒤 대출을 완납했는지 기록 (신용 회복 업적 조건) */
+    if (cleared && W.creditBadEver) W.creditRecoveredLoan = true;
     saveWallet();
+    try { tickEconomyAchievements(); } catch (e) { /* ignore */ }
+    try { if (cleared) announceAchievements(); } catch (e) { /* ignore */ }
     const left = loanDebtOf(W);
     if (cleared && !wasOverdue) toast(`✅ 대출 완납 — 신용을 지켰습니다 · 정상 상환 ${fmt(W.repaidCount)}회`);
     else if (cleared) toast('대출을 모두 갚았습니다 — 연체 기록은 남아 신용 회복이 필요합니다', true);
@@ -4599,6 +4660,7 @@
             <div class="seat-av">${p.isBot ? (p.prof ? p.prof.face : '🤖') : '🙂'}</div>
             <div class="seat-id">
               <span class="nm"><b class="nm-name">${escapeHTML(p.nick)}</b></span>
+              <i class="seat-ti" hidden></i>
               <span class="ch">${fmt(p.chips)}쩐${p.isBot && p.prof ? `<i class="sttag">${escapeHTML(SD.styleNameOf(p.prof))}</i>` : ''}</span>
             </div>
             <span class="seat-dealer" hidden>선</span>
@@ -4630,6 +4692,12 @@
         + styleTagHTML(p.isBot ? '' : tagOfSeat(p), 'sm')
         + streakBadgeHTML(streakOfSeat(p), 'sm')
         + adminBadgeHTML(!p.isBot && (!!p.isAdmin || adminOfNick(p.nick)), 'sm');
+      /* v2.16.0 — 좌석에도 칭호 표시(반짝이는 칭호는 게임 좌석에서도 반짝임) */
+      const tiEl = el.querySelector('.seat-ti');
+      if (tiEl) {
+        if (ci && ci.title) { tiEl.textContent = ci.title; tiEl.className = 'seat-ti ' + (ci.tiCls || ''); tiEl.hidden = false; }
+        else { tiEl.textContent = ''; tiEl.className = 'seat-ti'; tiEl.hidden = true; }
+      }
       const avEl = el.querySelector('.seat-av');
       if (avEl) {
         if (p.isBot) {
@@ -4710,6 +4778,7 @@
       + styleTagHTML(myStyleTag(), 'sm')
       + streakBadgeHTML(streakOfSeat(me))
       + adminBadgeHTML(!!me.isAdmin || adminActive(), 'sm')
+      + (ci.title ? `<i class="me-ti ${ci.tiCls}">${escapeHTML(ci.title)}</i>` : '')
       + (iAmFirst ? ' · 선' : '') + (VIEW.role === 'host' ? ' (방장)' : '');
     const myAv = $('#meAv');
     if (myAv) {
@@ -5369,6 +5438,40 @@
     const seats = ids && ids.length ? ids.length : (reveal.length || 0);
     if (wonIt && seats >= 5) st.fiveWins = (st.fiveWins || 0) + 1;
     if (wonIt && pot >= 300000) st.bigPotWins = (st.bigPotWins || 0) + 1;
+    /* ---- v2.16.0 — 숙련·고수 새 업적용 카운터 ----
+       ctx: acts(내가 이 판에서 한 베팅) · emoteN(이모티콘 횟수) · handName/handValue · oppAllIn */
+    {
+      const acts = Array.isArray(ctx && ctx.acts) ? ctx.acts : [];
+      const AGGR = ['bing', 'ddadang', 'half', 'max', 'allin'];
+      /* 블러핑의 달인 — 망통·1끗 약한 패로 모두 다이시켜 승리 */
+      const hv = Number(ctx && ctx.handValue) || 0;
+      const hnm = String((ctx && ctx.handName) || '');
+      const weak = (hv > 0 && hv <= 1510) || hnm === '망통' || hnm === '1끗';
+      if (foldWin && weak) st.bluffWins = Math.max(0, Math.round(Number(st.bluffWins) || 0)) + 1;
+      /* 임티 심리전 — 한 판에서 이모티콘 3회 이상 사용 후 승리 */
+      if (won && Number(ctx && ctx.emoteN) >= 3) st.emoteWinCount = Math.max(0, Math.round(Number(st.emoteWinCount) || 0)) + 1;
+      /* 3연속 올인 승리 */
+      const allinWin = wonIt && !!(ctx && ctx.allIn);
+      st.allinStreak = allinWin ? (Math.max(0, Math.round(Number(st.allinStreak) || 0)) + 1) : 0;
+      if (st.allinStreak > (Number(st.bestAllinStreak) || 0)) st.bestAllinStreak = st.allinStreak;
+      /* 특수패 보스 사냥 — 보스전에서 암행어사·땡잡이 적중 승리 */
+      if (ctx && ctx.boss && wonIt && mineR && (mineR.flag === 'amhaeng' || mineR.flag === 'ttaengjabi')) {
+        st.bossSpecialWins = Math.max(0, Math.round(Number(st.bossSpecialWins) || 0)) + 1;
+      }
+      /* 하프·따당의 미학 — 체크·콜 없이 공격 베팅만으로 20만+ 팟 승리 */
+      if (wonIt && pot >= 200000 && acts.length && acts.every((k) => AGGR.indexOf(k) >= 0)) {
+        st.aggroPotWins = Math.max(0, Math.round(Number(st.aggroPotWins) || 0)) + 1;
+      }
+      /* 올인 받아치기 — 상대가 올인한 판을 쇼다운으로 이기기 */
+      if (wonIt && !!(ctx && ctx.oppAllIn)) st.callAllinWins = Math.max(0, Math.round(Number(st.callAllinWins) || 0)) + 1;
+    }
+    /* 무패 행진 — 지지 않고(승리·무승부) 10판 연속 */
+    if (myWin) {
+      st.noLossStreak = Math.max(0, Math.round(Number(st.noLossStreak) || 0)) + 1;
+      if (st.noLossStreak > (Number(st.bestNoLoss) || 0)) st.bestNoLoss = st.noLossStreak;
+    } else {
+      st.noLossStreak = 0;
+    }
     /* a48 — 족보별 연속 승리 — 같은 묶음(땡·광땡·알리)으로 이기면 이어지고, 다른 족보로 이기거나 지면 끊긴다 */
     const grp = wonIt ? handGroupOf(myName) : '';
     if (!st.hstreak || typeof st.hstreak !== 'object') st.hstreak = { ttaeng: 0, gwang: 0, ali: 0 };
@@ -5656,14 +5759,20 @@
 
   /* ---- 보스 단계 진행 ----
      mult = 보스가 들고 나오는 자금 배율. 입장료의 1배 / 1.5배 / 2배. */
+  /* v2.16.0 — 보스 클리어 보상: 단계를 클리어(보스 파산)할 때마다 업적 보상과 별도로 즉시 지급 */
   const BOSS_STAGES = [
-    { lv: 1, fee: 20000, mult: 1, label: '첫 관문', skill: 0.86, note: '기본기를 갖춘 문지기' },
-    { lv: 2, fee: 50000, mult: 1, label: '중간 문턱', skill: 0.92, note: '베팅 심리가 들어온 상대' },
-    { lv: 3, fee: 150000, mult: 1, label: '고수', skill: 0.96, note: '공개패 위협을 읽는 고수' },
-    { lv: 4, fee: 400000, mult: 1.5, label: '타짜', skill: 0.99, note: '거의 최고 실력의 타짜' },
-    { lv: 5, fee: 700000, mult: 2, label: '괴수', skill: 1, note: '단두대의 괴수' },
-    { lv: 6, fee: 1000000, mult: 2, label: '최종 보스', skill: 1, note: '최종 보스 · 여기까지 오면 끝' },
+    { lv: 1, fee: 20000, mult: 1, label: '첫 관문', skill: 0.86, note: '기본기를 갖춘 문지기', clear: { chips: 30000, gems: 2 } },
+    { lv: 2, fee: 50000, mult: 1, label: '중간 문턱', skill: 0.92, note: '베팅 심리가 들어온 상대', clear: { chips: 80000, gems: 4 } },
+    { lv: 3, fee: 150000, mult: 1, label: '고수', skill: 0.96, note: '공개패 위협을 읽는 고수', clear: { chips: 220000, gems: 8 } },
+    { lv: 4, fee: 400000, mult: 1.5, label: '타짜', skill: 0.99, note: '거의 최고 실력의 타짜', clear: { chips: 600000, gems: 15 } },
+    { lv: 5, fee: 700000, mult: 2, label: '괴수', skill: 1, note: '단두대의 괴수', clear: { chips: 1100000, gems: 25 } },
+    { lv: 6, fee: 1000000, mult: 2, label: '최종 보스', skill: 1, note: '최종 보스 · 여기까지 오면 끝', clear: { chips: 1800000, gems: 40 } },
   ];
+  /** 단계별 클리어 보상(쩐 + 💎) — 없으면 0 */
+  function bossClearRewardOf(stage) {
+    const c = (stage && stage.clear) || {};
+    return { chips: Math.max(0, Math.round(Number(c.chips) || 0)), gems: Math.max(0, Math.round(Number(c.gems) || 0)) };
+  }
   /** 보스가 들고 앉는 쩐 — 입장료 × 배율 */
   function bossChipsOf(stage) {
     const fee = Math.max(0, Math.round(Number(stage && stage.fee) || 0));
@@ -5775,6 +5884,8 @@
     { id: 't22', name: '개근왕', req: 'attend7' },
     { id: 't23', name: '이자의 지배자', req: 'int10m' },
     { id: 't24', name: '최우량 신용', req: 'credit1' },
+    /* v2.16.0 — 전설 최고 희귀 업적 보상: 반짝이는 전용 칭호 */
+    { id: 'tx1', name: '✨ 10배 역전의 신', req: 'clutch10x', shine: true },
     /* a43 — 쩐으로 사는 프리미엄 칭호(영구 소장) */
     { id: 'tp1', name: '타짜의 후예', price: 200000 },
     { id: 'tp2', name: '밤의 승부사', price: 800000 },
@@ -5907,6 +6018,22 @@
         return bossCleared().indexOf(Number(id.slice(4))) >= 0 ? 1 : 0;
       case 'bossAll': return bossCleared().length >= BOSS_STAGES.length ? 1 : 0;
       case 'rescue': return progOf().rescue ? 1 : 0;
+      /* v2.16.0 — 숙련(Ch.2) · 고수(Ch.3) · 전설(Ch.4) 신규 업적 판정 */
+      case 'credit6': return W.creditBadEver ? 1 : 0;
+      case 'creditRecover': return W.creditRecovered ? 1 : 0;
+      case 'bluffWin': return st.bluffWins || 0;
+      case 'emoteWin3': return st.emoteWinCount || 0;
+      case 'cliffRevive': return Math.max(0, Math.round(Number(W.cliffRevives) || 0));
+      case 'bigDeposit': return Math.max(0, Math.round(Number(W.bigDeposits) || 0));
+      case 'gemSanta': return Math.max(0, Math.round(Number(W.gemSantaDays) || 0));
+      case 'allinStreak3': return st.bestAllinStreak || 0;
+      case 'bossSpecial': return st.bossSpecialWins || 0;
+      case 'aggroPot': return st.aggroPotWins || 0;
+      case 'callAllinWin': return st.callAllinWins || 0;
+      case 'secretEmote3': return secretOwnedCount();
+      case 'dailyMillion': return W.dailyMillionDone ? 1 : 0;
+      case 'noLoss10': return st.bestNoLoss || 0;
+      case 'clutch10x': return st.clutch10Wins || 0;
       default: return 0;
     }
   }
@@ -5965,6 +6092,14 @@
     { id: 'int100k', ch: 2, ic: '💵', name: '이자 10만 쩐', desc: '통장 이자로 누적 10만 쩐을 법니다', goal: 100000, chips: 25000, gm: 6 },
     { id: 'loanClean1', ch: 2, ic: '✅', name: '첫 정상 상환', desc: '대출을 기한 안에 모두 갚습니다', goal: 1, chips: 25000, gm: 7, reward: '칭호 「신용의 시작」' },
     { id: 'credit3', ch: 2, ic: '💳', name: '신용 3등급', desc: '신용 점수를 올려 3등급(양호)에 닿습니다', goal: 4, chips: 30000, gm: 8 },
+    /* v2.16.0 — 숙련(Ch.2) 신규 업적 7종: 상황·경험 기반 */
+    { id: 'credit6', ch: 2, ic: '📉', name: '신용불량자 되기', desc: '신용등급이 6등급(신용불량)까지 떨어집니다', goal: 1, chips: 25000, gm: 6 },
+    { id: 'creditRecover', ch: 2, ic: '🩹', name: '신용 회복', desc: '신용불량을 겪은 뒤 대출을 완납하고 4등급 이상으로 복귀합니다', goal: 1, chips: 35000, gm: 10 },
+    { id: 'bluffWin', ch: 2, ic: '🎭', name: '블러핑의 달인', desc: '망통·1끗 약한 패로 모두를 다이시켜 승리합니다', goal: 1, chips: 30000, gm: 8 },
+    { id: 'emoteWin3', ch: 2, ic: '😎', name: '임티 심리전', desc: '한 판에서 이모티콘을 3번 이상 보내고 승리합니다', goal: 1, chips: 25000, gm: 7 },
+    { id: 'cliffRevive', ch: 2, ic: '🧗', name: '벼랑 끝 부활', desc: '보유 자산이 5,000쩐 이하로 떨어졌다가 10만 쩐 이상 복구합니다', goal: 1, chips: 40000, gm: 10 },
+    { id: 'bigDeposit', ch: 2, ic: '🏦', name: '큰손 입금', desc: '통장에 한 번에 50만 쩐 이상 입금합니다', goal: 1, chips: 30000, gm: 8 },
+    { id: 'gemSanta', ch: 2, ic: '😇', name: '보석 나눔 천사', desc: '하루에 친구 3명에게 💎 보석을 선물합니다', goal: 1, chips: 30000, gm: 10 },
 
     /* ── Chapter 3 · 고수 (보통 II) ── */
     { id: 'win30', ch: 3, ic: '🏆', name: '30승', desc: '누적 30승', goal: 30, chips: 45000, gm: 12, reward: '아바타 사자' },
@@ -5988,6 +6123,14 @@
     { id: 'credit2', ch: 3, ic: '🏅', name: '신용 2등급', desc: '신용 점수를 올려 2등급(우량)에 닿습니다', goal: 5, chips: 70000, gm: 16 },
     { id: 'attend7', ch: 3, ic: '🗓️', name: '7일 출석 완주', desc: '7일 출석을 한 바퀴 다 채웁니다', goal: 1, chips: 70000, gm: 16, reward: '칭호 「개근왕」' },
     { id: 'gift10', ch: 3, ic: '💞', name: '보석 선물 10번', desc: '친구에게 💎 보석을 10번 선물합니다', goal: 10, chips: 80000, gm: 18 },
+    /* v2.16.0 — 고수(Ch.3) 신규 업적 7종: 상황·경험 기반 */
+    { id: 'allinStreak3', ch: 3, ic: '♠️', name: '3연속 올인 승리', desc: '올인 베팅으로 3판 연속 승리합니다', goal: 3, chips: 80000, gm: 18 },
+    { id: 'bossSpecial', ch: 3, ic: '🗡️', name: '특수패 보스 사냥', desc: '보스전에서 암행어사·땡잡이 적중으로 승리합니다', goal: 1, chips: 70000, gm: 16 },
+    { id: 'aggroPot', ch: 3, ic: '🔥', name: '하프·따당의 미학', desc: '체크·콜 없이 공격 베팅만으로 20만 쩐 이상 판을 승리합니다', goal: 1, chips: 80000, gm: 16 },
+    { id: 'callAllinWin', ch: 3, ic: '🥊', name: '올인 받아치기', desc: '상대의 올인에 맞서 쇼다운으로 승리합니다', goal: 1, chips: 70000, gm: 15 },
+    { id: 'secretEmote3', ch: 3, ic: '🤫', name: '비밀 수집가', desc: '비밀 이모티콘을 3종 이상 보유합니다', goal: 3, chips: 90000, gm: 20 },
+    { id: 'dailyMillion', ch: 3, ic: '📈', name: '일일 백만장자', desc: '오늘 순자산을 100만 쩐 이상 늘립니다', goal: 1, chips: 80000, gm: 16 },
+    { id: 'noLoss10', ch: 3, ic: '🛡️', name: '무패 행진 10판', desc: '10판 연속으로 지지 않고 버팁니다 (무승부 포함)', goal: 10, chips: 70000, gm: 14 },
 
     /* ── Chapter 4 · 전설 (어려움) ── */
     { id: 'gwang38x2', ch: 4, ic: '🌠', name: '연속 3·8광땡', desc: '38광땡으로 2판 연속 승리', goal: 2, chips: 200000, gm: 28 },
@@ -6010,6 +6153,8 @@
     { id: 'int10m', ch: 4, ic: '🏦', name: '이자 1,000만 쩐', desc: '통장 이자로 누적 1,000만 쩐을 법니다', goal: 10000000, chips: 150000, gm: 26, reward: '칭호 「이자의 지배자」' },
     { id: 'credit1', ch: 4, ic: '👑', name: '신용 1등급', desc: '신용 점수를 올려 1등급(최우량)에 닿습니다', goal: 6, chips: 180000, gm: 30, reward: '칭호 「최우량 신용」' },
     { id: 'bigClean', ch: 4, ic: '💎', name: '고액 무연체 완납', desc: '50만 쩐 이상 고액 대출을 연체 없이 완납합니다', goal: 1, chips: 150000, gm: 26 },
+    /* v2.16.0 — 전설(Ch.4) 최고 희귀 업적: 보스전 10배 자금 차이 역전 승리 */
+    { id: 'clutch10x', ch: 4, ic: '🔱', name: '10배 역전의 신', desc: '보스전에서 보스 자금이 내 자금의 10배 이상이던 순간을 넘어 보스 파산 승리', goal: 1, chips: 1500000, gm: 60, reward: '반짝이는 칭호 「✨ 10배 역전의 신」' },
   ];
   function achList() {
     return ACH.map((a) => {
@@ -6209,8 +6354,63 @@
     publishLb(true);
     return { ok: true, paid, gems, chips: W.chips, totalGems: gemsVal(), cos: c.cos };
   }
+  /* v2.16.0 — 신규 업적(신용불량·회복 · 벼랑 끝 부활 · 큰손 입금 · 보석 나눔 · 일일 백만장자) 판정용 상태 점검
+     · creditInfo·대출 정산·통장·선물·업적 알림에서 호출된다 */
+  function creditGradeNow() {
+    const sc = creditScoreOf(W, achProgress().done, ACH.length);
+    return sc.overdue ? 6 : ((CREDIT_GRADES.find((g) => sc.score >= g.min) || CREDIT_GRADES[4]).g);
+  }
+  function tickEconomyAchievements() {
+    let changed = false;
+    /* 신용등급 6등급(신용불량) 도달 */
+    let g = 6;
+    try { g = creditGradeNow(); } catch (e) { g = 6; }
+    if (g >= 6 && !W.creditBadEver) { W.creditBadEver = true; changed = true; }
+    /* 신용 회복: 신용불량을 겪은 뒤 대출을 완납하고 4등급 이상(숫자 ≤4)으로 복귀 */
+    if (!W.creditRecovered && W.creditBadEver && W.creditRecoveredLoan && g <= 4) {
+      W.creditRecovered = true; changed = true;
+    }
+    /* 벼랑 끝 부활: 보유 자산 5,000쩐 이하 → 10만 쩐 이상 복구 */
+    let assets = 20000;
+    try { assets = myAssets(); } catch (e) { assets = Math.max(0, Math.round(Number(W.chips) || 0)); }
+    if (assets <= 5000) {
+      if (!W.cliffLowAt) { W.cliffLowAt = Date.now(); changed = true; }
+    } else if (W.cliffLowAt && assets >= 100000) {
+      W.cliffRevives = Math.max(0, Math.round(Number(W.cliffRevives) || 0)) + 1;
+      W.cliffLowAt = 0;
+      changed = true;
+    }
+    /* 보석 나눔 천사: 하루(KST)에 친구 3명에게 보석 선물 */
+    try {
+      const day = giftDay();
+      if (W.gemSantaDay !== day) {
+        const sent = W.friendGiftSent && typeof W.friendGiftSent === 'object' ? W.friendGiftSent : {};
+        const ids = {};
+        Object.keys(sent).forEach((k) => {
+          if (String(k).slice(-11) === ':' + day) ids[String(k).slice(0, -11)] = 1;
+        });
+        if (Object.keys(ids).length >= 3) {
+          W.gemSantaDays = Math.max(0, Math.round(Number(W.gemSantaDays) || 0)) + 1;
+          W.gemSantaDay = day;
+          changed = true;
+        }
+      }
+    } catch (e) { /* ignore */ }
+    /* 일일 백만장자: 오늘 순자산 +100만 쩐 이상 순증 */
+    if (!W.dailyMillionDone) {
+      try {
+        const tp = todayProfit();
+        if (tp && Number.isFinite(Number(tp.total)) && Number.isFinite(Number(tp.base)) && (tp.total - tp.base) >= 1000000) {
+          W.dailyMillionDone = true; changed = true;
+        }
+      } catch (e) { /* ignore */ }
+    }
+    if (changed) { try { saveWallet(); } catch (e) { /* ignore */ } }
+    return changed;
+  }
   /** 새로 달성한 업적을 알리고 해금 시각을 남긴다 */
   function announceAchievements() {
+    try { tickEconomyAchievements(); } catch (e) { /* ignore */ }
     if (!W.achAt || typeof W.achAt !== 'object') W.achAt = {};
     const fresh = [];
     achList().forEach((a) => {
@@ -6290,6 +6490,8 @@
     return {
       av: av.id, fr: fr.id, ti: ti.id, bd: bd.id, bdName: bd.name, nt: nt.id,
       emoji: av.e, frameCls: fr.id, title: ti.id ? ti.name : '',
+      /* v2.16.0 — 반짝이는 칭호 클래스 */
+      tiCls: ti.id ? 'ti-' + ti.id : '', shine: !!ti.shine,
       plateCls: nt.id && nt.id !== 'nt0' ? 'nm-plate nt-' + nt.id : '',
     };
   }
@@ -6630,7 +6832,7 @@
         <span class="rk-no">${i + 1}위</span>
         <span class="rk-who">
           <span class="rk-av ${info.frameCls}">${info.emoji}</span>
-          <span class="rk-nm"><span class="rk-nrow"><b class="${info.plateCls}">${escapeHTML(r.nick)}</b>${styleTagHTML(tag, 'sm')}${adminBadgeHTML(r.admin, 'sm')}</span>${info.title ? `<i>${escapeHTML(info.title)}</i>` : ''}</span>
+          <span class="rk-nm"><span class="rk-nrow"><b class="${info.plateCls}">${escapeHTML(r.nick)}</b>${styleTagHTML(tag, 'sm')}${adminBadgeHTML(r.admin, 'sm')}</span>${info.title ? `<i class="rk-ti ${info.tiCls}">${escapeHTML(info.title)}</i>` : ''}</span>
           ${r.online ? '<span class="rk-dot" title="접속 중"></span>' : ''}
           ${(!r.mine && r.id && ACC && !isFriend(r.id, r.nick)) ? `<button class="rk-addfr" type="button" data-addfr="${escapeHTML(String(r.id))}" data-nick="${escapeHTML(r.nick)}" title="${escapeHTML(r.nick)}님 친구 추가" aria-label="${escapeHTML(r.nick)}님 친구 추가">＋</button>` : ''}
         </span>
@@ -6831,7 +7033,7 @@
         <span class="rk-av ${info.frameCls}">${info.emoji}</span>
         <span class="uhero-txt">
           <b>${escapeHTML(r.nick || '?')}${adminBadgeHTML(isAdm)}</b>
-          ${info.title ? `<i>${escapeHTML(info.title)}</i>` : ''}
+          ${info.title ? `<i class="rk-ti ${info.tiCls}">${escapeHTML(info.title)}</i>` : ''}
           <span>${seenText} · ${r.bossBest ? `최고 ${r.bossBest}단계` : '보스전 기록 없음'}</span>
         </span>
       </div>
@@ -6990,6 +7192,7 @@
     if (!quiet) toast(`💎1 보석을 ${rec.nick}님에게 보냈습니다`);
     if (!W.muted && !quiet) { try { sfx.gem(); } catch (e) { /* ignore */ } }
     renderFriends();
+    try { announceAchievements(); } catch (e) { /* ignore */ }
     return { ok: true, id: rid, day: giftDay() };
   }
   /** 「💎 모든 친구에게 다 보내기」 — 오늘 아직 안 보낸 친구 전원에게 한 번에 */
@@ -7006,6 +7209,7 @@
     else toast('보내지 못했습니다 — 실시간 연결을 확인해 주세요', true);
     if (n && !W.muted) { try { sfx.gem(); } catch (e) { /* ignore */ } }
     renderFriends();
+    if (n) { try { announceAchievements(); } catch (e) { /* ignore */ } }
     return { ok: n > 0, sent: n, total: friends.length };
   }
   /** 친구에게서 온 보석 선물 수령 — 같은 선물은 두 번 받지 않는다 */
@@ -8178,17 +8382,22 @@
     } else if (tab === 'em') {
       content = emoteShopHTML();
     } else if (tab === 'gacha') {
-      const boxes = visibleGachas().map((b) => `<button class="shop-gzcard${ticketCount(b.id) > 0 ? ' has-tk' : ''}" type="button" data-gz="${b.id}">
-          <span class="gzc-ic">🎁</span>
+      const boxes = visibleGachas().map((b) => {
+        const gemPay = Math.max(0, Math.round(Number(b.gems) || 0));
+        const priceTxt = gemPay ? `💎 ${fmt(gemPay)}` : `${fmt(gachaPrice(b))}${gachaOffPct() ? ` <s>${fmt(b.price)}</s>` : ''}`;
+        return `<button class="shop-gzcard${ticketCount(b.id) > 0 ? ' has-tk' : ''}${gemPay ? ' chipbox' : ''}" type="button" data-gz="${b.id}">
+          <span class="gzc-ic">${b.ic || '🎁'}</span>
           <b>${escapeHTML(b.name)}</b>
-          <small>1회 ${fmt(gachaPrice(b))}${gachaOffPct() ? ` <s>${fmt(b.price)}</s>` : ''}</small>
+          <small>1회 ${priceTxt}</small>
           ${ticketCount(b.id) > 0 ? `<em class="gzc-tk">🎁 무료권 ${ticketCount(b.id)}장</em>` : ''}
-        </button>`).join('');
+        </button>`;
+      }).join('');
       const catBoxes = visibleGachas().filter((b) => b.cat);
       content = `<div class="cos-sec" id="shopSecGacha">
-        <h3>🎁 상자 뽑기 <span>일반·고급·전설 + 종류별 전용 상자</span></h3>
+        <h3>🎁 상자 뽑기 <span>일반·고급·전설 + 종류별 전용 상자 + 💎 🪙 쩐 상자</span></h3>
         <div class="shop-gzgrid">${boxes}</div>
-        <p class="cos-hint">🎯 <b>전용 상자</b> — ${catBoxes.filter((b) => !b.secret).map((b) => escapeHTML(b.name)).join(' · ') || '준비 중'}은 그 종류 1종이 확정으로 나옵니다.
+        <p class="cos-hint">🪙 <b>쩐 상자</b>는 💎 보석으로 사서 1만~잭팟 쩐을 뽑습니다 · 1회/5연차.<br>
+          🎯 <b>전용 상자</b> — ${catBoxes.filter((b) => !b.secret).map((b) => escapeHTML(b.name)).join(' · ') || '준비 중'}은 그 종류 1종이 확정으로 나옵니다.
           ${catBoxes.some((b) => b.secret) ? '🤫 <b>비밀 임티 전용 상자</b>는 시크릿 코드를 넣은 계정에만 보입니다.' : ''}</p>
         <p class="cos-hint">상자에서만 나오는 꾸미기는 <b>되팔 수 없습니다</b>. 같은 꾸미기를 또 뽑으면 등급에 따라 💎 보석으로 자동 환급됩니다.</p>
         <div class="rowbtns narrow"><button class="btn primary" id="shopToGacha" type="button">🎁 상자 뽑기 열기</button></div>
@@ -8782,6 +8991,11 @@
     const nick = W.nick || '나';
     const me = emoteTargetOf(Net.SID) || emoteTargetOf(VIEW.myId);
     if (me) me.dataset.nick = nick;
+    /* v2.16.0 — 임티 심리전 업적: 이 판에서 보낸 내 이모티콘 횟수 */
+    try {
+      const myPl = myPlayer();
+      if (myPl && myPl.id === VIEW.myId) myPl.emoteN = (Math.max(0, Math.round(Number(myPl.emoteN) || 0))) + 1;
+    } catch (e) { /* ignore */ }
     showEmoteBubble(me, it, true);
     if (!W.muted) { try { sfx.emote(it.tier === 'secret'); } catch (e) { /* ignore */ } }
     if (chatInRoom()) {
@@ -8969,6 +9183,29 @@
         { item: 'legend', w: 6, label: '👑 전설 꾸미기' },
       ],
     },
+    /* v2.16.0 — 🪙 쩐 상자: 💎 보석으로 사서 쩐을 뽑는다 (1회/5연차) */
+    {
+      id: 'chipsmall', ic: '🪙', name: '쩐 상자', lv: '보석으로 사는 쩐 상자', tone: 'gold', gems: 5,
+      head: '1만 ~ 100만 쩐 잭팟!',
+      drops: [
+        { chips: [10000, 30000], w: 50, label: '🪙 1만~3만 쩐' },
+        { chips: [30000, 80000], w: 30, label: '🪙 3만~8만 쩐' },
+        { chips: [100000, 250000], w: 15, label: '💰 10만~25만 쩐' },
+        { chips: [300000, 600000], w: 4.2, rarity: 'rare', label: '💰 대박 30만~60만 쩐' },
+        { chips: [1000000, 1000000], w: 0.8, jack: true, rarity: 'legend', label: '👑 잭팟 100만 쩐!' },
+      ],
+    },
+    {
+      id: 'chipbig', ic: '💰', name: '고급 쩐 상자', lv: '더 큰 쩐 상자', tone: 'gold', gems: 15,
+      head: '5만 ~ 500만 쩐 잭팟!',
+      drops: [
+        { chips: [50000, 120000], w: 44, label: '🪙 5만~12만 쩐' },
+        { chips: [150000, 350000], w: 30, label: '💼 15만~35만 쩐' },
+        { chips: [400000, 900000], w: 18, rarity: 'advanced', label: '💰 40만~90만 쩐' },
+        { chips: [1200000, 2500000], w: 6.2, rarity: 'rare', label: '💥 대박 120만~250만 쩐' },
+        { chips: [5000000, 5000000], w: 1.8, jack: true, rarity: 'legend', label: '👑 잭팟 500만 쩐!' },
+      ],
+    },
     /* a48b — 카테고리 전용 상자 — 그 종류 1종 확정(등급 추첨) · 중복은 보석 환급 */
     {
       id: 'framebox', ic: '🖼️', name: '테두리 전용 상자', lv: '테두리 확정', tone: 'silver', price: 800000, cat: 'fr',
@@ -9120,15 +9357,23 @@
       const n = randInt(pick.gems[0], pick.gems[1]);
       return { kind: 'gems', gems: n, gainGems: 0, rarity: pick.jack ? (pick.rarity || gemRarityOf(n)) : gemRarityOf(n), jack: !!pick.jack, box: box.id };
     }
+    /* v2.16.0 — 🪙 쩐 상자: 쩐 지급 */
+    if (pick.chips) {
+      const n = randInt(pick.chips[0], pick.chips[1]);
+      const rar = pick.rarity || (n >= 1000000 ? 'legend' : n >= 300000 ? 'rare' : n >= 100000 ? 'advanced' : 'common');
+      return { kind: 'chips', chips: n, gainChips: 0, gainGems: 0, rarity: pick.jack ? (pick.rarity || 'legend') : rar, jack: !!pick.jack, box: box.id };
+    }
     const pool = BOX_ITEM_POOL.filter((it) => it.rarity === pick.item);
     const it = pool.length ? pool[Math.floor(Math.random() * pool.length)] : BOX_ITEM_POOL[0];
     const dup = cosOwned(it.id);
     const refund = dup ? ((RARITY[it.rarity] || RARITY.common).refund) : 0;
     return { kind: 'item', item: it, rarity: it.rarity, dup, refund, gainGems: 0, box: box.id };
   }
-  /** 결과를 지갑에 반영 — 보석은 바로, 꾸미기는 cosOwned 에, 중복은 환급 */
+  /** 결과를 지갑에 반영 — 보석·쩐은 바로, 꾸미기는 cosOwned 에, 중복은 환급 */
   function applyRoll(res) {
     if (res.kind === 'gems') { res.gainGems = payGems(res.gems); return res; }
+    /* v2.16.0 — 🪙 쩐 상자: payRewardChips 로 넣어 오늘 기준금·기준 자본도 함께 올린다(순위 왜곡 방지) */
+    if (res.kind === 'chips') { res.gainChips = payRewardChips(res.chips); return res; }
     if (res.dup) { res.gainGems = payGems(res.refund); return res; }
     if (!Array.isArray(W.cosOwned)) W.cosOwned = [];
     W.cosOwned.push(res.item.id);
@@ -9148,6 +9393,8 @@
     let n = Number(count) === 5 ? 5 : 1;
     let total = 0;
     let pay = { total: 0, fromHand: 0, fromBank: 0 };
+    const gemPay = Math.max(0, Math.round(Number(box.gems) || 0));
+    let paidGems = 0;
     if (byTicket) {
       const use = useTicket(box.id);
       if (use.err) return use;
@@ -9157,6 +9404,12 @@
       n = 1;
       if (!W.bx || typeof W.bx !== 'object') W.bx = {};
       W.bx[box.id] = Date.now();
+    } else if (gemPay > 0) {
+      /* v2.16.0 — 💎 보석으로 사는 상자 */
+      const gres = payGemsOut(gemPay * n);
+      if (gres.err) return gres;
+      paidGems = gres.paid;
+      total = 0;
     } else {
       const unit = gachaPrice(box);
       total = unit * n;
@@ -9169,15 +9422,17 @@
     W.gachaAt[box.id] = Date.now();
     saveWallet();
     const gained = rolls.reduce((s, r) => s + (r.gainGems || 0), 0);
+    const gotChips = rolls.reduce((s, r) => s + (r.kind === 'chips' ? (r.chips || 0) : 0), 0);
     const items = rolls.filter((r) => r.kind === 'item' && !r.dup).length;
     const best = bestRarityOf(rolls);
     GZ.last = {
       box: box.id, boxName: box.name, count: n, at: Date.now(), best,
-      gained, items, paid: total, free: free || byTicket, ticket: byTicket,
+      gained, chipsGained: gotChips, paidGems, items, paid: total, free: free || byTicket, ticket: byTicket,
       rolls: rolls.map((r) => ({
         kind: r.kind, rarity: r.rarity, gems: r.gems || 0, gainGems: r.gainGems || 0,
+        chips: r.kind === 'chips' ? (r.chips || 0) : 0, gainChips: r.gainChips || 0,
         dup: !!r.dup, refund: r.refund || 0,
-        name: r.kind === 'item' ? r.item.name : `보석 ${r.gems}개`,
+        name: r.kind === 'item' ? r.item.name : r.kind === 'chips' ? `쩐 ${fmt(r.chips || 0)}` : `보석 ${r.gems}개`,
         kindOf: r.kind === 'item' ? r.item.kind : '',
       })),
     };
@@ -9185,8 +9440,9 @@
     renderHome();
     if ($('#modalGacha') && !$('#modalGacha').hidden) renderGacha();
     publishLb(true);
+    try { tickEconomyAchievements(); } catch (e) { /* ignore */ }
     openGachaFx(box, rolls, { paid: total, fromHand: pay.fromHand, fromBank: pay.fromBank, free: free || byTicket, ticket: byTicket });
-    return { ok: true, box: box.id, count: n, paid: total, free: free || byTicket, ticket: byTicket, ticketsLeft: ticketCount(box.id), gems: gemsVal(), chips: W.chips, best, rolls: rolls.map((r) => ({ kind: r.kind, rarity: r.rarity, gems: r.gems || 0, gainGems: r.gainGems || 0, dup: !!r.dup, name: r.kind === 'item' ? r.item.name : `보석 ${r.gems}개` })) };
+    return { ok: true, box: box.id, count: n, paid: total, paidGems, free: free || byTicket, ticket: byTicket, ticketsLeft: ticketCount(box.id), gems: gemsVal(), chips: W.chips, best, rolls: rolls.map((r) => ({ kind: r.kind, rarity: r.rarity, gems: r.gems || 0, gainGems: r.gainGems || 0, chips: r.kind === 'chips' ? (r.chips || 0) : 0, dup: !!r.dup, name: r.kind === 'item' ? r.item.name : r.kind === 'chips' ? `쩐 ${fmt(r.chips || 0)}` : `보석 ${r.gems}개` })) };
   }
 
   /* ---- 오픈 연출 ---- */
@@ -9232,10 +9488,11 @@
   function gzCardHTML(r, i) {
     const rar = RARITY[r.rarity] || RARITY.common;
     const isGem = r.kind === 'gems';
-    const nm = isGem ? `보석 ${r.gems}개` : r.item.name;
-    const ic = isGem ? '💎' : (r.item.e || KIND_ICON[r.item.kind] || '🎁');
-    const sub = isGem ? `+${r.gems} 💎` : (r.dup ? `중복 · 💎${r.refund} 환급` : '새 꾸미기 획득!');
-    const kindTxt = isGem ? '' : ({ fr: '테두리', ti: '칭호', bd: '배경', em: '이모티콘' }[r.item.kind] || '꾸미기');
+    const isChips = r.kind === 'chips';
+    const nm = isChips ? `쩐 ${fmt(r.chips || 0)}` : isGem ? `보석 ${r.gems}개` : r.item.name;
+    const ic = isChips ? '🪙' : isGem ? '💎' : (r.item.e || KIND_ICON[r.item.kind] || '🎁');
+    const sub = isChips ? `+${fmt(r.chips || 0)} 쩐` : isGem ? `+${r.gems} 💎` : (r.dup ? `중복 · 💎${r.refund} 환급` : '새 꾸미기 획득!');
+    const kindTxt = isGem || isChips ? '' : ({ fr: '테두리', ti: '칭호', bd: '배경', em: '이모티콘' }[r.item.kind] || '꾸미기');
     return `<div class="gfx-card rar-${r.rarity}" style="--i:${i}">
       <span class="gfx-card-rar">${rar.ic} ${rar.name}</span>
       <span class="gfx-card-ic">${ic}</span>
@@ -9272,8 +9529,10 @@
     const sum = $('#gfxSum');
     if (sum) {
       const gained = GZ.rolls.reduce((s, r) => s + (r.gainGems || 0), 0);
+      const gotChips = GZ.rolls.reduce((s, r) => s + (r.kind === 'chips' ? (r.chips || 0) : 0), 0);
       const items = GZ.rolls.filter((r) => r.kind === 'item' && !r.dup).length;
       const bits = [];
+      if (gotChips) bits.push(`🪙 +${fmt(gotChips)}쩐`);
       if (gained) bits.push(`💎 +${fmt(gained)}`);
       if (items) bits.push(`꾸미기 ${items}개`);
       sum.innerHTML = `${GZ.box.name} ${GZ.rolls.length > 1 ? GZ.rolls.length + '연차' : '1회'}${GZ.free ? ' · 🎁 무료!' : ''} · ${bits.join(' · ') || '보상 없음'}<em>보유 💎 <b data-gemval>${fmt(gemsVal())}</b></em>`;
@@ -9337,25 +9596,28 @@
       if (!items.length) return '';
       return `<p class="gzo-rar rar-${r}"><em>${RARITY[r].ic} ${RARITY[r].name}</em><span>${items.map((it) => escapeHTML(it.name)).join(' · ')}</span><i>중복 💎${RARITY[r].refund}</i></p>`;
     }).join('');
+    const hasPool = !!(box.cat || box.drops.some((d) => d.item));
     return `<div class="gzo">
       <ul class="gzo-rows">${rows}</ul>
-      <p class="gzo-head">나오는 꾸미기 <span>같은 것이 또 나오면 보석으로 환급</span></p>
-      ${pool}
+      ${hasPool ? `<p class="gzo-head">나오는 꾸미기 <span>같은 것이 또 나오면 보석으로 환급</span></p>${pool}`
+        : '<p class="gzo-note">이 상자에서는 꾸미기가 나오지 않고 <b>쩐</b>만 나옵니다. 지급된 쩐은 오늘·전체 순위 기준금에도 함께 반영됩니다.</p>'}
       <p class="gzo-note">확률은 상자마다 고정입니다. 5연차는 같은 확률로 5번 뽑습니다.</p>
     </div>`;
   }
   function gachaBoxHTML(box) {
-    const unit = gachaPrice(box);
+    const gemPay = Math.max(0, Math.round(Number(box.gems) || 0));
+    const unit = gemPay || gachaPrice(box);
     const five = unit * 5;
-    const off = gachaOffPct();
+    const off = gemPay ? 0 : gachaOffPct();
     const hand = Math.max(0, Math.round(Number(W.chips) || 0));
     const have = hand + bankVal();
-    const can1 = have >= unit;
-    const can5 = have >= five;
+    const myGems = gemsVal();
+    const can1 = gemPay ? myGems >= unit : have >= unit;
+    const can5 = gemPay ? myGems >= five : have >= five;
     const open = !!GZ_ODDS[box.id];
     const freeLeft = boxFreeLeft(box);
-    const freeOn = !!BOX_FREE[box.id] && freeLeft <= 0;
-    const freeBlock = !BOX_FREE[box.id] ? '' : freeOn
+    const freeOn = !gemPay && !!BOX_FREE[box.id] && freeLeft <= 0;
+    const freeBlock = (gemPay || !BOX_FREE[box.id]) ? '' : freeOn
       ? `<div class="gz-free on">
           <button class="btn primary sm gz-freebtn" type="button" data-gzfree="${box.id}">🎁 무료 열기!</button>
           <span class="gz-freetxt">${BOX_FREE_LABEL[box.id] || ''} 1회 무료 · 쩐을 받지 않습니다</span>
@@ -9371,16 +9633,23 @@
           <button class="btn primary sm gz-freebtn" type="button" data-gzticket="${box.id}">🎁 무료 뽑기권 1회 사용!</button>
           <span class="gz-freetxt">보유 ${tk}장 · 쩐을 받지 않고 바로 1회 오픈</span>
         </div>` : '';
-    return `<section class="gzcard ${box.tone}">
+    const priceBlock = gemPay
+      ? `<div class="gz-price gem">
+          <b>💎 ${fmt(unit)}</b><span>보석</span>
+          <i>5연차 💎 ${fmt(five)}</i>
+          <i class="gz-have${can1 ? '' : ' short'}">${can1 ? `보유 💎${fmt(myGems)}` : `보석 부족 · 💎${fmt(unit - myGems)} 더 필요 (보유 💎${fmt(myGems)})`}</i>
+        </div>`
+      : `<div class="gz-price">
+        <b>🪙 ${fmt(unit)}</b><span>쩐</span>
+        ${off ? `<s>${fmt(box.price)}</s><em class="cos-off">${off}% OFF</em>` : ''}
+        <i>5연차 ${fmt(five)}쩐</i>
+      </div>`;
+    return `<section class="gzcard ${box.tone}${gemPay ? ' gem' : ''}">
       <div class="gz-top">
         <span class="gz-ic">${box.ic}</span>
         <span class="gz-nm"><b>${box.name}</b><i>${box.lv}</i><em>${box.head}</em></span>
       </div>
-      <div class="gz-price">
-        <b>🪙 ${fmt(unit)}</b><span>쩐</span>
-        ${off ? `<s>${fmt(box.price)}</s><em class="cos-off">${off}% OFF</em>` : ''}
-        <i>5연차 ${fmt(five)}쩐</i>
-      </div>
+      ${priceBlock}
       ${freeBlock}
       ${ticketBlock}
       <div class="gz-btns">
@@ -9398,7 +9667,7 @@
     const hhmm = `${String(when.getHours()).padStart(2, '0')}:${String(when.getMinutes()).padStart(2, '0')}`;
     return `<div class="gz-last">
       <span class="gzl-head">최근 결과 <i>${escapeHTML(L.boxName)} · ${L.count > 1 ? L.count + '연차' : '1회'} · ${hhmm}</i></span>
-      <div class="gzl-cards">${L.rolls.map((r) => `<span class="gzl-card rar-${r.rarity}">${r.kind === 'gems' ? '💎' : '🎁'} ${escapeHTML(r.name)}${r.dup ? ` <i>+💎${r.refund}</i>` : ''}</span>`).join('')}</div>
+      <div class="gzl-cards">${L.rolls.map((r) => `<span class="gzl-card rar-${r.rarity}">${r.kind === 'chips' ? '🪙' : r.kind === 'gems' ? '💎' : '🎁'} ${escapeHTML(r.name)}${r.dup ? ` <i>+💎${r.refund}</i>` : ''}</span>`).join('')}</div>
     </div>`;
   }
   function renderGacha() {
@@ -9414,7 +9683,7 @@
         <span>통장 <b>${fmt(bankVal())}</b></span>
       </div>
       ${shopLockedNow() ? `<p class="cos-locknote">🔒 ${escapeHTML(shopLockReason())}</p>` : ''}
-      <p class="gz-lead">상자를 열면 <b>💎 보석</b>과 <b>🎁 상자 한정 꾸미기</b>가 나옵니다. 같은 꾸미기가 또 나오면 등급에 따라 <b>💎 보석으로 환급</b>됩니다.</p>
+      <p class="gz-lead">상자를 열면 <b>💎 보석</b>과 <b>🎁 상자 한정 꾸미기</b>가 나옵니다. 같은 꾸미기가 또 나오면 등급에 따라 <b>💎 보석으로 환급</b>됩니다.<br>🪙 <b>쩐 상자</b> — 💎 보석으로 사서 <b>쩐</b>을 뽑는 상자! 1만 쩐부터 <b>잭팟 100만·500만 쩐</b>까지.</p>
       <p class="gz-free-lead">🎁 <b>무료 열기</b> — 일반 상자 3시간 · 고급 상자 하루 · 전설 상자 5일마다 쩐 없이 1회!<br>
         🎯 <b>전용 상자</b> — 테두리 · 이모티콘 · 이름표 · 배경은 그 종류 1종이 확정으로 나옵니다.${ticketCount('secretbox') > 0 ? '<br>🤫 <b>비밀 임티 무료권</b> — 이벤트에서 받은 무료권으로 비밀 임티 상자를 쩐 없이 1회 열 수 있습니다.' : ''}</p>
       ${visibleGachas().map(gachaBoxHTML).join('')}
@@ -11310,6 +11579,8 @@
     }
     if (!Array.isArray(p.roundActs)) p.roundActs = [];
     p.roundActs.push(key);
+    if (!Array.isArray(p.handActs)) p.handActs = [];
+    p.handActs.push(key);
     p.acted = true;
     return true;
   }
@@ -11825,6 +12096,8 @@
          승·패·기권승·연승·손익·족보·특수패를 한 판 단위로 누적 */
       if (VIEW.role !== 'guest') {
         const meNow = myPlayer();
+        let myH = null;
+        try { myH = meNow ? SD.handFor(meNow) : null; } catch (e) { myH = null; }
         recordHandStats(res, {
           start: (res.startChips || {})[VIEW.myId],
           chips: meNow ? meNow.chips : NaN,
@@ -11832,6 +12105,11 @@
           boss: !!T.boss,
           handNo: T.handNo,
           allIn: !!(meNow && meNow.allIn),
+          acts: meNow && Array.isArray(meNow.handActs) ? meNow.handActs.slice() : [],
+          emoteN: meNow ? Number(meNow.emoteN) || 0 : 0,
+          handName: myH ? myH.name : '',
+          handValue: myH ? myH.value : 0,
+          oppAllIn: !!(T.players || []).some((p) => p && p.id !== VIEW.myId && p.allIn),
         });
       }
       saveWallet();
@@ -12178,6 +12456,8 @@
       p.acted = false;
       p.roundCommitted = 0;
       p.roundActs = [];
+      p.handActs = [];
+      p.emoteN = 0;
       p.sel = null;
       p.open = null;
       p.pick = null;
@@ -13632,6 +13912,11 @@
       atc: Math.max(0, Math.round(Number(W.attendCycles) || 0)),
       gst: Math.max(0, Math.round(Number(W.giftSentTotal) || 0)),
       blc: Math.max(0, Math.round(Number(W.bigLoanClean) || 0)),
+      /* v2.16.0 — 새 업적 판정용 누적 기록 */
+      cbe: W.creditBadEver ? 1 : 0, crl: W.creditRecoveredLoan ? 1 : 0, cre: W.creditRecovered ? 1 : 0,
+      cla: Math.max(0, Math.round(Number(W.cliffLowAt) || 0)), clr: Math.max(0, Math.round(Number(W.cliffRevives) || 0)),
+      bdp: Math.max(0, Math.round(Number(W.bigDeposits) || 0)), gsd: Math.max(0, Math.round(Number(W.gemSantaDays) || 0)), gsk: W.gemSantaDay || '',
+      dmd: W.dailyMillionDone ? 1 : 0,
       /* 계정 정보 — 다른 기기에서 같은 계정으로 이어서 로그인할 수 있게 */
       s: ACC ? ACC.salt : '', h: ACC ? ACC.hash : '',
     };
@@ -13697,6 +13982,11 @@
         attendCycles: Math.max(0, Math.min(9999999, num(obj.atc, 0))),
         giftSentTotal: Math.max(0, Math.min(9999999, num(obj.gst, 0))),
         bigLoanClean: Math.max(0, Math.min(9999999, num(obj.blc, 0))),
+        /* v2.16.0 — 새 업적 판정용 누적 기록 */
+        creditBadEver: !!num(obj.cbe, 0), creditRecoveredLoan: !!num(obj.crl, 0), creditRecovered: !!num(obj.cre, 0),
+        cliffLowAt: Math.max(0, num(obj.cla, 0)), cliffRevives: Math.max(0, Math.min(9999999, num(obj.clr, 0))),
+        bigDeposits: Math.max(0, Math.min(9999999, num(obj.bdp, 0))), gemSantaDays: Math.max(0, Math.min(9999999, num(obj.gsd, 0))),
+        gemSantaDay: typeof obj.gsk === 'string' ? obj.gsk.slice(0, 10) : '', dailyMillionDone: !!num(obj.dmd, 0),
       },
     };
   }
@@ -13759,6 +14049,9 @@
       loanTakenCount: d.loanTakenCount || 0, creditBest: d.creditBest || 0,
       attendTotal: d.attendTotal || 0, attendCycles: d.attendCycles || 0,
       giftSentTotal: d.giftSentTotal || 0, bigLoanClean: d.bigLoanClean || 0,
+      creditBadEver: !!d.creditBadEver, creditRecoveredLoan: !!d.creditRecoveredLoan, creditRecovered: !!d.creditRecovered,
+      cliffLowAt: d.cliffLowAt || 0, cliffRevives: d.cliffRevives || 0, bigDeposits: d.bigDeposits || 0,
+      gemSantaDays: d.gemSantaDays || 0, gemSantaDay: d.gemSantaDay || '', dailyMillionDone: !!d.dailyMillionDone,
     });
   }
 
@@ -14707,11 +15000,15 @@
       const afford = chips >= s.fee;
       const bChips = bossChipsOf(s);
       const tag = bossMultTag(s.mult);
+      const crw = bossClearRewardOf(s);
+      const crwTxt = crw.chips || crw.gems
+        ? `🎁 클리어 보상: +${fmtShort(crw.chips)} 쩐${crw.gems ? ` · 💎 ${fmt(crw.gems)}` : ''}` : '';
       return `<div class="bstage ${done ? 'done' : open ? 'open' : 'lock'}" data-lv="${s.lv}">
         <span class="bs-no">${done ? '✓' : s.lv}</span>
         <span class="bs-txt">
           <b>${s.lv}단계 · ${escapeHTML(s.label)}${done ? ' <span class="bs-done">클리어</span>' : ''}</b>
           <span>${escapeHTML(s.note)} · 실력 ${s.skill.toFixed(2)}${tag ? ` <em class="bs-mult">보스 자금 ${tag}</em>` : ''}</span>
+          ${crwTxt ? `<em class="bs-clear">${crwTxt}</em>` : ''}
         </span>
         <span class="bs-fee" title="${fmt(s.fee)}쩐">${fmtShort(s.fee)}<small>입장료</small></span>
         <span class="bs-money" title="${fmt(bChips)}쩐">${fmtShort(bChips)}<small>보스 자금${tag ? ` · ${tag}` : ''}</small></span>
@@ -14729,6 +15026,7 @@
         · 입장료 ${feeLine}쩐<br>
         · 보스 자금 — 1~3단계 1배 · 4단계 1.5배 · 5~6단계 2배<br>
         · 이전 단계를 클리어하면 다음 단계가 열리고, 클리어할 때마다 보스전 업적이 달성됩니다.<br>
+        · 각 단계를 클리어(보스 파산)할 때마다 업적 보상과 별도로 <b>클리어 보상(쩐 + 💎)</b>을 즉시 지급합니다 — 재도전 클리어도 포함!<br>
         · 여섯 단계를 모두 깨면 <b>올클리어 업적</b>과 특별 장식(아바타 왕관 · 테두리 무지개 · 칭호 「정상」)이 열립니다.<br>
         · 6단계(최종 보스)에서 한 번 넘어지면 <b>구제 업적</b>이 열리며 <b>100만 쩐</b>을 한 번만 지급합니다.
         ${progOf().rescue ? '<br>· 구제 보상은 이미 받았습니다.' : ''}
@@ -14748,8 +15046,7 @@
   function startBoss(lv) {
     if (suspBlock('보스전')) return;
     if (adminPlayBlocked('보스전')) return;
-    if (sysLocked()) return;
-    if (!SYS.bossOpen && !adminActive()) { toast('지금은 보스전이 열려 있지 않습니다 — 잠시 후 다시 확인해 주세요', true); return; }
+    if (sysLocked()) return;    if (!SYS.bossOpen && !adminActive()) { toast('지금은 보스전이 열려 있지 않습니다 — 잠시 후 다시 확인해 주세요', true); return; }
     const stage = bossStage(lv);
     if (!bossUnlocked(stage.lv)) { toast(`${stage.lv - 1}단계를 먼저 클리어해야 합니다`, true); return; }
     if (W.chips < stage.fee) {
@@ -14780,6 +15077,8 @@
     T.boss = {
       stage: stage.lv, fee: stage.fee, mult: stage.mult, outside, startChips: start, target: start * 2,
       bossChips, name: prof.name, grade: 'boss', at: Date.now(),
+      /* v2.16.0 — 10배 역전 업적 판정: 어느 순간이든 보스 자금 ≥ 내 자금 × 10 이었는가 */
+      clutch10: bossChips >= start * 10, maxGap: bossChips >= start * 10 ? (bossChips / Math.max(1, start)) : 0,
     };
     T._session = {};
     T._session[me.id] = start;
@@ -14814,6 +15113,13 @@
     const me = myPlayer();
     if (!me) return null;
     const boss = bossOpponent();
+    /* v2.16.0 — 보스 자금이 내 자금의 10배 이상이던 순간을 기록해 둔다(10배 역전 업적) */
+    const bcNow = boss ? Math.max(0, Math.round(Number(boss.chips) || 0)) : 0;
+    const mcNow = Math.max(0, Math.round(Number(me.chips) || 0));
+    if (mcNow > 0 && bcNow >= mcNow * 10) {
+      T.boss.clutch10 = true;
+      T.boss.maxGap = Math.max(Number(T.boss.maxGap) || 0, bcNow / Math.max(1, mcNow));
+    }
     /* 보스 자금 0 = 파산 = 클리어 (보스가 더 많이 들고 있었어도 같다) */
     if (boss && Math.round(Number(boss.chips) || 0) <= 0) return 'win';
     if (Math.round(Number(me.chips) || 0) <= 0) return 'lose';
@@ -14834,6 +15140,25 @@
     W.chips = outside + chips;
     const prog = progOf();
     let rescued = false;
+    /* v2.16.0 — 보스 클리어 보상(쩐 + 💎): 단계를 클리어할 때마다 업적과 별도로 즉시 지급
+       쩐 보상은 payRewardChips 로 넣어 오늘 기준금(day.a)·기준 자본(cap0)도 함께 올린다 */
+    let clearRw = null;
+    if (win) {
+      const crw = bossClearRewardOf(bossStage(stageLv));
+      if (crw.chips || crw.gems) {
+        const paid = crw.chips ? payRewardChips(crw.chips) : 0;
+        const gotGems = crw.gems ? payGems(crw.gems) : 0;
+        clearRw = { chips: paid, gems: gotGems };
+        T.boss.clearRw = clearRw;
+        /* 탁 밖에 두는 몫에도 더해야 이후 renderGame(updateWallet)이 지급분을 덮지 않는다 */
+        if (paid > 0) T.boss.outside = outside + paid;
+      }
+      /* v2.16.0 — 10배 역전 업적: 보스 자금이 내 자금의 10배 이상이던 순간을 넘고 보스 파산 승리 */
+      if (T.boss.clutch10) {
+        const st = statsOf();
+        st.clutch10Wins = Math.max(0, Math.round(Number(st.clutch10Wins) || 0)) + 1;
+      }
+    }
     /* 단계 클리어 — 업적·다음 단계 해금 */
     if (win && prog.boss.indexOf(stageLv) < 0) {
       prog.boss = prog.boss.concat([stageLv]).sort((a, b) => a - b);
@@ -14859,12 +15184,18 @@
     const felt = $('#felt');
     if (win) {
       const last = stageLv >= BOSS_STAGES.length;
+      const rwTxt = clearRw ? ` · 클리어 보상 +${rewardText(clearRw.chips, clearRw.gems)}` : '';
       bigBanner(last ? '최종 보스 격파!' : `${stageLv}단계 클리어!`,
-        `${bossName} 파산 · ${fmt(chips)}쩐 회수 (입장 ${fmt(start)}쩐)` , 'mega');
+        `${bossName} 파산 · ${fmt(chips)}쩐 회수 (입장 ${fmt(start)}쩐)${clearRw ? ` · 보너스 +${rewardShort(clearRw.chips, clearRw.gems)}` : ''}`, 'mega');
       flashBoard('rainbow');
       screenFlash();
       if (felt) for (let i = 0; i < 5; i++) setTimeout(() => { if (felt.isConnected) epicFirework(felt, i, 26, true); }, i * 230);
       logSys(`${stageLv}단계 보스 클리어 — ${bossName} 파산 · ${fmt(chips)}쩐 (입장 ${fmt(start)}쩐)`);
+      if (clearRw) {
+        logSys(`🎁 보스 클리어 보상 +${rewardText(clearRw.chips, clearRw.gems)} (업적 보상과 별도)`);
+        if (!W.muted && clearRw.gems) setTimeout(() => { try { sfx.gem(); } catch (e) { /* ignore */ } }, 220);
+        setTimeout(() => toast(`🎁 ${stageLv}단계 보스 클리어 보상 +${rewardText(clearRw.chips, clearRw.gems)}`), 500);
+      }
     } else {
       bigBanner(rescued ? '최종 문턱 · 구제!' : '단두대 패배',
         rescued ? '넘어졌지만 100만 쩐을 지원받았습니다' : `${bossName}에게 입장료 ${fmt(start)}쩐을 잃었습니다`, rescued ? 'mega' : 'lose');
@@ -14897,8 +15228,9 @@
       const nextLv = win ? stageLv + 1 : stageLv;
       const nextOpen = win && nextLv <= BOSS_STAGES.length;
       notice(win
-        ? `${stageLv}단계 보스 클리어! ${bossName}${josa(bossName, '을', '를')} 파산시키고 ${fmt(chips)}쩐을 들고 나왔습니다. (입장 ${fmt(start)}쩐 → ${fmt(chips)}쩐) `
-          + (nextOpen ? `${nextLv}단계가 열렸습니다 — 입장료 ${fmt(bossStage(nextLv).fee)}쩐.` : '모든 단계를 깼습니다 — 보스 올클리어! 🏆')
+        ? `${stageLv}단계 보스 클리어! ${bossName}${josa(bossName, '을', '를')} 파산시키고 ${fmt(chips)}쩐을 들고 나왔습니다. (입장 ${fmt(start)}쩐 → ${fmt(chips)}쩐)`
+          + (clearRw ? ` · 🎁 보스 클리어 보상 +${rewardText(clearRw.chips, clearRw.gems)}` : '')
+          + ' ' + (nextOpen ? `${nextLv}단계가 열렸습니다 — 입장료 ${fmt(bossStage(nextLv).fee)}쩐.` : '모든 단계를 깼습니다 — 보스 올클리어! 🏆')
         : `${stageLv}단계 패배 — ${bossName}에게 입장료 ${fmt(start)}쩐을 잃었습니다.`
           + (bankVal() > 0 ? ` 통장에 ${fmt(bankVal())}쩐이 있으니 홈 통장에서 출금해 다시 도전하세요.` : ' 같은 단계에 다시 도전할 수 있습니다.'));
     }, win ? 3400 : 2600);
@@ -16329,6 +16661,28 @@
         bossStartChips: T.boss.bossChips | 0, bossChips: boss ? Math.round(Number(boss.chips) || 0) : null,
         myChips: me ? Math.round(Number(me.chips) || 0) : null,
         targeted: T.boss.target | 0, bar: val ? String(val.textContent) : '',
+        clutch10: !!T.boss.clutch10, maxGap: Number(T.boss.maxGap) || 0,
+        clearReward: bossClearRewardOf(bossStage(T.boss.stage)), clearPaid: T.boss.clearRw ? Object.assign({}, T.boss.clearRw) : null,
+      };
+    },
+    /* v2.16.0 — 보스전 검증용: 자금 강제 세팅 후 단두대 판정(10배 역전 순간 기록 포함) */
+    bossSetChips: (mine, boss) => {
+      if (!T || !T.boss) return null;
+      const me = myPlayer(); const bb = bossOpponent();
+      if (me && mine != null) me.chips = Math.max(0, Math.round(Number(mine) || 0));
+      if (bb && boss != null) bb.chips = Math.max(0, Math.round(Number(boss) || 0));
+      return bossDuelState();
+    },
+    /* v2.16.0 — 새 업적 상태 점검·검증 훅 */
+    achTick: () => {
+      tickEconomyAchievements();
+      let announced = [];
+      try { announced = announceAchievements().map((a) => a.id); } catch (e) { announced = []; }
+      return {
+        creditBadEver: !!W.creditBadEver, creditRecoveredLoan: !!W.creditRecoveredLoan, creditRecovered: !!W.creditRecovered,
+        cliffLowAt: W.cliffLowAt | 0, cliffRevives: W.cliffRevives | 0, bigDeposits: W.bigDeposits | 0,
+        gemSantaDays: W.gemSantaDays | 0, gemSantaDay: W.gemSantaDay || '', dailyMillionDone: !!W.dailyMillionDone,
+        announced,
       };
     },
     /* 검증용 — 방장이 보내는 상태 메시지를 그대로 먹여 참가자 화면을 재현 */
@@ -16341,7 +16695,7 @@
       const s = selfResultOf(res);
       return Object.assign({ kind: s.kind }, resultTitleOf(res, s));
     },
-    bossStages: () => BOSS_STAGES.map((s) => ({ lv: s.lv, fee: s.fee, mult: s.mult, bossChips: bossChipsOf(s), label: s.label })),
+    bossStages: () => BOSS_STAGES.map((s) => ({ lv: s.lv, fee: s.fee, mult: s.mult, bossChips: bossChipsOf(s), label: s.label, clear: Object.assign({}, s.clear || {}) })),
     /* 방 초대 — 친구 부르기 · 수락 · 거절 */
     inviteState: () => ({
       in: INVITE.in ? Object.assign({}, INVITE.in) : null,
@@ -16616,8 +16970,8 @@
     chGemRewarded: () => Object.keys(W.chGemRw || {}),
     openGacha, renderGacha,
     gachaBoxes: () => visibleGachas().map((b) => ({
-      id: b.id, name: b.name, price: gachaPrice(b), base: b.price, lv: b.lv, cat: b.cat || '', secret: !!b.secret,
-      drops: b.drops.map((d) => ({ label: d.label, w: d.w, gems: d.gems || null, item: d.item || '', rarity: d.rarity || '', jack: !!d.jack })),
+      id: b.id, name: b.name, price: gachaPrice(b), base: b.price, gemPrice: Math.max(0, Math.round(Number(b.gems) || 0)), lv: b.lv, cat: b.cat || '', secret: !!b.secret,
+      drops: b.drops.map((d) => ({ label: d.label, w: d.w, gems: d.gems || null, chips: d.chips || null, item: d.item || '', rarity: d.rarity || '', jack: !!d.jack })),
       pool: (b.cat ? catPool(b) : BOX_ITEM_POOL.filter((it) => b.drops.some((d) => d.item === it.rarity))).map((it) => ({ id: it.id, name: it.name, rarity: it.rarity, kind: it.kind })),
     })),
     gachaRun: (id, n) => runGacha(id, n),
@@ -16640,7 +16994,7 @@
     gachaSkip: () => { revealGacha(true); return true; },
     gachaClose: () => closeGachaFx(),
     gachaLast: () => (GZ.last ? JSON.parse(JSON.stringify(GZ.last)) : null),
-    gachaPrices: () => visibleGachas().map((b) => ({ id: b.id, price: gachaPrice(b), base: b.price })),
+    gachaPrices: () => visibleGachas().map((b) => ({ id: b.id, price: gachaPrice(b), base: b.price, gemPrice: Math.max(0, Math.round(Number(b.gems) || 0)) })),
     boxPool: () => BOX_ITEM_POOL.map((it) => ({ kind: it.kind, id: it.id, name: it.name, rarity: it.rarity })),
     rarityRefund: () => JSON.parse(JSON.stringify(RARITY)),
     gemShop: () => ['bd', 'fr', 'ti'].map((kind) => ({
