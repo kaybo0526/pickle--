@@ -1,6 +1,6 @@
 /* ==========================================================================
    update.js — 섯다 · 새 버전 알림 + 화면 내 「업데이트」 버튼 + 📋 패치 노트
-   v2.18.0 (2026-12-17)
+   v2.18.1 (2026-12-17)
 
    · 50초마다 + 탭 복귀(visibilitychange · focus · online) 시 version.json 을
      캐시 없이(no-store) 확인한다.
@@ -16,8 +16,8 @@
   /* ---------- 지금 이 화면의 버전 (index.html 의 meta 로 주입) ---------- */
   const metaV = document.querySelector('meta[name="app-version"]');
   const metaB = document.querySelector('meta[name="app-build"]');
-  const APP_VERSION = (metaV && metaV.content ? metaV.content : '2.18.0').trim();
-  const APP_BUILD = (metaB && metaB.content ? metaB.content : '20261217a2').trim();
+  const APP_VERSION = (metaV && metaV.content ? metaV.content : '2.18.1').trim();
+  const APP_BUILD = (metaB && metaB.content ? metaB.content : '20261217a3').trim();
 
   const VERSION_URL = 'version.json';
   const POLL_MS = 50000;          // 50초마다
@@ -27,7 +27,18 @@
   /* ---------- 패치 노트 (최신이 맨 위) ---------- */
   const NOTES = [
     {
-      v: '2.18.0', latest: true,
+      v: '2.18.1', latest: true,
+      items: [
+        '🛠️ 관리자 쩐·보석 지급/차감/직접 설정이 게임 중에도 그대로 먹힙니다 — 원인은 관리자 명령이 「지갑」만 고치고 「지금 앉아 있는 자리(좌석 쩐)」는 그대로 두었던 것. 판이 끝나면 그 좌석 쩐으로 지갑을 덮어써서 다음 판에 조용히 되돌아갔습니다',
+        '🎯 이제 지갑·좌석·방 명단(참가자 화면·방장 화면)을 함께 맞춰, 홈·게임 화면·순위표 어디서 봐도 같은 값입니다. 대기방에서 차감해도 게임을 시작할 때 그 값으로 앉습니다',
+        '🔁 같은 명령이 두 번 적용되던 경우를 막았습니다 — 모바일 복귀·새로고침 때 서버에 남아 있던 예전 명령이 다시 배달되어도 한 번만 적용됩니다',
+        '📉 멀티 렉·끊김 완화 — 접속 표시(presence)에서 최근 10경기를 빼고, 순위 기록(1KB)을 36초마다 통째로 다시 올리던 것을 없앴습니다(접속 여부는 presence 로 판단)',
+        '📉 턴마다 보내는 상태 패킷을 다이어트했습니다 — 기본값 필드를 빼고(참가자 1명 822→359바이트), 90ms 안의 중복 상태는 한 번만, 남은 시간(timer)은 1초에 한 번만 보냅니다',
+        '🚪 방 목록 하트비트 10초→15초 · 방 명단의 불필요한 필드 제거로 로비 트래픽도 줄였습니다'
+      ]
+    },
+    {
+      v: '2.18.0', latest: false,
       items: [
         '🔘 화면 구석 버전·패치 노트 버튼(v2.18.0 📋)을 크게 키웠습니다 — 40px 터치 영역에 글자·아이콘을 키워 휴대폰에서도 누르기 쉽습니다',
         '🃏 희귀·전설 카드 스킨(크롬 실버 메탈 · 프리즘 오로라 · 무지개 천상 스펙트럼 · 암흑 에너지 보이드)을 장착하고 「섯다!」 또는 승리하면 각 스킨 테마 전용 이펙트가 터집니다',

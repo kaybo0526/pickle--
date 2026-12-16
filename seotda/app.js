@@ -556,7 +556,9 @@
       suspLocal: (s.suspLocal && typeof s.suspLocal === 'object' && s.suspLocal.on)
         ? { on: true, reason: String(s.suspLocal.reason || '').slice(0, 80), at: Number(s.suspLocal.at) || 0 }
         : null,
-      sysDone: Array.isArray(s.sysDone) ? s.sysDone.filter((x) => typeof x === 'string').slice(-40) : [],
+      sysDone: Array.isArray(s.sysDone) ? s.sysDone.filter((x) => typeof x === 'string').slice(-120) : [],
+      /* v2.18.1 — 보낸 사람(관리자 세션)별 마지막 적용 시각 — 예전 명령이 다시 배달되면 건너뛴다 */
+      sysAt: (s.sysAt && typeof s.sysAt === 'object') ? s.sysAt : {},
       /* a210 — 무료 뽑기권 · 이벤트 진행도 · 전체 뿌리기 수령 기록 */
       tickets: normTicketMap(s.tickets),
       evProg: normEvProg(s.evProg),
@@ -1017,17 +1019,71 @@
     return { ok: true, left: W.tickets[id] };
   }
 
+  /* ---------------------------------------------------------
+     v2.18.1 — 관리자 재화 명령을 「지금 앉아 있는 자리」까지 반영한다
+     · 게임 좌석(T.players[].chips)과 지갑(W.chips)은 따로 움직이고,
+       판이 끝나면 W.chips = 좌석 쩐 으로 덮어쓴다(정산·방 복귀·방장 state 수신 모두).
+       그래서 지갑만 고치면 홈에서는 잠깐 보였다가 다음 판에 그대로 되돌아갔다(제보된 버그).
+       → 지갑을 고칠 때 좌석·방 명단도 같이 맞춰 어느 쪽이 덮어써도 결과가 같게 한다.
+     --------------------------------------------------------- */
+  function admSeatChipsNow() {
+    /* 보스전은 입장료만 탁에 올리고 나머지는 탁 밖(T.boss.outside)에 둔다 — 좌석은 그만큼 뺀다 */
+    const outside = T && T.boss ? Math.max(0, Math.round(Number(T.boss.outside) || 0)) : 0;
+    return Math.max(0, Math.round(Number(W.chips) || 0) - outside);
+  }
+  function admSyncSeatMoney() {
+    const seat = admSeatChipsNow();
+    let touched = false;
+    const me = T && Array.isArray(T.players) ? T.players.find((p) => p.id === VIEW.myId) : null;
+    if (me) {
+      me.chips = seat;
+      /* 좌석이 0 이 되면 엔진 규칙과 같게 올인으로 둔다(턴이 돌아와 빈 쩐으로 베팅하는 일 방지) */
+      if (seat <= 0) me.allIn = true;
+      else if (me.allIn && !me.folded) me.allIn = false;
+      touched = true;
+    }
+    const rp = ROOM.players.find((p) => p.id === VIEW.myId);
+    if (rp) { rp.chips = seat; touched = true; }
+    if (!touched) return false;
+    if (VIEW.role === 'solo') {
+      try { renderMe(); } catch (e) { /* ignore */ }
+      return true;
+    }
+    if (VIEW.role === 'host') {
+      /* 방장이 정답 — 좌석 상태(state)와 방 명단(room)을 함께 다시 보낸다 */
+      try { if (T) sync(); } catch (e) { /* ignore */ }
+      try { syncRoom(); } catch (e) { /* ignore */ }
+      return true;
+    }
+    if (VIEW.role === 'guest') {
+      /* 참가자는 방장에게 알린다 — 좌석 쩐의 주인은 방장이고, 방장 state 가 내 지갑을 덮어쓴다 */
+      Net.sendRoom({ t: 'chips', from: Net.SID, chips: seat });
+      try { if (screen === 'scGame') renderMe(); else renderWait(); } catch (e) { /* ignore */ }
+      return true;
+    }
+    return true;
+  }
+
   function applySysCmd(cmd) {
     if (!cmd || !cmd.act) return;
     const cid = String(cmd.cid || '');
     if (!Array.isArray(W.sysDone)) W.sysDone = [];
     if (cid && W.sysDone.indexOf(cid) >= 0) return;          /* 같은 명령 두 번 적용 금지 */
-    if (cid) { W.sysDone.push(cid); if (W.sysDone.length > 40) W.sysDone = W.sysDone.slice(-40); }
+    /* 예전 명령이 다시 배달된 경우(모바일 복귀·재접속 때 retained 재수신) — 보낸 사람별 마지막 적용 시각보다
+       오래된 명령은 이미 지난 일이므로 건너뛴다. cid 목록이 넘쳐도 두 번 지급·차감되지 않는다. */
+    const src = String(cmd.src || '');
+    const at = Math.round(Number(cmd.at) || 0);
+    if (!W.sysAt || typeof W.sysAt !== 'object') W.sysAt = {};
+    const lastAt = Math.round(Number(W.sysAt[src]) || 0);
+    if (src && at && lastAt && at < lastAt) return;
+    if (cid) { W.sysDone.push(cid); if (W.sysDone.length > 120) W.sysDone = W.sysDone.slice(-120); }
+    if (src && at) W.sysAt[src] = Math.max(lastAt, at);
     if (cmd.act === 'chips') {
       const amt = Math.round(Number(cmd.amt) || 0);
       if (!amt) return;
       W.chips = Math.max(0, Math.round((W.chips || 0) + amt));
       saveWallet();
+      admSyncSeatMoney();
       renderHome();
       if (T && screen === 'scGame') renderMe();
       toast(amt > 0 ? `관리자 지급 · +${fmt(amt)}쩐` : `관리자 차감 · ${fmt(amt)}쩐`);
@@ -1083,6 +1139,7 @@
       const v = Math.max(0, Math.round(Number(cmd.val) || 0));
       W.chips = v;
       saveWallet();
+      admSyncSeatMoney();
       renderHome();
       if (T && screen === 'scGame') renderMe();
       toast(`관리자가 손 쩐을 ${fmt(v)}쩐으로 맞췄습니다`);
@@ -1790,7 +1847,7 @@
     if (now) {
       const n = suspList().length;
       const r = Object.keys(SYS.renames || {}).length;
-      now.innerHTML = `${n ? `⛔ 정지 <b>${n}</b>명` : '정지 없음'} · ${r ? `닉네임 변경 <b>${r}</b>건` : '닉네임 변경 없음'} · 정지는 서버에 남아 다시 접속해도 유지됩니다`;
+      now.innerHTML = `${n ? `⛔ 정지 <b>${n}</b>명` : '정지 없음'} · ${r ? `닉네임 변경 <b>${r}</b>건` : '닉네임 변경 없음'} · 쩐·보석 변경은 <b>게임 중 좌석·방 명단까지 즉시</b> 반영됩니다`;
     }
   }
 
@@ -6991,8 +7048,11 @@
   function seenOf(r) {
     const ms = Math.max(0, Number(r && r.lastSeen) || 0, Number(r && r.at) || 0);
     const fresh = ms > 0 && Date.now() - ms < onlineTTL();
-    const online = !!(r && r.online) && fresh;
-    return { online, ms, text: fmtSeen(ms, online) };
+    /* v2.18.1 — 순위 기록의 lastSeen 은 기록을 올린 때(판이 끝날 때)일 뿐이다.
+       지금 접속 중인지는 18초마다 오는 presence 로 판단한다(기록을 36초마다 통째로 다시 올리지 않게) */
+    const live = !!(r && r.id) && (presenceCache || []).some((p) => p && String(p.accId || '') === String(r.id));
+    const online = live || (!!(r && r.online) && fresh);
+    return { online, ms: live ? Date.now() : ms, text: fmtSeen(live ? Date.now() : ms, online) };
   }
   function seenStamp(ms) {
     const t = Number(ms) || 0;
@@ -10873,10 +10933,16 @@
       const ms = sec * 1000;
       setTimer('jjogi', null, ms, ms);
       const end = performance.now() + ms;
+      let jjSent = -1;
       JJOGI.iv = setInterval(() => {
         const left = Math.max(0, end - performance.now());
         setTimer('jjogi', null, left, ms);
-        if (VIEW.role === 'host') Net.sendRoom({ t: 'timer', kind: 'jjogi', ms: left, total: ms });
+        /* v2.18.1 — 1초에 한 번만 알린다(받는 쪽이 스스로 보간한다) */
+        const sec9 = Math.ceil(left / 1000);
+        if (VIEW.role === 'host' && sec9 !== jjSent) {
+          jjSent = sec9;
+          Net.sendRoom({ t: 'timer', kind: 'jjogi', ms: Math.round(left), total: ms });
+        }
       }, 250);
       /* 제한 시간 + 여유가 지나면 남은 사람을 더 기다리지 않는다 */
       JJOGI.deadline = setTimeout(() => { if (JJOGI.active) jjogiFinishAll(); }, ms + 3500);
@@ -11148,12 +11214,19 @@
         resolve();
       };
       CHOICE.finish = finish;
+      let choiceSent = -1;
       const iv = setInterval(() => {
         const left = Math.max(0, end - performance.now());
         setTimer('choice', null, left, ms);
         const n = $('#choiceNum');
         if (n) n.textContent = Math.ceil(left / 1000) || 0;
-        if (VIEW.role === 'host') Net.sendRoom({ t: 'timer', kind: 'choice', ms: left, total: ms });
+        /* v2.18.1 — 남은 시간은 받는 쪽이 스스로 흘려보낸다(TIMER.at 보간).
+           네트워크로는 1초에 한 번만 보내 드리프트만 잡는다(예전 250ms = 초당 4패킷) */
+        const sec9 = Math.ceil(left / 1000);
+        if (VIEW.role === 'host' && sec9 !== choiceSent) {
+          choiceSent = sec9;
+          Net.sendRoom({ t: 'timer', kind: 'choice', ms: Math.round(left), total: ms });
+        }
       }, 250);
       const to = setTimeout(finish, ms);
     });
@@ -11625,34 +11698,68 @@
   let stateRev = 0;
   let stateRevRoom = '';
   let stateRevSeen = 0;
-  function publishState() {
+  /* v2.18.1 — 상태 패킷 경량화
+     ① 매 턴 통째로 보내던 스냅샷에서 기본값(0·false·null) 필드를 뺐다(받는 쪽 newPlayer 가 같은 기본값을 깐다)
+     ② 90ms 안에 여러 번 부르면 마지막 한 번만 — 연출이 이어지는 구간에서 같은 상태를 네댓 번 보내지 않는다
+     ③ 기록 로그는 화면에 보이는 만큼(12줄)만 싣는다 */
+  let pubStateTimer = 0;
+  let pubStateAt = 0;
+  const PUB_STATE_GAP = 90;
+  const PUB_LOG_KEEP = 12;
+  function publishState(now) {
     if (VIEW.role !== 'host') return;
+    const wait = now ? 0 : Math.max(0, PUB_STATE_GAP - (Date.now() - pubStateAt));
+    if (pubStateTimer) clearTimeout(pubStateTimer);
+    if (!wait) { flushState(); return; }
+    pubStateTimer = setTimeout(() => { pubStateTimer = 0; flushState(); }, wait);
+  }
+  function flushState() {
+    if (VIEW.role !== 'host' || !T) return;
+    pubStateAt = Date.now();
     const snap = {
       t: 'state', rev: ++stateRev,
       handNo: T.handNo, mode: T.mode, phase: T.phase, base: T.base, round: T.round,
       highestBet: T.highestBet, raises: T.raises, turnId: T.turnId,
-      revealAll: T.revealAll, result: T.result, log: T.log.slice(-30),
-      carry: !!T.carry, carryNo: T.carryNo, concealWin: !!T.concealWin,
-      dealer: T.dealer, winnerId: T.lastWinnerId || '',
-      mega: T.mega ? Object.assign({}, T.mega) : null,
-      hits: (T.hits && T.hits.handNo === T.handNo) ? { handNo: T.hits.handNo, list: T.hits.list } : null,
-      players: T.players.map((p) => ({
-        id: p.id, nick: p.nick, chips: p.chips, committed: p.committed, roundCommitted: p.roundCommitted,
-        folded: p.folded, allIn: p.allIn, acted: p.acted, sel: p.sel, winner: p.winner,
-        showHand: p.showHand, isBot: false, sitOut: !!p.sitOut, profit: profitOf(p),
-        isAdmin: !!p.isAdmin, streak: Math.max(0, Math.round(Number(p.streak) || 0)),
-        cardSkin: cardSkinOfPlayer(p),
-        hw: p.hw | 0, hd: p.hd | 0,
-        revealed: p.revealed, open: p.open,
-        finalMode: !!p.finalMode, revN: p.revN || 0,
-        /* 관전자·참가자 모두 깨어난 카드만 — 쇼다운 카드도 뒤집힌 만큼만 보낸다 */
-        final: (p.finalMode && p.final && !T.concealWin)
-          ? [(p.revN >= 1 ? p.final[0] : null), (p.revN >= 2 ? p.final[1] : null)]
-          : null,
-        cards: stateCardsOf(p),
-      })),
+      revealAll: T.revealAll || undefined, result: T.result || undefined,
+      log: T.log.slice(-PUB_LOG_KEEP),
+      carry: !!T.carry || undefined, carryNo: T.carryNo || undefined, concealWin: !!T.concealWin || undefined,
+      dealer: T.dealer, winnerId: T.lastWinnerId || undefined,
+      mega: T.mega ? Object.assign({}, T.mega) : undefined,
+      hits: (T.hits && T.hits.handNo === T.handNo) ? { handNo: T.hits.handNo, list: T.hits.list } : undefined,
+      players: T.players.map((p) => statePlayerOf(p)),
     };
     Net.sendRoom(snap);
+  }
+  /** 상태 스냅샷에 실을 자리 하나 — 기본값은 빼고 바뀐 값만 */
+  function statePlayerOf(p) {
+    const o = {
+      id: p.id, nick: p.nick, chips: p.chips, committed: p.committed, roundCommitted: p.roundCommitted,
+      cards: stateCardsOf(p),
+    };
+    if (p.folded) o.folded = true;
+    if (p.allIn) o.allIn = true;
+    if (p.acted) o.acted = true;
+    if (p.sel != null) o.sel = p.sel;
+    if (p.winner) o.winner = true;
+    if (p.showHand) o.showHand = p.showHand;
+    if (p.sitOut) o.sitOut = true;
+    o.profit = profitOf(p);
+    if (p.isAdmin) o.isAdmin = true;
+    const st = Math.max(0, Math.round(Number(p.streak) || 0));
+    if (st) o.streak = st;
+    const skin = cardSkinOfPlayer(p);
+    if (skin && skin !== 'cs0') o.cardSkin = skin;      /* 기본 스킨(cs0)은 빼고 보낸다 */
+    if (p.hw) o.hw = p.hw | 0;
+    if (p.hd) o.hd = p.hd | 0;
+    if (p.revealed) o.revealed = true;
+    if (p.open != null) o.open = p.open;
+    if (p.finalMode) o.finalMode = true;
+    if (p.revN) o.revN = p.revN || 0;
+    /* 관전자·참가자 모두 깨어난 카드만 — 쇼다운 카드도 뒤집힌 만큼만 보낸다 */
+    if (p.finalMode && p.final && !T.concealWin) {
+      o.final = [(p.revN >= 1 ? p.final[0] : null), (p.revN >= 2 ? p.final[1] : null)];
+    }
+    return o;
   }
 
   function sync() {
@@ -11856,10 +11963,16 @@
       };
       const end = performance.now() + ms;
       setTimer('turn', p.id, ms, ms);
+      let turnSent = -1;
       const iv = setInterval(() => {
         const left = Math.max(0, end - performance.now());
         setTimer('turn', p.id, left, ms);
-        if (VIEW.role === 'host') Net.sendRoom({ t: 'timer', kind: 'turn', id: p.id, ms: left, total: ms });
+        /* v2.18.1 — 400ms 마다 쏘던 남은 시간을 1초 단위로 (받는 쪽이 스스로 보간) */
+        const sec9 = Math.ceil(left / 1000);
+        if (VIEW.role === 'host' && sec9 !== turnSent) {
+          turnSent = sec9;
+          Net.sendRoom({ t: 'timer', kind: 'turn', id: p.id, ms: Math.round(left), total: ms });
+        }
       }, 400);
       const to = setTimeout(() => finish(autoKey), ms);
       ACT = { pid: p.id, finish, auto: autoKey };
@@ -12633,10 +12746,12 @@
     // solo / host: 카운트다운 후 자동 다음 판
     G.nextLeft = 12;
     setTimer('next', null, 12000, 12000);
+    let nextSent = -1;
     const end = performance.now() + 12000;
     const iv = setInterval(() => {
       setTimer('next', null, Math.max(0, end - performance.now()), 12000);
-      if (VIEW.role === 'host') Net.sendRoom({ t: 'timer', kind: 'next', ms: Math.max(0, end - performance.now()), total: 12000 });
+      const sec9 = Math.ceil(Math.max(0, end - performance.now()) / 1000);
+      if (sec9 !== nextSent) { nextSent = sec9; Net.sendRoom({ t: 'timer', kind: 'next', ms: Math.round(Math.max(0, end - performance.now())), total: 12000 }); }
     }, 400);
     clearInterval(G.nextTimer);
     G.nextTimer = setTimeout(() => {
@@ -12952,7 +13067,7 @@
      --------------------------------------------------------- */
   const SPEC_MAX = 10;          /* 방 하나에 들어올 수 있는 관전자 수 */
   const ROOM_TTL_MS = 75000;    /* 방장 하트비트가 이보다 오래되면 죽은 방 */
-  const ROOM_HB_MS = 10000;     /* 방장 하트비트 주기 */
+  const ROOM_HB_MS = 15000;     /* 방장 하트비트 주기 (v2.18.1 — 10초→15초: 방 목록 retained 를 덜 뿌린다) */
   const HOST_GONE_MS = 30000;   /* 방장 연결이 끊긴 걸 확인한 뒤 기다리는 유예(끊겨도 자리·칩·패가 살아있다) */
   const HOST_DEAD_MS = 90000;   /* 이만큼 지나도 방장이 안 돌아오면 남은 참가자에게 방장을 넘긴다 */
 
@@ -12983,8 +13098,9 @@
       host: ROOM.host, hostId: ROOM.hostId, pwHash: ROOM.pwHash,
       admin: adminActive(),
       queue: ROOM.queue.length,
-      /* 방장이 사라졌을 때 남은 참가자가 방을 이어받을 수 있게 명단·쩐을 함께 남긴다 */
-      roster: ROOM.players.map((p) => ({ id: p.id, nick: p.nick, chips: p.chips, isAdmin: !!p.isAdmin, cardSkin: normCardSkin(p.cardSkin) })),
+      /* 방장이 사라졌을 때 남은 참가자가 방을 이어받을 수 있게 명단·쩐을 함께 남긴다
+         (v2.18.1 — 카드 스킨·관리자 표시는 승계에 필요 없어 뺐다: 10초마다 모든 접속자에게 가는 패킷) */
+      roster: ROOM.players.map((p) => ({ id: p.id, nick: p.nick, chips: p.chips })),
       at: ROOM.at || (ROOM.at = Date.now()), hb: Date.now(),
     };
   }
@@ -14497,6 +14613,24 @@
 
     if (msg.t === 'state') { if (!amIHost) applyState(msg); return; }
     if (msg.t === 'room') { if (!amIHost) applyRoomPayload(msg.room); return; }
+    /* v2.18.1 — 관리자 재화 명령을 받은 참가자가 자기 좌석 쩐을 방장에게 알린다.
+       방장만 반영한다(좌석 쩐의 주인은 방장). 방장이 state·room 을 다시 뿌리면 전원이 같은 값을 본다. */
+    if (msg.t === 'chips') {
+      const pid = String(msg.from || '');
+      const v = Math.max(0, Math.round(Number(msg.chips) || 0));
+      if (!pid || !amIHost) return;
+      const rp = ROOM.players.find((p) => p.id === pid);
+      if (rp) rp.chips = v;
+      const tp = T && Array.isArray(T.players) ? T.players.find((p) => p.id === pid) : null;
+      if (tp) {
+        tp.chips = v;
+        if (tp.chips <= 0) tp.allIn = true;
+        else if (tp.allIn && !tp.folded) tp.allIn = false;
+      }
+      try { if (T && ROOM.status === 'playing') sync(); else syncRoom(); } catch (e) { /* ignore */ }
+      if (screen === 'scWait') { try { renderWait(); } catch (e) { /* ignore */ } }
+      return;
+    }
     if (msg.t === 'timer') {
       if (!amIHost) {
         setTimer(msg.kind, msg.id, msg.ms, msg.total || 10000);
@@ -14677,7 +14811,7 @@
     if (msg.t === 'hello' || msg.t === 'helloSpec') {
       Net.sendRoom({ t: 'room', room: roomPayload() });
       if (T && ROOM.status === 'playing') {
-        publishState();
+        publishState(true);
         const tp = T.players.find((p) => p.id === msg.from);
         if (tp) Net.sendDirect(msg.from, { t: 'hand', handNo: T.handNo, cards: tp.cards, sel: tp.sel, open: tp.open });
       }
@@ -16026,6 +16160,8 @@
       },
       onBoard: () => {
         if (screen === 'scHome') renderRankBoard();
+        /* 콘솔을 열어 둔 채 지급·차감하면 그 줄의 보유 쩐도 바로 맞춘다 */
+        if (adminActive() && $('#admUsers')) { try { renderAdmUsers(); } catch (e) { /* ignore */ } }
         if (T && screen === 'scGame') renderSeats();
         if ($('#modalFriends') && !$('#modalFriends').hidden) renderFriends();
       },

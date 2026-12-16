@@ -129,6 +129,13 @@
     } catch (e) { return null; }
   }
 
+  /* 화면에 실제로 보이는 값만 비교하는 지문 — 하트비트(ts)만 바뀐 presence 는 다시 그리지 않는다.
+     접속자 20명이 18초마다 하트비트를 쏘면 1분에 60번 넘게 좌석·순위표를 다시 그려 UI 가 버벅였다. */
+  let presenceSig = '';
+  function presenceStamp(list) {
+    return list.length + '|' + list.map((p) => `${p.sid}:${p.accId}:${p.nick}:${p.admin ? 1 : 0}:${p.streak}:${p.tag}`).join(',');
+  }
+
   function knowPresence(msg) {
     if (!msg || !msg.sid) return;
     const prev = presence.get(msg.sid);
@@ -148,7 +155,11 @@
       tag: String(msg.tag != null ? msg.tag : ((prev && prev.tag) || '')).slice(0, 8),
     };
     presence.set(msg.sid, next);
-    if (cb.onPresence) { try { cb.onPresence(listPresence()); } catch (e) { /* ignore */ } }
+    const list = listPresence();
+    const sig = presenceStamp(list);
+    if (sig === presenceSig) return;          /* 보이는 값이 그대로 — 다시 그리지 않는다 */
+    presenceSig = sig;
+    if (cb.onPresence) { try { cb.onPresence(list); } catch (e) { /* ignore */ } }
   }
 
   function listPresence() {
@@ -239,12 +250,10 @@
 
   function startHeartbeat() {
     if (hbTimer) { clearInterval(hbTimer); hbTimer = null; }
-    let tick = 0;
     hbTimer = setInterval(() => {
       publishPresence(true);
-      /* presence 는 18초마다, 순위 기록의 lastSeen 은 약 36초마다 갱신(오래된 기록이 온라인으로 보이지 않게) */
-      tick++;
-      if (tick % 2 === 0) refreshLbSeen();
+      /* v2.18.1 — presence 만 18초마다. 순위 기록(retained 1KB)은 36초마다 통째로 다시 올리지 않는다.
+         접속 중 표시는 presence(ts) 로 판단하므로 기록을 되풀이해 올릴 이유가 없다(트래픽 1/3 절감). */
     }, 18000);
     if (watchTimer) { clearInterval(watchTimer); watchTimer = null; }
     watchTimer = setInterval(() => {
@@ -427,8 +436,9 @@
   function publishPresence(online) {
     if (!nick) return;
     const now = Date.now();
-    const body = { sid: SID, nick, ts: now, lastSeen: now, online: !!online, admin: !!adminFlag, streak: streakN, accId: accId || '' };
-    if (recentN.length) body.recent = recentN;
+    /* v2.18.1 — presence 는 「지금 접속 중」을 알리는 작은 신호만 싣는다.
+       최근 10경기(recent)는 순위 기록(lb)에 이미 있으므로 18초마다 통째로 다시 보내지 않는다. */
+    const body = { sid: SID, nick, ts: now, online: !!online, admin: !!adminFlag, streak: streakN, accId: accId || '' };
     if (tagN) body.tag = tagN;
     /* 내 presence 는 브로커가 나에게 되돌려 주지 않는다 — 로컬에도 적어 둔다 */
     knowPresence(Object.assign({}, body));
@@ -576,17 +586,16 @@
       if (v === streakN) return v;
       streakN = v;
       if (client && client.connected) publishPresence(true);
-      else knowPresence({ sid: SID, nick, ts: Date.now(), online: true, admin: adminFlag, streak: v, recent: recentN });
+      else knowPresence({ sid: SID, nick, ts: Date.now(), online: true, admin: adminFlag, streak: v });
       return v;
     },
-    /** a211 — 최근 10경기(공개 정보)를 presence 에 싣는다 — 방·친구창에서 프로필을 열 때 함께 보인다 */
+    /** a211 — 최근 10경기(공개 정보). v2.18.1 — 순위 기록(lb)에 실리므로 presence 발행은 하지 않는다
+       (판이 끝날 때마다 접속자 전원에게 수백 바이트를 다시 뿌리던 원인) */
     setRecent(list) {
       const arr = Array.isArray(list) ? list.slice(0, 10) : [];
       const sig = JSON.stringify(arr);
       if (sig === JSON.stringify(recentN)) return recentN;
       recentN = arr;
-      if (client && client.connected) publishPresence(true);
-      else knowPresence({ sid: SID, nick, ts: Date.now(), online: true, admin: adminFlag, streak: streakN, recent: recentN });
       return recentN;
     },
     /** v2.13.0 — 플레이 성향 「무슨형」을 presence 에 싣는다 — 좌석·접속자·순위 태그가 이 값을 읽는다 */
@@ -595,7 +604,7 @@
       if (s === tagN) return s;
       tagN = s;
       if (client && client.connected) publishPresence(true);
-      else knowPresence({ sid: SID, nick, ts: Date.now(), online: true, admin: adminFlag, streak: streakN, recent: recentN, tag: tagN });
+      else knowPresence({ sid: SID, nick, ts: Date.now(), online: true, admin: adminFlag, streak: streakN, tag: tagN });
       return s;
     },
     get tag() { return tagN; },
