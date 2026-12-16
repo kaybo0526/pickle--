@@ -2829,6 +2829,25 @@ body[data-screen="scWait"] .chatdock{display:flex}
 .uhero-txt i{font-style:normal;font-size:11px;font-weight:800;color:#ffe6ab}
 .uhero-txt span{font-size:10.5px;font-weight:700;color:var(--dim)}
 .uhero-btns{margin-left:auto;display:flex;flex-direction:column;gap:6px}
+/* v2.18.0 — 프로필에 장착 중인 카드 스킨 표시 */
+.psk{display:flex;align-items:center;gap:10px;margin:10px 0 0;padding:9px 12px;border-radius:14px;
+  background:linear-gradient(120deg,rgba(255,255,255,.06),rgba(255,255,255,.025));
+  border:1px solid rgba(255,255,255,.11);min-width:0}
+.psk .cs-prev{flex:0 0 auto;padding:3px;gap:3px}
+.psk .cs-prev .card{--cw:29px}
+.psk-tx{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1 1 auto}
+.psk-lab{font-size:9.5px;font-weight:800;letter-spacing:.04em;color:#9dbcb0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.psk-nm{font-size:14px;font-weight:900;color:#f4f1e6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.psk-meta{display:flex;align-items:center;gap:5px;flex-wrap:wrap}
+.psk-meta .cs-grade{font-size:7.5px}
+.psk-def{font-size:8px;font-weight:700;color:#8aa79b}
+.psk-win{font-size:8.5px;font-weight:800;color:#ffe6ab;letter-spacing:-.01em}
+.psk-stats{margin:10px 0 0}
+@media (max-width:430px){
+  .psk{padding:8px 10px;gap:8px}
+  .psk .cs-prev .card{--cw:26px}
+  .psk-nm{font-size:13px}
+}
 .ugrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:6px;margin-top:10px}
 .ucell{padding:8px 10px;border-radius:11px;background:rgba(255,255,255,.045);border:1px solid rgba(255,255,255,.08);display:flex;flex-direction:column;gap:1px;min-width:0}
 .ucell span{font-size:9.5px;font-weight:800;color:#9dbcb0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -3645,18 +3664,25 @@ body[data-screen='scHome'].has-invite .toast{bottom:258px}
   line-height:1.18;min-height:2.36em;
 }
 
-/* ---------- 버전 표기 (화면 구석) ---------- */
+/* ---------- 버전 표기 (화면 구석) — v2.18.0 손가락으로 누르기 편하게 확대 ---------- */
 .verchip{
-  position:fixed;right:8px;bottom:6px;z-index:60;
-  font-size:9.5px;font-weight:800;letter-spacing:.06em;color:rgba(240,238,232,.42);
-  padding:2px 6px;border-radius:999px;background:rgba(10,12,10,.42);
-  border:1px solid rgba(255,255,255,.06);pointer-events:none;user-select:none;
+  position:fixed;right:10px;bottom:max(10px, env(safe-area-inset-bottom));z-index:60;
+  display:inline-flex;align-items:center;justify-content:center;gap:5px;
+  min-height:40px;padding:8px 15px;border-radius:999px;
+  font-size:13px;font-weight:800;letter-spacing:.04em;color:rgba(240,238,232,.78);
+  background:rgba(10,12,10,.66);
+  border:1px solid rgba(255,255,255,.16);pointer-events:none;user-select:none;
   font-variant-numeric:tabular-nums;backdrop-filter:blur(4px);
+  -webkit-tap-highlight-color:transparent;touch-action:manipulation;
 }
 body[data-screen="scGame"] .verchip{display:none}
 @media (max-width:430px){
-  .verchip{font-size:9px;padding:1px 5px;right:6px;bottom:4px}
+  .verchip{min-height:40px;padding:8px 13px;right:8px;bottom:max(8px, env(safe-area-inset-bottom));font-size:13px}
 }
+/* 버전칩과 하단 버튼이 겹치지 않게 스크롤 바닥에 자리를 비워 둔다 */
+.sc-home{padding-bottom:calc(62px + env(safe-area-inset-bottom,0px))}
+.sc-nick{padding-bottom:calc(74px + env(safe-area-inset-bottom,0px))}
+.sc-lobby,.sc-wait{padding-bottom:calc(62px + env(safe-area-inset-bottom,0px))}
 
 /* hidden 속성이 붙은 배지는 확실히 숨긴다 — .ad-badge 의 display 가 [hidden] 을 덮던 문제 */
 .ad-badge[hidden]{display:none!important}
@@ -5228,6 +5254,10 @@ body[data-screen="scGame"] .emotefab{display:inline-flex}
 .cs-grid .cs-item .cs-prev .card,.cs-grid .cos-cell .cs-prev .card{--cw:38px}
 .cs-grade{font-size:7px;font-weight:900;letter-spacing:.02em;padding:1px 6px;border-radius:999px;
   background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.14);color:#cfe0d5;white-space:nowrap}
+/* v2.18.0 — 희귀 이상 카드 스킨 설명란: 승리 이펙트 포함 문구 */
+.cs-win{font-size:6.5px;font-weight:800;line-height:1.25;letter-spacing:-.02em;color:#ffe6ab;text-align:center;word-break:keep-all}
+.cs-item.cs-rar-rare .cs-win{color:#d9c4ff}
+.cs-item.cs-rar-legend .cs-win{color:#ffe08a;text-shadow:0 0 8px rgba(255,190,90,.35)}
 .cs-grade.g-basic{color:#a9c2b6}
 .cs-grade.g-common{color:#e8f1ea;border-color:rgba(210,225,235,.32)}
 .cs-grade.g-advanced{color:#8ff0b6;border-color:rgba(110,235,170,.45);background:rgba(80,220,150,.12)}
@@ -5646,4 +5676,87 @@ body[data-screen="scGame"] .emotefab{display:inline-flex}
   .cs-fx,.cs-bk,.cskin-cs9 .face.back,.cskin-cs10 .face.back,.cskin-cs10 .jg-back,
   .mini-face.cskin-cs10,.mini-face.cskin-cs11,
   .cskin-cs11 .cf-num,.cskin-cs11 .face.front,.cskin-cs11 .face.back::before,.cskin-cs11 .jg-back::before{animation:none!important}
+}
+
+/* =========================================================
+   v2.18.0 — 희귀·전설 카드 스킨 전용 승리·섯다 이펙트
+   cs8 크롬 실버 메탈 · cs9 프리즘 오로라 · cs10 무지개 천상 스펙트럼 · cs11 암흑 에너지 보이드
+   ─ .skinfx 안의 조각(i)들이 --sx/--sy(내 자리 중심)에서 퍼져 나간다
+   ========================================================= */
+.skinfx{position:absolute;inset:0;z-index:8;pointer-events:none;overflow:hidden;isolation:isolate}
+.skinfx i{position:absolute;left:var(--sx,50%);top:var(--sy,50%);display:block;pointer-events:none;font-style:normal}
+.skinfx .sk-flash{left:0;top:0;inset:0;width:auto;height:auto;mix-blend-mode:screen;animation:skflash 1.2s ease-out forwards}
+.skinfx .sk-core{width:96px;height:96px;margin:-48px 0 0 -48px;border-radius:50%;filter:blur(10px);animation:skcore 1.15s ease-out forwards}
+.skinfx .sk-ring{width:70px;height:70px;margin:-35px 0 0 -35px;border-radius:50%;border:3px solid #fff;animation:skring 1.15s cubic-bezier(.16,.72,.3,1) forwards}
+.skinfx .sk-ring.b{animation-delay:.14s}
+.skinfx .sk-rays{width:340px;height:340px;margin:-170px 0 0 -170px;border-radius:50%;
+  -webkit-mask-image:radial-gradient(closest-side,transparent 16%,#000 32% 62%,transparent 78%);
+  mask-image:radial-gradient(closest-side,transparent 16%,#000 32% 62%,transparent 78%);
+  mix-blend-mode:screen;animation:skrays 1.25s cubic-bezier(.15,.7,.3,1) forwards}
+.skinfx .sk-wave{width:300px;height:120px;margin:-60px 0 0 -150px;border-radius:50%;filter:blur(10px);
+  mix-blend-mode:screen;animation:skwave 1.15s ease-out forwards}
+.skinfx .sk-wave.b{animation-delay:.12s}
+.skinfx .sk-p{width:8px;height:8px;margin:-4px 0 0 -4px;border-radius:50%;background:var(--sp,#fff);
+  box-shadow:0 0 10px var(--sp,#fff),0 0 20px var(--sp,#fff);transform-origin:center;opacity:0;
+  animation:skp 1.05s ease-out forwards;animation-delay:var(--dl,0ms)}
+.skinfx .sk-p.star{width:12px;height:3px;margin:-1.5px 0 0 -6px;border-radius:2px}
+@keyframes skflash{0%{opacity:0}16%{opacity:1}100%{opacity:0}}
+@keyframes skcore{0%{transform:scale(.2);opacity:.9}60%{opacity:.55}100%{transform:scale(2.6);opacity:0}}
+@keyframes skring{0%{transform:scale(.12);opacity:1}100%{transform:scale(6.4);opacity:0}}
+@keyframes skrays{0%{transform:scale(.2) rotate(0deg);opacity:0}18%{opacity:1}100%{transform:scale(1.85) rotate(55deg);opacity:0}}
+@keyframes skwave{0%{transform:scale(.2) translateY(0);opacity:.95}100%{transform:scale(2.8) translateY(-10px);opacity:0}}
+@keyframes skp{0%{opacity:0;transform:rotate(var(--ang,0deg)) translateX(0) scale(.35)}12%{opacity:1}70%{opacity:.9}100%{opacity:0;transform:rotate(var(--ang,0deg)) translateX(var(--dist,80px)) scale(1)}}
+
+/* cs8 — 크롬 실버 메탈: 은빛 금속 플래시 · 메탈 스파크 */
+.skinfx.sk-chrome{--sp:#e8f4ff}
+.sk-chrome .sk-flash{background:radial-gradient(circle at var(--sx) var(--sy),rgba(245,251,255,.85),rgba(180,210,240,.38) 26%,rgba(110,150,190,.14) 48%,transparent 70%)}
+.sk-chrome .sk-core{background:radial-gradient(circle,rgba(255,255,255,.95),rgba(160,200,240,.55) 45%,transparent 72%)}
+.sk-chrome .sk-ring{border-color:rgba(238,248,255,.95);box-shadow:0 0 20px rgba(220,240,255,.85),0 0 44px rgba(150,195,240,.55),inset 0 0 16px rgba(255,255,255,.6)}
+.sk-chrome .sk-rays{background:conic-gradient(from 0deg,transparent 0 4%,rgba(255,255,255,.9) 5% 6%,transparent 7% 13%,rgba(150,195,235,.75) 14% 15%,transparent 16% 24%,rgba(235,247,255,.85) 25% 26%,transparent 27% 38%,rgba(130,180,225,.7) 39% 40%,transparent 41% 50%,rgba(255,255,255,.9) 51% 52%,transparent 53% 64%,rgba(170,210,245,.7) 65% 66%,transparent 67% 78%,rgba(240,250,255,.85) 79% 80%,transparent 81% 100%)}
+.sk-chrome .sk-wave{background:linear-gradient(100deg,transparent,rgba(255,255,255,.9),rgba(150,195,235,.55),transparent)}
+.sk-chrome .sk-p{background:#f2f9ff;box-shadow:0 0 10px #dff0ff,0 0 22px #8fc0ee}
+.sk-chrome .sk-p:nth-child(3n){background:#a9c7e4}
+
+/* cs9 — 프리즘 오로라: 오로라 빛 파동 */
+.skinfx.sk-aurora{--sp:#b6ffe9}
+.sk-aurora .sk-flash{background:radial-gradient(circle at var(--sx) var(--sy),rgba(130,255,225,.38),rgba(170,130,255,.24) 34%,rgba(255,140,230,.16) 52%,transparent 72%)}
+.sk-aurora .sk-core{background:radial-gradient(circle,rgba(200,255,240,.8),rgba(150,120,255,.45) 45%,transparent 72%)}
+.sk-aurora .sk-ring{border-color:rgba(160,255,232,.9);box-shadow:0 0 24px rgba(110,255,220,.7),0 0 50px rgba(255,140,230,.4),inset 0 0 18px rgba(130,255,230,.4)}
+.sk-aurora .sk-ring.b{border-color:rgba(255,160,235,.85);box-shadow:0 0 24px rgba(255,140,230,.65),0 0 48px rgba(140,170,255,.4)}
+.sk-aurora .sk-rays{background:conic-gradient(from 0deg,transparent 0 8%,rgba(110,255,220,.55) 14%,transparent 22%,rgba(255,150,230,.5) 32%,transparent 42%,rgba(130,170,255,.55) 52%,transparent 62%,rgba(255,235,150,.42) 72%,transparent 82%,rgba(110,255,220,.45) 92%,transparent 100%);filter:blur(4px)}
+.sk-aurora .sk-wave.a{background:linear-gradient(90deg,transparent,rgba(110,255,225,.7),rgba(130,170,255,.5),transparent)}
+.sk-aurora .sk-wave.b{background:linear-gradient(90deg,transparent,rgba(255,150,230,.6),rgba(180,120,255,.5),transparent)}
+.sk-aurora .sk-p{background:#c8fff0;box-shadow:0 0 10px #8fffe0,0 0 22px #d58bff}
+.sk-aurora .sk-p:nth-child(3n){background:#ffc2f0;box-shadow:0 0 10px #ff9ee6,0 0 22px #8fb8ff}
+
+/* cs10 — 무지개 천상 스펙트럼: 무지개 천상 버스트 */
+.skinfx.sk-rainbow{--sp:#fff3b0}
+.sk-rainbow .sk-flash{background:radial-gradient(circle at var(--sx) var(--sy),rgba(255,255,255,.7),rgba(255,210,120,.35) 18%,rgba(255,120,220,.3) 35%,rgba(110,200,255,.26) 52%,rgba(130,255,190,.18) 66%,transparent 78%)}
+.sk-rainbow .sk-core{background:conic-gradient(#ff2d6f,#ff9d2d,#ffe42d,#44ff8a,#2dd9ff,#5b6bff,#d44dff,#ff2d6f);filter:blur(12px);opacity:.85}
+.sk-rainbow .sk-ring{border-color:#fff;box-shadow:0 0 18px #ff5ea8,0 0 34px #ffe44d,0 0 50px #4dd9ff,inset 0 0 16px #fff}
+.sk-rainbow .sk-ring.b{border-color:#fff8cc;box-shadow:0 0 18px #44ff8a,0 0 34px #5b6bff,0 0 50px #d44dff}
+.sk-rainbow .sk-rays{background:conic-gradient(from 0deg,#ff2d6f,#ff9d2d,#ffe42d,#44ff8a,#2dd9ff,#5b6bff,#d44dff,#ff2d6f)}
+.sk-rainbow .sk-wave.a{background:linear-gradient(90deg,transparent,#ff5ea8,#ffe44d,#44ff8a,transparent);opacity:.75}
+.sk-rainbow .sk-wave.b{background:linear-gradient(90deg,transparent,#2dd9ff,#5b6bff,#d44dff,transparent);opacity:.75}
+.sk-rainbow .sk-p{background:#fff;box-shadow:0 0 10px #fff,0 0 20px #ff9ee6}
+.sk-rainbow .sk-p:nth-child(4n+1){background:#ffe44d;box-shadow:0 0 10px #ffe44d,0 0 22px #ff9d2d}
+.sk-rainbow .sk-p:nth-child(4n+2){background:#5ff2ff;box-shadow:0 0 10px #5ff2ff,0 0 22px #2d7dff}
+.sk-rainbow .sk-p:nth-child(4n+3){background:#ff7ad9;box-shadow:0 0 10px #ff7ad9,0 0 22px #c14dff}
+.sk-rainbow .sk-p:nth-child(4n+4){background:#7dff9e;box-shadow:0 0 10px #7dff9e,0 0 22px #2dd9ff}
+
+/* cs11 — 암흑 에너지 보이드: 어둠의 충격파 · 보이드 오라 */
+.skinfx.sk-void{--sp:#c98bff}
+.sk-void .sk-flash{background:radial-gradient(circle at var(--sx) var(--sy),rgba(8,2,16,.92) 0%,rgba(96,20,190,.55) 20%,rgba(255,50,200,.3) 42%,rgba(60,0,120,.16) 58%,transparent 74%)}
+.sk-void .sk-core{background:radial-gradient(circle,#05010c 0%,#3a0a6e 38%,rgba(170,60,255,.55) 62%,transparent 76%);filter:blur(6px);animation:skcorevoid 1.15s ease-out forwards}
+.sk-void .sk-ring{border-color:rgba(200,90,255,.95);box-shadow:0 0 24px rgba(170,60,255,.85),0 0 52px rgba(255,50,200,.5),inset 0 0 22px rgba(10,2,24,.9)}
+.sk-void .sk-ring.b{border-color:rgba(255,70,210,.9);box-shadow:0 0 24px rgba(255,60,200,.7),0 0 50px rgba(130,50,255,.5)}
+.sk-void .sk-rays{background:conic-gradient(from 0deg,transparent 0 6%,rgba(150,60,255,.65) 12%,transparent 22%,rgba(255,60,200,.5) 34%,transparent 46%,rgba(90,40,230,.55) 58%,transparent 70%,rgba(190,90,255,.5) 82%,transparent 94%);filter:blur(3px)}
+.sk-void .sk-wave.a{background:linear-gradient(90deg,transparent,rgba(120,40,220,.65),rgba(30,0,70,.5),rgba(255,60,200,.5),transparent)}
+.sk-void .sk-wave.b{background:radial-gradient(ellipse,rgba(160,70,255,.6),transparent 70%)}
+.sk-void .sk-p{background:#d49bff;box-shadow:0 0 10px #b45cff,0 0 22px #ff3dcc}
+.sk-void .sk-p:nth-child(3n){background:#ff6cd6;box-shadow:0 0 10px #ff3dcc,0 0 22px #7a2dff}
+@keyframes skcorevoid{0%{transform:scale(1.4);opacity:0}18%{opacity:1}55%{transform:scale(.75);opacity:.95}100%{transform:scale(2.4);opacity:0}}
+@media (prefers-reduced-motion:reduce){
+  .skinfx i{animation:none!important;opacity:.6}
+  .skinfx .sk-p{display:none}
 }

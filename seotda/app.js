@@ -5646,6 +5646,8 @@
         <div class="st-hero-sub">총 <b>${fmt(st.played)}</b>판${since ? ` · ${since}부터` : ''}</div>
       </div>
 
+      ${cardSkinLabelHTML(myCardSkin(), { cls: 'psk-stats' })}
+
       ${adminActive() ? '<p class="ad-note"><b>관리자 계정</b><span>오늘 순위·전체 순위 경쟁에서 제외됩니다. 전적·업적은 그대로 쌓입니다.</span></p>' : ''}
 
       ${st.played ? '' : '<div class="st-empty">아직 기록이 없습니다 — 한 판만 치르면 여기에 차곡차곡 쌓입니다.</div>'}
@@ -5877,8 +5879,9 @@
     { id: 'fp4', name: '황금 용의 비늘', price: 10000000 },
     { id: 'fp5', name: '코스믹 아우라', price: 25000000 },
     /* a45 — 💎 보석으로 사는 테두리(꾸미기 전용 재화) */
-    { id: 'fg1', name: '로즈 쿼츠', gem: 60 },
-    { id: 'fg2', name: '사파이어 크리스탈', gem: 130 },
+    /* v2.18.0 — 💎 가치 대폭 상향 (3~5배) */
+    { id: 'fg1', name: '로즈 쿼츠', gem: 240 },
+    { id: 'fg2', name: '사파이어 크리스탈', gem: 520 },
     /* a45 — 🎁 상자 뽑기 한정 테두리(상자에서만 나온다) */
     { id: 'bf1', name: '수정 테두리', gacha: true, rarity: 'common' },
     { id: 'bf2', name: '구리 날개', gacha: true, rarity: 'common' },
@@ -5926,8 +5929,8 @@
     { id: 'tp4', name: '천하제일 패왕', price: 10000000 },
     { id: 'tp5', name: '불멸의 신화', price: 30000000 },
     /* a45 — 💎 보석으로 사는 칭호 */
-    { id: 'tg1', name: '보석 수집가', gem: 40 },
-    { id: 'tg2', name: '상자의 지배자', gem: 90 },
+    { id: 'tg1', name: '보석 수집가', gem: 160 },
+    { id: 'tg2', name: '상자의 지배자', gem: 360 },
     /* a45 — 🎁 상자 뽑기 한정 칭호 */
     { id: 'bt1', name: '행운아', gacha: true, rarity: 'common' },
     { id: 'bt2', name: '상자지기', gacha: true, rarity: 'common' },
@@ -5949,8 +5952,8 @@
     { id: 'bp5', name: '우주 성운', price: 10000000, note: '별과 성운이 흐르는 우주' },
     { id: 'bp6', name: '황제의 금빛 전각', price: 30000000, note: '금빛 전각과 흑금 문양' },
     /* a45 — 💎 보석으로 사는 배경 */
-    { id: 'bg1', name: '여명의 수정', gem: 80, note: '보랏빛 수정이 빛나는 새벽' },
-    { id: 'bg2', name: '취광의 보석 정원', gem: 180, note: '보석이 꽃으로 피어난 정원' },
+    { id: 'bg1', name: '여명의 수정', gem: 320, note: '보랏빛 수정이 빛나는 새벽' },
+    { id: 'bg2', name: '취광의 보석 정원', gem: 720, note: '보석이 꽃으로 피어난 정원' },
     /* a45 — 🎁 상자 뽑기 한정 배경 */
     { id: 'bb1', name: '별빛 펠트', gacha: true, rarity: 'common', note: '별가루가 내리는 초록 펠트' },
     { id: 'bb2', name: '에메랄드 동굴', gacha: true, rarity: 'advanced', note: '초록 빛이 고이는 동굴' },
@@ -5964,9 +5967,9 @@
   const NAMEPLATES = [
     { id: 'nt0', name: '기본', free: true, note: '아무 장식 없는 기본 닉네임' },
     { id: 'ntp1', name: '골드 그라데이션', price: 400000, note: '금빛이 흐르는 명패' },
-    { id: 'ntp2', name: '네온 사이버', gem: 70, note: '시안·마젠타 네온' },
+    { id: 'ntp2', name: '네온 사이버', gem: 280, note: '시안·마젠타 네온' },
     { id: 'ntp3', name: '블러드 루비', price: 1500000, note: '핏빛 루비와 붉은 글로우' },
-    { id: 'ntp4', name: '에메랄드 배지', gem: 120, note: '초록 보석 배지' },
+    { id: 'ntp4', name: '에메랄드 배지', gem: 480, note: '초록 보석 배지' },
     { id: 'ntp5', name: '로열 다크 명패', price: 5000000, note: '흑금 테두리의 왕실 명패' },
     { id: 'ntp6', name: '오로라 홀로그램', price: 12000000, note: '각도마다 색이 흐르는 홀로그램' },
     /* 챕터 올클리어 보상 */
@@ -5988,14 +5991,15 @@
     { id: 'cs4', name: '모던 슬레이트', price: 1000000, rarity: 'common', note: '차분한 그래파이트 기하' },
     /* 고급 — 문양·테두리·레트로 디테일 */
     { id: 'cs5', name: '전통 레트로 화투', price: 2000000, rarity: 'advanced', note: '한지 질감 · 붉은 뒷면 · 먹 테두리' },
-    { id: 'cs6', name: '자개 청자 문양', gem: 80, rarity: 'advanced', note: '청자빛 유약과 자개 꽃문양' },
+    { id: 'cs6', name: '자개 청자 문양', gem: 320, rarity: 'advanced', note: '청자빛 유약과 자개 꽃문양' },
     { id: 'cs7', name: '금박 로열 문양', price: 6000000, rarity: 'advanced', note: '흑자 칠에 금박 다마스크' },
     /* 희귀 — 특수 광택·홀로그램 */
-    { id: 'cs8', name: '크롬 실버 메탈', gem: 140, rarity: 'rare', note: '흐르는 액체 금속 크롬 광택' },
-    { id: 'cs9', name: '프리즘 오로라', price: 18000000, rarity: 'rare', note: '은은한 무지갯빛 홀로그램' },
+    /* v2.18.0 — 희귀 이상(cs8~cs11)은 섯다·승리 시 스킨 테마 전용 이펙트 포함 */
+    { id: 'cs8', name: '크롬 실버 메탈', gem: 560, rarity: 'rare', winFx: true, note: '흐르는 액체 금속 크롬 광택' },
+    { id: 'cs9', name: '프리즘 오로라', price: 18000000, rarity: 'rare', winFx: true, note: '은은한 무지갯빛 홀로그램' },
     /* 전설 — 움직이는 화려한 비주얼·오라 */
-    { id: 'cs10', name: '무지개 천상 스펙트럼', gem: 260, rarity: 'legend', note: '흐르는 무지개와 빛 스파클' },
-    { id: 'cs11', name: '암흑 에너지 보이드', price: 40000000, rarity: 'legend', note: '맥동하는 다크 퍼플 보이드 코어' },
+    { id: 'cs10', name: '무지개 천상 스펙트럼', gem: 1040, rarity: 'legend', winFx: true, note: '흐르는 무지개와 빛 스파클' },
+    { id: 'cs11', name: '암흑 에너지 보이드', price: 40000000, rarity: 'legend', winFx: true, note: '맥동하는 다크 퍼플 보이드 코어' },
   ];
   const CARD_SKIN_GRADE = { basic: '기본', common: '일반', advanced: '고급', rare: '희귀', legend: '전설' };
 
@@ -6602,6 +6606,20 @@
     const s = normCardSkin(id);
     return s === 'cs0' ? '' : 'cskin-' + s;
   }
+  /* v2.18.0 — 희귀 이상(cs8~cs11) 카드 스킨 전용 섯다·승리 이펙트 */
+  const CARD_SKIN_FX = { cs8: 'chrome', cs9: 'aurora', cs10: 'rainbow', cs11: 'void' };
+  function cardSkinFxKind(id) { return CARD_SKIN_FX[normCardSkin(id)] || ''; }
+  function cardSkinHasWinFx(it) { return !!(it && (it.winFx || CARD_SKIN_FX[it.id])); }
+  /** 카드 스킨 설명 — 희귀 이상은 「- 승리 이펙트 포함」 문구를 붙인다 */
+  function cardSkinDescOf(it) {
+    if (!it) return '';
+    const base = String(it.note || '');
+    if (!cardSkinHasWinFx(it)) return base;
+    return (base ? base + ' ' : '') + '- 승리 이펙트 포함';
+  }
+  function cardSkinWinNoteHTML(it) {
+    return cardSkinHasWinFx(it) ? '<span class="cs-win">- 승리 이펙트 포함</span>' : '';
+  }
 
   /* ---- 리더보드(랭킹) ----
      전체 순위 하나만 둔다 — 기준은 배율이 아니라 총 보유 자본(손 쩐 + 통장) 내림차순. */
@@ -7060,7 +7078,7 @@
       ${mine ? '<p class="cos-hint">이 화면은 관리자 모드에서만 보입니다.</p>' : ''}`;
   }
   function userStatsHTML(r, mine) {
-    const info = cosInfo({ av: r.av, fr: r.fr, ti: r.ti, admin: !!(r.admin || (mine && adminActive())) });
+    const info = cosInfo({ av: r.av, fr: r.fr, ti: r.ti, bd: r.bd, nt: r.nt, cs: r.cs, admin: !!(r.admin || (mine && adminActive())) });
     const played = Number(r.played) || 0;
     const wins = Number(r.wins) || 0;
     const losses = Number(r.losses) || 0;
@@ -7121,6 +7139,7 @@
           <span>${seenText} · ${r.bossBest ? `최고 ${r.bossBest}단계` : '보스전 기록 없음'}</span>
         </span>
       </div>
+      ${cardSkinLabelHTML(r.cs || (mine ? myCardSkin() : 'cs0'), { cls: 'psk-user' })}
       ${isAdm ? '<p class="ad-note"><b>관리자 계정</b><span>오늘 순위·전체 순위 경쟁에서 제외됩니다.</span></p>' : ''}
       ${viewerAdm ? adminDetailHTML(r, mine) : standard}`;
   }
@@ -8107,8 +8126,9 @@
     else if (!unlocked) tail = `<span class="cos-lock">🔒 ${escapeHTML(cosLockText(it))}</span>`;
     else tail = '';
     const nmTxt = it.name || it.text || '';
+    const skinDesc = cardSkinDescOf(it);
     const tip = escapeHTML(nmTxt) + (price ? ` · ${fmt(price)}쩐` : gemP ? ` · 💎${gemP}` : gachaOnly ? ' · 🎁 상자 한정' : '')
-      + (off ? ` (원가 ${fmt(list)}쩐)` : '');
+      + (off ? ` (원가 ${fmt(list)}쩐)` : '') + (skinDesc ? ` — ${escapeHTML(skinDesc)}` : '');
     return `<button type="button" class="${cls}" data-cos="${kind}" data-id="${it.id}" ${locked ? 'disabled' : ''} title="${tip}">
       ${inner}
       <span class="cos-nm">${escapeHTML(nmTxt)}</span>
@@ -8272,17 +8292,34 @@
       <span class="card"><span class="card-inner"><span class="face front"></span><span class="face back">${C.backHTML()}</span></span></span>
     </span>`;
   }
+  /** v2.18.0 — 프로필(내 전적·계정 정보)에 장착 중인 카드 스킨 표시 */
+  function cardSkinLabelHTML(skinId, opts) {
+    const o = opts || {};
+    const id = normCardSkin(skinId);
+    const it = CARD_SKINS.find((x) => x.id === id) || CARD_SKINS[0];
+    const g = cardSkinGradeOf(it);
+    const isDef = id === 'cs0';
+    return `<div class="psk${o.cls ? ' ' + o.cls : ''}" data-skin="${id}">
+      ${cardSkinPreviewHTML(id, { cls: 'psk-prev' })}
+      <span class="psk-tx">
+        <span class="psk-lab">🃏 장착 중인 카드 스킨</span>
+        <b class="psk-nm">${escapeHTML(it.name)}</b>
+        <span class="psk-meta"><span class="cs-grade g-${g}">${CARD_SKIN_GRADE[g] || ''}</span>${isDef ? '<span class="psk-def">기본 스킨</span>' : (cardSkinHasWinFx(it) ? '<span class="psk-win">- 승리 이펙트 포함</span>' : '')}</span>
+      </span>
+    </div>`;
+  }
 
   function cosEquipCellHTML(kind, it, cur, info) {
     const on = cur[kind] === it.id;
     let inner;
     if (kind === 'cs') {
       const g = cardSkinGradeOf(it);
-      return `<button type="button" class="cos-item cs-item cs-rar-${g} owned${on ? ' on' : ''}${isNewCos(it.id) ? ' has-new' : ''}" data-cos="${kind}" data-id="${it.id}" title="${escapeHTML(it.name)}${it.note ? ' — ' + escapeHTML(it.note) : ''}">
+      return `<button type="button" class="cos-item cs-item cs-rar-${g} owned${on ? ' on' : ''}${isNewCos(it.id) ? ' has-new' : ''}" data-cos="${kind}" data-id="${it.id}" title="${escapeHTML(it.name)}${cardSkinDescOf(it) ? ' — ' + escapeHTML(cardSkinDescOf(it)) : ''}">
         ${cardSkinPreviewHTML(it.id)}
         ${isNewCos(it.id) ? '<em class="cos-new">NEW</em>' : ''}
         <span class="cos-nm">${escapeHTML(it.name)}</span>
         <span class="cs-grade g-${g}">${CARD_SKIN_GRADE[g] || ''}</span>
+        ${cardSkinWinNoteHTML(it)}
         <span class="cos-equip-tag${on ? ' on' : ''}">${on ? '장착 중' : '장착'}</span>
       </button>`;
     }
@@ -8525,7 +8562,7 @@
         else if (tab === 'fr') inner = `<span class="cos-av ${it.id}">${info.emoji}</span>`;
         else if (tab === 'ti') inner = `<span class="cos-av">🏷️</span>`;
         else if (tab === 'nt') inner = `<span class="cos-av nt-prev"><b class="nm-plate nt-${it.id}">닉네임</b></span>`;
-        else if (tab === 'cs') inner = `${cardSkinPreviewHTML(it.id)}<span class="cs-grade g-${cardSkinGradeOf(it)}">${CARD_SKIN_GRADE[cardSkinGradeOf(it)] || ''}</span>`;
+        else if (tab === 'cs') inner = `${cardSkinPreviewHTML(it.id)}<span class="cs-grade g-${cardSkinGradeOf(it)}">${CARD_SKIN_GRADE[cardSkinGradeOf(it)] || ''}</span>${cardSkinWinNoteHTML(it)}`;
         else inner = `<span class="cos-bd-prev bd-surface ${it.id === 'b0' ? 'b0' : 'bd-' + it.id}"></span>`;
         return shopCellHTML(tab, it, inner);
       }).join('');
@@ -8731,8 +8768,8 @@
     { id: 'ep6', tier: 'paid', price: 5000000, e: '🌌', text: '우주 지배', tone: 'cosmic' },
     { id: 'ep7', tier: 'paid', price: 10000000, e: '🎆', text: '전설의 판', tone: 'legend' },
     /* ── 💎 보석으로 사는 임티 (a45) ── */
-    { id: 'eg1', tier: 'paid', gem: 25, e: '💎', text: '보석이다!', tone: 'neon' },
-    { id: 'eg2', tier: 'paid', gem: 45, e: '🍀', text: '한 방 남았다', tone: 'mint' },
+    { id: 'eg1', tier: 'paid', gem: 100, e: '💎', text: '보석이다!', tone: 'neon' },
+    { id: 'eg2', tier: 'paid', gem: 180, e: '🍀', text: '한 방 남았다', tone: 'mint' },
     /* ── 🎁 상자 한정 임티 (a45) — 상자에서만 나온다 ── */
     { id: 'be1', tier: 'paid', box: true, rarity: 'common', e: '🎲', text: '한 번 더', tone: 'gold' },
     { id: 'be2', tier: 'paid', box: true, rarity: 'advanced', e: '💚', text: '초록불', tone: 'mint' },
@@ -9315,9 +9352,11 @@
          · 고급 쩐 상자 기대값 434,100 → 38,925 쩐 (15💎)
        v2.16.2 — 한 번 더 하향 (일반 구간 비중↑·잭팟 금액↓)
          · 쩐 상자 기대값 11,855 → 4,395 쩐 (5💎)
-         · 고급 쩐 상자 기대값 38,925 → 14,240 쩐 (15💎) */
+         · 고급 쩐 상자 기대값 38,925 → 14,240 쩐 (15💎)
+       v2.18.0 — 💎 보석 가치 대폭 상향
+         · 쩐 상자 5💎 → 25💎 · 고급 쩐 상자 15💎 → 80💎 */
     {
-      id: 'chipsmall', ic: '🪙', name: '쩐 상자', lv: '보석으로 사는 쩐 상자', tone: 'gold', gems: 5,
+      id: 'chipsmall', ic: '🪙', name: '쩐 상자', lv: '보석으로 사는 쩐 상자', tone: 'gold', gems: 25,
       head: '1,000 ~ 250,000 쩐 잭팟!',
       drops: [
         { chips: [1000, 3000], w: 82, rarity: 'common', label: '🪙 일반 1,000~3,000 쩐' },
@@ -9328,7 +9367,7 @@
       ],
     },
     {
-      id: 'chipbig', ic: '💰', name: '고급 쩐 상자', lv: '더 큰 쩐 상자', tone: 'gold', gems: 15,
+      id: 'chipbig', ic: '💰', name: '고급 쩐 상자', lv: '더 큰 쩐 상자', tone: 'gold', gems: 80,
       head: '4,000 ~ 700,000 쩐 잭팟!',
       drops: [
         { chips: [4000, 10000], w: 80, rarity: 'common', label: '🪙 일반 4,000~10,000 쩐' },
@@ -9399,7 +9438,8 @@
   function catItemRarity(it) {
     if (!it) return 'common';
     if (it.rarity) return it.rarity;
-    const v = Math.max(Number(it.price) || 0, (Number(it.gem) || 0) * 10000);
+    /* v2.18.0 — 💎 가격 4배 상향에 맞춰 보석 상품의 등급 환산 계수도 10000 → 2500 (기존 등급 유지) */
+    const v = Math.max(Number(it.price) || 0, (Number(it.gem) || 0) * 2500);
     if (v >= 10000000) return 'legend';
     if (v >= 3000000) return 'rare';
     if (v >= 500000) return 'advanced';
@@ -10029,7 +10069,7 @@
     const pool = dealPool();
     const rnd = mulberry(hashNum('deal:' + key));
     /* 값대별로 하나씩 — 싼 상품·중간·프리미엄이 고루 섞이게 */
-    const val = (x) => Math.max(Number(x.chip) || 0, (Number(x.gem) || 0) * 10000);
+    const val = (x) => Math.max(Number(x.chip) || 0, (Number(x.gem) || 0) * 2500);
     const tiers = [
       pool.filter((x) => val(x) <= 300000),
       pool.filter((x) => val(x) > 300000 && val(x) <= 3000000),
@@ -10143,7 +10183,7 @@
     if (kind === 'ti') return `<span class="cos-av">🏷️</span>`;
     if (kind === 'nt') return `<span class="cos-av nt-prev"><b class="nm-plate nt-${it.id}">닉네임</b></span>`;
     if (kind === 'em') return emoteFaceHTML(it, 'shop');
-    if (kind === 'cs') return `${cardSkinPreviewHTML(it.id)}<span class="cs-grade g-${cardSkinGradeOf(it)}">${CARD_SKIN_GRADE[cardSkinGradeOf(it)] || ''}</span>`;
+    if (kind === 'cs') return `${cardSkinPreviewHTML(it.id)}<span class="cs-grade g-${cardSkinGradeOf(it)}">${CARD_SKIN_GRADE[cardSkinGradeOf(it)] || ''}</span>${cardSkinWinNoteHTML(it)}`;
     return `<span class="cos-bd-prev bd-surface ${it.id === 'b0' ? 'b0' : 'bd-' + it.id}"></span>`;
   }
 
@@ -10646,6 +10686,7 @@
     }
     if (grade === 'ttaeng') {
       bigBanner('섯다!', h.name + ' · ' + h.sub, 'ttaeng');
+      if (p && p.id === VIEW.myId) skinWinFx('seotda');
       flashBoard('gold');
       sfx.seotda();
       shakeFelt(h.kind === 'gwangttaeng' ? 'strong' : 'soft');
@@ -10695,6 +10736,7 @@
     const el = zoneOf(p);
     const who = p.id === VIEW.myId ? '내 패' : p.nick;
     bigBanner('섯다!', `${who} · ${h.name} · ${h.sub}`, 'ttaeng');
+    if (p && p.id === VIEW.myId) skinWinFx('seotda');
     flashBoard('gold');
     sfx.seotda();
     shakeFelt(h.kind === 'gwangttaeng' ? 'strong' : 'soft');
@@ -11335,6 +11377,71 @@
     f.className = 'flashfx ' + kind;
     felt.appendChild(f);
     setTimeout(() => f.remove(), 720);
+  }
+
+  /* ---------------------------------------------------------
+     v2.18.0 — 🃏 희귀·전설 카드 스킨 전용 이펙트
+     · cs8 크롬 실버 메탈 — 은빛 금속 플래시 · 메탈 스파크
+     · cs9 프리즘 오로라 — 오로라 빛 파동
+     · cs10 무지개 천상 스펙트럼 — 무지개 천상 버스트
+     · cs11 암흑 에너지 보이드 — 어둠의 충격파 · 보이드 오라
+     내 카드 스킨이 cs8~cs11 일 때 「섯다!」·승리 순간 내 자리 중심으로 1회 재생.
+     --------------------------------------------------------- */
+  const SKINFXL = { last: null, seq: 0 };
+  function skinWinFx(kind) {
+    try {
+      const skin = myCardSkin();
+      const theme = cardSkinFxKind(skin);
+      if (!theme) return false;
+      const felt = $('#felt');
+      if (!felt) return false;
+      const k = kind === 'seotda' ? 'seotda' : 'win';
+      const host = $('#meZone');
+      const fr = felt.getBoundingClientRect();
+      let cx = fr.width / 2;
+      let cy = fr.height * 0.6;
+      if (host) {
+        const r = host.getBoundingClientRect();
+        if (r.width > 0 && r.height > 0 && fr.width > 0) {
+          cx = r.left + r.width / 2 - fr.left;
+          cy = r.top + r.height / 2 - fr.top;
+        }
+      }
+      if (!fr.width) { cx = 160; cy = 280; }
+      cx = Math.max(24, Math.min(Math.max(24, fr.width - 24), cx));
+      cy = Math.max(24, Math.min(Math.max(24, fr.height - 24), cy));
+      /* 같은 순간에 겹쳐 부른 이전 이펙트는 정리하고 새로 재생 */
+      felt.querySelectorAll('.skinfx').forEach((n) => n.remove());
+      const el = document.createElement('div');
+      el.className = 'skinfx sk-' + theme + ' kind-' + k;
+      el.dataset.skin = skin;
+      el.dataset.kind = k;
+      el.dataset.theme = theme;
+      el.style.setProperty('--sx', Math.round(cx) + 'px');
+      el.style.setProperty('--sy', Math.round(cy) + 'px');
+      const parts = [
+        '<i class="sk-flash"></i>',
+        '<i class="sk-ring a"></i>',
+        '<i class="sk-ring b"></i>',
+        '<i class="sk-rays"></i>',
+        '<i class="sk-wave a"></i>',
+        '<i class="sk-wave b"></i>',
+        '<i class="sk-core"></i>',
+      ];
+      const N = k === 'win' ? 20 : 16;
+      for (let i = 0; i < N; i++) {
+        const ang = Math.round((360 / N) * i + (i % 2 ? 7 : 0));
+        const dist = 64 + (i % 5) * 20 + ((i * 7) % 19);
+        const dl = (i * 24) % 280;
+        parts.push(`<i class="sk-p${i % 3 === 0 ? ' star' : ''}" style="--ang:${ang}deg;--dist:${dist}px;--dl:${dl}ms"></i>`);
+      }
+      el.innerHTML = parts.join('');
+      felt.appendChild(el);
+      SKINFXL.last = { skin, theme, kind: k, at: Date.now(), seq: ++SKINFXL.seq };
+      const life = k === 'win' ? 2100 : 1700;
+      setTimeout(() => { if (el.parentNode) el.parentNode.removeChild(el); }, life);
+      return true;
+    } catch (e) { return false; }
   }
 
   /* ---------------------------------------------------------
@@ -12225,6 +12332,9 @@
     if (myWin) {
       epicFx = epicWinCheck(res);
       if (epicFx) setTimeout(() => epicWinFx(epicFx), 80);
+      /* v2.18.0 — 희귀·전설 카드 스킨 승리 이펙트 (무효·무승부 제외) */
+      const myTied = (res.winInfo || []).some((w) => w.pid === VIEW.myId && w.tied);
+      if (!res.voidHand && !myTied) setTimeout(() => skinWinFx('win'), 120);
     }
     if (!res.voidHand) {
       const tiedMine = res.winInfo.some((w) => w.pid === VIEW.myId && w.tied);
@@ -12812,6 +12922,9 @@
         };
         const epic = epicWinCheck(guestRes);
         if (epic) setTimeout(() => epicWinFx(epic), 80);
+        if (!guestRes.voidHand && (guestRes.winInfo || []).some((w) => w.pid === VIEW.myId && !w.tied && (w.amt || 0) > 0)) {
+          setTimeout(() => skinWinFx('win'), 120);
+        }
         showResultCard(guestRes, false);
         /* 게스트만 내 전적을 남긴다 — 방장이 보낸 정산 결과로 계산 (관전자는 전적 없음) */
         if (VIEW.role === 'guest') {
@@ -17075,10 +17188,21 @@
     cardSkins: () => CARD_SKINS.map((x) => ({
       id: x.id, name: x.name, grade: cardSkinGradeOf(x), price: x.price || 0, gem: x.gem || 0,
       owned: x.free ? true : cosOwned(x.id), unlocked: cosUnlocked(x), note: x.note || '',
+      winFx: cardSkinHasWinFx(x), winNote: cardSkinHasWinFx(x) ? '- 승리 이펙트 포함' : '',
+      desc: cardSkinDescOf(x), fxTheme: cardSkinFxKind(x.id),
       equipped: cosOf().cs === x.id,
     })),
     cardSkin: () => myCardSkin(),
     cardSkinOf: (pid) => { const p = T ? T.players.find((x) => x.id === pid) : null; return p ? cardSkinOfPlayer(p) : ''; },
+    /* v2.18.0 — 희귀·전설 스킨 이펙트 검증 훅 */
+    skinFx: (kind) => skinWinFx(kind || 'win'),
+    skinFxLast: () => (SKINFXL.last ? Object.assign({}, SKINFXL.last) : null),
+    skinFxDom: () => [...document.querySelectorAll('#felt .skinfx')].map((el) => ({
+      skin: el.dataset.skin || '', kind: el.dataset.kind || '', theme: el.dataset.theme || '',
+      cls: String(el.className), parts: el.children.length,
+      anim: [...el.querySelectorAll('i')].filter((x) => { const s = getComputedStyle(x); return s.animationName && s.animationName !== 'none'; }).length,
+    })),
+    cardSkinLabel: (skinId) => cardSkinLabelHTML(skinId == null ? myCardSkin() : skinId),
     plate: () => cosInfo(Object.assign(cosOf(), { admin: adminActive() })).plateCls,
     plateEl: (sel) => { const el = document.querySelector(sel); return el ? { cls: String(el.className), text: el.textContent.trim() } : null; },
     /* a48b — ⭐ 즐겨찾기 · NEW 배지 · 전용 상자 검증 훅 */

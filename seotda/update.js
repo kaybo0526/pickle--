@@ -1,6 +1,6 @@
 /* ==========================================================================
    update.js — 섯다 · 새 버전 알림 + 화면 내 「업데이트」 버튼 + 📋 패치 노트
-   v2.17.1 (2026-12-17)
+   v2.18.0 (2026-12-17)
 
    · 50초마다 + 탭 복귀(visibilitychange · focus · online) 시 version.json 을
      캐시 없이(no-store) 확인한다.
@@ -16,8 +16,8 @@
   /* ---------- 지금 이 화면의 버전 (index.html 의 meta 로 주입) ---------- */
   const metaV = document.querySelector('meta[name="app-version"]');
   const metaB = document.querySelector('meta[name="app-build"]');
-  const APP_VERSION = (metaV && metaV.content ? metaV.content : '2.17.1').trim();
-  const APP_BUILD = (metaB && metaB.content ? metaB.content : '20261217a1').trim();
+  const APP_VERSION = (metaV && metaV.content ? metaV.content : '2.18.0').trim();
+  const APP_BUILD = (metaB && metaB.content ? metaB.content : '20261217a2').trim();
 
   const VERSION_URL = 'version.json';
   const POLL_MS = 50000;          // 50초마다
@@ -27,7 +27,18 @@
   /* ---------- 패치 노트 (최신이 맨 위) ---------- */
   const NOTES = [
     {
-      v: '2.17.1', latest: true,
+      v: '2.18.0', latest: true,
+      items: [
+        '🔘 화면 구석 버전·패치 노트 버튼(v2.18.0 📋)을 크게 키웠습니다 — 40px 터치 영역에 글자·아이콘을 키워 휴대폰에서도 누르기 쉽습니다',
+        '🃏 희귀·전설 카드 스킨(크롬 실버 메탈 · 프리즘 오로라 · 무지개 천상 스펙트럼 · 암흑 에너지 보이드)을 장착하고 「섯다!」 또는 승리하면 각 스킨 테마 전용 이펙트가 터집니다',
+        '✨ 스킨별 이펙트 — 크롬 실버 메탈(은빛 금속 플래시·메탈 스파크) · 프리즘 오로라(오로라 빛 파동) · 무지개 천상 스펙트럼(무지개 천상 버스트) · 암흑 에너지 보이드(어둠의 충격파·보이드 오라)',
+        '🏷️ 상점·꾸미기 카드 스킨 설명란에 「- 승리 이펙트 포함」 표기 (희귀 등급 이상 4종)',
+        '💎 보석 가치 대폭 상향 — 🪙 쩐 상자 💎5 → 💎25 · 💰 고급 쩐 상자 💎15 → 💎80 · 모든 보석 상품 3~5배(예: 자개 청자 문양 80 → 320 · 크롬 실버 메탈 140 → 560 · 무지개 천상 스펙트럼 260 → 1,040)',
+        '🃏 내 전적·계정 정보(프로필) 창에 지금 장착 중인 카드 스킨(이름·등급·작은 카드 미리보기)을 표시합니다 — 기본 스킨이면 「기본 클래식」'
+      ]
+    },
+    {
+      v: '2.17.1', latest: false,
       items: [
         '🔐 로그인 · 저장 코드 복원 오류 수정 — 새 기기/브라우저에서 같은 닉네임 계정을 잘못 만들었거나 비밀번호를 바꾼 뒤에도 저장 코드로 계정과 지갑이 그대로 복원됩니다',
         '💾 저장 코드를 붙여넣으면 지갑(쩐·통장·업적·카드 스킨 등)이 항상 코드 내용으로 복원되고, 계정 비밀번호 해시도 코드에 맞춰집니다',
@@ -258,11 +269,11 @@
   .updnote li{font-size:11px;line-height:1.58}
 }
 
-/* 구석 버전칩을 누를 수 있게 (원래는 pointer-events:none) */
-.verchip{pointer-events:auto;cursor:pointer;transition:color .15s ease,border-color .15s ease,background .15s ease}
+/* 구석 버전칩을 누를 수 있게 (원래는 pointer-events:none) — v2.18.0 터치 영역 확대 */
+.verchip{pointer-events:auto;cursor:pointer;transition:color .15s ease,border-color .15s ease,background .15s ease,transform .1s ease}
 .verchip:hover,.verchip:focus-visible{color:#ffe9b8;border-color:rgba(242,214,139,.4);background:rgba(20,40,28,.7)}
 .verchip:active{transform:translateY(1px)}
-.verchip .vc-ico{font-size:9px;opacity:.9;margin-left:1px}
+.verchip .vc-ico{font-size:15px;opacity:.95;margin-left:1px;line-height:1}
 `;
 
   function injectStyle() {
