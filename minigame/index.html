@@ -5,9 +5,19 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0a0f0d">
 <title>서바이벌 · 흑과 백 · 십이장기 · 양면포커 · 다인전 · 종합 서바이벌</title>
-<meta name="description" content="계정으로 전적을 쌓는 서바이벌 — 1대1 흑과 백·십이장기·양면포커, 다인전 마이너스 경매·시드 포커·시간 경매·HIT, STAY·히든 워드, 그리고 3세트 6판 종합 서바이벌 토너먼트. 링크만 열면 바로 시작.">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%23f4efe2'/%3E%3Cpath d='M32 2a30 30 0 0 1 0 60z' fill='%23141719'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="styles.css?v=20261216t2">
+<meta name="description" content="계정으로 전적을 쌓는 서바이벌 — 1대1 흑과 백·십이장기·양면포커, 다인전 마이너스 경매·시드 포커·시간 경매·HIT, STAY, 그리고 3세트 6판 종합 서바이벌 토너먼트. 링크만 열면 바로 시작.">
+<!-- 홈 화면에 추가(iOS Safari · Android Chrome) -->
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="서바이벌">
+<meta name="application-name" content="서바이벌">
+<link rel="manifest" href="manifest.webmanifest?v=20261216t3">
+<link rel="apple-touch-icon" sizes="180x180" href="icons/icon-180.png?v=20261216t3">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png?v=20261216t3">
+<link rel="icon" type="image/png" sizes="512x512" href="icons/icon-512.png?v=20261216t3">
+<link rel="icon" href="icons/icon-192.png?v=20261216t3">
+<link rel="stylesheet" href="styles.css?v=20261216t3">
 </head>
 <body>
 <div class="queuebar" id="mQueueBar" hidden>
@@ -74,7 +84,6 @@
         <span class="netpill" id="netPill">연결 중…</span>
         <button class="ghostbtn" id="btnGuide" type="button">게임 방법</button>
         <button class="ghostbtn" id="btnSaveCode" type="button">저장 코드</button>
-        <button class="ghostbtn" id="btnSettings" type="button">설정</button>
         <button class="ghostbtn statsbtn" id="btnStats" type="button">통계 <b id="homeRate">0%</b></button>
         <button class="iconbtn" id="btnSound" type="button" aria-label="효과음">🔊</button>
         <a class="ghostbtn navlink" href="../seotda/">섯다</a>
@@ -123,7 +132,7 @@
           <span class="mc-art slots" aria-hidden="true"><i></i><i></i><i></i></span>
           <b>다인전</b>
           <small>3~8명이 한 탁에</small>
-          <em>경매 · 포커 · 심리전 · 히든 워드</em>
+          <em>경매 · 포커 · 심리전</em>
         </button>
         <button class="modecard m-ai" data-go="ai" type="button">
           <span class="mc-tag gold">혼자</span>
@@ -190,7 +199,7 @@
             <div class="hfn-actions"><button class="ghostbtn" id="btnTgGuide2" type="button">십이장기 방법 보기</button></div>
           </div>
         </div>
-        <p class="hfn-note">돈·쿠폰 없이 전적만 쌓는 게임장입니다. 계정마다 전적이 따로 저장됩니다 · 다인전은 <b>마이너스 경매</b> · <b>시드 포커</b> · <b>시간 경매</b> · <b>HIT, STAY</b> · <b>히든 워드</b>를 AI로도 연습할 수 있습니다.</p>
+        <p class="hfn-note">돈·쿠폰 없이 전적만 쌓는 게임장입니다. 계정마다 전적이 따로 저장됩니다 · 다인전은 <b>마이너스 경매</b> · <b>시드 포커</b> · <b>시간 경매</b> · <b>HIT, STAY</b>를 AI로도 연습할 수 있습니다.</p>
       </section>
     </div>
   </section>
@@ -623,17 +632,6 @@
           <em>방 만들기 · 참가하기 ›</em>
         </span>
       </button>
-      <button class="gamecard" id="cardHW" type="button">
-        <span class="gc-art hw-art" aria-hidden="true">
-          <i class="hw-mini-card">?</i><i class="hw-mini-hint">사과</i><i class="hw-mini-pct">92%</i>
-        </span>
-        <span class="gc-info">
-          <b>히든 워드</b>
-          <span class="gc-en">HIDDEN WORD</span>
-          <p>3~8인. 각자 <b>히든 워드</b>를 정하고, <b>힌트의 유사도</b>만 보고 정답을 맞힙니다. 힌트는 95% 이상 1개 또는 5개까지 — 못 맞히면 출제자가 점수를 가져갑니다.</p>
-          <em>방 만들기 · 참가하기 ›</em>
-        </span>
-      </button>
     </div>
   </section>
 
@@ -954,58 +952,6 @@
     <div class="resultcard" id="hsResultCard" hidden></div>
   </section>
 
-  <!-- ================= 히든 워드 ================= -->
-  <section class="screen sc-hw" id="scHw" hidden>
-    <header class="gbar">
-      <div class="gbar-left">
-        <span class="groom" id="hwRoom">히든 워드</span>
-        <span class="gmode" id="hwMode">AI 다인전</span>
-        <span class="gspec" id="hwSpec" hidden>👀 0</span>
-      </div>
-      <div class="gbar-mid">
-        <span class="ground" id="hwRound">라운드 1 / 2</span><span class="mg-turnpill" id="hwTurnPill" hidden></span>
-        <span class="deckpill" id="hwPhase">단어 정하기</span>
-        <span class="deckpill gold" id="hwTimer">30.0초</span>
-      </div>
-      <div class="gbar-right">
-        <button class="ghostbtn" id="hwGuide" type="button">게임 방법</button>
-        <button class="iconbtn" id="hwSound" type="button" aria-label="효과음">🔊</button>
-        <button class="ghostbtn leavebtn" id="hwLeave" type="button">나가기</button>
-      </div>
-    </header>
-    <div class="hwmain">
-      <div class="hwwrap">
-        <div class="hwseats" id="hwSeats"></div>
-        <div class="hwcenter">
-          <div class="hwstage" id="hwStage"></div>
-          <div class="hwturn" id="hwTurnTx">단어를 정하는 중…</div>
-        </div>
-        <div class="hwactions" id="hwActions"></div>
-        <div class="board-foot hw-foot">
-          <span><b>단어</b>2글자 이상 한글 명사</span>
-          <span><b>힌트</b>95% 이상 1개 또는 5개까지</span>
-          <span><b>정답</b>맞히면 정답자 +1점 · 못 맞히면 출제자 +1점</span>
-          <span><b>교대</b>출제자가 한 차례에 3점이면 다음 사람</span>
-        </div>
-      </div>
-      <aside class="gside">
-        <section class="logpanel">
-          <div class="lp-head"><span>힌트 기록</span><em id="hwNote">힌트 · 유사도</em></div>
-          <div class="lp-list" id="hwLog"></div>
-        </section>
-        <section class="chatbox side" id="chatHw">
-          <div class="chb-head"><b>채팅</b><span id="chatHwWhere">방</span></div>
-          <div class="chb-list" id="chatListHw"></div>
-          <form class="chb-form" data-chat="hw" autocomplete="off">
-            <input type="text" maxlength="120" placeholder="메시지" aria-label="채팅 메시지">
-            <button type="submit">보내기</button>
-          </form>
-        </section>
-      </aside>
-      <div class="mafx" id="hwFxLayer" aria-hidden="true"></div>
-    </div>
-    <div class="resultcard" id="hwResultCard" hidden></div>
-  </section>
 </div>
 
 <!-- ================= 게임 결과 ================= -->
@@ -1309,65 +1255,6 @@
 </div>
 
 
-<!-- ================= 히든 워드 결과 ================= -->
-<div class="modal" id="modalHwResult" hidden>
-  <div class="sheet result-sheet" role="dialog" aria-modal="true" aria-labelledby="hwResTitle">
-    <div class="result-hero hw-res-hero" id="hwResHero">
-      <span class="rh-badge" id="hwResBadge">1위</span>
-      <b id="hwResTitle">6점</b>
-      <span class="rh-sub" id="hwResSub">3인 · 2라운드</span>
-    </div>
-    <div class="result-body" id="hwResBody"></div>
-    <div class="rowbtns">
-      <button class="btn ghost" id="hwResReview" type="button">복기 보기</button>
-      <button class="btn ghost" id="hwResHome" type="button">메인 메뉴로</button>
-      <button class="btn primary" id="hwResAgain" type="button">다시하기</button>
-    </div>
-  </div>
-</div>
-
-<!-- ================= 히든 워드 튜토리얼 ================= -->
-<div class="modal" id="modalHwTuto" hidden>
-  <div class="sheet wide tutosheet" role="dialog" aria-modal="true" aria-labelledby="hwTutoTitle">
-    <div class="sheet-head">
-      <h2 id="hwTutoTitle">히든 워드, 이렇게 합니다</h2>
-      <span class="st-nick" id="hwTutoStep">1 / 5</span>
-      <button class="xbtn" id="hwTutoX" type="button" aria-label="닫기">✕</button>
-    </div>
-    <div class="sheet-body tuto-body" id="hwTutoBody"></div>
-    <div class="tuto-foot">
-      <div class="tuto-dots" id="hwTutoDots"></div>
-      <div class="rowbtns">
-        <button class="btn ghost" id="hwTutoSkip" type="button">건너뛰기</button>
-        <button class="btn ghost" id="hwTutoPrev" type="button">이전</button>
-        <button class="btn primary" id="hwTutoNext" type="button">다음</button>
-      </div>
-    </div>
-  </div>
-</div>
-
-<!-- ================= 히든 워드 게임 방법 ================= -->
-<div class="modal" id="modalHwGuide" hidden>
-  <div class="sheet wide" role="dialog" aria-modal="true" aria-labelledby="hwGuideTitle">
-    <div class="sheet-head">
-      <h2 id="hwGuideTitle">히든 워드 게임 방법</h2>
-      <button class="xbtn" data-close="modalHwGuide" type="button" aria-label="닫기">✕</button>
-    </div>
-    <div class="sheet-body" id="hwGuideBody"></div>
-  </div>
-</div>
-
-<!-- ================= 설정 ================= -->
-<div class="modal" id="modalSettings" hidden>
-  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
-    <div class="sheet-head">
-      <h2 id="settingsTitle">설정</h2>
-      <button class="xbtn" data-close="modalSettings" type="button" aria-label="닫기">✕</button>
-    </div>
-    <div class="sheet-body" id="settingsBody"></div>
-  </div>
-</div>
-
 <!-- ================= 비밀번호 ================= -->
 <div class="modal" id="modalPw" hidden>
   <div class="sheet small" role="dialog" aria-modal="true" aria-labelledby="pwTitle">
@@ -1527,22 +1414,21 @@
   <div class="tour-body" id="tourBody"></div>
 </section>
 
-<div class="verlabel" id="verLabel">서바이벌 v2.1.0</div>
+<div class="verlabel" id="verLabel">서바이벌 v2.1.1</div>
 
 <div class="toast" id="toast"></div>
 
-<script src="mqtt.min.js?v=20261216t2"></script>
-<script src="mqtt-stub.js?v=20261216t2"></script>
-<script src="bw.js?v=20261216t2"></script>
-<script src="s12.js?v=20261216t2"></script>
-<script src="dp.js?v=20261216t2"></script>
-<script src="ma.js?v=20261216t2"></script>
-<script src="ta.js?v=20261216t2"></script>
-<script src="hs.js?v=20261216t2"></script>
-<script src="sp.js?v=20261216t2"></script>
-<script src="hw.js?v=20261216t2"></script>
-<script src="accounts.js?v=20261216t2"></script>
-<script src="net.js?v=20261216t2"></script>
-<script src="app.js?v=20261216t2"></script>
+<script src="mqtt.min.js?v=20261216t3"></script>
+<script src="mqtt-stub.js?v=20261216t3"></script>
+<script src="bw.js?v=20261216t3"></script>
+<script src="s12.js?v=20261216t3"></script>
+<script src="dp.js?v=20261216t3"></script>
+<script src="ma.js?v=20261216t3"></script>
+<script src="ta.js?v=20261216t3"></script>
+<script src="hs.js?v=20261216t3"></script>
+<script src="sp.js?v=20261216t3"></script>
+<script src="accounts.js?v=20261216t3"></script>
+<script src="net.js?v=20261216t3"></script>
+<script src="app.js?v=20261216t3"></script>
 </body>
 </html>

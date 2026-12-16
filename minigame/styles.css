@@ -2219,7 +2219,7 @@ button.sd-card:focus-visible{outline:2px solid rgba(216,182,120,.8);outline-offs
 .hscard.more{background:rgba(255,255,255,.06);color:var(--dim);border-color:var(--line);font-size:12px}
 
 /* =========================================================
-   a32 — 3D 카드 뒤집기 · 히든 워드
+   a32 — 3D 카드 뒤집기
    ========================================================= */
 /* 3D 뒤집기 */
 .c3d{display:inline-block;perspective:760px}
@@ -2290,78 +2290,8 @@ button.sd-card:focus-visible{outline:2px solid rgba(216,182,120,.8);outline-offs
   color:#efe9ff;font-size:34px;font-weight:800}
 .mahc-timer{display:block;margin-top:12px;font-size:11.5px;color:var(--faint);font-weight:800;letter-spacing:.06em}
 
-/* 히든 워드 */
-.hwmain{position:relative;display:flex;gap:14px;padding:14px;height:calc(100% - 58px);overflow:hidden}
-.hwwrap{flex:1;display:flex;flex-direction:column;gap:10px;min-width:0}
-.hwseats{display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:8px}
-.hwseat{padding:9px 10px;border-radius:12px;background:linear-gradient(180deg,rgba(23,28,35,.9),rgba(14,18,23,.9));
-  border:1px solid var(--line);min-width:0}
-.hwseat.me{border-color:rgba(216,182,120,.4);background:linear-gradient(180deg,rgba(40,35,24,.85),rgba(18,16,12,.9))}
-.hwseat.writer{border-color:rgba(160,139,216,.5);box-shadow:0 0 0 1px rgba(160,139,216,.2) inset}
-.hs-top{display:flex;align-items:center;justify-content:space-between;gap:6px}
-.hs-nm{font-size:12.5px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.hs-pts{font-size:12px;color:var(--brass);font-weight:800}
-.hs-sub{margin-top:3px;font-size:10.5px;color:var(--dim);line-height:1.35}
-.hw-wtag{display:inline-block;padding:1px 6px;border-radius:999px;background:rgba(160,139,216,.2);
-  color:#cfc0f5;font-weight:800;font-size:10px;margin-right:2px}
-.hwcenter{flex:1;display:flex;flex-direction:column;gap:10px;min-height:0}
-.hwstage{flex:1;min-height:0;overflow:auto;display:flex;align-items:center;justify-content:center;padding:6px}
-.hw-card{width:min(660px,100%);border-radius:16px;padding:18px;text-align:center;
-  background:radial-gradient(120% 100% at 50% 0%,rgba(160,139,216,.12),rgba(10,13,18,.9) 60%);
-  border:1px solid var(--line-2);box-shadow:var(--sh-1)}
-.hw-card.reveal{border-color:rgba(216,182,120,.35)}
-.hw-kicker{display:block;font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;color:#a08bd8;font-weight:800}
-.hw-big{display:block;margin-top:8px;font-size:22px;font-weight:800}
-.hw-word{display:block;margin:10px 0;font-size:34px;font-weight:800;letter-spacing:.02em;color:var(--brass)}
-.hw-sub{margin:8px 0 0;font-size:12px;color:var(--dim);font-weight:600}
-.hw-mine{display:inline-flex;flex-direction:column;gap:2px;margin:12px auto 0;padding:10px 18px;border-radius:12px;
-  background:rgba(216,182,120,.1);border:1px solid rgba(216,182,120,.3)}
-.hw-mine span{font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--dim);font-weight:800}
-.hw-mine b{font-size:26px;color:#f4e3c0}
-.hwhints{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin-top:12px}
-.hwhint{display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border-radius:999px;
-  background:rgba(255,255,255,.05);border:1px solid var(--line);font-size:12.5px}
-.hwhint .hh-w{font-weight:800}
-.hwhint.best{border-color:rgba(216,182,120,.5);background:rgba(216,182,120,.12)}
-.hwhint.hot{border-color:rgba(221,123,106,.6);background:rgba(221,123,106,.16)}
-.hh-stage{font-style:normal;font-size:9.5px;color:var(--faint);font-weight:800}
-.hwpct{font-size:11.5px;color:var(--dim);font-weight:800}
-.hwpct.warm{color:#e3c68d}
-.hwpct.hot{color:#f09c8c}
-.hw-empty{font-size:12px;color:var(--faint);font-weight:700;margin-top:10px}
-.hw-guesses{margin-top:14px;display:flex;flex-direction:column;gap:6px;text-align:left}
-.hw-g{display:grid;grid-template-columns:1fr auto auto;gap:8px;align-items:center;padding:7px 10px;
-  border-radius:9px;background:rgba(255,255,255,.03);font-size:12.5px}
-.hw-g.ok{background:rgba(110,199,155,.12);border:1px solid rgba(110,199,155,.3)}
-.hw-g em{font-style:normal;font-size:11px;color:var(--dim);font-weight:800}
-.hw-g.ok em{color:var(--green)}
-.hw-gain{margin-top:10px;font-size:12.5px;color:var(--brass);font-weight:800}
-.hwactions{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 12px;border-radius:14px;
-  background:linear-gradient(180deg,rgba(20,25,32,.95),rgba(12,16,21,.95));border:1px solid var(--line)}
-.hwform{display:flex;gap:8px;align-items:center;flex:1;min-width:220px}
-.hwform input{flex:1;min-width:120px;padding:10px 12px;border-radius:10px;background:rgba(255,255,255,.05);
-  border:1px solid var(--line-2);color:var(--ink);font-size:14px;font-weight:700}
-.hwform input:focus{outline:none;border-color:rgba(160,139,216,.6);background:rgba(160,139,216,.08)}
-.hwform.extra{margin-top:6px}
-.hw-err{width:100%;font-size:11.5px;color:#e6a08f;font-weight:700;min-height:0}
-.hwpiece{display:flex;align-items:center;gap:8px;font-size:11.5px;color:var(--dim);font-weight:700;width:100%}
-.hwpiece b{color:#d9cff5}
-.btn.small{padding:6px 10px;font-size:11.5px;border-radius:8px}
-.hwturn{font-size:12px;color:var(--dim);text-align:center;font-weight:700}
-.hw-foot span b{color:var(--brass)}
-.hw-mini-card{display:inline-flex;align-items:center;justify-content:center;width:44px;height:58px;border-radius:9px;
-  background:linear-gradient(160deg,#3a3346,#191a22);border:1px solid rgba(160,139,216,.4);color:#cfc0f5;font-weight:800;font-size:20px}
-.hw-mini-hint{display:inline-flex;align-items:center;justify-content:center;padding:3px 8px;border-radius:7px;
-  background:linear-gradient(180deg,#f7f2e6,#ded5c2);color:#26282e;font-weight:800;font-size:12px}
-.hw-mini-pct{display:inline-flex;align-items:center;justify-content:center;padding:3px 6px;border-radius:999px;
-  background:rgba(216,182,120,.16);border:1px solid rgba(216,182,120,.4);color:#f0dfbd;font-weight:800;font-size:10.5px}
-.hw-res-hero.win{background:radial-gradient(120% 100% at 50% 0%,rgba(216,182,120,.22),rgba(10,13,18,0) 70%)}
-
 @media (max-width:860px){
-  .hwmain{flex-direction:column;height:auto;overflow:visible}
   .gside{display:none}
-  .hwseats{grid-template-columns:repeat(auto-fit,minmax(96px,1fr))}
-  .hw-word{font-size:26px}
   .mahc-card{padding:16px}
 }
 
@@ -2978,7 +2908,7 @@ body.tour-spec[data-screen="scDp"] .dpmain{padding-bottom:66px}
 
 /* ---------- 3) 좌석 강조 · ▶ 차례 · 👑 선 배지 ---------- */
 .pl { transition: border-color .25s ease, box-shadow .25s ease; }
-.pl.turn, .tgseat.turn, .dpseat.turn, .maseat.turn, .spseat.turn, .hsseat.turn, .hwseat.turn {
+.pl.turn, .tgseat.turn, .dpseat.turn, .maseat.turn, .spseat.turn, .hsseat.turn {
   border-color: rgba(232,199,138,.95) !important;
   box-shadow: 0 0 0 2px rgba(232,199,138,.3), 0 0 24px rgba(232,199,138,.32) !important;
   animation: mgSeatPulse 1.7s ease-in-out infinite;
@@ -2987,7 +2917,7 @@ body.tour-spec[data-screen="scDp"] .dpmain{padding-bottom:66px}
   0%, 100% { box-shadow: 0 0 0 2px rgba(232,199,138,.22), 0 0 16px rgba(232,199,138,.22) !important; }
   50% { box-shadow: 0 0 0 2px rgba(232,199,138,.44), 0 0 30px rgba(232,199,138,.42) !important; }
 }
-.pl-turnbadge, .ms-turn, .ss-turn, .hss-turn, .dps-turn, .tg-turnbadge, .hw-turn {
+.pl-turnbadge, .ms-turn, .ss-turn, .hss-turn, .dps-turn, .tg-turnbadge {
   display: inline-flex; align-items: center; justify-content: center;
   height: 18px; padding: 0 7px; border-radius: 99px; white-space: nowrap; flex: none;
   font-size: 9.5px; font-weight: 900; letter-spacing: -.01em;
@@ -2996,11 +2926,11 @@ body.tour-spec[data-screen="scDp"] .dpmain{padding-bottom:66px}
 }
 .pl-turnbadge { position: absolute; top: -11px; left: 12px; z-index: 2; }
 .pl.opp .pl-turnbadge { left: auto; right: 12px; }
-[hidden].pl-turnbadge, [hidden].ms-turn, [hidden].ss-turn, [hidden].hss-turn, [hidden].dps-turn, [hidden].tg-turnbadge, [hidden].hw-turn,
-[hidden].dps-lead, [hidden].tg-lead, [hidden].hw-lead { display: none !important; }
+[hidden].pl-turnbadge, [hidden].ms-turn, [hidden].ss-turn, [hidden].hss-turn, [hidden].dps-turn, [hidden].tg-turnbadge,
+[hidden].dps-lead, [hidden].tg-lead { display: none !important; }
 .ms-turn, .ss-turn, .hss-turn { margin-left: 2px; }
 .maseat .ms-turn, .spseat .ss-turn { order: 0; }
-.ms-lead, .dps-lead, .tg-lead, .hw-lead {
+.ms-lead, .dps-lead, .tg-lead {
   display: inline-flex; align-items: center; gap: 2px; white-space: nowrap; flex: none;
   font-size: 10px; font-weight: 900; letter-spacing: -.01em; color: #20180c;
   background: linear-gradient(160deg, #f4dba7, #cfa65f); border: 1px solid #ebcf96;
@@ -3017,10 +2947,6 @@ body.tour-spec[data-screen="scDp"] .dpmain{padding-bottom:66px}
 .dpseat .dps-turn { position: absolute; top: -9px; left: 8px; right: auto; }
 .tgseat { position: relative; gap: 7px; }
 .tgseat .tg-lead, .tgseat .tg-turnbadge { margin-left: 0; }
-.hwseat { position: relative; }
-.hwseat .hw-lead, .hwseat .hw-turn { margin-left: auto; }
-.hwseat .hw-turn { margin-left: 4px; }
-.hwseat .hs-top { gap: 5px; }
 #scHs .hsseat.turn .hss-turn { animation: mgSeatPulse 1.7s ease-in-out infinite; }
 .mge-seat-focus { outline: 3px solid rgba(255,214,140,.9); outline-offset: 2px; box-shadow: 0 0 34px rgba(255,206,120,.55) !important; }
 
