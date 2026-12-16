@@ -8396,7 +8396,7 @@
       content = `<div class="cos-sec" id="shopSecGacha">
         <h3>🎁 상자 뽑기 <span>일반·고급·전설 + 종류별 전용 상자 + 💎 🪙 쩐 상자</span></h3>
         <div class="shop-gzgrid">${boxes}</div>
-        <p class="cos-hint">🪙 <b>쩐 상자</b>는 💎 보석으로 사서 1만~잭팟 쩐을 뽑습니다 · 1회/5연차.<br>
+        <p class="cos-hint">🪙 <b>쩐 상자</b>는 💎 보석으로 사서 3,000쩐~잭팟 쩐을 뽑습니다 · 1회/5연차.<br>
           🎯 <b>전용 상자</b> — ${catBoxes.filter((b) => !b.secret).map((b) => escapeHTML(b.name)).join(' · ') || '준비 중'}은 그 종류 1종이 확정으로 나옵니다.
           ${catBoxes.some((b) => b.secret) ? '🤫 <b>비밀 임티 전용 상자</b>는 시크릿 코드를 넣은 계정에만 보입니다.' : ''}</p>
         <p class="cos-hint">상자에서만 나오는 꾸미기는 <b>되팔 수 없습니다</b>. 같은 꾸미기를 또 뽑으면 등급에 따라 💎 보석으로 자동 환급됩니다.</p>
@@ -9183,27 +9183,30 @@
         { item: 'legend', w: 6, label: '👑 전설 꾸미기' },
       ],
     },
-    /* v2.16.0 — 🪙 쩐 상자: 💎 보석으로 사서 쩐을 뽑는다 (1회/5연차) */
+    /* v2.16.0 — 🪙 쩐 상자: 💎 보석으로 사서 쩐을 뽑는다 (1회/5연차)
+       v2.16.1 — 너무 혜자라 생태계가 무너진다 → 확률·구간 금액 전면 하향
+         · 쩐 상자 기대값 79,650 → 11,855 쩐 (5💎)
+         · 고급 쩐 상자 기대값 434,100 → 38,925 쩐 (15💎) */
     {
       id: 'chipsmall', ic: '🪙', name: '쩐 상자', lv: '보석으로 사는 쩐 상자', tone: 'gold', gems: 5,
-      head: '1만 ~ 100만 쩐 잭팟!',
+      head: '3,000 ~ 500,000 쩐 잭팟!',
       drops: [
-        { chips: [10000, 30000], w: 50, label: '🪙 1만~3만 쩐' },
-        { chips: [30000, 80000], w: 30, label: '🪙 3만~8만 쩐' },
-        { chips: [100000, 250000], w: 15, label: '💰 10만~25만 쩐' },
-        { chips: [300000, 600000], w: 4.2, rarity: 'rare', label: '💰 대박 30만~60만 쩐' },
-        { chips: [1000000, 1000000], w: 0.8, jack: true, rarity: 'legend', label: '👑 잭팟 100만 쩐!' },
+        { chips: [3000, 8000], w: 76, rarity: 'common', label: '🪙 일반 3,000~8,000 쩐' },
+        { chips: [10000, 25000], w: 18, rarity: 'advanced', label: '💵 고급 10,000~25,000 쩐' },
+        { chips: [30000, 70000], w: 5, rarity: 'rare', label: '💰 희귀 30,000~70,000 쩐' },
+        { chips: [100000, 200000], w: 0.85, rarity: 'legend', label: '🌟 초희귀 100,000~200,000 쩐' },
+        { chips: [500000, 500000], w: 0.15, jack: true, rarity: 'legend', label: '👑 잭팟 500,000 쩐!' },
       ],
     },
     {
       id: 'chipbig', ic: '💰', name: '고급 쩐 상자', lv: '더 큰 쩐 상자', tone: 'gold', gems: 15,
-      head: '5만 ~ 500만 쩐 잭팟!',
+      head: '10,000 ~ 1,500,000 쩐 잭팟!',
       drops: [
-        { chips: [50000, 120000], w: 44, label: '🪙 5만~12만 쩐' },
-        { chips: [150000, 350000], w: 30, label: '💼 15만~35만 쩐' },
-        { chips: [400000, 900000], w: 18, rarity: 'advanced', label: '💰 40만~90만 쩐' },
-        { chips: [1200000, 2500000], w: 6.2, rarity: 'rare', label: '💥 대박 120만~250만 쩐' },
-        { chips: [5000000, 5000000], w: 1.8, jack: true, rarity: 'legend', label: '👑 잭팟 500만 쩐!' },
+        { chips: [10000, 25000], w: 72, rarity: 'common', label: '🪙 일반 10,000~25,000 쩐' },
+        { chips: [30000, 70000], w: 20, rarity: 'advanced', label: '💵 고급 30,000~70,000 쩐' },
+        { chips: [80000, 180000], w: 6.5, rarity: 'rare', label: '💰 희귀 80,000~180,000 쩐' },
+        { chips: [250000, 500000], w: 1.3, rarity: 'legend', label: '🌟 초희귀 250,000~500,000 쩐' },
+        { chips: [1500000, 1500000], w: 0.2, jack: true, rarity: 'legend', label: '👑 잭팟 1,500,000 쩐!' },
       ],
     },
     /* a48b — 카테고리 전용 상자 — 그 종류 1종 확정(등급 추첨) · 중복은 보석 환급 */
@@ -9360,7 +9363,7 @@
     /* v2.16.0 — 🪙 쩐 상자: 쩐 지급 */
     if (pick.chips) {
       const n = randInt(pick.chips[0], pick.chips[1]);
-      const rar = pick.rarity || (n >= 1000000 ? 'legend' : n >= 300000 ? 'rare' : n >= 100000 ? 'advanced' : 'common');
+      const rar = pick.rarity || (n >= 100000 ? 'legend' : n >= 30000 ? 'rare' : n >= 10000 ? 'advanced' : 'common');
       return { kind: 'chips', chips: n, gainChips: 0, gainGems: 0, rarity: pick.jack ? (pick.rarity || 'legend') : rar, jack: !!pick.jack, box: box.id };
     }
     const pool = BOX_ITEM_POOL.filter((it) => it.rarity === pick.item);
@@ -9683,7 +9686,7 @@
         <span>통장 <b>${fmt(bankVal())}</b></span>
       </div>
       ${shopLockedNow() ? `<p class="cos-locknote">🔒 ${escapeHTML(shopLockReason())}</p>` : ''}
-      <p class="gz-lead">상자를 열면 <b>💎 보석</b>과 <b>🎁 상자 한정 꾸미기</b>가 나옵니다. 같은 꾸미기가 또 나오면 등급에 따라 <b>💎 보석으로 환급</b>됩니다.<br>🪙 <b>쩐 상자</b> — 💎 보석으로 사서 <b>쩐</b>을 뽑는 상자! 1만 쩐부터 <b>잭팟 100만·500만 쩐</b>까지.</p>
+      <p class="gz-lead">상자를 열면 <b>💎 보석</b>과 <b>🎁 상자 한정 꾸미기</b>가 나옵니다. 같은 꾸미기가 또 나오면 등급에 따라 <b>💎 보석으로 환급</b>됩니다.<br>🪙 <b>쩐 상자</b> — 💎 보석으로 사서 <b>쩐</b>을 뽑는 상자! 3,000 쩐부터 <b>잭팟 50만·150만 쩐</b>까지.</p>
       <p class="gz-free-lead">🎁 <b>무료 열기</b> — 일반 상자 3시간 · 고급 상자 하루 · 전설 상자 5일마다 쩐 없이 1회!<br>
         🎯 <b>전용 상자</b> — 테두리 · 이모티콘 · 이름표 · 배경은 그 종류 1종이 확정으로 나옵니다.${ticketCount('secretbox') > 0 ? '<br>🤫 <b>비밀 임티 무료권</b> — 이벤트에서 받은 무료권으로 비밀 임티 상자를 쩐 없이 1회 열 수 있습니다.' : ''}</p>
       ${visibleGachas().map(gachaBoxHTML).join('')}
