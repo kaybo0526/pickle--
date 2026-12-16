@@ -13622,7 +13622,7 @@
     const need = BOSS_STAGES.find((s) => bossUnlocked(s.lv) && chips < s.fee);
     const feeLine = BOSS_STAGES.map((s) => `${s.lv}단계 ${fmt(s.fee)}`).join(' · ');
     $('#bossBody').innerHTML = `
-      <p class="pwlead">단계가 올라갈수록 입장료가 커지고 상대도 강해집니다. <b>보스의 쩐을 0으로 만들어(완전 파산)야 클리어</b>이고, 지면 입장료를 잃습니다. 40만 쩐부터는 보스가 <b>1.5배</b>, 70만 쩐부터는 <b>2배</b>의 자금을 들고 나와도 똑같이 <b>파산</b>시켜야 이깁니다.</p>
+      <p class="pwlead">단계가 올라갈수록 입장료가 커지고 상대도 강해집니다. <b>보스의 쩐을 0으로 만들어야(완전 파산) 클리어</b>이고, 지면 입장료를 잃습니다. 40만 쩐부터는 보스가 <b>1.5배</b>, 70만 쩐부터는 <b>2배</b>의 자금을 들고 나와도 똑같이 <b>파산</b>시켜야 이깁니다.</p>
       ${rows}
       ${all ? '<div class="boss-rescue"><b>올클리어 달성!</b> 1~6단계 보스를 모두 격파했습니다. 어느 단계든 다시 도전할 수 있습니다.</div>' : ''}
       ${need ? `<div class="boss-rescue">${need.lv}단계 입장료는 <b>${fmt(need.fee)}쩐</b>입니다. 지금 손에 든 쩐은 <b>${fmt(chips)}쩐</b>${bank ? ` · 통장에 ${fmt(bank)}쩐` : ''}.<br>통장에서 출금하면 바로 도전할 수 있습니다.</div>` : ''}
