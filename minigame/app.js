@@ -1232,7 +1232,6 @@
       const r = BW.playLead(g, tile);
       if (r.err) return;
       AIG.myTiles = g.tiles.p1.slice();
-      mgCardNote('bw', 'bw-play-' + g.round + '-' + tile, `🃏 낸 타일: ${tile}`, `${BW.colorOf(tile) === 'black' ? '흑' : '백'} 타일 · 남은 타일 ${g.tiles.p1.length}장`);
       sfx.place();
       renderGame();
       AIG.timer = setTimeout(() => { AIG.timer = null; kickAI(); }, 420);
@@ -1244,7 +1243,6 @@
       if (r.err) return;
       AIG.myTiles = g.tiles.p1.slice();
       const e = r.entry;
-      mgCardNote('bw', 'bw-play-' + g.round + '-' + tile, `🃏 낸 타일: ${tile}`, `${BW.colorOf(tile) === 'black' ? '흑' : '백'} 타일로 응수`);
       AIG.ai.observe(e.leadTile, e.winner === 'p2' ? 'win' : e.winner === 'p1' ? 'lose' : 'draw', null);
       afterAIRound(e);
     }
@@ -1413,6 +1411,9 @@
       setTimeout(() => { if (!el.classList.contains('show')) el.hidden = true; }, 280);
     }, 2700);
   }
+  /* v2.2.0 — 판에 그대로 보이는 내용을 알림 카드로 또 띄우지 않는다.
+     (마이너스 경매 '공개된 큐브 / 가져간 카드', 시드 포커·HIT, STAY·양면포커·흑과 백의 '받은 카드' 제거)
+     아래 두 함수는 쓰지 않지만 되살릴 때를 위해 남겨 둔다. */
   function mgCardNote(game, key, text, sub, ms) {
     if (!key) return;
     const cur = MGCARD[game];
@@ -1525,7 +1526,7 @@
       const rk = (over.ranking || []).slice().sort((a, b) => (b.rank || 99) - (a.rank || 99));
       rk.forEach((r) => {
         rows.push({ seat: r.seat, name: r.nick || r.seat, isMe: r.seat === seat,
-          tag: r.rank === 1 ? '우승' : r.alive === false ? `${r.outRound || ''}세트 탈락` : `${r.rank}위 · 생존`,
+          tag: r.rank === 1 ? '우승' : r.alive === false ? (r.outRound ? `${r.outRound}세트 탈락` : '탈락') : `${r.rank}위 · 생존`,
           res: r.rank === 1 ? 'win' : 'lose', rank: r.rank, score: `${r.score | 0}점`,
           detail: `메인 ${(r.mains || []).length}판 · 데스매치 ${r.duels | 0}승` });
       });
@@ -1629,8 +1630,11 @@
       el.className = 'mgend';
       el.setAttribute('aria-hidden', 'true');
       el.innerHTML = '<i class="mge-flash"></i><div class="mge-spark"></div>'
-        + '<div class="mge-panel"><span class="mge-pk"></span><div class="mge-rows"></div>'
-        + '<div class="mge-banner"><span class="mge-kick"></span><b class="mge-title"></b><p class="mge-why"></p></div></div>';
+        + '<div class="mge-panel">'
+        + '<div class="mge-head"><span class="mge-kick"></span><b class="mge-title"></b></div>'
+        + '<div class="mge-rows"></div>'
+        + '<p class="mge-why"></p>'
+        + '</div>';
       document.body.appendChild(el);
     }
     return el;
@@ -1638,7 +1642,6 @@
   function mgEndHide() {
     const el = document.getElementById('mgEnd');
     if (el) { el.hidden = true; el.className = 'mgend'; }
-    document.querySelectorAll('.mge-seat-focus').forEach((n) => n.classList.remove('mge-seat-focus'));
   }
   function mgEndSparks(el, n) {
     const box = el.querySelector('.mge-spark');
@@ -1655,14 +1658,8 @@
       box.appendChild(sp);
     }
   }
-  function mgEndSeatFocus(seat) {
-    document.querySelectorAll('.mge-seat-focus').forEach((n) => n.classList.remove('mge-seat-focus'));
-    if (!seat) return;
-    const el = document.querySelector('.screen:not([hidden]) [data-seat="' + seat + '"]');
-    if (el) el.classList.add('mge-seat-focus');
-  }
 
-  /** 마무리 연출: ① 플레이어별 결과 순차 공개 → ② 🏆 승리 배너 → ③ 결과창 */
+  /** 마무리 연출 — 결과판 한 장으로 순위·점수·우승자를 한눈에 보여 주고 결과창으로 */
   function mgEndSequence(game, view, seat, open, hold) {
     const now = Date.now();
     if (MGEND.active && now < MGEND.until) {
@@ -1678,78 +1675,42 @@
     const label = MG_LABEL[game] || '게임';
     const el = mgEndEnsure();
     const cb = typeof open === 'function' ? open : null;
-
-    /* 폴백 — 결과 줄을 만들 수 없는 특수한 경우 */
-    if (!rows.length) {
-      const wait = hold == null ? 2100 : hold;
-      MGEND.active = true; MGEND.at = now; MGEND.until = now + wait + 200; MGEND.open = cb;
-      el.hidden = false;
-      el.className = 'mgend phase-banner ' + (info.res === 'win' ? 'win' : info.res === 'lose' ? 'lose' : 'draw');
-      el.querySelector('.mge-pk').textContent = label + ' · 경기 종료';
-      el.querySelector('.mge-rows').innerHTML = '';
-      el.querySelector('.mge-kick').textContent = label + ' · 경기 종료';
-      el.querySelector('.mge-title').textContent = info.res === 'win' ? '🏆 ' + info.title + '!' : info.title;
-      el.querySelector('.mge-why').textContent = info.why;
-      mgEndSparks(el, info.res === 'win' ? 22 : 12);
-      MGEND.timers.push(setTimeout(() => {
-        mgEndHide(); MGEND.active = false;
-        const f = MGEND.open; MGEND.open = null; if (f) f();
-      }, wait));
-      return true;
-    }
-
-    const n = rows.length;
-    const rowMs = hold != null ? Math.max(260, Math.round(hold * 0.55 / n)) : (n <= 2 ? 1150 : n === 3 ? 850 : n <= 5 ? 680 : 500);
-    const lead = 320;
-    const bannerWait = hold != null ? hold : (n <= 2 ? 1900 : 2000);
-    const total = lead + rowMs * n + bannerWait + 180;
-    MGEND.active = true; MGEND.at = now; MGEND.until = now + total + 300; MGEND.open = cb;
+    const win = !!data.winnerName || info.res === 'win';
+    const wait = hold == null ? (rows.length > 4 ? 2000 : 1650) : hold;
+    MGEND.active = true; MGEND.at = now; MGEND.until = now + wait + 220; MGEND.open = cb;
 
     document.querySelectorAll('.resultcard').forEach((r) => { r.hidden = true; });
     el.hidden = false;
-    el.className = 'mgend phase-rows';
-    el.querySelector('.mge-pk').textContent = `${label} · 결과 발표`;
-    el.querySelector('.mge-rows').innerHTML = rows.map((r, i) => `
-      <div class="mge-row ${r.res}" data-mge-i="${i}">
+    el.className = 'mgend phase-simple ' + (win ? 'win' : info.res === 'draw' ? 'draw' : 'lose');
+    el.querySelector('.mge-kick').textContent = `${label} · 최종 결과`;
+    el.querySelector('.mge-title').textContent = data.winnerName
+      ? `🏆 ${data.winnerName} ${(game === 'tour' || rows.length > 2) ? '우승' : '승리'}`
+      : (info.res === 'draw' ? '🤝 무승부' : (info.title ? `🏆 ${info.title}` : '경기 종료'));
+    el.querySelector('.mge-why').textContent = data.summary || info.why || '';
+    /* 1위부터 — 한 번에 보여 주므로 위에서 아래로 읽히게 */
+    const ordered = rows.slice().sort((a, b) => {
+      const ra = a.rank || (a.res === 'win' ? 1 : 99);
+      const rb = b.rank || (b.res === 'win' ? 1 : 99);
+      return ra - rb;
+    });
+    el.querySelector('.mge-rows').innerHTML = ordered.map((r) => `
+      <div class="mge-row show ${r.res}">
         <span class="mge-ava">${r.isMe ? '🙂' : (game === 'bw' || game === 's12' || game === 'dp' ? '🤖' : '🎮')}</span>
-        <span class="mge-info"><b class="mge-nm">${esc(r.name)}${r.isMe ? ' (나)' : ''}</b><span class="mge-detail">${esc(r.detail || '')}</span></span>
+        <span class="mge-info"><b class="mge-nm">${esc(r.name)}${r.isMe ? ' (나)' : ''}</b></span>
         <span class="mge-score">${esc(r.score || '')}</span>
         <span class="mge-tag">${esc(r.tag || '')}</span>
       </div>`).join('');
-    const rowEls = Array.from(el.querySelectorAll('.mge-row'));
-    const bannerTitle = data.winnerName ? `🏆 ${data.winnerName} 승리!` : '🤝 무승부';
-    el.querySelector('.mge-kick').textContent = `${label} · 최종 결과`;
-    el.querySelector('.mge-title').textContent = bannerTitle;
-    el.querySelector('.mge-why').textContent = data.summary || info.why || '';
     void el.offsetWidth;
-
-    rows.forEach((r, i) => {
-      MGEND.timers.push(setTimeout(() => {
-        rowEls.forEach((re, k) => {
-          if (k === i) re.classList.add('show', 'active');
-          else re.classList.remove('active');
-        });
-        mgEndSeatFocus(r.seat);
-        tone(520 + i * 50, 0.045, 'triangle', 0.014);
-      }, lead + i * rowMs));
-    });
-    MGEND.timers.push(setTimeout(() => {
-      el.classList.remove('phase-rows');
-      el.classList.add('phase-banner');
-      const hasChamp = !!data.winnerName;
-      el.classList.add(hasChamp ? 'win' : 'draw');
-      mgEndSeatFocus(null);
-      mgEndSparks(el, hasChamp ? 24 : 12);
-      if (info.res === 'win') { sfx.win(); tone(150, 0.5, 'sine', 0.03, 96); }
-      else if (info.res === 'lose') { sfx.lose(); tone(120, 0.55, 'sine', 0.03, 82); }
-      else sfx.draw();
-    }, lead + n * rowMs));
+    mgEndSparks(el, win ? 10 : 0);
+    if (info.res === 'win') sfx.win();
+    else if (info.res === 'lose') sfx.lose();
+    else sfx.draw();
     MGEND.timers.push(setTimeout(() => {
       mgEndHide();
       MGEND.active = false;
       const f = MGEND.open; MGEND.open = null;
       if (f) f();
-    }, total));
+    }, wait));
     return true;
   }
 
@@ -3134,7 +3095,6 @@
     if (MP.pendingTile != null) return;
     MP.pendingTile = { round: v.round, tile };
     MP.myPicks[v.round] = tile;
-    mgCardNote('bw', 'bw-play-' + v.round + '-' + tile, `🃏 낸 타일: ${tile}`, `${BW.colorOf(tile) === 'black' ? '흑' : '백'} 타일 · 남은 타일 ${Math.max(0, v.myTiles.length - 1)}장`);
     sfx.place();
     renderGame();
     if (MP.role === 'host') {
@@ -3540,10 +3500,6 @@
     const flipNow = DPFX.active && DPFX.stage === 1;
     const dealing = dpLastRound !== (v.round | 0);
     dpLastRound = v.round | 0;
-    if (dealing && myCard && !spec && v.phase !== 'over') {
-      mgCardNote('dp', 'dp-deal-' + (v.round | 0) + '-' + myCard.front + '-' + myCard.back,
-        `🃏 받은 카드: 앞면 ${myCard.front} · 뒷면 ${myCard.back}`, '앞면은 서로 보이고, 뒷면은 나만 봅니다');
-    }
     mgCardSync('dp');
     /* 선 · 차례 · 남은 승부 배지 */
     const dLeadMe = v.lead === viewSeat;
@@ -6091,23 +6047,13 @@
     /* 좌석 — DOM은 그대로 두고 내용만 (좌석이 움직이지 않게) */
     const box = $('#maSeats');
     const prev = MPREV.ma;
-    /* 차례 알약 · 남은 경매 배지 · 방금 공개된 큐브/가져간 큐브 알림 */
+    /* 차례 알약 · 남은 경매 배지 */
     const maTurnName = v.turnSeat ? (names[v.turnSeat] || (v.turnSeat === seat ? '나' : '상대')) : '';
     mgTurnPill('maTurnPill', v.phase === 'over' ? '경매 종료'
       : v.phase === 'resolve' && v.result ? `▶ ${names[v.result.seat] || ''} 가져가기`
         : v.phase === 'auction' && maTurnName ? `▶ 현재 차례: ${maTurnName}${v.turnSeat === seat && !v.spec ? ' (나)' : ''}` : '경매 준비 중',
       v.phase === 'over' ? 'over' : (v.turnSeat === seat && !v.spec && v.phase === 'auction') ? 'mine' : 'wait');
     mgRoundLeft('ma', v.total, v.round, v.phase === 'over');
-    if (v.phase === 'auction' && v.tile != null && (!prev || prev.round !== v.round || prev.tile !== v.tile)) {
-      mgCardNote('ma', 'ma-reveal-' + v.round + '-' + v.tile, `🎴 공개된 큐브: ${v.tile}`,
-        `${v.round}번째 경매 · 선 ${names[v.leadSeat] || ''}`, 2600);
-    }
-    if (v.phase === 'resolve' && v.result) {
-      const mineTake = v.result.seat === seat && !v.spec;
-      mgCardNote('ma', 'ma-take-' + v.round + '-' + v.result.tile + '-' + v.result.seat,
-        mineTake ? `🃏 가져간 카드: ${v.result.tile}` : `🃏 ${names[v.result.seat] || ''} 가져간 카드: ${v.result.tile}`,
-        `쌓인 칩 +${v.result.chip | 0}칩`, 2800);
-    }
     mgCardSync('ma');
     if (box) {
       const items = v.order.map((sid) => {
@@ -6626,31 +6572,13 @@
         if ($('#spNote')) $('#spNote').textContent = log.length ? `${log.length}개 기록` : '결정 · 베팅 · 결과';
       }
     }
-    /* 받은 카드 · 선택 · 시드 알림 */
-    const spLogs = v.log || [];
-    const lastDraw = spLogs.length ? spLogs.slice().reverse().find((e) => e.type === 'draw') : null;
-    const lastSeed = spLogs.length ? spLogs.slice().reverse().find((e) => e.type === 'seed') : null;
-    const pendKey = v.myPending ? ('sp-pend-' + v.round + '-' + v.myPending.card + '-' + v.myPending.from) : '';
-    const drawKey = lastDraw ? ('sp-draw-' + lastDraw.round + '-' + lastDraw.seat + '-' + lastDraw.kept + '-' + lastDraw.tossed) : '';
-    const seedKey = lastSeed ? ('sp-seed-' + lastSeed.round + '-' + lastSeed.seat + '-' + lastSeed.card + '-' + (lastSeed.placed ? 1 : 0)) : '';
-    const handKey = (me && myHand != null) ? ('sp-hand-' + v.round + '-' + myHand) : '';
-    if (pendKey && (!prev || prev.pendKey !== pendKey)) {
-      mgCardNote('sp', pendKey, `🃏 받은 카드: ${v.myPending.card}`, `기존 카드 ${v.myPending.from}와 비교해 하나를 남기세요`);
-    } else if (me && handKey && (!prev || prev.round !== v.round || prev.handKey !== handKey)) {
-      mgCardNote('sp', handKey, `🃏 받은 카드: ${myHand}`, '내 손패 · 나만 봅니다', 2600);
-    } else if (drawKey && (!prev || prev.drawKey !== drawKey)) {
-      const who = lastDraw.seat === seat && !v.spec ? '선택한 카드' : `${names[lastDraw.seat] || lastDraw.seat} 선택한 카드`;
-      mgCardNote('sp', drawKey, `🃏 ${who}: ${lastDraw.kept}`, `${lastDraw.tossed} 카드는 테이블에 공개`);
-    } else if (seedKey && (!prev || prev.seedKey !== seedKey)) {
-      const who = lastSeed.seat === seat && !v.spec ? '내 시드 카드' : `${names[lastSeed.seat] || lastSeed.seat} 시드 카드`;
-      mgCardNote('sp', seedKey, `🌱 ${who}: ${lastSeed.card}`, lastSeed.placed ? '시드에 추가' : '최소 시드보다 낮아 버려짐');
-    }
+    /* 받은 카드 · 시드 — 판에 그대로 보이므로 알림 카드는 띄우지 않는다 */
     mgCardSync('sp');
     spFxFrom(v, prev);
     MPREV.sp = {
       round: v.round, phase: v.phase, pot: v.pot | 0,
       seeds: (v.seeds || []).join(','), opened: (v.opened || []).length,
-      pend: !!(v.myPending), pendKey, drawKey, seedKey, handKey,
+      pend: !!(v.myPending),
       chips: Object.assign({}, v.stacks),
     };
     renderChat();
@@ -7649,25 +7577,7 @@
       } else rc.hidden = true;
     }
 
-    /* 받은 카드 알림 — 초기 3장 · HIT 으로 받은 카드 */
-    if (!v.spec && v.myHand && v.myHand.length) {
-      const handKey = 'hs-hand-' + v.round + '-' + v.myHand.join(',');
-      if (!prev || prev.round !== v.round) mgCardNote('hs', handKey, `🃏 받은 카드: ${v.myHand.join(', ')}`, `라운드 ${v.round} 시작 · 내 손패`, 2800);
-    }
-    if (prev && prev.round === v.round && v.handCounts) {
-      v.order.forEach((sid) => {
-        const newN = v.handCounts[sid] | 0, oldN = (prev.counts && prev.counts[sid]) | 0;
-        if (newN > oldN) {
-          let card = null;
-          const openArr = (v.open && v.open[sid]) || [];
-          if (openArr.length) card = openArr[openArr.length - 1];
-          else if (sid === seat && v.myHand && v.myHand.length) card = v.myHand[v.myHand.length - 1];
-          const who = sid === seat && !v.spec ? '받은 카드' : `${names[sid] || sid} 받은 카드`;
-          const val = card == null ? `${newN}장째` : card;
-          mgCardNote('hs', 'hs-hit-' + v.round + '-' + sid + '-' + val + '-' + newN, `🃏 ${who}: ${val}`, card == null ? 'HIT 한 장 더' : 'HIT 한 장 더 · 모두에게 공개');
-        }
-      });
-    }
+    /* 손패 · HIT 으로 받은 카드 — 판에 그대로 보이므로 알림 카드는 띄우지 않는다 */
     mgCardSync('hs');
     hsFxFrom(v, prev);
     MPREV.hs = {
@@ -9198,6 +9108,7 @@
     on: false, phase: 'setup', level: 'normal', count: 4,
     me: 'p1', players: [], round: 1, maxSets: 3,
     mainGame: null, duelGame: null, lastMain: null, pair: null,
+    mainPicker: null, duelPicker: null, lastDuelGame: null,
     seatMap: {}, ready: {}, parts: [], readyKind: '', readyUntil: 0,
     launching: false, timers: [], cdTimer: null, pickTimer: null, pickBusy: false,
     spec: null, setLog: [], final: null, startedAt: 0, finished: false, duelTries: 0,
@@ -9244,6 +9155,7 @@
     TOUR.on = false; TOUR.phase = 'setup'; TOUR.players = []; TOUR.finished = false;
     TOUR.setLog = []; TOUR.final = null; TOUR.spec = null; TOUR.pair = null;
     TOUR.mainGame = null; TOUR.duelGame = null; TOUR.lastMain = null;
+    TOUR.mainPicker = null; TOUR.duelPicker = null; TOUR.lastDuelGame = null;
     const pr = tourProfile();
     TOUR.count = pr.recent && pr.recent[0] && pr.recent[0].n ? clamp(pr.recent[0].n, 4, 8) : 4;
     TOUR.level = ['easy', 'normal', 'hard'].includes(PROF && PROF.tourLevel) ? PROF.tourLevel : 'normal';
@@ -9278,6 +9190,7 @@
     TOUR.players = tourMakePlayers(n);
     TOUR.setLog = []; TOUR.final = null; TOUR.spec = null; TOUR.pair = null;
     TOUR.lastMain = null; TOUR.mainGame = null; TOUR.duelGame = null; TOUR.me = 'p1';
+    TOUR.mainPicker = null; TOUR.duelPicker = null; TOUR.lastDuelGame = null;
     TOUR.startedAt = Date.now();
     if (PROF) { PROF.tourLevel = TOUR.level; saveProfile(); }
     go('scTour');
@@ -9308,22 +9221,50 @@
     if (alive.length <= 1) return tourFinish();
     if (alive.length === 2) {
       /* 남은 두 명 — 파이널 1대1 (승자가 최후 1인) */
-      TOUR.pair = { picker: null, target: null, a: alive[0].id, b: alive[1].id, final: true };
-      TOUR.duelGame = tourPickDuel(null);
-      TOUR.phase = 'ready-duel';
       TOUR.lastMain = null;
+      TOUR.pair = { picker: null, target: null, a: alive[0].id, b: alive[1].id, final: true };
+      TOUR.duelGame = tourPickDuel(TOUR.lastDuelGame);
+      TOUR.duelPicker = null;
+      TOUR.phase = 'ready-duel';
       tourReadyOpen('duel');
       return;
     }
-    TOUR.mainGame = tourPickMain(alive.length);
-    TOUR.phase = 'ready-main';
-    tourReadyOpen('main');
+    /* 메인매치 종목 — 1세트는 방장, 2세트부터는 직전 메인매치 1등이 고른다 */
+    TOUR.pair = null;
+    TOUR.mainPicker = tourMainPickerId();
+    TOUR.mainGame = null;
+    TOUR.duelPicker = null;
+    TOUR.phase = 'pick-main';
+    const picker = tourP(TOUR.mainPicker);
+    go('scTour');
+    tourRender();
+    if (picker && picker.ai) {
+      /* AI 가 고르면 안내만 하고 바로 대기 화면으로 */
+      TOUR.mainGame = tourPickMainAI(alive.length, TOUR.lastMain ? TOUR.lastMain.game : null);
+      tourRender();
+      tourAfter(1500, () => {
+        if (!TOUR.on || TOUR.phase !== 'pick-main') return;
+        TOUR.phase = 'ready-main';
+        tourReadyOpen('main');
+      });
+    }
   }
 
-  function tourPickMain(n) {
-    let pool = TOUR_MGAMES.filter((g) => (g === 'hs' ? n <= 6 : true));
-    pool = pool.filter((g) => g !== TOUR.mainGame);
-    if (!pool.length) pool = TOUR_MGAMES.slice();
+  /** 메인매치 종목 후보 — 7~8인은 HIT, STAY(8면체 주사위 5~12) 제외 */
+  function tourMainPool(n) {
+    const list = TOUR_MGAMES.filter((g) => (g === 'hs' ? (n | 0) <= 6 : true));
+    return list.length ? list : TOUR_MGAMES.slice();
+  }
+  /** 1세트는 방장(p1), 2세트부터는 직전 메인매치 1등 */
+  function tourMainPickerId() {
+    if (TOUR.lastMain && TOUR.lastMain.first) return TOUR.lastMain.first;
+    const host = TOUR.players.find((p) => p.id === 'p1') || TOUR.players[0];
+    return host ? host.id : TOUR.me;
+  }
+  /** AI 종목 선택 — 직전 종목은 피한다 */
+  function tourPickMainAI(n, avoid) {
+    let pool = tourMainPool(n).filter((g) => g !== avoid);
+    if (!pool.length) pool = tourMainPool(n);
     return pool[Math.floor(Math.random() * pool.length)];
   }
   function tourPickDuel(avoid) {
@@ -9449,7 +9390,8 @@
         pid: r.pid, nick: (tourP(r.pid) || {}).nick || r.nick, pos: r.pos, metric: r.metric, tag: r.tag || '',
       })), first: first.pid, last: last.pid,
     };
-    TOUR.duelGame = tourPickDuel(TOUR.duelGame);
+    TOUR.duelGame = null;
+    TOUR.duelPicker = null;
     TOUR.pair = null;
     TOUR.phase = 'pick';
     go('scTour');
@@ -9484,9 +9426,39 @@
     if (!target) return;
     if (TOUR.pickTimer) { clearTimeout(TOUR.pickTimer); TOUR.pickTimer = null; }
     TOUR.pair = { picker: TOUR.lastMain.last, target: pid, a: TOUR.lastMain.last, b: pid, final: false };
-    TOUR.duelGame = tourPickDuel(TOUR.duelGame);
-    TOUR.phase = 'ready-duel';
+    TOUR.duelPicker = pid;
     sfx.slide();
+    /* 데스매치 종목 — 지목받은 사람이 고른다 */
+    TOUR.duelGame = target.ai ? tourPickDuel(TOUR.lastDuelGame) : null;
+    TOUR.phase = 'pick-duel';
+    go('scTour');
+    tourRender();
+    if (target.ai) {
+      tourAfter(1500, () => {
+        if (!TOUR.on || TOUR.phase !== 'pick-duel') return;
+        TOUR.phase = 'ready-duel';
+        tourReadyOpen('duel');
+      });
+    }
+  }
+
+  /** 플레이어가 메인매치 종목을 골랐을 때 */
+  function tourDoMainPick(game) {
+    if (!TOUR.on || TOUR.phase !== 'pick-main') return;
+    if (tourMainPool(tourAlive().length).indexOf(game) < 0) return;
+    TOUR.mainGame = game;
+    sfx.slide();
+    TOUR.phase = 'ready-main';
+    tourReadyOpen('main');
+  }
+
+  /** 플레이어(지목받은 사람)가 데스매치 종목을 골랐을 때 */
+  function tourDoDuelPick(game) {
+    if (!TOUR.on || TOUR.phase !== 'pick-duel') return;
+    if (TOUR_DGAMES.indexOf(game) < 0) return;
+    TOUR.duelGame = game;
+    sfx.slide();
+    TOUR.phase = 'ready-duel';
     tourReadyOpen('duel');
   }
 
@@ -9496,6 +9468,7 @@
   function tourStartDuel() {
     const pair = TOUR.pair;
     if (!pair) return tourExitToHome();
+    TOUR.lastDuelGame = TOUR.duelGame;
     const inA = pair.a === TOUR.me, inB = pair.b === TOUR.me;
     const meIn = inA || inB;
     TOUR.phase = 'duel';
@@ -9837,6 +9810,7 @@
 
   function tourRender() {
     if (screen !== 'scTour') return;
+    mgRoundBadge('', false);
     const sub = $('#tourSub');
     if (sub) {
       sub.textContent = !TOUR.on ? '4~8명 · 3세트 · 6판'
@@ -9846,13 +9820,7 @@
     }
     const body = $('#tourBody');
     if (!body) return;
-    if (!TOUR.on) { body.innerHTML = tourSetupHtml(); tourBindSetup(); mgRoundBadge('', false); return; }
-    if (TOUR.phase === 'final' || TOUR.phase === 'out') mgRoundBadge('', false);
-    else {
-      const setsLeft = Math.max(1, TOUR.maxSets - Math.min(TOUR.round, TOUR.maxSets) + 1);
-      if (setsLeft <= 2) mgRoundBadge(setsLeft <= 1 ? '🔥 마지막 세트!' : `⏳ ${setsLeft}세트 남음`, setsLeft <= 1);
-      else mgRoundBadge('', false);
-    }
+    if (!TOUR.on) { body.innerHTML = tourSetupHtml(); tourBindSetup(); return; }
     body.innerHTML = tourStageHtml();
     tourBindStage();
   }
@@ -9886,12 +9854,13 @@
         <h3>진행 방식</h3>
         <ol>
           <li><i>1</i><b>메인매치</b> — 다인전 게임 1판. 1등은 면제, 꼴등은 탈락 후보.</li>
-          <li><i>2</i><b>지목</b> — 꼴등이 1등을 뺀 생존자 중 한 명을 데스매치 상대로 지목.</li>
-          <li><i>3</i><b>데스매치</b> — 1대1 게임 1판. 이기면 생존, 지면 탈락·추방.</li>
-          <li><i>4</i>이렇게 <b>3세트</b>. 두 명이 남으면 그 세트는 <b>최종 결승</b> 1대1로 치릅니다.</li>
-          <li><i>5</i>3세트 뒤에도 여럿이 살아남으면 <b>종합 점수</b>(1위 5점 · 2위 3점 · 3위 2점 · 데스매치 승 3점) 1위가 우승.</li>
-          <li><i>6</i>매 판 시작 전 <b>✅ 준비</b>를 눌러야 경기가 시작됩니다.</li>
-          <li><i>7</i>지금은 <b>AI와의 토너먼트</b>입니다. 친구와 함께하는 온라인 방은 다음 업데이트에서 열립니다.</li>
+          <li><i>2</i><b>종목 선택</b> — 1세트는 방장이, 2세트부터는 직전 메인매치 1등이 다음 메인매치 종목을 고릅니다.</li>
+          <li><i>3</i><b>지목</b> — 꼴등이 1등을 뺀 생존자 중 한 명을 데스매치 상대로 지목.</li>
+          <li><i>4</i><b>데스매치</b> — 1대1 게임 1판. 종목은 지목받은 사람이 고릅니다. 이기면 생존, 지면 탈락·추방.</li>
+          <li><i>5</i>이렇게 <b>3세트</b>. 두 명이 남으면 그 세트는 <b>최종 결승</b> 1대1로 치릅니다.</li>
+          <li><i>6</i>3세트 뒤엔 여럿이 살아남으면 <b>종합 점수</b>(1위 5점 · 2위 3점 · 3위 2점 · 데스매치 승 3점) 1위가 우승.</li>
+          <li><i>7</i>매 판 시작 전 <b>✅ 준비</b>를 눌러야 경기가 시작됩니다.</li>
+          <li><i>8</i>지금은 <b>AI와의 토너먼트</b>입니다. 친구와 함께하는 온라인 방은 다음 업데이트에서 열립니다.</li>
         </ol>
       </div>
       <div class="tr-record">
@@ -9942,17 +9911,21 @@
     const alive = tourAlive();
     let phaseCls = 'main', phaseTxt = '메인매치';
     if (TOUR.phase === 'pick') { phaseCls = 'pick'; phaseTxt = '지목'; }
+    else if (TOUR.phase === 'pick-main' || TOUR.phase === 'pick-duel') { phaseCls = 'pick'; phaseTxt = '종목 선택'; }
     else if (TOUR.phase === 'ready-duel' || TOUR.phase === 'duel' || TOUR.phase === 'spec') { phaseCls = 'duel'; phaseTxt = '데스매치'; }
     else if (TOUR.phase === 'set-summary') { phaseCls = 'pick'; phaseTxt = '세트 정리'; }
     else if (TOUR.phase === 'final') { phaseCls = 'pick'; phaseTxt = '최종 결과'; }
     else if (TOUR.phase === 'out') { phaseCls = 'duel'; phaseTxt = '탈락'; }
     const setTxt = TOUR.phase === 'final' ? '종합 서바이벌'
       : (TOUR.pair && TOUR.pair.final ? '최종 결승' : `세트 ${Math.min(TOUR.round, TOUR.maxSets)}`);
+    const setsLeft = Math.max(1, TOUR.maxSets - Math.min(TOUR.round, TOUR.maxSets) + 1);
+    const leftTxt = (!TOUR.pair || !TOUR.pair.final) && setsLeft <= 2
+      ? `<i class="hot">· ${setsLeft <= 1 ? '🔥 마지막 세트' : `⏳ ${setsLeft}세트 남음`}</i>` : '';
     const cd = (TOUR.phase === 'ready-main' || TOUR.phase === 'ready-duel')
       ? `<span class="tr-cd" id="trCdBox"><b id="trCd">6</b><span id="trCdLab">대기</span></span>` : '';
     return `<div class="tr-stage">
       <div class="tr-top">
-        <span class="tr-setpill">${esc(setTxt)}<i>· 생존 ${alive.length} / ${TOUR.players.length}</i></span>
+        <span class="tr-setpill">${esc(setTxt)}<i>· 생존 ${alive.length} / ${TOUR.players.length}</i>${leftTxt}</span>
         <span class="tr-phasepill ${phaseCls}">${phaseTxt}</span>
         ${cd}
       </div>
@@ -9962,6 +9935,8 @@
   }
 
   function tourPanelHtml() {
+    if (TOUR.phase === 'pick-main') return tourMainPickHtml();
+    if (TOUR.phase === 'pick-duel') return tourDuelPickHtml();
     if (TOUR.phase === 'ready-main') return tourReadyHtml();
     if (TOUR.phase === 'pick') return tourPickHtml();
     if (TOUR.phase === 'ready-duel') return tourReadyHtml();
@@ -9986,7 +9961,7 @@
     if (isMain) {
       head = `<div class="tr-main">
           <span class="tr-main-art">${TOUR_ICON[game] || '🎮'}</span>
-          <span class="tr-main-copy"><b>${esc(TOUR_LABEL[game] || '')}</b><span>${esc(TOUR_TIP[game] || '')}</span></span>
+          <span class="tr-main-copy"><b>${esc(TOUR_LABEL[game] || '')}</b><span>${esc(TOUR_TIP[game] || '')}</span>${tourPickByTxt(true)}</span>
           <span class="tr-main-tag">메인매치 · ${tourAlive().length}인</span>
         </div>
         <p>1등은 <b>생존 면제</b>, 꼴등은 <b>데스매치행</b>. 모두 준비되면 시작합니다.</p>`;
@@ -10003,8 +9978,8 @@
         <p>${finalTxt || (picker ? `<b>${esc(picker.nick)}</b>님이 <b>${esc((pair.target === pa ? pa : pb).nick || '')}</b>님을 지목했습니다. 지면 탈락·추방입니다.` : '')}</p>
         <div class="tr-main">
           <span class="tr-main-art">${TOUR_ICON[game] || '⚔️'}</span>
-          <span class="tr-main-copy"><b>${esc(TOUR_LABEL[game] || '')}</b><span>${esc(TOUR_TIP[game] || '')}</span></span>
-          <span class="tr-main-tag">데스매치 · 1대1</span>
+          <span class="tr-main-copy"><b>${esc(TOUR_LABEL[game] || '')}</b><span>${esc(TOUR_TIP[game] || '')}</span>${tourPickByTxt(false)}</span>
+          <span class="tr-main-tag">${pair.final ? '최종 결승 · 1대1' : '데스매치 · 1대1'}</span>
         </div>`;
     }
     const btn = meIn
@@ -10042,6 +10017,80 @@
       <div class="tr-panel-head"><h3>${esc(TOUR_LABEL[lm.game] || '메인매치')} 결과</h3><span>1등 면제 · 꼴등 지목</span></div>
       <div class="tr-ranks">${rows}</div>
       ${head}
+    </div>`;
+  }
+
+  /** 대기 화면 안내 — 이 종목을 누가 골랐는지 */
+  function tourPickByTxt(isMain) {
+    const id = isMain ? TOUR.mainPicker : TOUR.duelPicker;
+    if (!id) return '';
+    const p = tourP(id);
+    if (!p) return '';
+    const byHost = isMain && !(TOUR.lastMain && TOUR.lastMain.first);
+    const role = isMain ? (byHost ? ' · 방장' : ' · 직전 1등') : ' · 지목받음';
+    return `<span class="tr-main-by">${esc(p.nick)}님 선택${role}</span>`;
+  }
+
+  /** 종목 선택 — 메인매치 (1세트는 방장, 2세트부터는 직전 메인매치 1등) */
+  function tourMainPickHtml() {
+    const pool = tourMainPool(tourAlive().length);
+    const picker = tourP(TOUR.mainPicker) || {};
+    const byHost = !(TOUR.lastMain && TOUR.lastMain.first);
+    const mePick = TOUR.mainPicker === TOUR.me && !picker.ai;
+    const prevGame = TOUR.lastMain && TOUR.lastMain.game ? (TOUR_LABEL[TOUR.lastMain.game] || '') : '';
+    const head = mePick
+      ? (byHost
+        ? `<p><em>방장인 내가</em> ${TOUR.round}세트 메인매치 종목을 고릅니다.</p>`
+        : `<p><em>직전 메인매치 1등!</em> ${TOUR.round}세트 메인매치 종목을 고르세요.${prevGame ? ` 지난 종목은 <b>${esc(prevGame)}</b>.` : ''}</p>`)
+      : `<p><b>${esc(picker.nick || '')}</b>님이 ${byHost ? '방장' : '직전 메인매치 1등'} 자격으로 종목을 고르는 중입니다…</p>`;
+    const body = mePick
+      ? `<div class="tr-gamelist">${pool.map((g) => `<button class="tr-gameitem" type="button" data-tmgame="${g}">
+          <span class="tgi-art">${TOUR_ICON[g] || '🎮'}</span>
+          <span class="tgi-copy"><b>${esc(TOUR_LABEL[g])}</b><span>${esc(TOUR_TIP[g] || '')}</span></span>
+        </button>`).join('')}</div>`
+      : `<div class="tr-gamepick">
+          <span class="tgi-art">${TOUR_ICON[TOUR.mainGame] || '🎮'}</span>
+          <span class="tgi-copy"><b>${esc(TOUR_LABEL[TOUR.mainGame] || '')}</b><span>${esc(TOUR_TIP[TOUR.mainGame] || '')}</span></span>
+          <span class="tgi-by">${esc(picker.nick || '')} 선택</span>
+        </div>
+        <p class="tr-hint"><b>${esc(picker.nick || '')}</b>님 선택 · 곧 시작합니다…</p>`;
+    return `<div class="tr-panel">
+      <div class="tr-panel-head"><h3>${Math.min(TOUR.round, TOUR.maxSets)}세트 메인매치 종목</h3><span>${byHost ? '방장 선택' : '직전 메인매치 1등 선택'}</span></div>
+      ${head}
+      ${body}
+    </div>`;
+  }
+
+  /** 종목 선택 — 데스매치 (지목받은 사람) */
+  function tourDuelPickHtml() {
+    const pair = TOUR.pair || {};
+    const target = tourP(pair.target) || {};
+    const picker = tourP(pair.picker) || {};
+    const mePick = pair.target === TOUR.me && !target.ai;
+    const head = mePick
+      ? `<p><em>내가 지목받았습니다.</em> <b>${esc(picker.nick || '')}</b>님과 1대1 — 종목을 고르세요. 지면 탈락입니다.</p>`
+      : `<p><b>${esc(picker.nick || '')}</b>님이 <b>${esc(target.nick || '')}</b>님을 지목했습니다. 지목받은 <b>${esc(target.nick || '')}</b>님이 종목을 고르는 중입니다…</p>`;
+    const vs = `<div class="tr-vs">
+        <div class="tr-vs-card picker"><b>${esc(picker.nick || '')}${pair.a === TOUR.me ? ' (나)' : ''}</b><span>꼴등 · 지목자</span></div>
+        <span class="tr-vs-x">VS</span>
+        <div class="tr-vs-card picked"><b>${esc(target.nick || '')}${pair.b === TOUR.me ? ' (나)' : ''}</b><span>지목됨 · 종목 선택</span></div>
+      </div>`;
+    const body = mePick
+      ? `<div class="tr-gamelist">${TOUR_DGAMES.map((g) => `<button class="tr-gameitem" type="button" data-tdgame="${g}">
+          <span class="tgi-art">${TOUR_ICON[g] || '⚔️'}</span>
+          <span class="tgi-copy"><b>${esc(TOUR_LABEL[g])}</b><span>${esc(TOUR_TIP[g] || '')}</span></span>
+        </button>`).join('')}</div>`
+      : `<div class="tr-gamepick">
+          <span class="tgi-art">${TOUR_ICON[TOUR.duelGame] || '⚔️'}</span>
+          <span class="tgi-copy"><b>${esc(TOUR_LABEL[TOUR.duelGame] || '')}</b><span>${esc(TOUR_TIP[TOUR.duelGame] || '')}</span></span>
+          <span class="tgi-by">${esc(target.nick || '')} 선택</span>
+        </div>
+        <p class="tr-hint"><b>${esc(target.nick || '')}</b>님 선택 · 곧 시작합니다…</p>`;
+    return `<div class="tr-panel">
+      <div class="tr-panel-head"><h3>데스매치 종목</h3><span>지목받은 사람이 선택</span></div>
+      ${vs}
+      ${head}
+      ${body}
     </div>`;
   }
 
@@ -10127,6 +10176,12 @@
 
   function tourBindStage() {
     if ($('#trReadyBtn')) $('#trReadyBtn').onclick = tourReadyPress;
+    $$('#tourBody [data-tmgame]').forEach((b) => {
+      b.onclick = () => tourDoMainPick(b.dataset.tmgame);
+    });
+    $$('#tourBody [data-tdgame]').forEach((b) => {
+      b.onclick = () => tourDoDuelPick(b.dataset.tdgame);
+    });
     $$('#tourBody [data-tpick]').forEach((b) => {
       b.onclick = () => tourDoPick(b.dataset.tpick);
     });
@@ -10156,7 +10211,7 @@
     T: TOUR,
     open: tourOpen, start: tourStart, main: tourStartMain, duelNow: tourStartDuel, render: tourRender,
     ready: tourReadyPress, pick: tourDoPick, nextSet: tourNextSet, abort: tourAbort,
-    beginSet: tourBeginSet,
+    beginSet: tourBeginSet, mainPick: tourDoMainPick, duelPick: tourDoDuelPick,
     dbg() {
       const v = (g) => (g ? { on: g.on, over: g.over || null, turn: g.turn || null, ply: g.ply | 0, phase: g.phase || null } : null);
       return { TGA: v(TGA.game), AIG: v(AIG.game), DPA: v(DPA.game), MAA: v(MAA.game) };
@@ -10166,6 +10221,7 @@
     state() {
       return JSON.parse(JSON.stringify({
         phase: TOUR.phase, round: TOUR.round, main: TOUR.mainGame, duel: TOUR.duelGame,
+        mainPicker: TOUR.mainPicker, duelPicker: TOUR.duelPicker,
         pair: TOUR.pair, ready: TOUR.ready, launching: TOUR.launching,
         players: TOUR.players, last: TOUR.lastMain, seats: TOUR.seatMap,
         spec: TOUR.spec ? { game: TOUR.spec.game, i: TOUR.spec.i, n: TOUR.spec.events.length, done: TOUR.spec.done } : null,
