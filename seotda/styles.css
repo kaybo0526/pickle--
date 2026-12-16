@@ -2860,14 +2860,49 @@ body[data-screen="scWait"] .chatdock{display:flex}
 .fr-who b{font-size:12.5px;font-weight:900;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .fr-who i{font-style:normal;font-size:9.5px;font-weight:800;color:var(--dim)}
 .fr-who i.on{color:#8ff0b6}
-.fr-btns{display:flex;gap:4px;flex:0 0 auto}
+.fr-btns{display:flex;gap:4px;flex:0 0 auto;flex-wrap:wrap;justify-content:flex-end}
 .fr-btns button{
   border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.07);color:#dfeee6;
   font-size:10.5px;font-weight:800;padding:5px 9px;border-radius:8px;cursor:pointer;
 }
 .fr-btns button.primary{background:rgba(242,214,139,.2);border-color:rgba(242,214,139,.5);color:#ffe9b8}
+.fr-btns button.primary.done,
+.fr-btns button[disabled]{opacity:.55;cursor:default;filter:grayscale(.25)}
 .fr-btns button:hover{background:rgba(255,255,255,.15)}
 .fr-empty{font-size:11.5px;color:var(--dim);padding:10px 2px}
+/* a212 — 무료 💎1 보석 선물 */
+.fr-giftbar{
+  display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:12px 0 6px;
+  padding:9px 11px;border-radius:12px;
+  background:linear-gradient(150deg,rgba(120,190,255,.14),rgba(242,214,139,.06));
+  border:1px solid rgba(140,200,255,.28);
+}
+.fr-gift-sum{flex:1 1 120px;min-width:0;font-size:11.5px;font-weight:800;color:#cfe6f7}
+.fr-gift-sum b{color:#ffe9b8}
+.fr-giftall{flex:0 0 auto;font-size:11.5px;font-weight:900;padding:7px 11px;border-radius:9px;white-space:nowrap}
+.fr-giftall[disabled]{opacity:.5;filter:grayscale(.3);cursor:default}
+.fr-gift-note{margin:0 0 4px;font-size:10.5px;line-height:1.5;color:#8ba79b}
+.fr-gift-note b{color:#bfe0ff}
+/* 순위표·접속자 목록의 1클릭 친구 추가 */
+.rk-addfr{
+  margin-left:auto;flex:0 0 auto;width:22px;height:22px;display:grid;place-items:center;
+  border-radius:7px;font-size:11px;font-weight:900;line-height:1;
+  background:rgba(140,200,255,.16);border:1px solid rgba(140,200,255,.42);color:#cfe6f7;cursor:pointer;
+}
+.rk-addfr:hover{background:rgba(140,200,255,.3)}
+.fr-mini{
+  flex:0 0 auto;font-size:10px;font-weight:900;padding:4px 8px;border-radius:8px;
+  background:rgba(140,200,255,.16);border:1px solid rgba(140,200,255,.42);color:#cfe6f7;cursor:pointer;
+}
+.fr-mini:hover{background:rgba(140,200,255,.3)}
+/* 좁은 화면: 친구 줄은 이름 한 줄 + 버튼 한 줄로 나눠 겹치지 않게 한다 */
+@media (max-width:470px){
+  .fr-row{flex-wrap:wrap;row-gap:6px}
+  .fr-row .fr-who{flex:1 1 55%}
+  .fr-row .fr-btns{flex:1 1 100%;justify-content:flex-end}
+  .fr-gift-sum{flex:1 1 100%}
+  .fr-giftall{flex:1 1 100%}
+}
 
 /* 실시간 접속자 */
 .livesheet .sheet-body{max-height:min(72vh,540px)}
@@ -4783,7 +4818,20 @@ body[data-screen="scGame"] .emotefab{display:inline-flex}
 /* =========================================================
    a210 — 🎉 이벤트 탭 · 관리자 이벤트/뿌리기 카드
    ========================================================= */
-.evsheet .sheet-body{display:block}
+.evsheet .sheet-body{display:block;padding:16px 18px 18px}
+/* a212 — 🎉 이벤트 창을 넓고 높게(폰트·배지가 찌그러지지 않는 선에서) */
+.sheet.evsheet{width:min(1100px,97vw);max-height:92vh}
+#modalEvent{padding:12px}
+.evsheet .ev-list{gap:12px}
+@media (min-width:900px){
+  .evsheet .ev-list{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media (max-width:640px){
+  #modalEvent{padding:6px}
+  .sheet.evsheet{width:100%;max-height:94vh}
+  .evsheet .sheet-body{padding:12px 12px 16px}
+  .evsheet .sheet-head{padding:12px 13px}
+}
 .ev-lead{
   margin:0 0 10px;padding:10px 12px;border-radius:13px;font-size:11.5px;line-height:1.5;color:#d7e6dc;
   background:linear-gradient(160deg,rgba(242,214,139,.14),rgba(255,255,255,.03));

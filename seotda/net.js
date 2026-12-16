@@ -85,6 +85,19 @@
     lb: (id) => `${NS}/lb/${id}`,
     lbAll: `${NS}/lb/+`,
     fr: (id) => `${NS}/fr/${id}`,
+    /* a212 — 친구 요청·수락은 유저별 retained 메일박스에 남긴다
+       · frq/{받는사람}/{보낸사람} : 친구 요청(수락·거절 전까지 브로커에 보관)
+       · fra/{받는사람}/{보낸사람} : 수락·거절 답장(보낸 사람이 접속할 때 받는다)
+       보낸 사람·받는 사람 한 쌍마다 토픽이 하나라, 여러 명이 요청해도 서로 덮어쓰지 않는다. */
+    frq: (toId) => `${NS}/frq/${toId}`,
+    fra: (toId) => `${NS}/fra/${toId}`,
+    frqTopic: (toId, fromId) => `${NS}/frq/${toId}/${fromId}`,
+    fraTopic: (toId, fromId) => `${NS}/fra/${toId}/${fromId}`,
+    /* a212 — 친구끼리 무료 💎1 보석 선물(retained) · 받음 확인 */
+    gift: (toId) => `${NS}/fg/${toId}`,
+    giftTopic: (toId, fromId) => `${NS}/fg/${toId}/${fromId}`,
+    giftAck: (toId) => `${NS}/fga/${toId}`,
+    giftAckTopic: (toId, fromId) => `${NS}/fga/${toId}/${fromId}`,
     /* 관리자 콘솔 — retained 설정·공지와 계정별 명령 */
     sys: `${NS}/sys/config`,
     sysNotice: `${NS}/sys/notice`,
@@ -128,6 +141,8 @@
       /* a211 — 최근 10경기(공개 정보). 없으면 직전 값을 그대로 둔다 */
       recent: Array.isArray(msg.recent) ? msg.recent.slice(0, 10).filter((x) => x && typeof x === 'object')
         : ((prev && prev.recent) || []),
+      /* a212 — 계정 id. 한 사람이 여러 탭(세션)으로 붙어도 한 명으로 센다 */
+      accId: String(msg.accId || (prev && prev.accId) || ''),
     };
     presence.set(msg.sid, next);
     if (cb.onPresence) { try { cb.onPresence(listPresence()); } catch (e) { /* ignore */ } }
@@ -136,13 +151,31 @@
   function listPresence() {
     const now = Date.now();
     const out = [];
+    const byAcc = new Map();
     for (const p of presence.values()) {
-      const live = p.online && now - p.ts < PRESENCE_TTL;
+      const live = p.online === true && now - (Number(p.ts) || 0) < PRESENCE_TTL;
       if (!live) continue;
-      out.push({ sid: p.sid, nick: p.nick, me: p.sid === SID, admin: !!p.admin, streak: Math.max(0, Math.round(Number(p.streak) || 0)), lastSeen: Number(p.ts) || 0, recent: p.recent || [] });
+      const e = {
+        sid: p.sid, accId: String(p.accId || ''), nick: p.nick, me: p.sid === SID, admin: !!p.admin,
+        streak: Math.max(0, Math.round(Number(p.streak) || 0)), lastSeen: Number(p.ts) || 0, recent: p.recent || [],
+      };
+      /* a212 — 같은 계정이 여러 탭·기기로 붙어 있어도 한 사람으로 센다(가장 최근 하트비트만 남긴다) */
+      if (e.accId) {
+        const prev = byAcc.get(e.accId);
+        if (prev) {
+          if (e.lastSeen > prev.lastSeen) { e.me = e.me || prev.me; byAcc.set(e.accId, e); }
+          else { prev.me = prev.me || e.me; }
+          continue;
+        }
+        byAcc.set(e.accId, e);
+      }
+      out.push(e);
     }
-    out.sort((a, b) => (a.me === b.me ? a.nick.localeCompare(b.nick, 'ko') : (a.me ? -1 : 1)));
-    return out;
+    /* 계정 id 가 없는 옛 기록(이전 버전이 남긴 retained)은 같은 닉네임의 계정 기록이 있으면 겹쳐 보이지 않게 뺀다 */
+    const accNicks = new Set(out.filter((e) => e.accId).map((e) => String(e.nick || '').trim().toLowerCase()));
+    const list = out.filter((e) => e.accId || !accNicks.has(String(e.nick || '').trim().toLowerCase()));
+    list.sort((a, b) => (a.me === b.me ? a.nick.localeCompare(b.nick, 'ko') : (a.me ? -1 : 1)));
+    return list;
   }
 
   function knowRoom(msg) {
@@ -205,9 +238,9 @@
     let tick = 0;
     hbTimer = setInterval(() => {
       publishPresence(true);
-      /* presence 는 18초마다, 순위 기록의 lastSeen 은 약 1분마다 갱신(트래픽 절약) */
+      /* presence 는 18초마다, 순위 기록의 lastSeen 은 약 36초마다 갱신(오래된 기록이 온라인으로 보이지 않게) */
       tick++;
-      if (tick % 3 === 0) refreshLbSeen();
+      if (tick % 2 === 0) refreshLbSeen();
     }, 18000);
     if (watchTimer) { clearInterval(watchTimer); watchTimer = null; }
     watchTimer = setInterval(() => {
@@ -255,7 +288,28 @@
       }
       if (t.startsWith(`${NS}/fr/`)) {
         const fmsg = decode(payload);
-        if (fmsg && cb.onFriend) { try { cb.onFriend(fmsg); } catch (e) { /* ignore */ } }
+        if (fmsg && cb.onFriend) { try { cb.onFriend(fmsg, 'fr'); } catch (e) { /* ignore */ } }
+        return;
+      }
+      /* a212 — 친구 메일박스(보관됨): 요청은 frq, 수락·거절 답장은 fra */
+      if (t.startsWith(`${NS}/frq/`) || t.startsWith(`${NS}/fra/`)) {
+        const txt = payload.toString();
+        if (!txt) return;                       /* 지워진 retained — 처리 끝 */
+        const parts = t.split('/');
+        const fmsg = decode(payload);
+        if (!fmsg) return;
+        if (cb.onFriend) { try { cb.onFriend(fmsg, parts[1] === 'frq' ? 'q' : 'a'); } catch (e) { /* ignore */ } }
+        return;
+      }
+      /* a212 — 친구끼리 무료 💎1 보석 선물·받음 확인(보관됨) */
+      if (t.startsWith(`${NS}/fg/`) || t.startsWith(`${NS}/fga/`)) {
+        const txt = payload.toString();
+        if (!txt) return;
+        const parts = t.split('/');
+        const gmsg = decode(payload);
+        if (!gmsg) return;
+        if (parts[1] === 'fg') { if (cb.onFriendGift) { try { cb.onFriendGift(gmsg); } catch (e) { /* ignore */ } } }
+        else if (cb.onFriendGiftAck) { try { cb.onFriendGiftAck(gmsg); } catch (e) { /* ignore */ } }
         return;
       }
       const msg = decode(payload);
@@ -279,7 +333,14 @@
       setStatus('on', { broker: brokerKey() });
       subs.clear();
       for (const s of [topic.presenceAll, topic.rooms, topic.lbAll, topic.sys, topic.sysNotice, topic.sysGift, topic.sysEvents]) sub(s);
-      if (accId) sub(topic.fr(accId));
+      if (accId) {
+        sub(topic.fr(accId));
+        /* a212 — 친구 요청·답장·보석 선물은 오프라인에도 보관되는 retained 메일박스로 받는다 */
+        sub(`${topic.frq(accId)}/+`);
+        sub(`${topic.fra(accId)}/+`);
+        sub(`${topic.gift(accId)}/+`);
+        sub(`${topic.giftAck(accId)}/+`);
+      }
       sub(topic.sysCmd(SID));
       if (accId) sub(topic.sysCmd(accId));
       reSubscribeRoom();
@@ -362,11 +423,24 @@
   function publishPresence(online) {
     if (!nick) return;
     const now = Date.now();
-    const body = { sid: SID, nick, ts: now, lastSeen: now, online: !!online, admin: !!adminFlag, streak: streakN };
+    const body = { sid: SID, nick, ts: now, lastSeen: now, online: !!online, admin: !!adminFlag, streak: streakN, accId: accId || '' };
     if (recentN.length) body.recent = recentN;
     /* 내 presence 는 브로커가 나에게 되돌려 주지 않는다 — 로컬에도 적어 둔다 */
     knowPresence(Object.assign({}, body));
     publish(topic.presence(SID), body, { retain: true });
+  }
+
+  /** a212 — 접속을 내릴 때: 접속 표시(retained)와 순위 기록의 online 을 즉시 내린다 */
+  function offlineNow() {
+    if (nick) { try { publishPresence(false); } catch (e) { /* ignore */ } }
+    if (accId && lastLb) {
+      try {
+        const now = Date.now();
+        const body = Object.assign({}, lastLb, { id: accId, online: false, lastSeen: now, at: now });
+        lastLb = body;
+        publish(topic.lb(accId), body, { retain: true });
+      } catch (e) { /* ignore */ }
+    }
   }
 
   /** 접속 시도: 브로커를 차례로 시도. 성공하면 끝, 실패하면 백오프 후 다음 브로커 */
@@ -532,8 +606,18 @@
       if (v === accId) return;
       const was = accId;
       accId = v;
-      if (was && client && client.connected) { unsub(topic.fr(was)); unsub(topic.sysCmd(was)); }
-      if (accId && client && client.connected) { sub(topic.fr(accId)); sub(topic.sysCmd(accId)); }
+      if (was && client && client.connected) {
+        unsub(topic.fr(was)); unsub(topic.sysCmd(was));
+        unsub(`${topic.frq(was)}/+`); unsub(`${topic.fra(was)}/+`);
+        unsub(`${topic.gift(was)}/+`); unsub(`${topic.giftAck(was)}/+`);
+      }
+      if (accId && client && client.connected) {
+        sub(topic.fr(accId)); sub(topic.sysCmd(accId));
+        sub(`${topic.frq(accId)}/+`); sub(`${topic.fra(accId)}/+`);
+        sub(`${topic.gift(accId)}/+`); sub(`${topic.giftAck(accId)}/+`);
+      }
+      /* 접속 표시에도 계정 id 를 실어 다시 올린다 — 한 사람을 계정 단위로 센다 */
+      if (nick && client && client.connected) publishPresence(true);
     },
     get accountId() { return accId; },
     /** 내 기록을 retained 로 올린다 — 접속을 끊어도 브로커에 남아 순위에 계속 보인다 */
@@ -570,10 +654,78 @@
     },
     boardList: listBoard,
     boardOf(id) { return id ? (board.get(String(id)) || null) : null; },
-    /** 친구 요청/수락 — 상대 계정 주소로 한 번만 보낸다(보관하지 않음) */
+    /** 친구 요청/수락 — 상대 계정 주소로 보낸다(보관됨: 상대가 나중에 접속해도 남는다) */
     sendFriend(toId, obj) {
       if (!toId || !obj) return false;
-      return publish(topic.fr(toId), Object.assign({}, obj, { fromId: accId || (obj.from && obj.from.id) || '' }), { qos: 1 });
+      const fromId = accId || (obj.from && obj.from.id) || '';
+      const body = Object.assign({}, obj, { fromId: String(fromId), to: String(toId), at: Date.now() });
+      if (obj.t === 'req') {
+        if (!fromId) return false;
+        return publish(topic.frqTopic(String(toId), String(fromId)), body, { qos: 1, retain: true });
+      }
+      if (obj.t === 'acc' || obj.t === 'rej') {
+        if (!fromId) return false;
+        return publish(topic.fraTopic(String(toId), String(fromId)), body, { qos: 1, retain: true });
+      }
+      /* 방 초대는 지금 한 번만 가면 되는 알림 — 보관하지 않는다 */
+      return publish(topic.fr(String(toId)), body, { qos: 1 });
+    },
+    /** a212 — 처리 끝난 친구 요청·답장의 retained 를 비운다 */
+    clearFriendReq(fromId) {
+      if (!accId || !fromId) return false;
+      let ok = false;
+      if (client && client.connected) {
+        try { client.publish(topic.frqTopic(accId, String(fromId)), '', { qos: 0, retain: true }); ok = true; } catch (e) { /* ignore */ }
+      }
+      return ok;
+    },
+    clearFriendAns(fromId) {
+      if (!accId || !fromId) return false;
+      let ok = false;
+      if (client && client.connected) {
+        try { client.publish(topic.fraTopic(accId, String(fromId)), '', { qos: 0, retain: true }); ok = true; } catch (e) { /* ignore */ }
+      }
+      return ok;
+    },
+    /* ---- a212 — 친구끼리 무료 💎1 보석 선물 ---- */
+    /** 친구에게 보석 하나를 보낸다 — 보관되므로 상대가 나중에 접속해도 받는다 */
+    sendGift(toId, obj) {
+      if (!toId || !obj || !accId) return false;
+      const body = Object.assign({}, obj, { fromId: accId, to: String(toId), at: Date.now() });
+      return publish(topic.giftTopic(String(toId), accId), body, { qos: 1, retain: true });
+    },
+    /** 내가 받은 선물의 retained 를 비운다(두 번 지급 금지) */
+    clearGift(fromId) {
+      if (!accId || !fromId) return false;
+      let ok = false;
+      if (client && client.connected) {
+        try { client.publish(topic.giftTopic(accId, String(fromId)), '', { qos: 0, retain: true }); ok = true; } catch (e) { /* ignore */ }
+      }
+      return ok;
+    },
+    /** 받았음을 보낸 친구에게 알린다(보관) */
+    sendGiftAck(toId, obj) {
+      if (!toId || !accId) return false;
+      const body = Object.assign({}, obj || {}, { fromId: accId, to: String(toId), at: Date.now() });
+      return publish(topic.giftAckTopic(String(toId), accId), body, { qos: 1, retain: true });
+    },
+    clearGiftAck(fromId) {
+      if (!accId || !fromId) return false;
+      let ok = false;
+      if (client && client.connected) {
+        try { client.publish(topic.giftAckTopic(accId, String(fromId)), '', { qos: 0, retain: true }); ok = true; } catch (e) { /* ignore */ }
+      }
+      return ok;
+    },
+    /** a212 — 로그아웃·계정 전환: 내 접속 표시와 순위 기록을 즉시 오프라인으로 내린다 */
+    markOffline() {
+      offlineNow();
+      const prev = presence.get(SID);
+      if (nick) {
+        /* 내 presence 는 브로커가 돌려주지 않는다 — 로컬 목록에서도 바로 내린다 */
+        knowPresence({ sid: SID, nick, ts: Date.now(), online: false, accId: accId || '', admin: adminFlag, streak: 0, recent: (prev && prev.recent) || [] });
+      }
+      return !!accId;
     },
     presenceList: listPresence,
     roomList: listRooms,
@@ -690,8 +842,8 @@
 
   /* 새로고침·닫기 — presence 만 내리고 방은 유예(75초 TTL) 뒤에 정리된다.
      모바일에서 앱을 잠깐 벗어나는 것만으로 방이 사라지지 않게 한다. */
-  window.addEventListener('pagehide', () => { try { publishPresence(false); } catch (e) { /* ignore */ } });
-  window.addEventListener('beforeunload', () => { try { publishPresence(false); } catch (e) { /* ignore */ } });
+  window.addEventListener('pagehide', () => { try { offlineNow(); } catch (e) { /* ignore */ } });
+  window.addEventListener('beforeunload', () => { try { offlineNow(); } catch (e) { /* ignore */ } });
   window.__NET__ = window.SDNet;
   void hostRoomId;
 })();

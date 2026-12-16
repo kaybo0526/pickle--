@@ -47,6 +47,8 @@
     /* a48b — ⭐ 즐겨찾는 이모티콘 · 새로 얻은 꾸미기(NEW 배지) */
     favEmotes: [], newCos: [],
     day: { d: '', a: 0, s: 0 }, friends: [], frIn: [], frOut: [], hideRank: false, sysDone: [],
+    /* a212 — 친구끼리 무료 💎1 보석 선물: 보낸 날(sent) · 받은 기록(got) · 받음 확인(ack) */
+    friendGiftSent: {}, friendGiftGot: {}, friendGiftAck: {}, frRejected: {},
     /* a47 — 관리자 정지 명령으로 이 기기에 남은 정지 상태(서버 정지 목록과 함께 본다) */
     suspLocal: null,
     /* a210 — 🎁 상자 무료 뽑기권(상자 id → 장수) · 🎉 이벤트 진행도 · 도전 횟수(하루) · 받은 전체 뿌리기 · 시크릿 감사 이벤트 수령 */
@@ -74,6 +76,11 @@
     W.evProg = normEvProg(W.evProg);
     W.evTries = normEvTries(W.evTries);
     if (!Array.isArray(W.claimedBroadcasts)) W.claimedBroadcasts = [];
+    /* a212 — 친구 선물 기록은 항상 쓸 수 있는 모양으로 */
+    if (!W.friendGiftSent || typeof W.friendGiftSent !== 'object') W.friendGiftSent = {};
+    if (!W.friendGiftGot || typeof W.friendGiftGot !== 'object') W.friendGiftGot = {};
+    if (!W.friendGiftAck || typeof W.friendGiftAck !== 'object') W.friendGiftAck = {};
+    if (!W.frRejected || typeof W.frRejected !== 'object') W.frRejected = {};
     /* 역대 최고 자금 — 처음 보는 지갑은 지금 자산(손+통장)에서 출발한다 */
     if (!Number(W.stats.maxTotal || 0)) {
       W.stats.maxTotal = Math.max(0, Math.round(W.chips)) + bankVal();
@@ -423,6 +430,10 @@
       friends: normFrList(s.friends),
       frIn: normFrList(s.frIn),
       frOut: normFrList(s.frOut),
+      friendGiftSent: normStampMap(s.friendGiftSent),
+      friendGiftGot: normStampMap(s.friendGiftGot),
+      friendGiftAck: normStampMap(s.friendGiftAck),
+      frRejected: normStampMap(s.frRejected),
       /* 관리자 콘솔 — 순위표 숨김 상태와 이미 적용한 명령 id(재적용 방지) */
       hideRank: !!s.hideRank,
       suspLocal: (s.suspLocal && typeof s.suspLocal === 'object' && s.suspLocal.on)
@@ -949,6 +960,7 @@
       return;
     }
     if (cmd.act === 'logout') {
+      try { goOffline(); } catch (e) { /* ignore */ }
       try { Store.logout(); } catch (e) { /* ignore */ }
       ACC = null;
       RESERVE.on = false;
@@ -1557,18 +1569,26 @@
     const map = new Map();
     (presenceCache || []).forEach((p) => {
       if (!p || !p.nick) return;
-      const k = 'sid:' + p.sid;
+      /* a212 — 계정 id 가 있으면 계정 단위로 한 줄. 같은 사람이 여러 탭으로 붙어도 두 줄이 되지 않는다 */
+      const k = p.accId ? 'acc:' + p.accId : 'sid:' + p.sid;
+      const prev = map.get(k);
+      if (prev && Number(prev.lastSeen) >= Number(p.lastSeen || 0)) { prev.me = prev.me || !!p.me; return; }
       map.set(k, {
-        key: k, sid: p.sid, accId: '', nick: p.nick, online: true, admin: !!p.admin, me: !!p.me,
-        lastSeen: Number(p.lastSeen) || Date.now(), rec: null,
+        key: k, sid: p.sid, accId: String(p.accId || ''), nick: p.nick, online: true, admin: !!p.admin, me: !!p.me,
+        lastSeen: Number(p.lastSeen) || Date.now(), rec: (prev && prev.rec) || null,
       });
     });
     rankRecords().forEach((r) => {
       if (!r || !r.nick) return;
       if (String(r.nick).toLowerCase() === String(W.nick).toLowerCase()) return;
       const byAcc = r.id ? 'acc:' + r.id : '';
-      if (byAcc && map.has(byAcc)) return;
-      const ex = [...map.values()].find((t) => String(t.nick).toLowerCase() === String(r.nick).toLowerCase());
+      if (byAcc && map.has(byAcc)) {
+        const t0 = map.get(byAcc);
+        t0.accId = String(r.id || ''); t0.total = r.total; t0.chips = r.chips; t0.hidden = !!r.hidden; t0.rec = r;
+        t0.lastSeen = Math.max(Number(t0.lastSeen) || 0, Number(r.lastSeen) || 0);
+        return;
+      }
+      const ex = [...map.values()].find((t) => frNickEq(t.nick, r.nick));
       if (ex) {
         ex.accId = r.id || ''; ex.total = r.total; ex.chips = r.chips; ex.hidden = !!r.hidden;
         ex.rec = r;
@@ -1577,7 +1597,7 @@
       }
       map.set('acc:' + (r.id || r.nick), {
         key: 'acc:' + (r.id || r.nick), sid: '', accId: r.id || '', nick: r.nick,
-        online: !!r.online, admin: !!r.admin, total: r.total, chips: r.chips, hidden: !!r.hidden,
+        online: seenOf(r).online, admin: !!r.admin, total: r.total, chips: r.chips, hidden: !!r.hidden,
         lastSeen: Number(r.lastSeen) || 0, rec: r,
       });
     });
@@ -3240,6 +3260,7 @@
         const a = Store.get(b.dataset.switch);
         if (!a) return;
         saveWallet();
+        goOffline();                      /* 이전 계정 접속 표시를 바로 내린다 */
         Store.touch(a);
         location.reload();
       };
@@ -3249,12 +3270,14 @@
     const logoutBtn = $('#accLogout');
     if (logoutBtn) logoutBtn.onclick = () => {
       saveWallet();
+      goOffline();
       Store.logout();
       location.reload();
     };
     const newBtn = $('#accNew');
     if (newBtn) newBtn.onclick = () => {
       saveWallet();
+      goOffline();
       Store.logout();
       try { sessionStorage.setItem('seotda.acctTab', 'create'); } catch (e) { /* ignore */ }
       location.reload();
@@ -5695,23 +5718,28 @@
     localRecords().forEach((r) => put(Object.assign({}, r, { _src: 'local' })));
     if (ACC && W.nick) put(Object.assign(lbRecord(), { id: ACC.id, _src: 'me' }));
     const list = [...map.values()];
-    const online = new Set(presenceCache.map((p) => String(p.nick || '').trim().toLowerCase()));
+    /* a212 — 접속 판정은 계정 id 로 한다. 닉네임만 대조하면 이름이 같은 다른 계정이 함께 온라인으로 보인다 */
+    const onlineIds = new Set((presenceCache || []).filter((p) => p && p.accId).map((p) => String(p.accId)));
+    const onlineNicks = new Set((presenceCache || []).map((p) => frNickKey(p && p.nick)));
     /* 접속자 presence 의 시각 — 순위 기록의 lastSeen 보다 최신이면 그쪽을 쓴다 */
     const seenMap = new Map();
     (presenceCache || []).forEach((p) => {
       if (!p || !p.nick) return;
-      const key = String(p.nick).trim().toLowerCase();
+      const key = frNickKey(p.nick);
       const t = Number(p.lastSeen) || 0;
       if (!seenMap.has(key) || seenMap.get(key) < t) seenMap.set(key, t);
     });
     const k = dayKey();
     list.forEach((r) => {
-      r.online = r._src === 'me' ? true : online.has(String(r.nick).trim().toLowerCase());
+      const rid = String(r.id || '');
+      r.online = r._src === 'me'
+        ? true
+        : (!!rid && onlineIds.has(rid)) || (!rid && onlineNicks.has(frNickKey(r.nick)));
       r.lastSeen = Math.max(
         r._src === 'me' ? Date.now() : 0,
         Number(r.lastSeen) || 0,
         Number(r.at) || 0,
-        seenMap.get(String(r.nick).trim().toLowerCase()) || 0,
+        seenMap.get(frNickKey(r.nick)) || 0,
       );
       r.mine = r._src === 'me';
       r.sameDay = !r.day || r.day === k;
@@ -5774,6 +5802,7 @@
           <span class="rk-av ${info.frameCls}">${info.emoji}</span>
           <span class="rk-nm"><b class="${info.plateCls}">${escapeHTML(r.nick)}</b>${adminBadgeHTML(r.admin, 'sm')}${info.title ? `<i>${escapeHTML(info.title)}</i>` : ''}</span>
           ${r.online ? '<span class="rk-dot" title="접속 중"></span>' : ''}
+          ${(!r.mine && r.id && ACC && !isFriend(r.id, r.nick)) ? `<button class="rk-addfr" type="button" data-addfr="${escapeHTML(String(r.id))}" data-nick="${escapeHTML(r.nick)}" title="${escapeHTML(r.nick)}님 친구 추가" aria-label="${escapeHTML(r.nick)}님 친구 추가">＋</button>` : ''}
         </span>
         <span class="rk-val"><b class="rk-money">${fmt(total)}쩐</b><small>손 ${fmt(hand)} · 통장 ${fmt(bank)}</small></span>
       </li>`;
@@ -5823,10 +5852,12 @@
     if (days < 365) return Math.floor(days / 30) + '개월 전';
     return Math.floor(days / 365) + '년 전';
   }
-  /** 기록 하나의 접속 상태 — 온라인이면 시각과 상관없이 온라인 */
+  /** 기록 하나의 접속 상태 — a212: online 표시만 믿지 않고, 최근 하트비트(55초 이내)일 때만 온라인 */
+  function onlineTTL() { return Math.max(15000, Number(Net.presenceTTL) || 60000); }
   function seenOf(r) {
-    const online = !!(r && r.online);
     const ms = Math.max(0, Number(r && r.lastSeen) || 0, Number(r && r.at) || 0);
+    const fresh = ms > 0 && Date.now() - ms < onlineTTL();
+    const online = !!(r && r.online) && fresh;
     return { online, ms, text: fmtSeen(ms, online) };
   }
   function seenStamp(ms) {
@@ -5990,8 +6021,9 @@
       : Object.assign({}, found || {}, rec, found ? {} : { admin: adminOfNick(rec.nick) });
     /* a211 — 순위 기록에 없으면 접속 표시(presence)에 실린 최근 10경기를 쓴다 */
     if (!mine && (!Array.isArray(full.recent) || !full.recent.length)) {
-      const key = String(rec.nick || '').trim().toLowerCase();
-      const pr = (presenceCache || []).find((x) => String(x.nick || '').trim().toLowerCase() === key);
+      const key = frNickKey(rec.nick);
+      const pr = (presenceCache || []).find((x) => rec.id && String(x.accId || '') === String(rec.id))
+        || (presenceCache || []).find((x) => frNickKey(x.nick) === key);
       if (pr && Array.isArray(pr.recent) && pr.recent.length) full.recent = pr.recent;
     }
     $('#userBody').innerHTML = userStatsHTML(full, mine) +
@@ -6017,98 +6049,249 @@
     return W[kind];
   }
   function isFriend(id, nick) {
-    return frListOf('friends').some((f) => (id && f.id === id) || (nick && String(f.nick).toLowerCase() === String(nick).toLowerCase()));
+    return frListOf('friends').some((f) => (id && String(f.id) === String(id)) || (nick && frNickEq(f.nick, nick)));
+  }
+  /** 닉네임 비교 — 대소문자·공백은 구분하지 않는다 */
+  function frNickKey(s) { return String(s == null ? '' : s).replace(/\s+/g, '').toLowerCase(); }
+  function frNickEq(a, b) { const k = frNickKey(a); return !!k && k === frNickKey(b); }
+  /** 접속 중인가 — 계정 id 우선(한 사람이 여러 탭·이름이 같아도 정확하게), 없으면 닉네임 */
+  function frOnlineOf(rec) {
+    if (!rec) return false;
+    const list = presenceCache || [];
+    const id = String(rec.id || '');
+    if (id && list.some((p) => String(p.accId || '') === id)) return true;
+    return !!(rec.nick && list.some((p) => frNickEq(p.nick, rec.nick)));
   }
   function saveFr() { saveWallet(); }
   function friendRequest(rec) {
     if (!rec || !rec.id) { toast('그 계정에는 친구 요청을 보낼 수 없습니다', true); return; }
     if (!ACC) { toast('계정으로 로그인해야 친구를 추가할 수 있습니다', true); return; }
-    if (rec.id === ACC.id || (W.nick && rec.nick === W.nick)) { toast('나 자신입니다', true); return; }
-    if (isFriend(rec.id, rec.nick)) { toast('이미 친구입니다'); return; }
+    const rid = String(rec.id);
+    if (rid === String(ACC.id) || (W.nick && frNickEq(rec.nick, W.nick))) { toast('나 자신입니다', true); return; }
+    if (isFriend(rid, rec.nick)) { toast('이미 친구입니다'); return; }
+    /* 상대가 먼저 요청해 둔 상태면 요청을 또 보내지 않고 바로 수락한다 */
+    const inb = frListOf('frIn');
+    const have = inb.find((f) => String(f.id) === rid);
+    if (have) { friendAccept(have); return; }
     const out = frListOf('frOut');
-    if (!out.some((f) => f.id === rec.id)) {
-      out.push({ id: rec.id, nick: rec.nick, at: Date.now() });
+    if (!out.some((f) => String(f.id) === rid)) {
+      out.push({ id: rid, nick: rec.nick, at: Date.now() });
       saveFr();
     }
-    const ok = Net.sendFriend(rec.id, { t: 'req', from: { id: ACC.id, nick: W.nick }, to: rec.id, nick: W.nick, at: Date.now() });
+    const ok = Net.sendFriend(rid, { t: 'req', from: { id: ACC.id, nick: W.nick }, to: rid, nick: W.nick });
     toast(ok ? `${rec.nick}님에게 친구 요청을 보냈습니다` : '실시간 연결이 필요합니다 — 잠시 뒤 다시 시도해 주세요', !ok);
-    if (ok) { const inb = frListOf('frIn'); const i = inb.findIndex((f) => f.id === rec.id); if (i >= 0) { friendAccept(inb[i], true); } }
     renderFriends();
   }
   function friendAccept(rec, quiet) {
-    if (!rec) return;
+    if (!rec || !rec.id) return { err: '그 계정은 친구로 추가할 수 없습니다' };
+    const rid = String(rec.id);
     const fr = frListOf('friends');
-    if (!fr.some((f) => f.id === rec.id)) fr.push({ id: rec.id, nick: rec.nick, at: Date.now() });
-    W.frIn = frListOf('frIn').filter((f) => f.id !== rec.id);
-    W.frOut = frListOf('frOut').filter((f) => f.id !== rec.id);
+    const had = fr.some((f) => String(f.id) === rid);
+    if (!had) fr.push({ id: rid, nick: rec.nick, at: Date.now() });
+    W.frIn = frListOf('frIn').filter((f) => String(f.id) !== rid);
+    W.frOut = frListOf('frOut').filter((f) => String(f.id) !== rid);
     saveFr();
-    if (ACC) Net.sendFriend(rec.id, { t: 'acc', from: { id: ACC.id, nick: W.nick }, to: rec.id, nick: W.nick, at: Date.now() });
-    if (!quiet) toast(`${rec.nick}님과 친구가 되었습니다`);
+    /* 수락은 상대 메일박스에 보관되므로, 상대가 지금 오프라인이어도 나중에 접속할 때 받는다 */
+    if (ACC) Net.sendFriend(rid, { t: 'acc', from: { id: ACC.id, nick: W.nick }, to: rid, nick: W.nick });
+    Net.clearFriendReq(rid);
+    if (!quiet && !had) toast(`${rec.nick}님과 친구가 되었습니다`);
     renderFriends();
     renderHome();
+    return { ok: true, id: rid, nick: rec.nick };
   }
   function friendReject(rec) {
     if (!rec) return;
-    W.frIn = frListOf('frIn').filter((f) => f.id !== rec.id);
-    W.frOut = frListOf('frOut').filter((f) => f.id !== rec.id);
+    const rid = String(rec.id);
+    W.frIn = frListOf('frIn').filter((f) => String(f.id) !== rid);
+    W.frOut = frListOf('frOut').filter((f) => String(f.id) !== rid);
+    /* 거절한 요청이 나중에 다시 배달되어도 또 뜨지 않게 시각을 적어 둔다 */
+    if (!W.frRejected || typeof W.frRejected !== 'object') W.frRejected = {};
+    W.frRejected[rid] = Math.max(Date.now(), Number(rec.at) || 0);
     saveFr();
-    if (ACC && rec.id) Net.sendFriend(rec.id, { t: 'rej', from: { id: ACC.id, nick: W.nick }, to: rec.id, at: Date.now() });
+    if (ACC && rid) Net.sendFriend(rid, { t: 'rej', from: { id: ACC.id, nick: W.nick }, to: rid, nick: W.nick });
+    Net.clearFriendReq(rid);
     renderFriends();
     renderHome();
   }
   function friendRemove(rec) {
     if (!rec) return;
-    W.friends = frListOf('friends').filter((f) => f.id !== rec.id);
+    W.friends = frListOf('friends').filter((f) => String(f.id) !== String(rec.id));
     saveFr();
     renderFriends();
     renderHome();
     toast('친구에서 뺐습니다');
   }
-  /** 친구 요청·초대 수신 */
-  function onFriendMsg(msg) {
+
+  /* ---------------------------------------------------------
+     a212 — 친구끼리 무료 💎1 보석 선물 (하루 1회 · 한국 시간 날짜 기준)
+     · 보내는 사람의 보석은 줄지 않는다(무료)
+     · 보낸 선물은 브로커 retained 에 남아 상대가 나중에 접속해도 한 번은 받는다
+     · 받는 순간 자동으로 +1💎 지급, 받았음을 보낸 친구에게 알린다(중복 수령 금지)
+     --------------------------------------------------------- */
+  const giftDay = () => dayKeyKST();
+  const giftSentKey = (id) => `${String(id)}:${giftDay()}`;
+  function gemGiftSentToday(rec) {
+    if (!rec || !rec.id || !W.friendGiftSent) return false;
+    return !!W.friendGiftSent[giftSentKey(rec.id)];
+  }
+  function gemGiftAckToday(rec) {
+    if (!rec || !rec.id || !W.friendGiftAck) return false;
+    return W.friendGiftAck[String(rec.id)] === giftDay();
+  }
+  /** 친구 한 명에게 무료 💎1 보석 — 하루에 한 번만 */
+  function sendGemGift(rec, quiet) {
+    if (!rec || !rec.id) return { err: '그 친구에게는 보낼 수 없습니다' };
+    if (!ACC) return { err: '계정으로 로그인해야 선물할 수 있습니다' };
+    const rid = String(rec.id);
+    if (rid === String(ACC.id)) return { err: '나 자신에게는 보낼 수 없습니다' };
+    if (!isFriend(rid, rec.nick)) return { err: '친구에게만 보낼 수 있습니다' };
+    const key = giftSentKey(rid);
+    if (!W.friendGiftSent || typeof W.friendGiftSent !== 'object') W.friendGiftSent = {};
+    if (W.friendGiftSent[key]) return { err: '오늘은 이미 보냈습니다 — 내일 다시 보낼 수 있습니다', already: true };
+    const ok = Net.sendGift(rid, { t: 'gem', gems: 1, day: giftDay(), nick: W.nick, from: { id: ACC.id, nick: W.nick } });
+    if (!ok) return { err: '실시간 연결이 필요합니다 — 잠시 뒤 다시 시도해 주세요' };
+    W.friendGiftSent[key] = Date.now();
+    const keys = Object.keys(W.friendGiftSent);
+    if (keys.length > 60) keys.slice(0, keys.length - 60).forEach((k) => { delete W.friendGiftSent[k]; });
+    saveFr();
+    if (!quiet) toast(`💎1 보석을 ${rec.nick}님에게 보냈습니다`);
+    if (!W.muted && !quiet) { try { sfx.gem(); } catch (e) { /* ignore */ } }
+    renderFriends();
+    return { ok: true, id: rid, day: giftDay() };
+  }
+  /** 「💎 모든 친구에게 다 보내기」 — 오늘 아직 안 보낸 친구 전원에게 한 번에 */
+  function sendGemsToAll() {
+    if (!ACC) { toast('계정으로 로그인해야 선물할 수 있습니다', true); return { err: 'no-account' }; }
+    const friends = frListOf('friends').slice();
+    if (!friends.length) { toast('아직 친구가 없습니다', true); return { err: 'no-friends' }; }
+    if (!Net.connected) { toast('실시간 연결이 필요합니다 — 잠시 뒤 다시 시도해 주세요', true); return { err: 'offline' }; }
+    const left = friends.filter((f) => !gemGiftSentToday(f));
+    if (!left.length) { toast('오늘은 모든 친구에게 이미 보냈습니다 — 내일 다시 보낼 수 있습니다'); return { ok: true, sent: 0, total: friends.length }; }
+    let n = 0;
+    left.forEach((f) => { const r = sendGemGift(f, true); if (r && r.ok) n++; });
+    if (n) toast(`💎1 보석을 친구 ${n}명에게 보냈습니다${friends.length > n ? ` (이미 보낸 ${friends.length - n}명 제외)` : ''}`);
+    else toast('보내지 못했습니다 — 실시간 연결을 확인해 주세요', true);
+    if (n && !W.muted) { try { sfx.gem(); } catch (e) { /* ignore */ } }
+    renderFriends();
+    return { ok: n > 0, sent: n, total: friends.length };
+  }
+  /** 친구에게서 온 보석 선물 수령 — 같은 선물은 두 번 받지 않는다 */
+  function onGemGift(msg) {
+    if (!msg || !ACC) return;
+    const fromId = String(msg.fromId || (msg.from && msg.from.id) || '');
+    const fromNick = String(msg.nick || (msg.from && msg.from.nick) || '').slice(0, 10) || '친구';
+    if (!fromId || fromId === String(ACC.id)) return;
+    if (msg.to && String(msg.to) !== String(ACC.id)) return;
+    if (!W.friendGiftGot || typeof W.friendGiftGot !== 'object') W.friendGiftGot = {};
+    const day = String(msg.day || giftDay()).slice(0, 10);
+    const key = `${fromId}:${day}`;
+    if (W.friendGiftGot[key]) { Net.clearGift(fromId); Net.sendGiftAck(fromId, { day }); return; }
+    const n = Math.max(1, Math.round(Number(msg.gems) || 1));
+    W.friendGiftGot[key] = Date.now();
+    const keys = Object.keys(W.friendGiftGot);
+    if (keys.length > 60) keys.slice(0, keys.length - 60).forEach((k) => { delete W.friendGiftGot[k]; });
+    saveFr();
+    payGems(n);
+    renderGemBits();
+    renderHome();
+    Net.clearGift(fromId);
+    Net.sendGiftAck(fromId, { day });
+    toast(`🎁 ${fromNick}님에게서 💎${n} 보석을 받았습니다`);
+    if (!W.muted) { try { sfx.gem(); } catch (e) { /* ignore */ } }
+    if ($('#modalFriends') && !$('#modalFriends').hidden) renderFriends();
+  }
+  /** 보낸 선물을 친구가 받았다는 확인 */
+  function onGemGiftAck(msg) {
+    if (!msg) return;
+    const fromId = String(msg.fromId || (msg.from && msg.from.id) || '');
+    if (!fromId) return;
+    if (!W.friendGiftAck || typeof W.friendGiftAck !== 'object') W.friendGiftAck = {};
+    if (!W.frRejected || typeof W.frRejected !== 'object') W.frRejected = {};
+    const day = String(msg.day || giftDay()).slice(0, 10);
+    const before = W.friendGiftAck[fromId];
+    W.friendGiftAck[fromId] = day;
+    saveFr();
+    Net.clearGiftAck(fromId);
+    if (before !== day && $('#modalFriends') && !$('#modalFriends').hidden) renderFriends();
+  }
+  /** 접속할 때마다 아직 수락되지 않은 내 요청을 다시 보관한다 — 요청이 유실되지 않게 */
+  function retryPendingFriendReqs() {
+    if (!ACC || !ACC.id || !Net.connected) return 0;
+    const out = frListOf('frOut').filter((f) => f && f.id && !isFriend(f.id, f.nick));
+    out.forEach((f) => {
+      Net.sendFriend(String(f.id), { t: 'req', from: { id: ACC.id, nick: W.nick }, to: String(f.id), nick: W.nick });
+    });
+    return out.length;
+  }
+  /** 로그아웃·계정 전환 전에 내 접속 표시를 즉시 내린다 — 이전 계정이 온라인으로 남지 않게 */
+  function goOffline() {
+    try { Net.markOffline(); } catch (e) { /* ignore */ }
+    presenceCache = (presenceCache || []).filter((p) => !p.me);
+  }
+  /** 친구 요청·수락·초대 수신 — 보관된 메일박스(frq/fra)와 실시간 초대(fr) 둘 다 들어온다 */
+  function onFriendMsg(msg, kind) {
     if (!msg || !msg.t || !ACC) return;
     const from = { id: String(msg.fromId || (msg.from && msg.from.id) || ''), nick: String(msg.nick || (msg.from && msg.from.nick) || '').slice(0, 10) };
     if (!from.id || !from.nick) return;
-    if (msg.to && msg.to !== ACC.id) return;
-    if (from.id === ACC.id) return;
+    if (msg.to && String(msg.to) !== String(ACC.id)) return;
+    if (from.id === String(ACC.id)) return;
     /* 방 초대 — 친구 요청과 같은 주소(fr 토픽)로 온다 */
     if (msg.t === 'inv') { receiveInvite(Object.assign({}, msg, { nick: from.nick, fromId: from.id })); return; }
     if (msg.t === 'req') {
+      /* 거절한 요청이 보관에서 다시 배달되면 조용히 지운다 */
+      const rejAt = Number((W.frRejected || {})[from.id]) || 0;
+      if (rejAt && Number(msg.at || 0) <= rejAt) { Net.clearFriendReq(from.id); return; }
+      /* 이미 친구면 수락 답장만 다시 보내고 받은 요청은 지운다(요청이 보관되어 다시 와도 중복되지 않게) */
       if (isFriend(from.id, from.nick)) {
-        Net.sendFriend(from.id, { t: 'acc', from: { id: ACC.id, nick: W.nick }, to: from.id, nick: W.nick, at: Date.now() });
+        if (ACC) Net.sendFriend(from.id, { t: 'acc', from: { id: ACC.id, nick: W.nick }, to: from.id, nick: W.nick });
+        Net.clearFriendReq(from.id);
         return;
       }
       const inb = frListOf('frIn');
-      if (!inb.some((f) => f.id === from.id)) inb.push({ id: from.id, nick: from.nick, at: Date.now() });
+      const already = inb.some((f) => String(f.id) === from.id);
+      if (!already) {
+        const out = frListOf('frOut');
+        /* 내가 먼저 요청한 상대라면 서로 요청한 것이므로 바로 친구가 된다 */
+        if (out.some((f) => String(f.id) === from.id)) { friendAccept({ id: from.id, nick: from.nick }); return; }
+        inb.push({ id: from.id, nick: from.nick, at: Number(msg.at) || Date.now() });
+      } else {
+        const row = inb.find((f) => String(f.id) === from.id);
+        if (row) { row.nick = from.nick || row.nick; row.at = Number(msg.at) || row.at || Date.now(); }
+      }
       saveFr();
-      toast(`${from.nick}님이 친구를 요청했습니다`);
-      if (!W.muted) sfx.ding();
+      if (!already) {
+        toast(`${from.nick}님이 친구를 요청했습니다`);
+        if (!W.muted) sfx.ding();
+      }
       renderHome();
       if ($('#modalFriends') && !$('#modalFriends').hidden) renderFriends();
       return;
     }
     if (msg.t === 'acc') {
+      Net.clearFriendAns(from.id);
       const fr = frListOf('friends');
-      if (!fr.some((f) => f.id === from.id)) fr.push({ id: from.id, nick: from.nick, at: Date.now() });
-      W.frIn = frListOf('frIn').filter((f) => f.id !== from.id);
-      W.frOut = frListOf('frOut').filter((f) => f.id !== from.id);
+      const had = fr.some((f) => String(f.id) === from.id);
+      if (!had) fr.push({ id: from.id, nick: from.nick, at: Date.now() });
+      W.frIn = frListOf('frIn').filter((f) => String(f.id) !== from.id);
+      W.frOut = frListOf('frOut').filter((f) => String(f.id) !== from.id);
       saveFr();
-      toast(`${from.nick}님이 친구 요청을 수락했습니다`);
+      if (!had) toast(`${from.nick}님이 친구 요청을 수락했습니다`);
       renderHome();
       if ($('#modalFriends') && !$('#modalFriends').hidden) renderFriends();
       return;
     }
     if (msg.t === 'rej') {
-      W.frOut = frListOf('frOut').filter((f) => f.id !== from.id);
+      Net.clearFriendAns(from.id);
+      W.frOut = frListOf('frOut').filter((f) => String(f.id) !== from.id);
       saveFr();
       toast(`${from.nick}님이 친구 요청을 거절했습니다`, true);
       renderHome();
       if ($('#modalFriends') && !$('#modalFriends').hidden) renderFriends();
     }
   }
-  /** 닉네임으로 계정 찾기 — 리더보드 + 이 기기 계정 */
+  /** 닉네임으로 계정 찾기 — 리더보드 + 이 기기 계정 (대소문자·공백 무시) */
   function findPeople(q) {
-    const key = String(q || '').trim().toLowerCase();
+    const key = frNickKey(q);
     if (key.length < 1) return [];
     const out = [];
     const seen = new Set();
@@ -6116,28 +6299,36 @@
       if (!r || !r.nick) return;
       const k = String(r.id || r.nick).toLowerCase();
       if (seen.has(k)) return;
-      if (ACC && r.id === ACC.id) return;
+      if (ACC && String(r.id) === String(ACC.id)) return;
       seen.add(k);
       out.push(r);
     };
-    (Net.boardList ? Net.boardList() : []).forEach((r) => { if (String(r.nick).toLowerCase().indexOf(key) >= 0) push(r); });
-    localRecords().forEach((r) => { if (String(r.nick).toLowerCase().indexOf(key) >= 0) push(r); });
+    (Net.boardList ? Net.boardList() : []).forEach((r) => { if (frNickKey(r.nick).indexOf(key) >= 0) push(r); });
+    localRecords().forEach((r) => { if (frNickKey(r.nick).indexOf(key) >= 0) push(r); });
     return out.slice(0, 12);
   }
   function frRowHTML(rec, kind) {
     const info = cosOfNick(rec.nick);
-    const board = (Net.boardList ? Net.boardList() : []).find((r) => String(r.id) === String(rec.id));
-    const online = board ? presenceCache.some((p) => String(p.nick).toLowerCase() === String(rec.nick).toLowerCase()) : false;
+    const online = frOnlineOf(rec);
+    const sent = kind === 'friend' ? gemGiftSentToday(rec) : false;
+    const acked = kind === 'friend' ? gemGiftAckToday(rec) : false;
     let btns = '';
     if (kind === 'in') btns = `<button class="primary" data-fr="acc" data-id="${escapeHTML(rec.id)}" data-nick="${escapeHTML(rec.nick)}">수락</button><button data-fr="rej" data-id="${escapeHTML(rec.id)}" data-nick="${escapeHTML(rec.nick)}">거절</button>`;
     else if (kind === 'out') btns = `<button data-fr="cancel" data-id="${escapeHTML(rec.id)}" data-nick="${escapeHTML(rec.nick)}">요청 취소</button>`;
     else if (kind === 'find') btns = `<button class="primary" data-fr="add" data-id="${escapeHTML(rec.id)}" data-nick="${escapeHTML(rec.nick)}">친구 추가</button>`;
-    else btns = `<button data-fr="stats" data-id="${escapeHTML(rec.id)}" data-nick="${escapeHTML(rec.nick)}">통계</button>
-      <button data-fr="room" data-id="${escapeHTML(rec.id)}" data-nick="${escapeHTML(rec.nick)}">같은 방</button>
-      <button data-fr="remove" data-id="${escapeHTML(rec.id)}" data-nick="${escapeHTML(rec.nick)}">삭제</button>`;
+    else {
+      btns = `<button class="primary${sent ? ' done' : ''}" data-fr="gift" data-id="${escapeHTML(rec.id)}" data-nick="${escapeHTML(rec.nick)}"${sent ? ' disabled aria-disabled="true"' : ''} title="${sent ? '오늘은 이미 보냈습니다' : '무료 💎1 보석 보내기'}">${sent ? '💎 보냄' : '💎 선물'}</button>
+        <button data-fr="stats" data-id="${escapeHTML(rec.id)}" data-nick="${escapeHTML(rec.nick)}" title="전적 통계">통계</button>
+        <button data-fr="room" data-id="${escapeHTML(rec.id)}" data-nick="${escapeHTML(rec.nick)}" title="같은 방으로">같은 방</button>
+        <button data-fr="remove" data-id="${escapeHTML(rec.id)}" data-nick="${escapeHTML(rec.nick)}" title="친구에서 빼기">삭제</button>`;
+    }
+    const status = kind === 'in' ? '친구 요청'
+      : kind === 'out' ? '요청 보냄'
+        : kind === 'find' ? '친구 추가'
+          : `${online ? '● 접속 중' : '○ 오프라인'}${sent ? (acked ? ' · 💎 받음 ✓' : ' \u00b7 \ud83d\udc8e \ubcf4\ub0c8') : ''}`;
     return `<div class="fr-row">
       <span class="rk-av ${info.frameCls}">${info.emoji}</span>
-      <span class="fr-who"><b>${escapeHTML(rec.nick)}</b><i class="${online ? 'on' : ''}">${kind === 'in' ? '친구 요청' : online ? '● 접속 중' : '○ 오프라인'}</i></span>
+      <span class="fr-who"><b>${escapeHTML(rec.nick)}</b><i class="${online ? 'on' : ''}">${status}</i></span>
       <span class="fr-btns">${btns}</span>
     </div>`;
   }
@@ -6148,9 +6339,15 @@
     const inn = frListOf('frIn');
     const out = frListOf('frOut');
     const found = renderFriends._found || [];
-    const onlineN = friends.filter((f) => presenceCache.some((p) => String(p.nick).toLowerCase() === String(f.nick).toLowerCase())).length;
+    const onlineN = friends.filter((f) => frOnlineOf(f)).length;
+    const giftN = friends.filter((f) => gemGiftSentToday(f)).length;
+    const ackN = friends.filter((f) => gemGiftAckToday(f)).length;
     const sub = $('#frSub');
     if (sub) sub.textContent = `친구 ${friends.length}명 · 접속 ${onlineN}명`;
+    const giftBar = `<div class="fr-giftbar">
+        <span class="fr-gift-sum">오늘 💎 선물 <b>${giftN}</b>/${friends.length}명${ackN ? ` · 받음 <b>${ackN}</b>` : ''}</span>
+        <button class="btn primary sm fr-giftall" type="button" data-frg="all"${friends.length && giftN < friends.length ? '' : ' disabled aria-disabled="true"'}>💎 모든 친구에게 다 보내기</button>
+      </div>`;
     body.innerHTML = `
       <div class="fr-add">
         <input id="frSearch" type="text" maxlength="10" placeholder="닉네임으로 친구 찾기" autocomplete="off" aria-label="친구 닉네임">
@@ -6158,6 +6355,8 @@
       </div>
       <p class="fr-empty" id="frFoundNote" ${found.length ? 'hidden' : ''}>닉네임을 넣고 「찾기」를 누르면 접속하지 않은 계정도 찾습니다. 랭킹표·실시간 접속자·게임 좌석에서 이름을 눌러도 친구로 추가할 수 있어요.</p>
       ${found.length ? `<div class="fr-sec-title">검색 결과 <b>${found.length}</b></div>${found.map((r) => frRowHTML(r, 'find')).join('')}` : ''}
+      ${giftBar}
+      <p class="fr-gift-note">친구끼리 하루 한 번, 내 보석은 줄지 않고 상대가 <b>💎1 보석</b>을 받습니다. 상대가 오프라인이어도 다음 접속 때 받습니다.</p>
       <div class="fr-sec-title">받은 요청 ${inn.length ? `<b>${inn.length}</b>` : ''}</div>
       ${inn.length ? inn.map((r) => frRowHTML(r, 'in')).join('') : '<p class="fr-empty">받은 친구 요청이 없습니다.</p>'}
       <div class="fr-sec-title">보낸 요청 ${out.length ? `<b>${out.length}</b>` : ''}</div>
@@ -6509,9 +6708,11 @@
     body.innerHTML = list.length
       ? list.map((p) => {
         const info = cosOfNick(p.nick);
-        return `<div class="live-row${p.me ? ' me' : ''}" data-nick="${escapeHTML(p.nick)}" tabindex="0" role="button">
+        const canAdd = !p.me && ACC && p.accId && !isFriend(p.accId, p.nick);
+        return `<div class="live-row${p.me ? ' me' : ''}" data-nick="${escapeHTML(p.nick)}" data-acc="${escapeHTML(String(p.accId || ''))}" tabindex="0" role="button">
           <span class="rk-av ${info.frameCls}">${info.emoji}</span>
           <span class="live-nm"><span class="${info.plateCls}">${escapeHTML(p.nick)}</span>${adminBadgeHTML(!!p.admin || adminOfNick(p.nick), 'sm')}${p.me ? ' <span class="dim">(나)</span>' : ''}</span>
+          ${canAdd ? `<button class="fr-mini" type="button" data-addfr="${escapeHTML(p.accId)}" data-nick="${escapeHTML(p.nick)}" title="${escapeHTML(p.nick)}님 친구 추가" aria-label="${escapeHTML(p.nick)}님 친구 추가">＋친구</button>` : ''}
           <span class="live-tag on">● 접속 중</span>
         </div>`;
       }).join('')
@@ -14079,6 +14280,8 @@
     /* 랭킹표는 전체 순위 하나뿐 — 탭이 없어도 오류가 나지 않게 */
     /* 랭킹표 계정 클릭 → 그 사람 통계 */
     $('#rkList').addEventListener('click', (e) => {
+      const add = e.target.closest('[data-addfr]');
+      if (add) { friendRequest({ id: add.dataset.addfr, nick: add.dataset.nick }); return; }
       const row = e.target.closest('.rk-row');
       if (row) openRankUser(row.dataset.id, row.dataset.nick);
     });
@@ -14091,14 +14294,18 @@
     });
     /* 실시간 접속자 목록 → 통계 */
     $('#liveBody').addEventListener('click', (e) => {
+      const add = e.target.closest('[data-addfr]');
+      if (add) { friendRequest({ id: add.dataset.addfr, nick: add.dataset.nick }); return; }
       const row = e.target.closest('.live-row');
       if (!row) return;
       const nick = row.dataset.nick;
-      const rec = rankRows().find((r) => String(r.nick).toLowerCase() === String(nick).toLowerCase());
+      const rec = rankRows().find((r) => frNickEq(r.nick, nick));
       openUserStats(rec || { nick });
     });
     /* 친구 모달 버튼 */
     $('#friendsBody').addEventListener('click', (e) => {
+      const all = e.target.closest('button[data-frg="all"]');
+      if (all) { if (!all.disabled) sendGemsToAll(); return; }
       const b = e.target.closest('button[data-fr]');
       if (!b) return;
       const rec = { id: b.dataset.id, nick: b.dataset.nick };
@@ -14108,6 +14315,7 @@
       else if (act === 'cancel') friendReject(rec);
       else if (act === 'remove') friendRemove(rec);
       else if (act === 'add') friendRequest(rec);
+      else if (act === 'gift') { if (!b.disabled) sendGemGift(rec); }
       else if (act === 'stats') {
         const found = rankRows().find((r) => String(r.id) === String(rec.id)) || rec;
         openUserStats(found);
@@ -14276,6 +14484,8 @@
         if ($('#modalFriends') && !$('#modalFriends').hidden) renderFriends();
       },
       onFriend: onFriendMsg,
+      onFriendGift: onGemGift,
+      onFriendGiftAck: onGemGiftAck,
       onRooms: (list) => {
         allRooms = list;
         if (screen === 'scLobby') renderRoomList();
@@ -14284,6 +14494,9 @@
       onRoomEvent,
       onDirect,
       onUp: (info) => {
+        /* a212 — 아직 수락되지 않은 친구 요청을 다시 올린다.
+           브로커가 바뀌었거나 보관이 지워졌어도 요청이 사라지지 않게(수락된 상대는 그냥 지나간다). */
+        try { retryPendingFriendReqs(); } catch (e) { /* ignore */ }
         // 재접속: 방에 있으면 hello — 방장은 최신 방 상태·테이블 스냅샷을 다시 뿌린다
         if ((VIEW.role === 'host' || VIEW.role === 'guest' || isSpec()) && ROOM.id) {
           Net.enterRoom(ROOM.id);
@@ -15183,6 +15396,32 @@
     inviteCancel: () => cancelAcceptedInvite(),
     inviteSheet: () => { openInviteSheet(); return true; },
     friendList: () => frListOf('friends').map((f) => ({ id: f.id, nick: f.nick })),
+    /* a212 — 친구 메일박스 · 무료 💎1 선물 · 접속 표시 검증 훅 */
+    friendState: () => ({
+      me: ACC ? { id: ACC.id, nick: ACC.nick } : null,
+      friends: frListOf('friends').map((f) => ({ id: f.id, nick: f.nick })),
+      frIn: frListOf('frIn').map((f) => ({ id: f.id, nick: f.nick, at: f.at })),
+      frOut: frListOf('frOut').map((f) => ({ id: f.id, nick: f.nick, at: f.at })),
+      giftDay: giftDay(),
+      giftSent: JSON.parse(JSON.stringify(W.friendGiftSent || {})),
+      giftGot: JSON.parse(JSON.stringify(W.friendGiftGot || {})),
+      giftAck: JSON.parse(JSON.stringify(W.friendGiftAck || {})),
+      gems: gemsVal(),
+      connected: !!Net.connected,
+      presence: (Net.presenceList ? Net.presenceList() : []).map((p) => ({ sid: p.sid, accId: p.accId || '', nick: p.nick, me: !!p.me, lastSeen: p.lastSeen })),
+      rankOnline: rankRows().map((r) => ({ id: r.id || '', nick: r.nick, online: !!r.online, lastSeen: r.lastSeen || 0 })),
+      liveCount: presenceCache.length,
+    }),
+    friendSendGift: (id, nick) => sendGemGift({ id, nick }),
+    friendGiftAll: () => sendGemsToAll(),
+    friendGiftSentToday: (id, nick) => gemGiftSentToday({ id, nick }),
+    friendOnline: (id, nick) => frOnlineOf({ id, nick }),
+    friendAcceptId: (id, nick) => friendAccept({ id, nick }),
+    friendRejectId: (id, nick) => friendReject({ id, nick }),
+    friendRemoveId: (id, nick) => friendRemove({ id, nick }),
+    friendRetry: () => retryPendingFriendReqs(),
+    friendGiftIn: (msg) => { onGemGift(msg); return gemsVal(); },
+    goOffline: () => { goOffline(); return true; },
     room: () => ({
       id: ROOM.id, name: ROOM.name, mode: ROOM.mode, status: ROOM.status,
       role: VIEW.role, locked: !!ROOM.locked,
