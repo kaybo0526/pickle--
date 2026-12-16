@@ -779,17 +779,16 @@ b,strong{font-weight:800}
 .btn-act.hot{box-shadow:0 0 0 2px rgba(242,214,139,.5),0 8px 22px rgba(242,214,139,.2)}
 .acthint{font-size:12px;color:var(--dim);font-weight:700;display:flex;align-items:center;gap:8px;min-height:20px}
 .acthint .thinking{color:#ffe9b8;font-weight:900}
-/* 데스크톱처럼 넓은 화면에서는 바가 화면 끝까지 늘어나지 않게 폭만 적당히 */
-@media (min-width:781px){ .turnmeter{max-width:820px} }
+/* v2.13 — 제한시간 바: 베팅 버튼 자리를 차지하지 않도록 작고 단단하게 다시 배치 */
 .turnmeter{
-  display:flex;align-items:center;gap:10px;min-width:0;flex:1 1 100%;width:100%;
+  display:flex;align-items:center;gap:8px;min-width:150px;flex:0 1 240px;
 }
 .turnmeter[hidden]{visibility:hidden}
 /* 숨겨도 자리는 차지한다 — 턴이 돌아올 때마다 액션바·표 높이가 출렁이지 않게 */
 /* a211 — 트랙(전체 길이)과 줄어드는 막대를 분리한다. 예전에는 막대가 flex:1 이라
    width:% 를 줘도 늘어난 채로 고정돼 시간이 지나도 줄지 않았다. */
 .turnmeter .tm-track{
-  position:relative;flex:1 1 auto;min-width:0;height:12px;border-radius:999px;overflow:hidden;
+  position:relative;flex:1 1 auto;min-width:0;height:8px;border-radius:999px;overflow:hidden;
   background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.14);
   box-shadow:inset 0 1px 3px rgba(0,0,0,.45);
 }
@@ -798,7 +797,7 @@ b,strong{font-weight:800}
   background:linear-gradient(90deg,#5ce39b,#f2d68b);
   transition:width .16s linear,background .35s ease;
 }
-.turnmeter b{font-size:16px;font-weight:900;color:#ffe9b8;min-width:30px;text-align:right;font-variant-numeric:tabular-nums}
+.turnmeter b{font-size:15px;font-weight:900;color:#ffe9b8;min-width:26px;text-align:right;font-variant-numeric:tabular-nums}
 /* 마지막 몇 초 — 주황→빨강으로 바뀌며 은은하게 맥박 */
 .turnmeter.hot i{background:linear-gradient(90deg,#ffb757,#ff5a3c);box-shadow:0 0 12px rgba(255,90,60,.75)}
 .turnmeter.hot b{color:#ffb59f;text-shadow:0 0 10px rgba(255,90,60,.6)}
@@ -1020,9 +1019,9 @@ b,strong{font-weight:800}
   .actionbar{padding:6px 10px 8px;gap:8px}
   .btn-act{height:38px;min-width:54px;font-size:12px;padding:0 8px}
   .btn-act small{display:none}
-  .turnmeter{min-width:0;flex:0 0 auto;width:100%}
-  .turnmeter .tm-track{height:9px}
-  .turnmeter b{font-size:13px;min-width:22px}
+  .turnmeter{min-width:80px;flex:0 1 120px}
+  .turnmeter .tm-track{height:7px}
+  .turnmeter b{font-size:12px;min-width:18px}
   .acthint{font-size:11px}
   .handpanel{flex:1 1 100%}
   .logpanel{display:none}
@@ -1737,9 +1736,9 @@ b,strong{font-weight:800}
   .gbar{gap:6px;padding:6px 8px;min-height:44px}
   .gmychip{padding:4px 8px}
   .actionbar{display:flex;flex-direction:column;align-items:stretch;gap:6px;padding:6px 8px 8px}
-  .turnmeter{width:100%;min-width:0;flex:0 0 auto;gap:8px}
-  .turnmeter .tm-track{height:11px}
-  .turnmeter b{font-size:14px;min-width:24px}
+  .turnmeter{width:100%;min-width:0;flex:none;gap:6px}
+  .turnmeter .tm-track{height:7px}
+  .turnmeter b{font-size:12px;min-width:18px}
   .acts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;width:100%;flex:none}
   .btn-act{min-width:0;width:100%;height:44px;font-size:13px;padding:0 2px;border-radius:11px}
   .btn-act small{font-size:8.5px;line-height:1.15;margin-top:1px}
@@ -1860,7 +1859,7 @@ b,strong{font-weight:800}
 /* 태블릿·좁은 창(641~780px): 액션바가 세로로 밀리지 않게 */
 @media (min-width:641px) and (max-width:780px){
   .actionbar{display:flex;flex-direction:column;align-items:stretch;gap:6px}
-  .turnmeter{width:100%;min-width:0;flex:0 0 auto}
+  .turnmeter{width:100%;min-width:0;flex:none}
   .acts{display:grid;grid-template-columns:repeat(auto-fit,minmax(86px,1fr));gap:6px;width:100%}
   .btn-act{min-width:0;width:100%}
 }
@@ -2002,10 +2001,6 @@ b,strong{font-weight:800}
 
 /* 아주 짧은 가로 화면(작은 폰 가로): HUD를 두 줄로 줄여 빈 자리에 들어가게 */
 @media (max-height:430px){
-  /* a211 — 짧은 가로 화면에서는 턴 바를 얇게(액션바가 화면을 밀지 않게) */
-  .turnmeter{flex:0 0 auto;width:100%;gap:8px}
-  .turnmeter .tm-track{height:8px}
-  .turnmeter b{font-size:12px;min-width:20px}
   .aihud{flex-direction:column;align-items:flex-start;gap:1px;padding:3px 6px 4px;border-radius:8px}
   .aihud .ah-r{gap:4px}
   .aihud .ah-r span{font-size:8px;letter-spacing:0}
@@ -2172,10 +2167,11 @@ b,strong{font-weight:800}
     box-shadow:0 -10px 24px rgba(0,0,0,.45);
     padding:10px 10px 10px;
   }
-  /* 턴 제한 시간은 액션바 위쪽 얇은 띠로 — 버튼 자리를 넓게 */
-  .turnmeter{position:relative;left:auto;right:auto;top:auto;height:auto;width:100%;min-width:0;flex:0 0 auto;gap:8px;margin-bottom:1px}
-  .turnmeter .tm-track{height:12px}
-  .turnmeter b{position:static;right:auto;top:auto;font-size:14px;line-height:1.1;min-width:24px;padding:0;background:none;color:#ffe9b8}
+  /* v2.13 — 베팅 버튼 자리를 밀지 않게 액션바 맨 위 가장자리에 얇게(4px) 겹쳐 둔다 */
+  .turnmeter{position:absolute;left:0;right:0;top:0;height:4px;min-width:0;width:auto;flex:none;gap:0;overflow:hidden;margin:0}
+  .turnmeter .tm-track{position:absolute;inset:0;height:100%;border-radius:0;border:0;box-shadow:none;background:rgba(255,255,255,.09)}
+  .turnmeter i{height:100%;border-radius:0}
+  .turnmeter b{display:none}
   .acts{grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
   .btn-act{height:40px;font-size:13px}
   .btn-act small{font-size:8.5px}
@@ -2183,7 +2179,7 @@ b,strong{font-weight:800}
   /* 세로 화면은 판이 이미 크게 보이므로 '가로로 돌리세요' 안내는 띄우지 않는다 */
   .rotatehint{display:none}
   /* 토스트가 액션 버튼을 가리지 않게 액션바 위로 */
-  .toast{bottom:150px}
+  .toast{bottom:122px}
   .center{top:52%}
 
   /* 정보 패널은 판 아래로 — 세로로 쌓여 스크롤로 내려 본다 */
@@ -4929,3 +4925,99 @@ body[data-screen="scGame"] .emotefab{display:inline-flex}
 }
 .shop-gzcard.has-tk{border-color:rgba(255,225,150,.75);box-shadow:0 0 0 1px rgba(255,210,120,.35),0 8px 20px rgba(140,90,0,.3)}
 .gz-ticket{border-color:rgba(255,225,150,.6)!important}
+
+/* =========================================================
+   v2.13.0 — 💳 신용 · 대출 · 플레이 성향 태그
+   ========================================================= */
+.style-tag{
+  display:inline-flex;align-items:center;flex:0 0 auto;white-space:nowrap;
+  font-size:9px;font-weight:900;line-height:1;letter-spacing:-.02em;
+  padding:3px 5px;border-radius:999px;color:#d7f3ff;
+  background:linear-gradient(150deg,rgba(120,200,255,.22),rgba(80,140,220,.16));
+  border:1px solid rgba(140,205,245,.45);
+}
+.style-tag[hidden]{display:none!important}
+.style-tag.sm{font-size:8px;padding:2px 4px}
+.style-tag.t-overdue{color:#ffd6cf;background:linear-gradient(150deg,rgba(255,110,90,.3),rgba(180,40,30,.25));border-color:rgba(255,130,110,.6)}
+.style-tag.t-shark{color:#fff3c8;background:linear-gradient(150deg,rgba(255,208,110,.25),rgba(200,140,50,.18));border-color:rgba(242,214,139,.5)}
+.style-tag.t-spend{color:#ffe2c4;background:linear-gradient(150deg,rgba(255,170,100,.22),rgba(190,100,50,.16));border-color:rgba(255,170,110,.45)}
+.style-tag.t-coll{color:#e7dcff;background:linear-gradient(150deg,rgba(180,150,255,.24),rgba(110,80,200,.18));border-color:rgba(180,150,255,.5)}
+.style-tag.t-allin{color:#ffd9cd;background:linear-gradient(150deg,rgba(255,120,90,.24),rgba(180,50,30,.2));border-color:rgba(255,130,100,.5)}
+.style-tag.t-aggro{color:#ffeed2;background:linear-gradient(150deg,rgba(255,190,100,.22),rgba(180,110,40,.16));border-color:rgba(255,190,110,.5)}
+.style-tag.t-safe{color:#d6f5e2;background:linear-gradient(150deg,rgba(110,220,160,.2),rgba(60,150,100,.14));border-color:rgba(130,230,170,.45)}
+.pm-nmrow{max-width:100%}
+@media (max-width:640px){
+  .pm-nmrow{max-width:100%}
+  .home-me .style-tag{font-size:8px;padding:2px 4px}
+}
+.rk-nrow{display:flex;align-items:center;gap:3px;min-width:0}
+.rk-nrow b{min-width:0}
+.live-nm .style-tag{margin-left:4px;vertical-align:middle}
+
+/* 홈 지갑 — 💳 신용 줄 */
+.wallet-credit{
+  margin-top:7px;display:flex;align-items:center;gap:8px;width:100%;
+  padding:7px 12px;border-radius:11px;text-align:left;
+  background:linear-gradient(150deg,rgba(120,200,255,.1),rgba(90,150,220,.05));
+  border:1px solid rgba(140,205,245,.28);color:#e6f4ff;position:relative;z-index:1;font-family:inherit;
+}
+.wallet-credit:hover{background:rgba(120,200,255,.16)}
+.wallet-credit .wc-ic{font-size:15px;line-height:1}
+.wallet-credit .wc-txt{display:flex;flex-direction:column;align-items:flex-start;min-width:0;gap:1px}
+.wallet-credit .wc-txt b{font-size:12px;font-weight:900;color:#eaf7ff}
+.wallet-credit .wc-txt i{font-style:normal;font-size:10px;font-weight:700;color:#a9c8dd;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.wallet-credit .wb-go{margin-left:auto;font-size:11px;font-weight:800;color:rgba(160,220,255,.92);flex:0 0 auto}
+.wallet-credit.od{border-color:rgba(255,120,100,.6);background:linear-gradient(150deg,rgba(255,110,90,.2),rgba(150,40,30,.14))}
+.wallet-credit.od .wc-txt b,.wallet-credit.od .wb-go{color:#ffd0c6}
+.wallet-credit.hasloan{border-color:rgba(255,205,120,.5)}
+
+/* 통장 모달 — 탭 · 신용 탭 */
+.bank-tabs{margin:0 0 10px}
+.banksheet{width:min(440px,96vw)}
+#creditPane{display:flex;flex-direction:column;gap:10px}
+#creditPane[hidden]{display:none}
+.credit-hero{display:flex;align-items:center;gap:12px;padding:12px 13px;border-radius:14px;background:rgba(0,0,0,.28);border:1px solid rgba(140,205,245,.24)}
+.credit-hero .cr-badge{width:52px;height:52px;flex:0 0 auto;border-radius:14px;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1;background:linear-gradient(160deg,rgba(120,200,255,.22),rgba(60,120,190,.14));border:1px solid rgba(140,205,245,.4)}
+.credit-hero .cr-badge b{font-size:24px;font-weight:900;color:#eaf7ff}
+.credit-hero .cr-badge i{font-style:normal;font-size:9px;font-weight:800;color:#a9c8dd;margin-top:1px}
+.credit-hero .cr-main{display:flex;flex-direction:column;gap:2px;min-width:0}
+.credit-hero .cr-grade{font-size:14px;font-weight:900;color:#eaf7ff}
+.credit-hero .cr-score{font-size:11px;font-weight:700;color:#b8d2e2}
+.credit-hero .cr-score b{font-size:14px;font-weight:900;color:#fff3d0}
+.credit-hero .cr-limit{font-size:11px;font-weight:700;color:#b8d2e2}
+.credit-hero .cr-limit b{color:#ffe9b8;font-weight:900}
+.credit-hero.cg-1 .cr-badge{border-color:rgba(120,240,180,.55);background:linear-gradient(160deg,rgba(110,230,170,.24),rgba(40,140,90,.16))}
+.credit-hero.cg-2 .cr-badge{border-color:rgba(140,220,255,.55)}
+.credit-hero.cg-5 .cr-badge{border-color:rgba(255,190,110,.5);background:linear-gradient(160deg,rgba(255,180,90,.18),rgba(150,90,30,.14))}
+.credit-hero.cg-6 .cr-badge,.credit-hero.od .cr-badge{border-color:rgba(255,120,100,.6);background:linear-gradient(160deg,rgba(255,110,90,.28),rgba(150,30,20,.2))}
+.credit-hero.od{border-color:rgba(255,120,100,.55);background:rgba(120,30,20,.28)}
+.cr-bar{height:7px;border-radius:999px;background:rgba(255,255,255,.08);overflow:hidden;border:1px solid rgba(255,255,255,.1)}
+.cr-bar i{display:block;height:100%;border-radius:999px;background:linear-gradient(90deg,#6fc9ff,#8ef0bb)}
+.cr-warn{margin:0;padding:9px 11px;border-radius:11px;font-size:11.5px;font-weight:800;line-height:1.45;color:#ffd6cf;background:rgba(180,40,30,.22);border:1px solid rgba(255,120,100,.45);word-break:keep-all;text-align:left}
+.cr-card{padding:11px 12px;border-radius:13px;background:rgba(255,255,255,.045);border:1px solid rgba(255,255,255,.1);display:flex;flex-direction:column;gap:8px;text-align:left}
+.cr-card h3{margin:0;font-size:11px;font-weight:900;letter-spacing:.08em;color:var(--dim)}
+.cr-loan-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.cr-loan-grid span{display:flex;flex-direction:column;gap:1px;font-size:10px;color:var(--dim);font-weight:700}
+.cr-loan-grid span b{font-size:13px;font-weight:900;color:#eef6f0}
+.cr-loan-grid span b.warn{color:#ffb59f}
+.cr-loan-grid span b.gold{color:#ffe9b8}
+.cr-picks{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.cr-pick{height:36px;border-radius:10px;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.06);color:#dcebe2;font-weight:900;font-size:12px;font-family:inherit;cursor:pointer}
+.cr-pick.on{border-color:rgba(242,214,139,.7);background:rgba(242,214,139,.18);color:#ffe9b8}
+.cr-pick:disabled{opacity:.35;cursor:not-allowed}
+.cr-preview{font-size:11.5px;line-height:1.5;color:#cfe0d5;word-break:keep-all}
+.cr-preview b{color:#ffe9b8}
+.cr-note{margin:0;font-size:11px;line-height:1.5;color:var(--dim);word-break:keep-all;text-align:left}
+.cr-note.bad{color:#ffb59f}
+.cr-parts{display:flex;flex-direction:column;gap:2px}
+.cr-part{display:flex;align-items:baseline;gap:8px;font-size:11px;line-height:1.4;padding:4px 0;border-bottom:1px dashed rgba(255,255,255,.07);text-align:left}
+.cr-part:last-child{border-bottom:0}
+.cr-part span{flex:0 0 84px;color:var(--dim);font-weight:800}
+.cr-part b{flex:1 1 auto;min-width:0;font-weight:800;color:#e3efe8;word-break:break-word}
+.cr-part i{flex:0 0 auto;font-style:normal;font-weight:900;font-size:10.5px;font-variant-numeric:tabular-nums;color:#a9cbbb}
+.cr-part i.plus{color:#8ef0bb}
+.cr-part i.minus{color:#ffb59f}
+.cr-btnrow{display:flex;gap:7px;flex-wrap:wrap}
+.cr-btnrow .btn{flex:1 1 46%;min-width:0}
+.modecard.locked{opacity:.72}
+@media (max-width:380px){ .cr-picks{grid-template-columns:repeat(3,minmax(0,1fr))} }

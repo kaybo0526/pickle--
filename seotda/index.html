@@ -12,12 +12,12 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="섯다">
 <meta name="application-name" content="섯다">
-<link rel="manifest" href="manifest.webmanifest?v=20261216c1">
-<link rel="apple-touch-icon" sizes="180x180" href="icons/icon-180.png?v=20261216c1">
-<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png?v=20261216c1">
-<link rel="icon" type="image/png" sizes="512x512" href="icons/icon-512.png?v=20261216c1">
+<link rel="manifest" href="manifest.webmanifest?v=20261216d1">
+<link rel="apple-touch-icon" sizes="180x180" href="icons/icon-180.png?v=20261216d1">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png?v=20261216d1">
+<link rel="icon" type="image/png" sizes="512x512" href="icons/icon-512.png?v=20261216d1">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2312240f'/%3E%3Ctext x='32' y='45' font-size='32' font-weight='900' text-anchor='middle' fill='%23e9c877' font-family='serif'%3E%E7%87%BB%3C/text%3E%3C/svg%3E">
-<link rel="stylesheet" href="styles.css?v=20261216c1">
+<link rel="stylesheet" href="styles.css?v=20261216d1">
 </head>
 <body>
 <!-- 서버 공지 · 점검 띠 (모든 화면 공통) -->
@@ -34,7 +34,7 @@
   <span class="sb-ico">⛔</span>
   <span class="sb-txt" id="sysSuspText"></span>
 </div>
-<span class="verchip" id="verChip" aria-label="섯다 버전">v2.12.0</span>
+<span class="verchip" id="verChip" aria-label="섯다 버전">v2.13.0</span>
 <div id="app">
 
   <!-- ================= 계정 (로그인 · 새 계정) ================= -->
@@ -111,7 +111,7 @@
       </div>
       <button class="home-me" id="btnProfile" type="button" aria-label="내 프로필 꾸미기">
         <span class="pm-av" id="homeAv">🙂</span>
-        <span class="pm-txt"><span class="pm-nmrow"><b id="homeNick">—</b><span class="ad-badge" id="homeAdminBadge" hidden>관리자</span></span><i id="homeTitle" hidden></i></span>
+        <span class="pm-txt"><span class="pm-nmrow"><b id="homeNick">—</b><span class="style-tag" id="homeTag" hidden></span><span class="ad-badge" id="homeAdminBadge" hidden>관리자</span></span><i id="homeTitle" hidden></i></span>
         <span class="pm-go">꾸미기</span>
         <b class="pm-new" id="profileNew" hidden>NEW</b>
       </button>
@@ -133,6 +133,11 @@
           <span class="wb-lab">통장</span>
           <b id="homeBankWallet">0</b><i>쩐</i>
           <span class="wb-go">입출금 ›</span>
+        </button>
+        <button class="wallet-credit" id="btnCredit" type="button">
+          <span class="wc-ic" aria-hidden="true">💳</span>
+          <span class="wc-txt"><b id="homeCreditGrade">신용 4등급</b><i id="homeCreditSub">대출 한도 확인</i></span>
+          <span class="wb-go">신용 ›</span>
         </button>
         <div class="wallet-line">
           <div class="wallet-today" id="homeToday">오늘 <b>0%</b></div>
@@ -585,14 +590,19 @@
   </div>
 </div>
 
-<!-- 통장 -->
+<!-- 통장 · 신용 -->
 <div class="modal" id="modalBank" hidden>
-  <div class="sheet small" role="dialog" aria-modal="true" aria-labelledby="bankTitle">
+  <div class="sheet small banksheet" role="dialog" aria-modal="true" aria-labelledby="bankTitle">
     <div class="sheet-head">
-      <h2 id="bankTitle">통장</h2>
+      <h2 id="bankTitle">통장 · 신용</h2>
       <button class="xbtn" data-close="modalBank" type="button" aria-label="닫기">✕</button>
     </div>
     <div class="sheet-body">
+      <div class="acct-tabs bank-tabs" id="bankTabs">
+        <button type="button" data-banktab="bank" class="on">🏦 통장</button>
+        <button type="button" data-banktab="credit">💳 신용 · 대출</button>
+      </div>
+      <div id="bankPane">
       <div class="bank-bal">
         <div class="bb-row"><span>손에 든 쩐</span><b id="bankChips">20,000쩐</b></div>
         <div class="bb-row gold"><span>통장 잔액</span><b id="bankValue">0쩐</b></div>
@@ -617,6 +627,8 @@
         <button class="btn primary" id="bankGo" type="button">입금하기</button>
       </div>
       <p class="cp-msg" id="bankMsg" role="status"></p>
+      </div>
+      <div id="creditPane" hidden></div>
     </div>
   </div>
 </div>
@@ -915,11 +927,11 @@
   </div>
 </div>
 
-<script src="mqtt.min.js?v=20261216c1"></script>
-<script src="accounts.js?v=20261216c1"></script>
-<script src="cards.js?v=20261216c1"></script>
-<script src="engine.js?v=20261216c1"></script>
-<script src="net.js?v=20261216c1"></script>
-<script src="app.js?v=20261216c1"></script>
+<script src="mqtt.min.js?v=20261216d1"></script>
+<script src="accounts.js?v=20261216d1"></script>
+<script src="cards.js?v=20261216d1"></script>
+<script src="engine.js?v=20261216d1"></script>
+<script src="net.js?v=20261216d1"></script>
+<script src="app.js?v=20261216d1"></script>
 </body>
 </html>

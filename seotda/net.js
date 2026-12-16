@@ -58,6 +58,7 @@
   let adminFlag = false;              /* 이 접속이 관리자 계정인가 — presence 로 함께 알린다 */
   let streakN = 0;                    /* 현재 연승 — presence 로 함께 알려 좌석에 불꽃 배지로 띄운다 */
   let recentN = [];                   /* a211 — 최근 10경기(공개) — presence 로 함께 알린다 */
+  let tagN = '';                      /* v2.13.0 — 플레이 성향 「무슨형」 — presence 로 함께 알린다 */
   let hbTimer = null;
   let watchTimer = null;
   let retryTimer = null;
@@ -143,6 +144,8 @@
         : ((prev && prev.recent) || []),
       /* a212 — 계정 id. 한 사람이 여러 탭(세션)으로 붙어도 한 명으로 센다 */
       accId: String(msg.accId || (prev && prev.accId) || ''),
+      /* v2.13.0 — 플레이 성향 태그(없으면 직전 값 유지) */
+      tag: String(msg.tag != null ? msg.tag : ((prev && prev.tag) || '')).slice(0, 8),
     };
     presence.set(msg.sid, next);
     if (cb.onPresence) { try { cb.onPresence(listPresence()); } catch (e) { /* ignore */ } }
@@ -158,6 +161,7 @@
       const e = {
         sid: p.sid, accId: String(p.accId || ''), nick: p.nick, me: p.sid === SID, admin: !!p.admin,
         streak: Math.max(0, Math.round(Number(p.streak) || 0)), lastSeen: Number(p.ts) || 0, recent: p.recent || [],
+        tag: String(p.tag || ''),
       };
       /* a212 — 같은 계정이 여러 탭·기기로 붙어 있어도 한 사람으로 센다(가장 최근 하트비트만 남긴다) */
       if (e.accId) {
@@ -425,6 +429,7 @@
     const now = Date.now();
     const body = { sid: SID, nick, ts: now, lastSeen: now, online: !!online, admin: !!adminFlag, streak: streakN, accId: accId || '' };
     if (recentN.length) body.recent = recentN;
+    if (tagN) body.tag = tagN;
     /* 내 presence 는 브로커가 나에게 되돌려 주지 않는다 — 로컬에도 적어 둔다 */
     knowPresence(Object.assign({}, body));
     publish(topic.presence(SID), body, { retain: true });
@@ -584,6 +589,16 @@
       else knowPresence({ sid: SID, nick, ts: Date.now(), online: true, admin: adminFlag, streak: streakN, recent: recentN });
       return recentN;
     },
+    /** v2.13.0 — 플레이 성향 「무슨형」을 presence 에 싣는다 — 좌석·접속자·순위 태그가 이 값을 읽는다 */
+    setTag(v) {
+      const s = String(v || '').slice(0, 8);
+      if (s === tagN) return s;
+      tagN = s;
+      if (client && client.connected) publishPresence(true);
+      else knowPresence({ sid: SID, nick, ts: Date.now(), online: true, admin: adminFlag, streak: streakN, recent: recentN, tag: tagN });
+      return s;
+    },
+    get tag() { return tagN; },
     get recent() { return recentN; },
     get streak() { return streakN; },
     get isAdmin() { return adminFlag; },

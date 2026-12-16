@@ -15,6 +15,52 @@
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
+  /* =========================================================
+     v2.13.0 — 💳 신용 · 대출 기본값 (W 를 읽기 전에 있어야 한다)
+     · 대출은 10만 쩐 단위 · 이자 50% · 기한 24시간
+     ========================================================= */
+  const CREDIT_UNIT = 100000;
+  const LOAN_RATE = 0.5;
+  const LOAN_TERM_MS = 24 * 60 * 60 * 1000;
+  const CREDIT_GRADES = [
+    { g: 1, name: '최우량', min: 800, limit: 1000000, desc: '신용 최상위' },
+    { g: 2, name: '우량', min: 700, limit: 800000, desc: '우량 신용' },
+    { g: 3, name: '양호', min: 600, limit: 600000, desc: '양호한 신용' },
+    { g: 4, name: '보통', min: 480, limit: 400000, desc: '보통 신용' },
+    { g: 5, name: '주의', min: 360, limit: 200000, desc: '주의 단계' },
+    { g: 6, name: '신용불량', min: -1, limit: 0, desc: '신용불량 · 연체' },
+  ];
+  /** 저장된 대출을 안전한 모양으로 정리 — 없으면 null */
+  function normLoan(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    const principal = Math.max(0, Math.round(Number(raw.principal) || 0));
+    if (!principal) return null;
+    const repay = Math.max(principal, Math.round(Number(raw.repay) || Math.round(principal * (1 + LOAN_RATE))));
+    const paid = Math.max(0, Math.min(repay, Math.round(Number(raw.paid) || 0)));
+    const at = Math.max(0, Math.round(Number(raw.at) || 0)) || Date.now();
+    const due = Math.max(0, Math.round(Number(raw.due) || 0)) || (at + LOAN_TERM_MS);
+    return {
+      principal, repay, paid, at, due,
+      penalized: !!raw.penalized,
+      overdueAt: Math.max(0, Math.round(Number(raw.overdueAt) || 0)),
+    };
+  }
+  /** 아직 갚지 않은 원리금(빚) — 대출이 없으면 0 */
+  function loanDebtOf(w) {
+    const ln = w && w.loan;
+    if (!ln || typeof ln !== 'object') return 0;
+    const repay = Math.max(0, Math.round(Number(ln.repay) || 0));
+    const paid = Math.max(0, Math.round(Number(ln.paid) || 0));
+    return Math.max(0, repay - paid);
+  }
+  /** 기한(24시간)이 지났는가 */
+  function loanIsOverdue(w, now) {
+    const ln = w && w.loan;
+    if (!ln || typeof ln !== 'object') return false;
+    const due = Math.max(0, Math.round(Number(ln.due) || 0));
+    return due > 0 && (now || Date.now()) > due;
+  }
+
   const errors = [];
   window.__seotdaErrors = errors;
   window.addEventListener('error', (e) => {
@@ -47,6 +93,8 @@
     /* a48b — ⭐ 즐겨찾는 이모티콘 · 새로 얻은 꾸미기(NEW 배지) */
     favEmotes: [], newCos: [],
     day: { d: '', a: 0, s: 0 }, friends: [], frIn: [], frOut: [], hideRank: false, sysDone: [],
+    /* v2.13.0 — 💳 신용 · 대출: 대출 1건(원금·원리금·상환액·기한) · 누적 연체 · 정상 상환 · 상점 소비 누계 */
+    loan: null, creditPenalty: 0, repaidCount: 0, spentMoney: 0,
     /* a212 — 친구끼리 무료 💎1 보석 선물: 보낸 날(sent) · 받은 기록(got) · 받음 확인(ack) */
     friendGiftSent: {}, friendGiftGot: {}, friendGiftAck: {}, frRejected: {},
     /* a47 — 관리자 정지 명령으로 이 기기에 남은 정지 상태(서버 정지 목록과 함께 본다) */
@@ -61,6 +109,11 @@
   function applyWalletState() {
     if (!W.stats) W.stats = normStats(null, W);
     W.wins = W.stats.wins; W.losses = W.stats.losses; W.draws = W.stats.draws;
+    /* v2.13.0 — 신용·대출 기록은 항상 올바른 모양으로 */
+    W.loan = normLoan(W.loan);
+    W.creditPenalty = Math.max(0, Math.round(Number(W.creditPenalty) || 0));
+    W.repaidCount = Math.max(0, Math.round(Number(W.repaidCount) || 0));
+    W.spentMoney = Math.max(0, Math.round(Number(W.spentMoney) || 0));
     /* a45 — 보석은 항상 0 이상의 정수 — 예전 지갑에는 없는 값이다 */
     W.gems = Math.max(0, Math.round(Number(W.gems) || 0));
     /* a48 — 출석·무료 상자·특가는 항상 쓸 수 있는 모양으로 맞춰 둔다 */
@@ -83,7 +136,8 @@
     if (!W.frRejected || typeof W.frRejected !== 'object') W.frRejected = {};
     /* 역대 최고 자금 — 처음 보는 지갑은 지금 자산(손+통장)에서 출발한다 */
     if (!Number(W.stats.maxTotal || 0)) {
-      W.stats.maxTotal = Math.max(0, Math.round(W.chips)) + bankVal();
+      /* 순자산 기준 — 대출 부채는 빼고 센다 */
+      W.stats.maxTotal = Math.max(0, Math.max(0, Math.round(W.chips)) + bankVal() - loanDebtOf(W));
     }
     /* 기준 자본이 없는 지갑(예전 버전·새 계정) — 지금 가진 자산에서 출발한다.
        금액을 순위표에 쓰지 않고 배율만 쓰기 위한 분모다. */
@@ -448,6 +502,11 @@
       secretBoxFreeUsed: !!s.secretBoxFreeUsed,
       /* a211 — 최근 10경기 기록 */
       recentHands: Array.isArray(s.recentHands) ? s.recentHands.map(normRecentOne).filter(Boolean).slice(0, RECENT_MAX) : [],
+      /* v2.13.0 — 💳 신용 · 대출 */
+      loan: normLoan(s.loan),
+      creditPenalty: Math.max(0, Math.round(Number(s.creditPenalty) || 0)),
+      repaidCount: Math.max(0, Math.round(Number(s.repaidCount) || 0)),
+      spentMoney: Math.max(0, Math.round(Number(s.spentMoney) || 0)),
     };
   }
   function saveWallet() {
@@ -456,7 +515,8 @@
       if (W) W.lastSeen = Date.now();
       /* 역대 최고 자금 — 손 쩐 + 통장 합계의 최대치를 지갑을 쓸 때마다 갱신한다 */
       if (W && W.stats) {
-        const total = Math.max(0, Math.round(Number(W.chips) || 0)) + Math.max(0, Math.round(Number(W.bank) || 0));
+        /* 역대 최고 자금 — 대출 부채를 뺀 순자산으로 센다(빌린 돈으로 최고 자금이 부풀지 않게) */
+        const total = Math.max(0, Math.max(0, Math.round(Number(W.chips) || 0)) + Math.max(0, Math.round(Number(W.bank) || 0)) - loanDebtOf(W));
         const prev = Math.max(0, Math.round(Number(W.stats.maxTotal) || 0));
         if (total > prev) W.stats.maxTotal = total;
       }
@@ -3372,6 +3432,8 @@
   }
 
   function renderHome() {
+    /* 연체가 시작됐거나 연체 중 보유 쩐이 10만을 넘으면 먼저 정리(신용 하락·자동 추심) */
+    try { syncLoanState(); } catch (e) { /* ignore */ }
     $('#homeNick').textContent = W.nick || '—';
     $('#homeChips').textContent = fmt(W.chips);
     fitChips($('#homeChips'));
@@ -3394,6 +3456,7 @@
     $('#btnSound').textContent = W.muted ? '🔇' : '🔊';
     $('#btnSound').classList.toggle('off', W.muted);
     renderBankBits();
+    renderCreditBits();
     renderCouponState();
     renderOnline();
     renderGemBits();
@@ -3559,9 +3622,13 @@
     $$('#bankQuick button').forEach((b) => { b.disabled = !home; });
     const inp = $('#bankAmt');
     if (inp) inp.disabled = !home;
+    renderBankTabs();
+    if (CREDIT.tab === 'credit') renderCredit();
   }
-  function openBank(mode) {
+  function openBank(mode, tab) {
+    try { syncLoanState(); } catch (e) { /* ignore */ }
     BANK.mode = mode === 'out' ? 'out' : 'in';
+    CREDIT.tab = tab === 'credit' ? 'credit' : 'bank';
     const inp = $('#bankAmt');
     if (inp) inp.value = '';
     openModal('modalBank');
@@ -3597,6 +3664,373 @@
     const inp = $('#bankAmt');
     if (inp) inp.value = '';
     if (!W.muted) sfx.chips();
+  }
+
+  /* =========================================================
+     v2.13.0 — 💳 신용 평가 · 10만 쩐 단위 대출 (이자 50% · 24시간)
+     ========================================================= */
+  const CREDIT = { tab: 'bank', pick: CREDIT_UNIT };
+  const STYLE_TAG_CLASS = {
+    '연체주의': 't-overdue', '소비형': 't-spend', '수집가형': 't-coll', '올인형': 't-allin',
+    '타짜형': 't-shark', '공격형': 't-aggro', '신중형': 't-safe',
+  };
+  const STYLE_TAGS = Object.keys(STYLE_TAG_CLASS);
+  const loanDebt = () => loanDebtOf(W);
+  const loanOverdueNow = () => loanIsOverdue(W);
+
+  /** 신용 점수 산정 — 승률·최고/최저 손익·역대 최고 자금·업적 달성/남음·소비 누계·정상 상환·연체 */
+  function creditScoreOf(w, achDone, achTotal) {
+    const st = (w && w.stats) || {};
+    const wins = Math.max(0, Math.round(Number(st.wins) || 0));
+    const losses = Math.max(0, Math.round(Number(st.losses) || 0));
+    const decided = wins + losses;
+    const wr = decided ? wins / decided : 0;
+    const wrAdj = decided ? Math.round(clamp((wr - 0.45) * 400, -150, 180)) : 0;
+    const maxWin = Math.max(0, Math.round(Number(st.maxWin) || 0));
+    const winAdj = Math.min(110, Math.round(Math.log10(1 + maxWin) * 18));
+    const lossAbs = Math.abs(Math.min(0, Math.round(Number(st.maxLoss) || 0)));
+    const lossAdj = -Math.min(90, Math.round(Math.log10(1 + lossAbs) * 14));
+    const mt = Math.max(0, Math.round(Number(st.maxTotal) || 0));
+    const mtAdj = mt >= 100000000 ? 110 : mt >= 10000000 ? 95 : mt >= 1000000 ? 75 : mt >= 300000 ? 55 : mt >= 100000 ? 38 : mt >= 50000 ? 24 : mt >= 30000 ? 14 : 8;
+    const totalAch = Math.max(0, Math.round(Number(achTotal) || 0));
+    const doneAch = Math.max(0, Math.round(Number(achDone) || 0));
+    const achAdj = totalAch ? Math.round(60 * clamp(doneAch / totalAch, 0, 1)) : 0;
+    const spent = Math.max(0, Math.round(Number(w && w.spentMoney) || 0));
+    const spendAdj = Math.min(70, Math.round(Math.log10(1 + spent) * 14));
+    const repaid = Math.max(0, Math.round(Number(w && w.repaidCount) || 0));
+    const repayAdj = Math.min(140, repaid * 28);
+    const pen = Math.max(0, Math.round(Number(w && w.creditPenalty) || 0));
+    const penAdj = -Math.min(400, pen * 110);
+    const od = loanIsOverdue(w);
+    const odAdj = od ? -120 : 0;
+    const score = clamp(Math.round(500 + wrAdj + winAdj + lossAdj + mtAdj + achAdj + spendAdj + repayAdj + penAdj + odAdj), 0, 1000);
+    const parts = [
+      { k: '승률', v: decided ? `${Math.round(wr * 100)}% (${fmt(wins)}승 ${fmt(losses)}패)` : '기록 없음', d: wrAdj },
+      { k: '최고 수익', v: maxWin ? '+' + fmt(maxWin) + '쩐' : '기록 없음', d: winAdj },
+      { k: '최저 손실', v: lossAbs ? '-' + fmt(lossAbs) + '쩐' : '기록 없음', d: lossAdj },
+      { k: '역대 최고 자금', v: mt ? fmt(mt) + '쩐' : '기록 없음', d: mtAdj },
+      { k: '업적 달성', v: totalAch ? `${fmt(doneAch)}/${fmt(totalAch)}개 · 남은 ${fmt(Math.max(0, totalAch - doneAch))}개` : '기록 없음', d: achAdj },
+      { k: '소비 누계', v: spent ? fmt(spent) + '쩐 (잃은 돈 제외)' : '0쩐', d: spendAdj },
+      { k: '정상 상환', v: `${fmt(repaid)}회`, d: repayAdj },
+      { k: '연체 횟수', v: `${fmt(pen)}회${od ? ' · 지금 연체 중' : ''}`, d: penAdj + odAdj },
+    ];
+    return { score, parts, overdue: od, penalty: pen };
+  }
+
+  function creditInfo() {
+    const sc = creditScoreOf(W, achProgress().done, ACH.length);
+    const gd = sc.overdue ? CREDIT_GRADES[5] : (CREDIT_GRADES.find((g) => sc.score >= g.min) || CREDIT_GRADES[4]);
+    const ln = W.loan ? normLoan(W.loan) : null;
+    return {
+      score: sc.score, grade: gd.g, gradeName: gd.name, gradeDesc: gd.desc, limit: gd.limit,
+      overdue: sc.overdue, loan: ln, debt: loanDebt(), paidTotal: ln ? ln.paid : 0,
+      creditPenalty: W.creditPenalty | 0, repaidCount: W.repaidCount | 0, spentMoney: W.spentMoney | 0,
+      parts: sc.parts,
+    };
+  }
+
+  /** 플레이 성향 「무슨형」 — 통계에서 한 가지를 고른다 */
+  function playStyleTagOf(w, achDone, achTotal) {
+    const ww = w || W;
+    const st = ww.stats || {};
+    const pen = Math.max(0, Math.round(Number(ww.creditPenalty) || 0));
+    if (loanIsOverdue(ww) || pen >= 2) return '연체주의';
+    const played = Math.max(0, Math.round(Number(st.played) || 0));
+    const wins = Math.max(0, Math.round(Number(st.wins) || 0));
+    const losses = Math.max(0, Math.round(Number(st.losses) || 0));
+    const decided = wins + losses;
+    const wr = decided ? wins / decided : 0;
+    const maxWin = Math.max(0, Math.round(Number(st.maxWin) || 0));
+    const lossAbs = Math.abs(Math.min(0, Math.round(Number(st.maxLoss) || 0)));
+    const maxTotal = Math.max(0, Math.round(Number(st.maxTotal) || 0));
+    const spent = Math.max(0, Math.round(Number(ww.spentMoney) || 0));
+    const allInWins = Math.max(0, Math.round(Number(st.allInWins) || 0));
+    const totalAch = Math.max(0, Math.round(Number(achTotal) || 0));
+    const doneAch = Math.max(0, Math.round(Number(achDone) || 0));
+    if (spent >= 100000 && spent >= Math.max(100000, maxTotal * 0.5)) return '소비형';
+    if (doneAch >= 10 || (totalAch > 0 && doneAch >= 6 && doneAch / totalAch >= 0.2)) return '수집가형';
+    if (allInWins >= 2 || (maxWin >= 300000 && maxWin >= maxTotal)) return '올인형';
+    if (played >= 10 && decided >= 5 && wr >= 0.55) return '타짜형';
+    if (played >= 3 && (wr >= 0.5 || (maxWin > 0 && maxWin >= lossAbs * 1.5))) return '공격형';
+    return '신중형';
+  }
+  const myStyleTag = () => playStyleTagOf(W, achProgress().done, ACH.length);
+  function styleTagClass(tag) { return STYLE_TAG_CLASS[tag] || ''; }
+  function styleTagHTML(tag, cls) {
+    const t = String(tag || '');
+    if (STYLE_TAGS.indexOf(t) < 0) return '';
+    return `<span class="style-tag ${styleTagClass(t)}${cls ? ' ' + cls : ''}">${escapeHTML(t)}</span>`;
+  }
+  function tagOfRecord(r) {
+    if (!r) return '';
+    if (STYLE_TAGS.indexOf(String(r.tag || '')) >= 0) return String(r.tag);
+    const st = { played: r.played, wins: r.wins, losses: r.losses, maxWin: r.maxWin, maxLoss: r.maxLoss, maxTotal: r.maxTotal, allInWins: r.allInWins };
+    const ww = { stats: st, spentMoney: r.spentMoney || 0, creditPenalty: r.creditPenalty || 0, repaidCount: r.repaidCount || 0, loan: r.loan || null };
+    return playStyleTagOf(ww, Array.isArray(r.ach) ? r.ach.length : 0, ACH.length);
+  }
+
+  /* ---- 연체 판정 · 자동 추심 ---- */
+  let loanSyncing = false;
+  function markLoanOverdueOnce() {
+    if (!W.loan || W.loan.penalized || !loanIsOverdue(W)) return false;
+    W.loan.penalized = true;
+    W.loan.overdueAt = Date.now();
+    W.creditPenalty = Math.max(0, Math.round(Number(W.creditPenalty) || 0)) + 1;
+    return true;
+  }
+  /** 연체 중 자동 추심 — 10만 쩐 단위로 회수해 10만 쩐 미만만 남긴다(0원 돈 복사 방지) */
+  function autoCollectLoan() {
+    if (!W.loan || !loanIsOverdue(W)) return { taken: 0, cleared: false };
+    const debt = loanDebtOf(W);
+    const hand = Math.max(0, Math.round(Number(W.chips) || 0));
+    const bank = bankVal();
+    const money = hand + bank;
+    if (debt <= 0 || money < CREDIT_UNIT) return { taken: 0, cleared: false };
+    let take = 0;
+    const units = Math.min(Math.floor(debt / CREDIT_UNIT), Math.floor(money / CREDIT_UNIT));
+    if (units > 0) take += units * CREDIT_UNIT;
+    /* 10만 미만 빚이 남았을 때 — 합계가 10만 이상이면 그 빚까지 정산해 완납 */
+    const afterDebt = debt - take;
+    const afterMoney = money - take;
+    if (afterDebt > 0 && afterDebt < CREDIT_UNIT && afterMoney >= CREDIT_UNIT && afterMoney >= afterDebt) take += afterDebt;
+    take = Math.min(take, debt, money);
+    if (take <= 0) return { taken: 0, cleared: false };
+    const fromHand = Math.min(hand, take);
+    const fromBank = take - fromHand;
+    W.chips = hand - fromHand;
+    if (fromBank > 0) W.bank = Math.max(0, bank - fromBank);
+    W.loan.paid = Math.min(W.loan.repay, Math.max(0, Math.round(Number(W.loan.paid) || 0)) + take);
+    const cleared = W.loan.paid >= W.loan.repay;
+    if (cleared) W.loan = null;
+    return { taken: take, cleared, fromHand, fromBank };
+  }
+  /** 만기 지났으면 연체 표시(+신용 하락 1회) 후 자동 추심 */
+  function syncLoanState(opts) {
+    if (loanSyncing || !W.loan) return null;
+    loanSyncing = true;
+    try {
+      const res = { marked: false, taken: 0, cleared: false };
+      if (markLoanOverdueOnce()) {
+        res.marked = true;
+        saveWallet();
+        if (!(opts && opts.silent)) toast('⚠️ 대출 연체 — 신용 등급이 하락하고 상점 이용이 잠깁니다', true);
+      }
+      if (W.loan && loanIsOverdue(W)) {
+        const col = autoCollectLoan();
+        if (col.taken > 0) {
+          res.taken = col.taken; res.cleared = col.cleared;
+          saveWallet();
+          if (!(opts && opts.silent)) {
+            toast(`💳 자동 추심 — 연체 대출 상환으로 ${fmt(col.taken)}쩐을 회수했습니다${col.cleared ? ' · 대출 완납' : ` (남은 빚 ${fmt(loanDebt())}쩐)`}`, !col.cleared);
+          }
+        }
+      }
+      if (res.marked || res.taken) { try { publishLb(true); } catch (e) { /* ignore */ } }
+      return res;
+    } finally { loanSyncing = false; }
+  }
+
+  function fmtDateTime(ts) {
+    const d = new Date(Number(ts) || Date.now());
+    const p = (n) => String(n).padStart(2, '0');
+    return `${d.getMonth() + 1}월 ${d.getDate()}일 ${p(d.getHours())}:${p(d.getMinutes())}`;
+  }
+  function fmtLeftMs(ms) {
+    const s = Math.max(0, Math.ceil(Math.abs(Number(ms) || 0) / 1000));
+    const d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60), ss = s % 60;
+    if (d > 0) return `${d}일 ${h}시간`;
+    if (h > 0) return `${h}시간 ${m}분`;
+    if (m > 0) return `${m}분 ${ss}초`;
+    return `${ss}초`;
+  }
+  function fmtLoanDue(due) {
+    const left = Number(due) - Date.now();
+    return left >= 0 ? `마감까지 ${fmtLeftMs(left)}` : `연체 ${fmtLeftMs(-left)}`;
+  }
+
+  function takeLoan(amount) {
+    try { syncLoanState({ silent: true }); } catch (e) { /* ignore */ }
+    const amt = Math.round(Number(amount) || 0);
+    if (W.loan) return { err: '이미 갚지 않은 대출이 있습니다 — 먼저 갚아 주세요.' };
+    if (amt < CREDIT_UNIT || amt % CREDIT_UNIT !== 0) return { err: '대출은 10만 쩐 단위로만 빌릴 수 있습니다.' };
+    const ci = creditInfo();
+    if (ci.overdue || ci.grade >= 6 || ci.limit < CREDIT_UNIT) return { err: '신용등급이 낮아 지금은 대출할 수 없습니다.' };
+    if (amt > ci.limit) return { err: `신용 한도(${fmt(ci.limit)}쩐)를 넘습니다.` };
+    const now = Date.now();
+    const repay = Math.round(amt * (1 + LOAN_RATE));
+    W.chips = Math.max(0, Math.round(Number(W.chips) || 0)) + amt;
+    W.loan = { principal: amt, repay, paid: 0, at: now, due: now + LOAN_TERM_MS, penalized: false, overdueAt: 0 };
+    saveWallet();
+    toast(`💳 ${fmt(amt)}쩐 대출 실행 — 24시간 안에 ${fmt(repay)}쩐 상환 (이자 50%)`);
+    if (!W.muted) { try { sfx.chips(); } catch (e) { /* ignore */ } }
+    renderHome();
+    if ($('#modalBank') && !$('#modalBank').hidden) { renderBank(); renderCredit(); }
+    try { publishLb(true); } catch (e) { /* ignore */ }
+    return { ok: true, loan: Object.assign({}, W.loan), chips: W.chips, bank: bankVal() };
+  }
+
+  function repayLoan(mode) {
+    const hadLoan = !!W.loan;
+    /* 기한이 지났고 보유 쩐이 10만 이상이면 먼저 자동 추심으로 정리된다 */
+    try { syncLoanState(); } catch (e) { /* ignore */ }
+    if (!W.loan) {
+      if (hadLoan) {
+        renderHome();
+        if ($('#modalBank') && !$('#modalBank').hidden) { renderBank(); renderCredit(); }
+        return { ok: true, paid: 0, cleared: true, auto: true, remaining: 0, chips: W.chips, bank: bankVal(), repaidCount: W.repaidCount };
+      }
+      return { err: '갚을 대출이 없습니다.' };
+    }
+    const remaining = loanDebtOf(W);
+    const hand = Math.max(0, Math.round(Number(W.chips) || 0));
+    const bank = bankVal();
+    const money = hand + bank;
+    let pay = remaining;
+    if (mode === 'unit') pay = Math.min(remaining, CREDIT_UNIT);
+    if (pay <= 0) return { err: '갚을 금액이 없습니다.' };
+    if (money < pay) return { err: `쩐이 모자랍니다 — 필요 ${fmt(pay)}쩐 · 손 ${fmt(hand)} + 통장 ${fmt(bank)} (${fmt(pay - money)}쩐 부족)` };
+    const fromHand = Math.min(hand, pay);
+    const fromBank = pay - fromHand;
+    W.chips = hand - fromHand;
+    if (fromBank > 0) W.bank = Math.max(0, bank - fromBank);
+    const wasOverdue = loanIsOverdue(W);
+    W.loan.paid = Math.min(W.loan.repay, Math.max(0, Math.round(Number(W.loan.paid) || 0)) + pay);
+    const cleared = W.loan.paid >= W.loan.repay;
+    if (cleared) {
+      if (!wasOverdue) W.repaidCount = Math.max(0, Math.round(Number(W.repaidCount) || 0)) + 1;
+      W.loan = null;
+    }
+    saveWallet();
+    const left = loanDebtOf(W);
+    if (cleared && !wasOverdue) toast(`✅ 대출 완납 — 신용을 지켰습니다 · 정상 상환 ${fmt(W.repaidCount)}회`);
+    else if (cleared) toast('대출을 모두 갚았습니다 — 연체 기록은 남아 신용 회복이 필요합니다', true);
+    else toast(`${fmt(pay)}쩐 상환 — 남은 빚 ${fmt(left)}쩐`);
+    if (!W.muted) { try { sfx.chips(); } catch (e) { /* ignore */ } }
+    renderHome();
+    if ($('#modalBank') && !$('#modalBank').hidden) { renderBank(); renderCredit(); }
+    try { publishLb(true); } catch (e) { /* ignore */ }
+    return { ok: true, paid: pay, cleared, remaining: left, chips: W.chips, bank: bankVal(), repaidCount: W.repaidCount };
+  }
+
+  function loanPickOptions(limit) {
+    const out = [];
+    const lim = Math.max(0, Math.round(Number(limit) || 0));
+    for (let a = CREDIT_UNIT; a <= lim; a += CREDIT_UNIT) out.push(a);
+    return out;
+  }
+
+  function renderCredit() {
+    const pane = $('#creditPane');
+    if (!pane) return;
+    const ci = creditInfo();
+    const ln = ci.loan;
+    const pickOpts = loanPickOptions(ci.limit);
+    if (pickOpts.length && pickOpts.indexOf(CREDIT.pick) < 0) CREDIT.pick = pickOpts[0];
+    const money = Math.max(0, Math.round(Number(W.chips) || 0)) + bankVal();
+    const partsHTML = ci.parts.map((p) => `<div class="cr-part"><span>${escapeHTML(p.k)}</span><b>${escapeHTML(p.v)}</b><i class="${p.d > 0 ? 'plus' : p.d < 0 ? 'minus' : ''}">${p.d > 0 ? '+' : ''}${fmt(p.d)}</i></div>`).join('');
+    let loanHTML = '';
+    if (ln) {
+      const remaining = Math.max(0, ln.repay - ln.paid);
+      const od = ci.overdue;
+      const canFull = money >= remaining;
+      const canUnit = remaining > CREDIT_UNIT && money >= CREDIT_UNIT;
+      const dueTxt = od ? `연체 ${fmtLeftMs(Date.now() - ln.due)} 경과` : `남은 시간 ${fmtLeftMs(ln.due - Date.now())}`;
+      loanHTML = `
+        <div class="cr-card" id="creditLoanCard">
+          <h3>진행 중인 대출${od ? ' · ⚠️ 연체' : ''}</h3>
+          <div class="cr-loan-grid">
+            <span>빌린 원금<b class="gold">${fmt(ln.principal)}쩐</b></span>
+            <span>상환할 원리금 (이자 50%)<b class="gold">${fmt(ln.repay)}쩐</b></span>
+            <span>지금까지 갚은 돈<b>${fmt(ln.paid)}쩐</b></span>
+            <span>남은 빚<b class="${od ? 'warn' : ''}">${fmt(remaining)}쩐</b></span>
+          </div>
+          <p class="cr-preview">만기 <b>${fmtDateTime(ln.due)}</b> · <b class="${od ? 'warn' : ''}">${dueTxt}</b><br>보유 쩐 손 ${fmt(W.chips)} + 통장 ${fmt(bankVal())} = <b>${fmt(money)}쩐</b></p>
+          <div class="cr-btnrow">
+            ${remaining > CREDIT_UNIT ? `<button class="btn ghost sm" type="button" data-loanpay="unit" ${canUnit ? '' : 'disabled'}>10만 쩐 상환</button>` : ''}
+            <button class="btn primary sm" type="button" data-loanpay="full" ${canFull ? '' : 'disabled'}>전액 상환 · ${fmt(remaining)}쩐</button>
+          </div>
+          ${od ? '<p class="cr-note bad">연체 중입니다 — 빚을 모두 갚기 전까지 상점 이용과 신규 대출이 막히고, 보유 쩐(손+통장)이 10만 쩐을 넘을 때마다 10만 쩐 단위로 자동 추심됩니다.</p>' : '<p class="cr-note">기한 안에 모두 갚으면 신용을 지키고 정상 상환 횟수가 +1 됩니다. 10만 쩐 단위 또는 전액 상환할 수 있습니다.</p>'}
+        </div>`;
+    } else if (pickOpts.length) {
+      const amt = CREDIT.pick;
+      const repay = Math.round(amt * (1 + LOAN_RATE));
+      loanHTML = `
+        <div class="cr-card" id="creditApplyCard">
+          <h3>대출 신청 · 10만 쩐 단위 · 이자 50% · 기한 24시간</h3>
+          <div class="cr-picks">
+            ${pickOpts.map((a) => `<button type="button" class="cr-pick${a === amt ? ' on' : ''}" data-loanpick="${a}">${fmt(a / 10000)}만</button>`).join('')}
+          </div>
+          <p class="cr-preview">빌리는 돈 <b>${fmt(amt)}쩐</b> · 이자 50% <b>+${fmt(repay - amt)}쩐</b><br>24시간 뒤 갚을 원리금 <b>${fmt(repay)}쩐</b></p>
+          <div class="cr-btnrow"><button class="btn primary" id="loanGo" type="button">💳 ${fmt(amt)}쩐 빌리기</button></div>
+          <p class="cr-note">기한 내 완납하면 신용 등급이 오르고 정상 상환 횟수가 쌓입니다. 못 갚으면 신용 등급이 떨어지고 상점 이용이 잠기며, 보유 쩐(손+통장)이 10만 쩐을 넘을 때마다 10만 쩐 단위로 은행이 자동 추심해 10만 쩐 미만만 남깁니다.</p>
+        </div>`;
+    } else {
+      loanHTML = `<div class="cr-card" id="creditApplyCard"><h3>대출 불가</h3><p class="cr-note bad">지금 신용등급은 ${ci.grade}등급(${escapeHTML(ci.gradeName)})입니다. 연체를 갚고 판을 이어 가며 신용을 회복하면 다시 대출할 수 있습니다.</p></div>`;
+    }
+    pane.innerHTML = `
+      <div class="credit-hero cg-${ci.grade}${ci.overdue ? ' od' : ''}">
+        <span class="cr-badge"><b>${ci.grade}</b><i>등급</i></span>
+        <span class="cr-main">
+          <b class="cr-grade">${ci.grade}등급 · ${escapeHTML(ci.gradeName)}</b>
+          <span class="cr-score">신용 점수 <b>${fmt(ci.score)}</b> / 1000</span>
+          <span class="cr-limit">대출 한도 <b>${ci.limit >= CREDIT_UNIT ? fmt(ci.limit) + '쩐' : '대출 불가'}</b></span>
+        </span>
+      </div>
+      <div class="cr-bar"><i style="width:${clamp(ci.score / 10, 0, 100)}%"></i></div>
+      ${ci.overdue ? `<p class="cr-warn">⚠️ 연체 중! 연체 중인 대출을 갚아야 상점을 이용할 수 있습니다. (누적 연체 ${fmt(ci.creditPenalty)}회)</p>` : ''}
+      ${loanHTML}
+      <div class="cr-card"><h3>신용 산정 내역</h3><div class="cr-parts">${partsHTML}</div></div>
+      <p class="cr-note">신용 점수는 승률 · 최고/최저 손익 · 역대 최고 자금 · 업적 달성 수 vs 남은 업적 · 상점 소비 누계(잃은 돈 제외) · 정상 상환 · 연체 횟수를 함께 비교해 500점에서 가감합니다. 대출금은 순자산·순위에서 부채로 빼므로 빌린 돈으로 순위가 부풀지 않습니다.</p>`;
+    pane.querySelectorAll('[data-loanpick]').forEach((b) => {
+      b.onclick = () => { CREDIT.pick = Number(b.dataset.loanpick) || CREDIT_UNIT; renderCredit(); };
+    });
+    pane.querySelectorAll('[data-loanpay]').forEach((b) => {
+      b.onclick = () => { const r = repayLoan(b.dataset.loanpay); if (r && r.err) toast(r.err, true); };
+    });
+    const go = $('#loanGo');
+    if (go) go.onclick = () => { const r = takeLoan(CREDIT.pick); if (r && r.err) toast(r.err, true); };
+  }
+
+  function renderBankTabs() {
+    $$('#bankTabs button').forEach((b) => b.classList.toggle('on', b.dataset.banktab === CREDIT.tab));
+    const bp = $('#bankPane'), cp = $('#creditPane');
+    if (bp) bp.hidden = CREDIT.tab !== 'bank';
+    if (cp) cp.hidden = CREDIT.tab !== 'credit';
+  }
+  function setBankTab(tab) {
+    CREDIT.tab = tab === 'credit' ? 'credit' : 'bank';
+    renderBankTabs();
+    if (CREDIT.tab === 'credit') renderCredit();
+    return CREDIT.tab;
+  }
+
+  /** 홈 지갑의 신용 줄 · 닉네임 옆 성향 배지 · 상점 잠금 표시 */
+  function renderCreditBits() {
+    const ci = creditInfo();
+    const g = $('#homeCreditGrade'), s = $('#homeCreditSub'), btn = $('#btnCredit');
+    if (g) g.textContent = `신용 ${ci.grade}등급 · ${ci.gradeName}`;
+    if (s) {
+      if (ci.overdue) s.textContent = `⚠️ 연체 중 · 빚 ${fmt(ci.debt)}쩐 · 상점 잠금`;
+      else if (ci.loan) s.textContent = `빚 ${fmt(ci.debt)}쩐 · ${fmtLoanDue(ci.loan.due)}`;
+      else s.textContent = ci.limit >= CREDIT_UNIT ? `대출 한도 ${fmt(ci.limit)}쩐 · 가능` : '대출 불가 · 신용 회복 필요';
+    }
+    if (btn) {
+      btn.classList.toggle('od', ci.overdue);
+      btn.classList.toggle('hasloan', !!ci.loan);
+      btn.title = ci.overdue ? '연체 중인 대출을 갚아야 상점을 이용할 수 있습니다' : '신용 점수와 대출';
+    }
+    const tag = $('#homeTag');
+    if (tag) {
+      const tg = myStyleTag();
+      if (tg) { tag.textContent = tg; tag.hidden = false; tag.className = 'style-tag ' + styleTagClass(tg); }
+      else tag.hidden = true;
+    }
+    const shBtn = $('#btnShop');
+    if (shBtn) {
+      const locked = shopLockedNow();
+      shBtn.classList.toggle('locked', locked);
+      shBtn.title = locked ? (shopLockReason() || '') : '';
+    }
   }
 
   let presenceCache = [];
@@ -3832,6 +4266,24 @@
     }
     return Math.max(0, Math.round(Number(p.streak) || 0));
   }
+  /** 좌석·접속자 닉네임 옆 성향 태그 — 내 자리는 내 기록, 남은 접속 표시(presence)·순위 기록에서 */
+  function tagOfSeat(p) {
+    if (!p) return '';
+    if (p.id === VIEW.myId) return myStyleTag();
+    if (p.isBot) return '';
+    const pr = Net.presenceOf ? Net.presenceOf(p.id) : null;
+    if (pr && STYLE_TAGS.indexOf(String(pr.tag || '')) >= 0) return String(pr.tag);
+    return liveTagOf({ nick: p.nick, tag: p.tag, accId: p.accId });
+  }
+  function liveTagOf(p) {
+    if (!p) return '';
+    if (STYLE_TAGS.indexOf(String(p.tag || '')) >= 0) return String(p.tag);
+    const nk = String(p.nick || '').trim().toLowerCase();
+    const pres = nk ? (presenceCache || []).find((x) => String(x.nick || '').trim().toLowerCase() === nk) : null;
+    if (pres && STYLE_TAGS.indexOf(String(pres.tag || '')) >= 0) return String(pres.tag);
+    const rec = (Net.boardList ? Net.boardList() : []).find((r) => r && r.nick && String(r.nick).trim().toLowerCase() === nk);
+    return rec ? tagOfRecord(rec) : '';
+  }
   function streakBadgeHTML(n, cls) {
     const v = Math.max(0, Math.round(Number(n) || 0));
     if (v < 2) return '';
@@ -3878,6 +4330,7 @@
         + (p.isBot && p.prof ? `<i class="sttag">${escapeHTML(SD.styleNameOf(p.prof))}</i>` : '');
       const ci = p.isBot ? null : cosOfNick(p.nick);
       el.querySelector('.nm').innerHTML = `<b class="nm-name${ci && ci.plateCls ? ' ' + ci.plateCls : ''}">${escapeHTML(p.nick)}</b>`
+        + styleTagHTML(p.isBot ? '' : tagOfSeat(p), 'sm')
         + streakBadgeHTML(streakOfSeat(p), 'sm')
         + adminBadgeHTML(!p.isBot && (!!p.isAdmin || adminOfNick(p.nick)), 'sm');
       const avEl = el.querySelector('.seat-av');
@@ -3957,6 +4410,7 @@
     const iAmFirst = T.dealer >= 0 && T.players.indexOf(me) === firstPlayerIdx();
     const ci = cosOfNick(me.nick);
     $('#meNick').innerHTML = `<span class="me-nick${ci.plateCls ? ' ' + ci.plateCls : ''}">${escapeHTML(me.nick)}</span>`
+      + styleTagHTML(myStyleTag(), 'sm')
       + streakBadgeHTML(streakOfSeat(me))
       + adminBadgeHTML(!!me.isAdmin || adminActive(), 'sm')
       + (iAmFirst ? ' · 선' : '') + (VIEW.role === 'host' ? ' (방장)' : '');
@@ -4659,6 +5113,8 @@
         gwang: wonIt && (nm === '38광땡' || nm === '18광땡' || nm === '13광땡'),
       });
     } catch (e) { /* ignore */ }
+    /* v2.13.0 — 판이 끝났을 때 연체 대출이 있으면 신용 하락 표시 + 자동 추심 */
+    try { syncLoanState(); } catch (e) { /* ignore */ }
     return true;
   }
 
@@ -4867,7 +5323,7 @@
     const p = (n) => String(n).padStart(2, '0');
     return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
   }
-  function myAssets() { return Math.max(0, Math.round(W.chips)) + bankVal(); }
+  function myAssets() { return Math.max(0, Math.round(W.chips) + bankVal() - loanDebt()); }
   /** 오늘 기준금 — 오늘 첫 기록 때 '손에 들고 있던 쩐'. 오늘 순위는 이 금액 대비 배율/상승률 */
   function dayBase() {
     const k = dayKey();
@@ -4885,8 +5341,9 @@
   function todayProfit() {
     const d = dayBase();
     const spent = Math.max(0, Math.round(Number(d.s) || 0));
-    /* 꾸미기 구매는 소비이므로 손익에서 빼고 본다 — 사면 순위가 폭락하거나 부풀지 않는다 */
-    const total = Math.max(0, Math.round(W.chips)) + spent;
+    /* 꾸미기 구매는 소비이므로 손익에서 빼고 본다 — 사면 순위가 폭락하거나 부풀지 않는다.
+       대출 부채는 빼서 빌린 돈이 오늘 손익을 부풀리지 않게 한다 */
+    const total = Math.max(0, Math.round(W.chips)) + spent - loanDebt();
     const base = Math.max(0, Math.round(Number(d.a) || 0));
     return { pct: base > 0 ? ((total - base) / base) * 100 : null, total, base, spent, mult: base > 0 ? total / base : null };
   }
@@ -5562,18 +6019,28 @@
     const cos = w && w.cos && typeof w.cos === 'object' ? w.cos : {};
     const chips = Math.max(0, Math.round(Number(w && w.chips) || 0));
     const bank = Math.max(0, Math.round(Number(w && w.bank) || 0));
+    const debt = loanDebtOf(w);
     const cap0 = Math.max(1, Math.round(Number(w && w.cap0) || 20000));
-    const total = chips + bank;
+    const netTotal = Math.max(0, chips + bank - debt);
+    const total = netTotal;
     const base = Math.max(0, Math.round(Number(day.a) || 0));
     const spent = Math.max(0, Math.round(Number(day.s) || 0));
     const sameDay = !day.d || day.d === dayKey();
+    const achIds = achIdsOfWallet(w);
+    const spendTotal = Math.max(0, Math.round(Number(w && w.spentMoney) || 0));
+    const creditPen = Math.max(0, Math.round(Number(w && w.creditPenalty) || 0));
+    const repaidCnt = Math.max(0, Math.round(Number(w && w.repaidCount) || 0));
+    const styleW = {
+      stats: { played: st.played, wins: st.wins, losses: st.losses, maxWin: st.maxWin, maxLoss: st.maxLoss, maxTotal: st.maxTotal, allInWins: st.allInWins },
+      spentMoney: spendTotal, creditPenalty: creditPen, repaidCount: repaidCnt, loan: normLoan(w && w.loan),
+    };
     return {
-      id, nick, chips, bank, total,
+      id, nick, chips, bank, total, debt,
       base, spent, day: String(day.d || ''),
       cap0, mult: total / cap0,
-      /* 오늘 순위 — 오늘 첫 기록 때 손에 들고 있던 쩐 대비(꾸미기 소비는 빼고) */
-      dpct: base > 0 && sameDay ? (((chips + spent) - base) / base) * 100 : null,
-      dmult: base > 0 && sameDay ? (chips + spent) / base : null,
+      /* 오늘 순위 — 오늘 첫 기록 때 손에 들고 있던 쩐 대비(꾸미기 소비는 빼고, 대출 부채 차감) */
+      dpct: base > 0 && sameDay ? (((chips + spent - debt) - base) / base) * 100 : null,
+      dmult: base > 0 && sameDay ? (chips + spent - debt) / base : null,
       av: cos.av || 'a0', fr: cos.fr || 'f0', ti: cos.ti || '', nt: cos.nt || 'nt0',
       title: titleName(cos.ti || ''),
       gems: Math.max(0, Math.round(Number(w && w.gems) || 0)),
@@ -5609,7 +6076,10 @@
         gusa: Math.round(Number(sp.gusa) || 0), gusaWin: Math.round(Number(sp.gusaWin) || 0),
         gusaMeong: Math.round(Number(sp.gusaMeong) || 0), gusaMeongWin: Math.round(Number(sp.gusaMeongWin) || 0),
       },
-      ach: achIdsOfWallet(w),
+      ach: achIds,
+      /* v2.13.0 — 성향 태그 · 신용 기록 */
+      tag: playStyleTagOf(styleW, achIds.length, ACH.length),
+      spentMoney: spendTotal, creditPenalty: creditPen, repaidCount: repaidCnt,
     };
   }
   /** 족보별 승리 — 0 이 아닌 항목만(순위 payload 를 가볍게) */
@@ -5641,11 +6111,14 @@
     const base = Math.max(0, Math.round(d.a || 0));
     const spent = Math.max(0, Math.round(Number(d.s) || 0));
     const hand = Math.max(0, Math.round(W.chips));
-    /* 순위표·통계 모달에 보유 자금을 그대로 싣는다(관리자 계정은 순위에서 제외) */
+    const debt = loanDebt();
+    /* 순위표·통계 모달에 보유 자금을 그대로 싣는다(관리자 계정은 순위에서 제외) — 대출 부채는 차감한 순자산 */
     return {
       nick: W.nick || '',
       chips: hand,
+      bank: bankVal(),
       total: Math.max(0, Math.round(total)),
+      debt,
       base, spent,
       maxTotal: Math.max(0, Math.round(Number(st.maxTotal) || 0)),
       admin: adminActive() || undefined,
@@ -5654,9 +6127,11 @@
       /* a47 — 관리자 유저 상세에서 보유 보석을 보여 준다 */
       gems: gemsVal(),
       mult: Math.round(capMult(total) * 100) / 100,
-      dpct: base > 0 ? Math.round((((hand + spent) - base) / base) * 1000) / 10 : null,
-      dmult: base > 0 ? Math.round(((hand + spent) / base) * 100) / 100 : null,
+      dpct: base > 0 ? Math.round((((hand + spent - debt) - base) / base) * 1000) / 10 : null,
+      dmult: base > 0 ? Math.round(((hand + spent - debt) / base) * 100) / 100 : null,
       day: d.d,
+      tag: myStyleTag(),
+      creditPenalty: W.creditPenalty | 0, repaidCount: W.repaidCount | 0, spentMoney: W.spentMoney | 0,
       av: c.av, fr: c.fr, ti: c.ti, bd: c.bd, nt: c.nt, title: titleName(c.ti),
       played: st.played, wins: st.wins, losses: st.losses, draws: st.draws,
       playSec: Math.max(0, Math.round(Number(W.playSec) || 0)),
@@ -5687,6 +6162,7 @@
     if (!ACC) return;
     clearTimeout(lbTimer);
     lbTimer = setTimeout(() => {
+      try { if (Net.setTag) Net.setTag(myStyleTag()); } catch (e) { /* ignore */ }
       try { Net.publishLb(lbRecord()); } catch (e) { /* ignore */ }
       /* a211 — 최근 10경기(공개)를 접속 표시에도 싣는다 */
       try { if (Net.setRecent) Net.setRecent(recentPub()); } catch (e) { /* ignore */ }
@@ -5753,8 +6229,9 @@
         r.chips = Math.max(0, Math.round(Number(r.chips) || 0));
         r.mult = capMult(r.total);
         const spent = Math.max(0, Math.round(Number(r.spent) || 0));
-        r.dmult = base > 0 ? (r.chips + spent) / base : null;
-        r.pct = base > 0 && r.sameDay ? (((r.chips + spent) - base) / base) * 100 : null;
+        const dbt = Math.max(0, Math.round(Number(r.debt) || 0));
+        r.dmult = base > 0 ? (r.chips + spent - dbt) / base : null;
+        r.pct = base > 0 && r.sameDay ? (((r.chips + spent - dbt) - base) / base) * 100 : null;
         r.abs = r.chips - base;
       } else {
         /* 남의 기록 — 서버가 올린 금액·배율을 그대로 쓴다 */
@@ -5795,16 +6272,18 @@
       const info = cosInfo({ av: r.av, fr: r.fr, ti: r.ti, nt: r.nt, admin: !!r.admin });
       const total = Math.max(0, Math.round(Number(r.total) || 0));
       const hand = Math.max(0, Math.round(Number(r.chips) || 0));
-      const bank = Math.max(0, total - hand);
+      const debt = Math.max(0, Math.round(Number(r.debt) || 0));
+      const bank = Number.isFinite(Number(r.bank)) ? Math.max(0, Math.round(Number(r.bank))) : Math.max(0, total + debt - hand);
+      const tag = tagOfRecord(r);
       return `<li class="rk-row${r.mine ? ' me' : ''}" data-id="${escapeHTML(String(r.id || ''))}" data-nick="${escapeHTML(r.nick)}" tabindex="0" role="button">
         <span class="rk-no">${i + 1}위</span>
         <span class="rk-who">
           <span class="rk-av ${info.frameCls}">${info.emoji}</span>
-          <span class="rk-nm"><b class="${info.plateCls}">${escapeHTML(r.nick)}</b>${adminBadgeHTML(r.admin, 'sm')}${info.title ? `<i>${escapeHTML(info.title)}</i>` : ''}</span>
+          <span class="rk-nm"><span class="rk-nrow"><b class="${info.plateCls}">${escapeHTML(r.nick)}</b>${styleTagHTML(tag, 'sm')}${adminBadgeHTML(r.admin, 'sm')}</span>${info.title ? `<i>${escapeHTML(info.title)}</i>` : ''}</span>
           ${r.online ? '<span class="rk-dot" title="접속 중"></span>' : ''}
           ${(!r.mine && r.id && ACC && !isFriend(r.id, r.nick)) ? `<button class="rk-addfr" type="button" data-addfr="${escapeHTML(String(r.id))}" data-nick="${escapeHTML(r.nick)}" title="${escapeHTML(r.nick)}님 친구 추가" aria-label="${escapeHTML(r.nick)}님 친구 추가">＋</button>` : ''}
         </span>
-        <span class="rk-val"><b class="rk-money">${fmt(total)}쩐</b><small>손 ${fmt(hand)} · 통장 ${fmt(bank)}</small></span>
+        <span class="rk-val"><b class="rk-money">${fmt(total)}쩐</b><small>손 ${fmt(hand)} · 통장 ${fmt(bank)}${debt ? ` · 💳 부채 ${fmt(debt)}` : ''}</small></span>
       </li>`;
     }).join('');
     const empty = $('#rkEmpty');
@@ -5967,7 +6446,8 @@
     const maxTotal = Math.max(0, Math.round(Number(r.maxTotal) || 0));
     const cell = (label, value, sub, cls) => `<div class="ucell"><span>${escapeHTML(label)}</span><b class="${cls || ''}">${value}</b>${sub ? `<i>${escapeHTML(sub)}</i>` : ''}</div>`;
     /* 자금은 이제 순위표·통계 모두에서 금액 그대로 보여 준다(관리자 계정은 순위에서만 제외) */
-    const moneyCell = cell(mine ? '내 자산' : '총 자금', fmt(total) + '쩐', '손+통장');
+    const debtN = Math.max(0, Math.round(Number(r.debt) || 0));
+    const moneyCell = cell(mine ? '내 자산' : '총 자금', fmt(total) + '쩐', debtN > 0 ? `손+통장 − 💳 부채 ${fmt(debtN)}` : '손+통장');
     const standard = `
       <div class="ugrid">
         ${cell('총 판수', fmt(played) + '판')}
@@ -6711,7 +7191,7 @@
         const canAdd = !p.me && ACC && p.accId && !isFriend(p.accId, p.nick);
         return `<div class="live-row${p.me ? ' me' : ''}" data-nick="${escapeHTML(p.nick)}" data-acc="${escapeHTML(String(p.accId || ''))}" tabindex="0" role="button">
           <span class="rk-av ${info.frameCls}">${info.emoji}</span>
-          <span class="live-nm"><span class="${info.plateCls}">${escapeHTML(p.nick)}</span>${adminBadgeHTML(!!p.admin || adminOfNick(p.nick), 'sm')}${p.me ? ' <span class="dim">(나)</span>' : ''}</span>
+          <span class="live-nm"><span class="${info.plateCls}">${escapeHTML(p.nick)}</span>${styleTagHTML(liveTagOf(p), 'sm')}${adminBadgeHTML(!!p.admin || adminOfNick(p.nick), 'sm')}${p.me ? ' <span class="dim">(나)</span>' : ''}</span>
           ${canAdd ? `<button class="fr-mini" type="button" data-addfr="${escapeHTML(p.accId)}" data-nick="${escapeHTML(p.nick)}" title="${escapeHTML(p.nick)}님 친구 추가" aria-label="${escapeHTML(p.nick)}님 친구 추가">＋친구</button>` : ''}
           <span class="live-tag on">● 접속 중</span>
         </div>`;
@@ -6915,6 +7395,8 @@
     /* 오늘 쓴 손 쩐을 따로 적어 둔다 — 오늘 순위 기준금은 그대로 두고 소비만 손익에서 뺀다
        (기준금을 낮추면 오히려 손익 퍼센트가 부풀 수 있어 이렇게 처리한다) */
     if (fromHand > 0) d.s = Math.max(0, Math.round(Number(d.s) || 0) + fromHand);
+    /* v2.13.0 — 상점·상자 소비 누계(잃은 돈 제외) — 신용 평가에 반영 */
+    W.spentMoney = Math.max(0, Math.round(Number(W.spentMoney) || 0)) + need;
     saveWallet();
     return { ok: true, total: need, fromHand, fromBank };
   }
@@ -6924,7 +7406,7 @@
     const it = cosItemOf(kind, id);
     if (!it) return { err: '없는 상품입니다' };
     if (cosOwned(it.id)) return { err: '이미 보유한 상품입니다', already: true };
-    if (shopLockedNow()) return { err: '지금은 상점이 잠겨 있습니다 — 운영자 공지를 확인해 주세요' };
+    if (shopLockedNow()) return { err: shopLockReason() || '지금은 상점을 이용할 수 없습니다' };
     const chipP = shopPriceOf(it);
     const gemP = shopGemPriceOf(it);
     if (!chipP && !gemP) {
@@ -7333,7 +7815,7 @@
     const promoBanner = String(SYS.promoMsg || '').trim()
       ? `<div class="cos-promo"><span aria-hidden="true">📣</span><b>${escapeHTML(SYS.promoMsg)}</b></div>` : '';
     const lockNote = shopLockedNow()
-      ? '<p class="cos-locknote">🔒 지금은 상점이 잠겨 있습니다 — 운영자가 열 때까지 구매할 수 없습니다.</p>' : '';
+      ? `<p class="cos-locknote">🔒 ${escapeHTML(shopLockReason())}</p>` : '';
     const sale = shopOffPct() ? `<em class="cos-sale">전체 ${shopOffPct()}% 할인</em>` : '';
     const adm = adminActive();
 
@@ -7423,7 +7905,7 @@
         if (!it) return;
         if (cosOwned(it.id)) { toast('이미 보유한 상품입니다 — 🎨 꾸미기에서 장착하세요'); return; }
         if (!buyable(it)) { toast('상자에서만 나오는 꾸미기입니다 — 🎁 상자 뽑기에서 도전해 보세요', true); return; }
-        if (shopLockedNow()) { toast('지금은 상점이 잠겨 있습니다 — 운영자 공지를 확인해 주세요', true); return; }
+        if (shopLockedNow()) { toast(shopLockReason() || '지금은 상점을 이용할 수 없습니다', true); return; }
         const same = COS_BUY && COS_BUY.kind === kind && COS_BUY.id === id;
         COS_BUY = same ? null : { kind, id };
         SHOP_SELL = null;
@@ -7491,8 +7973,13 @@
     if (cin) cin.addEventListener('keydown', (e) => { if (e.key === 'Enter') tryCode(); });
     const off = $('#admOff');
     if (off) off.onclick = () => { adminDisable(); renderShop(); };
+    /* v2.13.0 — 연체 중이면 상점 구매·상자·특가 버튼을 잠근다 */
+    if (shopLockedNow()) {
+      body.querySelectorAll('button[data-cos], button[data-sell], #shopToGacha, button[data-gz], #cosBuy [data-cosbuy="ok"]').forEach((b) => { b.disabled = true; });
+    }
   }
   function openShop() {
+    try { syncLoanState(); } catch (e) { /* ignore */ }
     renderShop();
     openModal('modalShop');
   }
@@ -7621,7 +8108,12 @@
   /* ---- 상점 가격 — 관리자가 콘솔에서 할인·개별 가격·특가를 정한다 ---- */
   function shopCfg() { return SYS.shop || SYS_DEF.shop; }
   const shopOffPct = () => clamp(Math.round(Number(shopCfg().off) || 0), 0, 95);
-  const shopLockedNow = () => !!shopCfg().lock && !adminActive();
+  const shopLockReason = () => {
+    if (loanOverdueNow() && !adminActive()) return '연체 중인 대출을 갚아야 상점을 이용할 수 있습니다';
+    if (!!shopCfg().lock && !adminActive()) return '지금은 상점이 잠겨 있습니다 — 운영자 공지를 확인해 주세요';
+    return '';
+  };
+  const shopLockedNow = () => !!shopLockReason();
   const achBoost = () => clamp(Math.round((Number(SYS.achMult) || 1) * 10) / 10, 1, 5);
   /** 상품의 원가(카탈로그 가격) */
   function listPriceOf(it) { return Math.max(0, Math.round(Number(it && it.price) || 0)); }
@@ -8286,7 +8778,7 @@
     const box = GACHAS.find((b) => b.id === boxId);
     if (!box) return { err: '없는 상자입니다' };
     if (box.secret && secretUnlockedCount() <= 0) return { err: '없는 상자입니다' };
-    if (shopLockedNow()) return { err: '지금은 상점이 잠겨 있습니다 — 운영자 공지를 확인해 주세요' };
+    if (shopLockedNow()) return { err: shopLockReason() || '지금은 상점을 이용할 수 없습니다' };
     const free = !!(opts && opts.free) && !!BOX_FREE[box.id];
     /* a210 — 관리자·이벤트로 받은 무료 뽑기권 — 어떤 상자든 1회 무료 */
     const byTicket = !!(opts && opts.ticket) && ticketCount(box.id) > 0;
@@ -8558,6 +9050,7 @@
         <span>손에 든 쩐 <b>${fmt(hand)}</b></span>
         <span>통장 <b>${fmt(bankVal())}</b></span>
       </div>
+      ${shopLockedNow() ? `<p class="cos-locknote">🔒 ${escapeHTML(shopLockReason())}</p>` : ''}
       <p class="gz-lead">상자를 열면 <b>💎 보석</b>과 <b>🎁 상자 한정 꾸미기</b>가 나옵니다. 같은 꾸미기가 또 나오면 등급에 따라 <b>💎 보석으로 환급</b>됩니다.</p>
       <p class="gz-free-lead">🎁 <b>무료 열기</b> — 일반 상자 3시간 · 고급 상자 하루 · 전설 상자 5일마다 쩐 없이 1회!<br>
         🎯 <b>전용 상자</b> — 테두리 · 이모티콘 · 이름표 · 배경은 그 종류 1종이 확정으로 나옵니다.${ticketCount('secretbox') > 0 ? '<br>🤫 <b>비밀 임티 무료권</b> — 이벤트에서 받은 무료권으로 비밀 임티 상자를 쩐 없이 1회 열 수 있습니다.' : ''}</p>
@@ -8595,8 +9088,12 @@
     });
     const toCos = $('#gzToCos');
     if (toCos) toCos.onclick = () => { closeModal('modalGacha'); openShop(); setTimeout(() => setShopTab('gacha'), 60); };
+    if (shopLockedNow()) {
+      body.querySelectorAll('[data-gz], [data-gzfree], [data-gzticket]').forEach((b) => { b.disabled = true; });
+    }
   }
   function openGacha() {
+    try { syncLoanState(); } catch (e) { /* ignore */ }
     renderGacha();
     openModal('modalGacha');
     if (!W.muted) { try { sfx.tick(); } catch (e) { /* ignore */ } }
@@ -11981,7 +12478,7 @@
       const pAdm = !!p.isAdmin || adminOfNick(p.nick);
       cards.push(`<div class="waitseat ${isRoomHost ? 'host' : ''}${isMe ? ' me' : ''}" data-pid="${p.id}">
         <div class="ws-top">
-          <span class="ws-nm"><span class="${plateClsOf((cosOfNick(p.nick) || {}).nt)}">${escapeHTML(p.nick)}</span>${streakBadgeHTML(streakOfSeat(p), 'sm')}${adminBadgeHTML(pAdm, 'sm')}${isMe ? ' (나)' : ''}</span>
+          <span class="ws-nm"><span class="${plateClsOf((cosOfNick(p.nick) || {}).nt)}">${escapeHTML(p.nick)}</span>${styleTagHTML(p.id === VIEW.myId ? myStyleTag() : tagOfSeat(p), 'sm')}${streakBadgeHTML(streakOfSeat(p), 'sm')}${adminBadgeHTML(pAdm, 'sm')}${isMe ? ' (나)' : ''}</span>
           ${isRoomHost ? '<span class="ws-tag">방장</span>' : ''}
           ${hostView && !isRoomHost ? `<button class="ws-kick" type="button" data-kick="${p.id}" title="내보내기" aria-label="${escapeHTML(p.nick)} 내보내기">✕</button>` : ''}
         </div>
@@ -12754,6 +13251,11 @@
       mo: W.mode, ac: W.aiCount,
       /* a211 — 최근 10경기 기록 */
       rh: recentPub(),
+      /* v2.13.0 — 💳 신용 · 대출 · 소비 누계 */
+      ln: normLoan(W.loan),
+      cp: Math.max(0, Math.round(Number(W.creditPenalty) || 0)),
+      rc: Math.max(0, Math.round(Number(W.repaidCount) || 0)),
+      sm: Math.max(0, Math.round(Number(W.spentMoney) || 0)),
       /* 계정 정보 — 다른 기기에서 같은 계정으로 이어서 로그인할 수 있게 */
       s: ACC ? ACC.salt : '', h: ACC ? ACC.hash : '',
     };
@@ -12804,6 +13306,11 @@
         mode: obj.mo === 3 ? 3 : 2,
         aiCount: [1, 2, 3, 4].includes(obj.ac) ? obj.ac : 2,
         recentHands: Array.isArray(obj.rh) ? obj.rh.map(normRecentOne).filter(Boolean).slice(0, RECENT_MAX) : [],
+        /* v2.13.0 — 💳 신용 · 대출 */
+        loan: normLoan(obj.ln),
+        creditPenalty: Math.max(0, Math.min(9999, num(obj.cp, 0))),
+        repaidCount: Math.max(0, Math.min(999999, num(obj.rc, 0))),
+        spentMoney: Math.max(0, Math.min(1e15, num(obj.sm, 0))),
       },
     };
   }
@@ -12861,6 +13368,7 @@
       aiHist: d.aiHist, recentAi: d.recentAi, aiRoster: d.aiRoster,
       mode: d.mode, aiCount: d.aiCount,
       recentHands: Array.isArray(d.recentHands) ? d.recentHands.map(normRecentOne).filter(Boolean).slice(0, RECENT_MAX) : [],
+      loan: normLoan(d.loan), creditPenalty: d.creditPenalty || 0, repaidCount: d.repaidCount || 0, spentMoney: d.spentMoney || 0,
     });
   }
 
@@ -14341,6 +14849,14 @@
     };
     $('#btnCancelReserve').onclick = () => { if (RESERVE.on) toggleLeaveReserve(); };
     $('#btnBankWallet').onclick = () => openBank('in');
+    const btnCreditHome = $('#btnCredit');
+    if (btnCreditHome) btnCreditHome.onclick = () => openBank('in', 'credit');
+    const bankTabsEl = $('#bankTabs');
+    if (bankTabsEl) bankTabsEl.addEventListener('click', (e) => {
+      const b = e.target.closest('button[data-banktab]');
+      if (!b) return;
+      setBankTab(b.dataset.banktab);
+    });
     /* 방 만들기 — 패 종류 2장/3장 */
     $('#modeSeg').addEventListener('click', (e) => {
       const b = e.target.closest('button[data-mode]');
@@ -15272,6 +15788,18 @@
     get bankMode() { return BANK.mode; },
     bank: () => ({ chips: W.chips, bank: bankVal() }),
     openBank, bankTransfer, renderBank,
+    /* v2.13.0 — 💳 신용·대출 · 성향 태그 검증 훅 */
+    openCredit: () => openBank('in', 'credit'),
+    setBankTab, renderCredit,
+    credit: () => creditInfo(),
+    creditScore: (w, achDone, achTotal) => creditScoreOf(w || W, achDone == null ? achProgress().done : achDone, achTotal == null ? ACH.length : achTotal),
+    loanTake: (amt) => takeLoan(amt),
+    loanRepay: (mode) => repayLoan(mode || 'full'),
+    loanSync: () => syncLoanState(),
+    loanSetDue: (ts) => { if (W.loan) { W.loan.due = Math.max(0, Math.round(Number(ts) || (Date.now() - 1000))); saveWallet(); } return W.loan ? Object.assign({}, W.loan) : null; },
+    styleTag: () => myStyleTag(),
+    styleTagOf: (w, ach) => playStyleTagOf(w || W, ach == null ? achProgress().done : ach, ACH.length),
+    tagOfRecord,
     band: () => { const r = currentRating(); const b = (T && T.aiBand) || SD.bandForRating(r); return { rating: Math.round(r), key: b.key, name: b.name, skill: b.skill.slice() }; },
     aiSkills: () => (T ? T.players.filter((p) => p.isBot).map((p) => ({ n: p.nick, lv: p.prof.lv, skill: p.prof.skill, band: p.prof.band, bluff: p.prof.bluff, chips: p.chips })) : []),
     startSolo, openLobby, createRoom, requestJoin, requestSpec,
@@ -15650,7 +16178,7 @@
       const it = x.kind === 'em' ? EMOTE_BY_ID[x.id] : cosItemOf(x.kind, x.id);
       return { kind: x.kind, id: x.id, name: x.name, list: listPriceOf(it), price: shopPriceOf(it), off: shopOffOf(it), owned: cosOwned(x.id) };
     }),
-    shopState: () => ({ off: shopOffPct(), lock: shopLockedNow(), achMult: achBoost(), promo: Object.assign({}, shopCfg().promo), promoMsg: SYS.promoMsg || '', prices: Object.assign({}, shopCfg().prices), gemPrices: Object.assign({}, shopCfg().gemPrices || {}), gachaOff: gachaOffPct() }),
+    shopState: () => ({ off: shopOffPct(), lock: shopLockedNow(), lockReason: shopLockReason(), achMult: achBoost(), promo: Object.assign({}, shopCfg().promo), promoMsg: SYS.promoMsg || '', prices: Object.assign({}, shopCfg().prices), gemPrices: Object.assign({}, shopCfg().gemPrices || {}), gachaOff: gachaOffPct() }),
     /* a45 — 💎 보석 · 🎁 상자 뽑기 검증 훅 */
     gems: () => gemsVal(),
     gemSet: (n) => { W.gems = Math.max(0, Math.round(Number(n) || 0)); saveWallet(); renderGemBits(); renderHome(); return gemsVal(); },
@@ -15807,4 +16335,17 @@
     if (list.length > 1) { dealIdx = (dealIdx + 1) % list.length; renderDeal(); }
   }, 7000);
   setInterval(() => { try { tickFreeBoxes(); } catch (e) { /* ignore */ } }, 1000);
+  /* v2.13.0 — 기한이 지난 대출은 앱을 켜 둔 동안에도 연체 표시·자동 추심 */
+  setInterval(() => {
+    if (!W.loan || !loanIsOverdue(W)) return;
+    /* 판이 진행 중일 때는 자동 추심을 미룬다 — 판이 끝날 때(recordHandStats) 정산한다 */
+    if (screen === 'scGame' && T && T.phase !== 'result' && T.phase !== 'idle') return;
+    const r = syncLoanState();
+    if (r && (r.marked || r.taken)) {
+      if (screen === 'scHome') { try { renderHome(); } catch (e) { /* ignore */ } }
+      if ($('#modalBank') && !$('#modalBank').hidden) { try { renderBank(); renderCredit(); } catch (e) { /* ignore */ } }
+      if ($('#modalShop') && !$('#modalShop').hidden) { try { renderShop(); } catch (e) { /* ignore */ } }
+      if ($('#modalGacha') && !$('#modalGacha').hidden) { try { renderGacha(); } catch (e) { /* ignore */ } }
+    }
+  }, 15000);
 })();
