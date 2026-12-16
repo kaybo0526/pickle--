@@ -1,0 +1,519 @@
+/* ==========================================================================
+   update.js — 섯다 · 새 버전 알림 + 화면 내 「업데이트」 버튼 + 📋 패치 노트
+   v2.15.0 (2026-12-16)
+
+   · 50초마다 + 탭 복귀(visibilitychange · focus · online) 시 version.json 을
+     캐시 없이(no-store) 확인한다.
+   · 지금 열려 있는 화면의 버전/빌드와 서버의 version.json 이 다르면
+     "새 버전이 업데이트되었어요!" 배너를 띄운다.
+   · [🔄 업데이트] 를 누르면 Cache Storage · Service Worker 를 정리하고
+     ?v=<build> 로 강제 새로고침한다. (계정·쩐 같은 localStorage 데이터는 건드리지 않음)
+   · 화면 구석 버전칩(id="verChip")을 누르면 📋 패치 노트 모달이 열린다.
+   ========================================================================== */
+(function () {
+  'use strict';
+
+  /* ---------- 지금 이 화면의 버전 (index.html 의 meta 로 주입) ---------- */
+  const metaV = document.querySelector('meta[name="app-version"]');
+  const metaB = document.querySelector('meta[name="app-build"]');
+  const APP_VERSION = (metaV && metaV.content ? metaV.content : '2.15.0').trim();
+  const APP_BUILD = (metaB && metaB.content ? metaB.content : '20261216e2').trim();
+
+  const VERSION_URL = 'version.json';
+  const POLL_MS = 50000;          // 50초마다
+  const FIRST_CHECK_MS = 2200;    // 첫 화면 그린 뒤 살짝 늦게
+  const DISMISS_KEY = 'seotda.upd.dismiss';
+
+  /* ---------- 패치 노트 (최신이 맨 위) ---------- */
+  const NOTES = [
+    {
+      v: '2.15.0', latest: true,
+      items: [
+        '✨ 새 버전이 나오면 화면 위에 바로 알려 주는 배너가 뜹니다',
+        '🔄 「업데이트」 버튼 한 번이면 캐시를 비우고 새 버전으로 바로 바뀝니다',
+        '📋 구석 버전 표시를 누르면 이 패치 노트가 열립니다'
+      ]
+    },
+    {
+      v: '2.14.0',
+      items: [
+        '💰 통장에 하루 10% 이자 — 등급 우대는 12%, 복리로 정산되고 연체 시 정지',
+        '📖 신용 등급 안내(1~6등급 이점·단점·실제 이자와 한도)와 📈 신용 올리는 방법 체크리스트',
+        '🏷️ 성향 「무슨형」 19종 세분화 · 🏆 업적 14종(이자·대출·신용·출석·선물) 추가',
+        '🚫 신용불량·연체 상태면 이벤트 이용이 잠깁니다'
+      ]
+    },
+    {
+      v: '2.13.0',
+      items: [
+        '💳 신용·대출 — 이자 50%, 24시간 기한, 10만 쩐 단위',
+        '연체하면 신용이 떨어지고 상점이 잠기며 자동 추심이 들어옵니다',
+        '🏷️ 닉네임 옆에 플레이 성향 「무슨형」 표시',
+        '⏱️ 턴 제한시간 바를 베팅 버튼 원래 자리로 되돌림'
+      ]
+    },
+    {
+      v: '2.12.0',
+      items: [
+        '📬 친구 요청·수락이 오프라인에도 도착하는 메일박스',
+        '💎 친구끼리 무료 보석 1개 선물 · 모든 친구에게 한 번에 보내기',
+        '🟢 온라인 표시를 계정 단위로 정리(중복·죽은 세션 제거)',
+        '🎉 이벤트 창 확대'
+      ]
+    },
+    {
+      v: '2.11.0',
+      items: [
+        '😀 이모티콘 말풍선이 좌석에 고정 · 연승은 순이익 1위만',
+        '🔍 계정/비밀번호 찾기(복구 힌트·저장 코드)',
+        '⏱️ 턴 제한시간 바 — 넓게, 줄어들고, 마지막에 색이 강조됩니다',
+        '🏆 보스전은 보스 완전 파산으로만 클리어 · 최근 10경기 기록 공개'
+      ]
+    },
+    {
+      v: '2.10.0',
+      items: [
+        '🎉 이벤트(미션·미니게임) 신설',
+        '🎁 관리자 꾸미기 지급·전체 뿌리기 · 🤫 비밀 상자 무료권',
+        '😀 임티 발신자 배지 · 비밀 임티는 게임에서 더 크게',
+        '💎/⚡ 글자 잘림 0 정리'
+      ]
+    },
+    {
+      v: '2.9.0',
+      items: [
+        '📅 7일 출석 · 🏷️ 이름표',
+        '🎁 무료 상자(3시간/1일/5일) · ⭐ 임티 즐겨찾기 · NEW 배지',
+        '종류별 전용 상자와 🤫 비밀 임티 상자',
+        '땡 5연승 같은 연속 승리 업적'
+      ]
+    },
+    {
+      v: '2.8.0',
+      items: [
+        '🛒 상점과 🎨 꾸미기를 분리 — 산 것만 장착, 되팔기 50%',
+        '🏅 전체 순위를 보유 자본(손+통장) 순 한 줄로',
+        '🔥 N연승 불꽃 배지(온라인 동기화) · 🤫 비밀 사진 임티 9종 추가',
+        '👥 관리자 계정 정지·닉네임 변경·재화 지급·기록 삭제'
+      ]
+    }
+  ];
+
+  /* ---------- 스타일 주입 (섯다·서바이벌 공통 컴포넌트) ---------- */
+  const CSS = `
+.updbar{
+  position:fixed;left:0;right:0;top:8px;margin:0 auto;width:calc(100% - 16px);max-width:560px;
+  z-index:300;display:flex;align-items:center;gap:9px;
+  padding:9px 9px 9px 11px;border-radius:14px;
+  background:linear-gradient(140deg,rgba(27,58,43,.98),rgba(9,26,19,.985));
+  border:1px solid rgba(242,214,139,.42);color:#ffeec2;
+  box-shadow:0 16px 38px rgba(0,0,0,.6),inset 0 1px 0 rgba(255,255,255,.07);
+  font-size:12.5px;font-weight:800;line-height:1.28;letter-spacing:-.01em;
+  opacity:0;transform:translateY(-14px);pointer-events:none;
+  transition:opacity .26s ease,transform .28s cubic-bezier(.2,.85,.3,1);
+  backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
+}
+.updbar.on{opacity:1;transform:none;pointer-events:auto}
+.updbar[hidden]{display:none}
+.updbar .ub-ic{flex:0 0 auto;font-size:16px;line-height:1;filter:drop-shadow(0 0 6px rgba(242,214,139,.55))}
+.updbar .ub-tx{flex:1 1 auto;min-width:0}
+.updbar .ub-tt{font-size:12.5px;font-weight:900;color:#fff3cf;word-break:keep-all;overflow-wrap:break-word}
+.updbar .ub-sub{
+  margin-top:2px;font-size:10.5px;font-weight:700;color:rgba(213,235,222,.72);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+.updbar .ub-btn{
+  flex:0 0 auto;padding:8px 11px;border-radius:10px;white-space:nowrap;
+  font-size:11.5px;font-weight:900;letter-spacing:-.01em;color:#20180a;
+  background:linear-gradient(180deg,#f6e1a6,#e2bd6c);
+  border:1px solid rgba(255,236,186,.9);box-shadow:0 4px 12px rgba(0,0,0,.35);
+  transition:transform .12s ease,filter .12s ease;
+}
+.updbar .ub-btn:active{transform:scale(.96)}
+.updbar .ub-btn[disabled]{filter:saturate(.5) brightness(.9);opacity:.85}
+.updbar .ub-x{
+  flex:0 0 auto;width:24px;height:24px;border-radius:8px;
+  font-size:11px;font-weight:900;color:rgba(255,238,194,.7);
+  background:rgba(0,0,0,.28);border:1px solid rgba(255,255,255,.08);
+}
+.updbar .ub-x:active{background:rgba(0,0,0,.45)}
+@media (max-width:430px){
+  .updbar{gap:8px;padding:8px 8px 8px 9px;border-radius:13px;font-size:12px}
+  .updbar .ub-tt{font-size:12px;line-height:1.3}
+  .updbar .ub-sub{font-size:10px}
+  .updbar .ub-btn{font-size:11px;padding:7px 9px}
+  .updbar .ub-x{width:22px;height:22px}
+}
+@media (prefers-reduced-motion:reduce){
+  .updbar{transition:none;transform:none}
+}
+
+/* ---------- 📋 패치 노트 모달 ---------- */
+.updmodal{
+  position:fixed;inset:0;z-index:320;display:flex;align-items:center;justify-content:center;
+  padding:16px;background:rgba(2,8,5,.74);
+  backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);
+}
+.updmodal[hidden]{display:none}
+.updsheet{
+  width:min(430px,100%);max-height:82vh;max-height:82dvh;display:flex;flex-direction:column;
+  border-radius:16px;overflow:hidden;
+  background:linear-gradient(168deg,#0f2a1e,#07160f);
+  border:1px solid rgba(242,214,139,.3);
+  box-shadow:0 30px 70px rgba(0,0,0,.7);
+  animation:updIn .2s cubic-bezier(.2,.85,.3,1);
+}
+@keyframes updIn{from{opacity:0;transform:translateY(10px) scale(.985)}to{opacity:1;transform:none}}
+.updhead{
+  display:flex;align-items:center;gap:8px;padding:13px 14px;
+  border-bottom:1px solid rgba(255,255,255,.08);flex:0 0 auto;
+}
+.updhead h2{font-size:14.5px;font-weight:900;color:#ffeec2;letter-spacing:-.02em}
+.updhead .updnow{
+  font-size:9.5px;font-weight:900;letter-spacing:.04em;color:#9ff0c0;
+  padding:2px 7px;border-radius:999px;background:rgba(70,210,140,.14);
+  border:1px solid rgba(110,235,170,.36);font-variant-numeric:tabular-nums;
+}
+.updhead .updx{
+  margin-left:auto;flex:0 0 auto;width:30px;height:30px;border-radius:9px;
+  background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.1);
+  font-size:12px;font-weight:900;color:#dfe9e2;
+}
+.updhead .updx:active{background:rgba(255,255,255,.14)}
+.updbody{
+  flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;
+  -webkit-overflow-scrolling:touch;padding:12px 14px 16px;
+}
+.updlead{margin:0 0 11px;font-size:10.5px;font-weight:700;color:rgba(160,190,175,.75);letter-spacing:-.01em}
+.updnote + .updnote{margin-top:13px;padding-top:13px;border-top:1px solid rgba(255,255,255,.06)}
+.updnote-h{display:flex;align-items:center;gap:6px;margin-bottom:6px}
+.updnote-h b{font-size:12.5px;font-weight:900;color:#f3d995;font-variant-numeric:tabular-nums;letter-spacing:.01em}
+.updnote-h .updnew{
+  font-size:8.5px;font-weight:900;letter-spacing:.06em;color:#20180a;
+  padding:1px 6px;border-radius:999px;background:linear-gradient(180deg,#f6e1a6,#e2bd6c);
+}
+.updnote ul{display:block}
+.updnote li{
+  position:relative;padding-left:10px;font-size:11.5px;font-weight:600;line-height:1.6;
+  color:#cfe0d6;word-break:keep-all;overflow-wrap:break-word;
+}
+.updnote li + li{margin-top:3px}
+.updnote li::before{
+  content:'';position:absolute;left:0;top:.62em;width:3px;height:3px;border-radius:999px;
+  background:rgba(242,214,139,.6);
+}
+@media (max-width:430px){
+  .updmodal{padding:12px}
+  .updsheet{max-height:84dvh}
+  .updbody{padding:11px 12px 14px}
+  .updnote li{font-size:11px;line-height:1.58}
+}
+
+/* 구석 버전칩을 누를 수 있게 (원래는 pointer-events:none) */
+.verchip{pointer-events:auto;cursor:pointer;transition:color .15s ease,border-color .15s ease,background .15s ease}
+.verchip:hover,.verchip:focus-visible{color:#ffe9b8;border-color:rgba(242,214,139,.4);background:rgba(20,40,28,.7)}
+.verchip:active{transform:translateY(1px)}
+.verchip .vc-ico{font-size:9px;opacity:.9;margin-left:1px}
+`;
+
+  function injectStyle() {
+    if (document.getElementById('updStyle')) return;
+    const st = document.createElement('style');
+    st.id = 'updStyle';
+    st.textContent = CSS;
+    document.head.appendChild(st);
+  }
+
+  /* ---------- 유틸 ---------- */
+  const $ = (sel) => document.querySelector(sel);
+
+  function verParts(v) {
+    return String(v || '').split(/[.\-+ ]/).map((n) => {
+      const m = parseInt(n, 10);
+      return isNaN(m) ? 0 : m;
+    });
+  }
+  function cmpVer(a, b) {
+    const A = verParts(a), B = verParts(b);
+    for (let i = 0; i < Math.max(A.length, B.length); i++) {
+      const x = A[i] || 0, y = B[i] || 0;
+      if (x !== y) return x > y ? 1 : -1;
+    }
+    return 0;
+  }
+  function isVisible(el) {
+    if (!el || el.hidden) return false;
+    const cs = getComputedStyle(el);
+    return cs.display !== 'none' && cs.visibility !== 'hidden' && cs.opacity !== '0';
+  }
+  /* 화면 위쪽에 붙은 띠(공지·점검)가 있으면 배너를 그 아래로 내린다 */
+  function topOffset() {
+    let bottom = 0;
+    document.querySelectorAll('.sysbar,.maintbar').forEach((el) => {
+      if (!isVisible(el)) return;
+      const r = el.getBoundingClientRect();
+      if (r.height > 0 && r.top <= 2) bottom = Math.max(bottom, r.bottom);
+    });
+    return Math.round(bottom);
+  }
+
+  /* ---------- 배너 ---------- */
+  let bar = null, btnUpd = null, txTitle = null, txSub = null;
+  let latest = null;
+  let checking = false;
+  let dismissed = '';
+  try { dismissed = sessionStorage.getItem(DISMISS_KEY) || ''; } catch (e) { /* ignore */ }
+
+  function buildBar() {
+    if (bar) return bar;
+    bar = document.createElement('div');
+    bar.className = 'updbar';
+    bar.id = 'updBar';
+    bar.hidden = true;
+    bar.setAttribute('role', 'status');
+    bar.setAttribute('aria-live', 'polite');
+    bar.innerHTML =
+      '<span class="ub-ic" aria-hidden="true">✨</span>' +
+      '<div class="ub-tx"><div class="ub-tt"></div><div class="ub-sub"></div></div>' +
+      '<button class="ub-btn" type="button">🔄 업데이트</button>' +
+      '<button class="ub-x" type="button" aria-label="새 버전 알림 닫기">✕</button>';
+    document.body.appendChild(bar);
+    txTitle = bar.querySelector('.ub-tt');
+    txSub = bar.querySelector('.ub-sub');
+    btnUpd = bar.querySelector('.ub-btn');
+    btnUpd.addEventListener('click', forceUpdate);
+    bar.querySelector('.ub-x').addEventListener('click', () => {
+      try {
+        if (latest) {
+          dismissed = latest.build || latest.version || '';
+          sessionStorage.setItem(DISMISS_KEY, dismissed);
+        }
+      } catch (e) { /* ignore */ }
+      hideBar();
+    });
+    return bar;
+  }
+
+  function placeBar() {
+    if (!bar) return;
+    const off = topOffset();
+    /* 위에 붙은 공지 띠가 있으면 그 아래로, 없으면 안전영역(노치)만 비켜서 */
+    bar.style.top = off > 0 ? (off + 6) + 'px' : 'calc(8px + env(safe-area-inset-top))';
+  }
+
+  function showBar(info) {
+    buildBar();
+    latest = info;
+    const cmp = cmpVer(info.version, APP_VERSION);
+    if (cmp > 0) {
+      txTitle.textContent = `새 버전(v${info.version})이 업데이트되었어요!`;
+    } else if (cmp === 0) {
+      txTitle.textContent = `새 빌드(v${info.version})가 올라왔어요!`;
+    } else {
+      txTitle.textContent = `서버 버전이 v${info.version}(으)로 바뀌었어요`;
+    }
+    txSub.textContent = info.summary || '눌러서 지금 바로 새 버전으로 바꿀 수 있어요';
+    btnUpd.disabled = false;
+    btnUpd.textContent = '🔄 업데이트';
+    placeBar();
+    clearTimeout(hideTimer);
+    const wasOn = bar.classList.contains('on');
+    bar.hidden = false;
+    if (!wasOn) {
+      /* 두 프레임 뒤에 클래스 — transition 이 먹게 */
+      requestAnimationFrame(() => requestAnimationFrame(() => bar.classList.add('on')));
+    }
+  }
+
+  let hideTimer = 0;
+  function hideBar() {
+    if (!bar) return;
+    bar.classList.remove('on');
+    clearTimeout(hideTimer);
+    hideTimer = setTimeout(() => {
+      if (!bar.classList.contains('on')) bar.hidden = true;
+    }, 280);
+  }
+
+  /* ---------- 업데이트 실행 ---------- */
+  async function forceUpdate() {
+    const info = latest || {};
+    const build = info.build || String(Date.now());
+    if (btnUpd) {
+      btnUpd.disabled = true;
+      btnUpd.textContent = '⏳ 업데이트 중…';
+    }
+    /* Service Worker 가 있으면 등록 해제, Cache Storage 는 전부 비운다 */
+    try {
+      if (navigator.serviceWorker && navigator.serviceWorker.getRegistrations) {
+        const regs = await navigator.serviceWorker.getRegistrations();
+        await Promise.all(regs.map((r) => r.unregister().catch(() => {})));
+      }
+    } catch (e) { /* ignore */ }
+    try {
+      if (window.caches && caches.keys) {
+        const keys = await caches.keys();
+        await Promise.all(keys.map((k) => caches.delete(k).catch(() => {})));
+      }
+    } catch (e) { /* ignore */ }
+    /* 계정·쩐·전적(localStorage)은 절대 건드리지 않는다 */
+
+    let next = location.href;
+    try {
+      const u = new URL(location.href);
+      u.searchParams.set('v', build);
+      next = u.toString();
+    } catch (e) {
+      next = location.pathname + '?v=' + encodeURIComponent(build);
+    }
+    try { history.replaceState(null, '', next); } catch (e) { /* ignore */ }
+    location.replace(next);
+  }
+
+  /* ---------- version.json 확인 ---------- */
+  async function check() {
+    if (checking) return;
+    checking = true;
+    try { dismissed = sessionStorage.getItem(DISMISS_KEY) || ''; } catch (e) { /* ignore */ }
+    if (bar && !bar.hidden) placeBar();   // 그 사이 공지 띠가 떠도 겹치지 않게
+    try {
+      const res = await fetch(VERSION_URL + '?_=' + Date.now(), {
+        cache: 'no-store',
+        credentials: 'same-origin'
+      });
+      if (res && res.ok) {
+        const j = await res.json();
+        if (j && j.version) {
+          const sv = String(j.version).trim();
+          const sb = String(j.build || '').trim();
+          const diff = sv !== APP_VERSION || (sb && sb !== APP_BUILD);
+          if (diff) {
+            if (dismissed && (dismissed === sb || dismissed === sv)) return; // 이 탭에서 닫음
+            showBar({ version: sv, build: sb, summary: String(j.summary || '') });
+            return;
+          }
+        }
+      }
+      /* 서버가 같은 버전이면 배너를 내린다 */
+      if (bar && !bar.hidden) {
+        latest = null;
+        hideBar();
+      }
+    } catch (e) {
+      /* 오프라인·파일 열기 등 — 조용히 넘어간다 */
+    } finally {
+      checking = false;
+    }
+  }
+
+  /* ---------- 📋 패치 노트 ---------- */
+  let notesModal = null;
+  let notesBuilt = false;
+
+  function buildNotes() {
+    if (notesBuilt) return notesModal;
+    notesBuilt = true;
+    const wrap = document.createElement('div');
+    wrap.className = 'updmodal';
+    wrap.id = 'updNotes';
+    wrap.hidden = true;
+    const rows = NOTES.map((n) => {
+      const li = n.items.map((t) => `<li>${t}</li>`).join('');
+      return (
+        '<section class="updnote">' +
+        '<div class="updnote-h"><b>v' + n.v + '</b>' +
+        (n.latest ? '<span class="updnew">최신</span>' : '') +
+        '</div><ul>' + li + '</ul></section>'
+      );
+    }).join('');
+    wrap.innerHTML =
+      '<div class="updsheet" role="dialog" aria-modal="true" aria-labelledby="updNotesT">' +
+      '<div class="updhead"><h2 id="updNotesT">📋 패치 노트</h2>' +
+      '<span class="updnow">v' + APP_VERSION + '</span>' +
+      '<button class="updx" type="button" aria-label="패치 노트 닫기">✕</button></div>' +
+      '<div class="updbody"><p class="updlead">최근 업데이트에서 달라진 점만 모았습니다.</p>' + rows + '</div>' +
+      '</div>';
+    document.body.appendChild(wrap);
+    notesModal = wrap;
+    wrap.querySelector('.updx').addEventListener('click', closeNotes);
+    wrap.addEventListener('click', (e) => { if (e.target === wrap) closeNotes(); });
+    return wrap;
+  }
+
+  function openNotes() {
+    buildNotes();
+    notesModal.hidden = false;
+    notesModal.querySelector('.updbody').scrollTop = 0;
+    const x = notesModal.querySelector('.updx');
+    if (x) { try { x.focus({ preventScroll: true }); } catch (e) { /* ignore */ } }
+  }
+  function closeNotes() {
+    if (notesModal) notesModal.hidden = true;
+  }
+
+  function bindChip() {
+    const chip = document.getElementById('verChip');
+    if (!chip) return;
+    if (!chip.querySelector('.vc-ico')) {
+      chip.insertAdjacentHTML('beforeend', '<span class="vc-ico" aria-hidden="true">📋</span>');
+    }
+    chip.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (notesModal && !notesModal.hidden) closeNotes();
+      else openNotes();
+    });
+  }
+
+  /* ---------- 시작 ---------- */
+  function boot() {
+    injectStyle();
+
+    /* 버전칩 표기를 실제 배포 버전으로 맞춘다 (index.html · meta 와 어긋나도 한 곳으로) */
+    try {
+      const chip = document.getElementById('verChip');
+      if (chip) {
+        chip.textContent = 'v' + APP_VERSION;
+        chip.insertAdjacentHTML('beforeend', '<span class="vc-ico" aria-hidden="true">📋</span>');
+        chip.setAttribute('aria-label', '섯다 버전 v' + APP_VERSION + ' · 패치 노트');
+        chip.setAttribute('title', '📋 패치 노트');
+      }
+    } catch (e) { /* ignore */ }
+
+    bindChip();
+    buildBar();
+
+    window.addEventListener('focus', check);
+    window.addEventListener('online', check);
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') check();
+    });
+    window.addEventListener('resize', placeBar);
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && notesModal && !notesModal.hidden) {
+        e.stopPropagation();
+        closeNotes();
+      }
+    }, true);
+
+    setTimeout(check, FIRST_CHECK_MS);
+    setInterval(() => {
+      if (document.visibilityState === 'visible') check();
+    }, POLL_MS);
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
+  else boot();
+
+  /* 테스트·디버그용 */
+  window.SeotdaUpdate = {
+    version: APP_VERSION,
+    build: APP_BUILD,
+    check,
+    show: showBar,
+    hide: hideBar,
+    openNotes,
+    closeNotes,
+    get latest() { return latest; }
+  };
+})();
