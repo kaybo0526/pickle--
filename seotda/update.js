@@ -1,6 +1,6 @@
 /* ==========================================================================
    update.js — 섯다 · 새 버전 알림 + 화면 내 「업데이트」 버튼 + 📋 패치 노트
-   v2.16.2 (2026-12-16)
+   v2.17.0 (2026-12-16)
 
    · 50초마다 + 탭 복귀(visibilitychange · focus · online) 시 version.json 을
      캐시 없이(no-store) 확인한다.
@@ -16,8 +16,8 @@
   /* ---------- 지금 이 화면의 버전 (index.html 의 meta 로 주입) ---------- */
   const metaV = document.querySelector('meta[name="app-version"]');
   const metaB = document.querySelector('meta[name="app-build"]');
-  const APP_VERSION = (metaV && metaV.content ? metaV.content : '2.16.2').trim();
-  const APP_BUILD = (metaB && metaB.content ? metaB.content : '20261216f3').trim();
+  const APP_VERSION = (metaV && metaV.content ? metaV.content : '2.17.0').trim();
+  const APP_BUILD = (metaB && metaB.content ? metaB.content : '20261216g1').trim();
 
   const VERSION_URL = 'version.json';
   const POLL_MS = 50000;          // 50초마다
@@ -27,7 +27,18 @@
   /* ---------- 패치 노트 (최신이 맨 위) ---------- */
   const NOTES = [
     {
-      v: '2.16.2', latest: true,
+      v: '2.17.0', latest: true,
+      items: [
+        '🃏 카드 스킨 11종 신설 — 내 카드(앞·뒷면)에만 적용되고, 온라인 대전 상대 화면에도 내 자리 카드만 이 스킨으로 보입니다',
+        '일반 4종 — 에메랄드 펠트 · 로열 네이비 · 버건디 벨벳 · 모던 슬레이트 (깔끔한 단색·그라데이션)',
+        '고급 3종 — 전통 레트로 화투(한지 질감·붉은 뒷면·먹 테두리) · 자개 청자 문양 · 금박 로열 문양',
+        '희귀 2종 — 크롬 실버 메탈(흐르는 금속 광택) · 프리즘 오로라(무지갯빛 홀로그램)',
+        '전설 2종 — 무지개 천상 스펙트럼(흐르는 무지개+빛 스파클) · 암흑 에너지 보이드(맥동하는 다크 퍼플 보이드)',
+        '🛒 상점 「🃏 카드 스킨」 탭 · 🎨 꾸미기 「🃏 카드 스킨」 장착 탭(앞·뒷면 미리보기 · NEW 배지) · 되팔기 50% · 저장 코드 연동'
+      ]
+    },
+    {
+      v: '2.16.2',
       items: [
         '⚖️ 🪙 쩐 상자 확률·금액 한 번 더 하향 — 일반 구간 비중을 크게 올리고 잭팟 금액도 낮췄습니다',
         '🪙 쩐 상자(💎5) — 일반 82% 1,000~3,000 · 고급 13% 5,000~10,000 · 희귀 4% 15,000~30,000 · 초희귀 0.9% 50,000~90,000 · 잭팟 0.1% 250,000 쩐 (기대값 약 4,400 쩐)',

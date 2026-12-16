@@ -98,7 +98,7 @@
   /* 보스전 단계 수 — normProg 가 BOSS_STAGES 보다 먼저 돌기 때문에 숫자만 먼저 둔다 */
   const BOSS_MAX_LV = 6;
   const DEF = { nick: '', chips: 20000, bank: 0, cap0: 20000, wins: 0, losses: 0, draws: 0, muted: false, mode: 2, aiCount: 2, usedCoupons: [], aiRoster: [], aiSent: 0, aiRating: 1000, aiHist: [], recentAi: [], stats: null, tutoSeen: false, chatOpen: null,
-    cos: { av: 'a0', fr: 'f0', ti: '', bd: 'b0', nt: 'nt0' }, achAt: {}, prog: { boss: [], rescue: false, rescueAt: 0, ver: 2 },
+    cos: { av: 'a0', fr: 'f0', ti: '', bd: 'b0', nt: 'nt0', cs: 'cs0' }, achAt: {}, prog: { boss: [], rescue: false, rescueAt: 0, ver: 2 },
     /* a42 — 누적 플레이 시간(초) · 업적 보상 수령 기록 · 챕터 보상 수령 기록 */
     playSec: 0, achRw: {}, chRw: {},
     /* a45 — 💎 보석(꾸미기 전용 재화) · 보석 보상 수령 기록(업적/챕터) */
@@ -361,6 +361,8 @@
       bd: typeof c.bd === 'string' ? c.bd.slice(0, 8) : 'b0',
       /* a48 — 🏷️ 이름표 */
       nt: typeof c.nt === 'string' ? c.nt.slice(0, 10) : 'nt0',
+      /* v2.17.0 — 🃏 카드 스킨 */
+      cs: typeof c.cs === 'string' ? c.cs.slice(0, 8) : 'cs0',
     };
   }
   /** a48 — 📅 출석 상태 정리 — { 마친 일차(0~7), 마지막 수령일(KST), 사이클 번호 } */
@@ -392,7 +394,7 @@
       if (typeof v !== 'string' || !v || v.length > 8) return;
       if (out.indexOf(v) < 0) out.push(v);
     });
-    return out.slice(0, 120);
+    return out.slice(0, 200);
   }
   function normProg(raw) {
     const p = raw && typeof raw === 'object' ? raw : {};
@@ -1363,7 +1365,7 @@
         <p class="adm-now" id="admShopNow"></p>
         <div class="adm-row">
           <select id="admPriceKind" class="adm-in">
-            <option value="bd">배경</option><option value="fr">테두리</option><option value="ti">칭호</option><option value="nt">이름표</option><option value="em">이모티콘</option>
+            <option value="bd">배경</option><option value="fr">테두리</option><option value="ti">칭호</option><option value="nt">이름표</option><option value="cs">카드 스킨</option><option value="em">이모티콘</option>
           </select>
           <select id="admPriceItem" class="adm-in grow"></select>
           <select id="admPriceCur" class="adm-in" title="가격을 매길 재화">
@@ -1491,7 +1493,7 @@
   /** 콘솔에서 가격을 다루는 상품 목록 — 유료 꾸미기와 상점 이모티콘 */
   function shopCatalog() {
     const out = [];
-    ['bd', 'fr', 'ti', 'nt'].forEach((k) => {
+    ['bd', 'fr', 'ti', 'nt', 'av', 'cs'].forEach((k) => {
       (COS_LISTS[k] || []).forEach((it) => {
         if (listPriceOf(it)) out.push({ kind: k, id: it.id, name: it.name, price: listPriceOf(it) });
       });
@@ -1613,7 +1615,7 @@
   }
 
   /* a210 — 관리자 콘솔의 꾸미기 선택칸(종류 → 상품) — 배경·테두리·칭호·이름표·아바타·이모티콘·비밀 임티 */
-  const ADM_COS_KINDS = [['bd', '🌌 배경'], ['fr', '🖼️ 테두리'], ['ti', '🏷️ 칭호'], ['nt', '🔖 이름표'], ['av', '🙂 아바타'], ['em', '😀 이모티콘'], ['se', '🤫 비밀 임티']];
+  const ADM_COS_KINDS = [['bd', '🌌 배경'], ['fr', '🖼️ 테두리'], ['ti', '🏷️ 칭호'], ['nt', '🔖 이름표'], ['av', '🙂 아바타'], ['cs', '🃏 카드 스킨'], ['em', '😀 이모티콘'], ['se', '🤫 비밀 임티']];
   function admKindOptions(sel) {
     return ADM_COS_KINDS.map(([k, n]) => `<option value="${k}"${k === sel ? ' selected' : ''}>${n}</option>`).join('');
   }
@@ -4485,7 +4487,7 @@
       connected: true, revealed: false, winner: false, showHand: '', isBot: false, prof: null,
       open: null, pick: null, locked: false,
       sitOut: false, revN: 0, finalMode: false, final: null, profit: null,
-      roundActs: [], hw: 0, hd: 0, hist: null,
+      roundActs: [], hw: 0, hd: 0, hist: null, cardSkin: '',
     }, o);
   }
 
@@ -4507,18 +4509,20 @@
   /* ---------------------------------------------------------
      카드 렌더 헬퍼
      --------------------------------------------------------- */
-  function syncCards(el, cards, size, ups, openIdx) {
+  function syncCards(el, cards, size, ups, openIdx, skin) {
     if (!el) return;
+    const sk = cardSkinClass(skin);
+    const skCls = sk ? ' ' + sk : '';
     const ids = cards.map((c) => (c && c.id) || 'x').join(',');
-    const key = ids + '|' + size;
+    const key = ids + '|' + size + '|' + sk;
     if (el.dataset.key !== key) {
       el.dataset.key = key;
       el.innerHTML = cards.map((c, i) => {
         const up = !!(ups[i] && c);
-        return `<div class="card ${size}${up ? ' up' : ''}${c && c.type === 'gwang' ? ' gw' : ''}">
+        return `<div class="card ${size}${up ? ' up' : ''}${c && c.type === 'gwang' ? ' gw' : ''}${skCls}">
           <div class="card-inner">
             <div class="face front">${up ? C.faceHTML(c) : ''}</div>
-            <div class="face back"><span>섯</span></div>
+            <div class="face back">${C.backHTML()}</div>
           </div></div>`;
       }).join('');
     }
@@ -4725,7 +4729,7 @@
       const ups = upMask(p);
       const narrow = $('#felt') && $('#felt').clientWidth > 0 && $('#felt').clientWidth < 470;
       const sz = p.cards.length >= 3 ? 'xs' : (narrow ? 'xs' : short ? 'sm' : 'md');
-      syncCards(el.querySelector('.seat-cards'), vc, sz, ups, p.finalMode ? -1 : p.open);
+      syncCards(el.querySelector('.seat-cards'), vc, sz, ups, p.finalMode ? -1 : p.open, cardSkinOfPlayer(p));
       const badge = el.querySelector('.seat-badge');
       const sitOut = p.folded && p.sitOut;   // 재경기 관전(동점 무승부 제외자 포함)
       const st = sitOut ? '관전' : p.folded ? '다이' : p.allIn ? '올인' : '';
@@ -4793,7 +4797,7 @@
     $('#meBet').textContent = bet;
     const cards = visibleCards(me);
     const ups = upMask(me);
-    syncCards($('#meCards'), cards, 'lg', ups, me.finalMode ? -1 : me.open);
+    syncCards($('#meCards'), cards, 'lg', ups, me.finalMode ? -1 : me.open, myCardSkin());
 
     // 내 패 이름
     const sealed = cards.some((c) => !c);
@@ -5943,6 +5947,29 @@
     { id: 'nt-attend', name: '출석왕 이름표', attend: true, note: '7일 출석 완주 기념' },
   ];
 
+  /* v2.17.0 — 🃏 카드 스킨 — 게임 테이블에서 내 카드 앞·뒷면에만 적용되는 플레잉 카드 표면
+     등급: 일반 4 · 고급 3 · 희귀 2 · 전설 2 (+ 기본 클래식 1)
+     · price = 쩐 · gem = 💎 보석 · rarity = 상점 등급 표시 */
+  const CARD_SKINS = [
+    { id: 'cs0', name: '기본 클래식', free: true, grade: 'basic', note: '섯다 기본 화투패' },
+    /* 일반 — 깔끔한 단색·그라데이션 톤 */
+    { id: 'cs1', name: '에메랄드 펠트', price: 200000, rarity: 'common', note: '깊은 초록 펠트 결' },
+    { id: 'cs2', name: '로열 네이비', price: 350000, rarity: 'common', note: '금실 핀스트라이프 네이비' },
+    { id: 'cs3', name: '버건디 벨벳', price: 600000, rarity: 'common', note: '벨벳 광택의 와인빛' },
+    { id: 'cs4', name: '모던 슬레이트', price: 1000000, rarity: 'common', note: '차분한 그래파이트 기하' },
+    /* 고급 — 문양·테두리·레트로 디테일 */
+    { id: 'cs5', name: '전통 레트로 화투', price: 2000000, rarity: 'advanced', note: '한지 질감 · 붉은 뒷면 · 먹 테두리' },
+    { id: 'cs6', name: '자개 청자 문양', gem: 80, rarity: 'advanced', note: '청자빛 유약과 자개 꽃문양' },
+    { id: 'cs7', name: '금박 로열 문양', price: 6000000, rarity: 'advanced', note: '흑자 칠에 금박 다마스크' },
+    /* 희귀 — 특수 광택·홀로그램 */
+    { id: 'cs8', name: '크롬 실버 메탈', gem: 140, rarity: 'rare', note: '흐르는 액체 금속 크롬 광택' },
+    { id: 'cs9', name: '프리즘 오로라', price: 18000000, rarity: 'rare', note: '은은한 무지갯빛 홀로그램' },
+    /* 전설 — 움직이는 화려한 비주얼·오라 */
+    { id: 'cs10', name: '무지개 천상 스펙트럼', gem: 260, rarity: 'legend', note: '흐르는 무지개와 빛 스파클' },
+    { id: 'cs11', name: '암흑 에너지 보이드', price: 40000000, rarity: 'legend', note: '맥동하는 다크 퍼플 보이드 코어' },
+  ];
+  const CARD_SKIN_GRADE = { basic: '기본', common: '일반', advanced: '고급', rare: '희귀', legend: '전설' };
+
   /* a45 — 🎁 상자 등급별 정보 — 등급 이름 · 색 · 중복 환급 보석 */
   const RARITY = {
     common: { name: '일반', ic: '⚪', tone: 'common', refund: 15 },
@@ -6472,7 +6499,9 @@
     const ti = ok(TITLES, c.ti) ? c.ti : '';
     const bd = ok(BACKDROPS, c.bd) ? c.bd : 'b0';
     const nt = ok(NAMEPLATES, c.nt) ? c.nt : 'nt0';
-    return { av, fr, ti, bd, nt };
+    /* v2.17.0 — 🃏 카드 스킨 (기본 cs0 · 유료는 보유한 계정만) */
+    const cs = ok(CARD_SKINS, c.cs) ? c.cs : 'cs0';
+    return { av, fr, ti, bd, nt, cs };
   }
   /** 장식 정보 — c.admin 이 있으면 그 계정의 관리자 여부, 없으면 내 상태를 쓴다 */
   function cosInfo(c) {
@@ -6487,8 +6516,9 @@
     const ti = pick(TITLES, c && c.ti, TITLES[0]);
     const bd = pick(BACKDROPS, c && c.bd, BACKDROPS[0]);
     const nt = pick(NAMEPLATES, c && c.nt, NAMEPLATES[0]);
+    const cs = pick(CARD_SKINS, c && c.cs, CARD_SKINS[0]);
     return {
-      av: av.id, fr: fr.id, ti: ti.id, bd: bd.id, bdName: bd.name, nt: nt.id,
+      av: av.id, fr: fr.id, ti: ti.id, bd: bd.id, bdName: bd.name, nt: nt.id, cs: cs.id,
       emoji: av.e, frameCls: fr.id, title: ti.id ? ti.name : '',
       /* v2.16.0 — 반짝이는 칭호 클래스 */
       tiCls: ti.id ? 'ti-' + ti.id : '', shine: !!ti.shine,
@@ -6508,15 +6538,40 @@
     if (W.nick && n === String(W.nick).trim().toLowerCase()) return cosInfo(Object.assign(cosOf(), { admin: adminActive() }));
     const board = Net.boardList ? Net.boardList() : [];
     const rec = board.find((r) => r && String(r.nick || '').trim().toLowerCase() === n);
-    if (rec) return cosInfo({ av: rec.av, fr: rec.fr, ti: rec.ti, bd: rec.bd, nt: rec.nt, admin: !!rec.admin });
+    if (rec) return cosInfo({ av: rec.av, fr: rec.fr, ti: rec.ti, bd: rec.bd, nt: rec.nt, cs: rec.cs, admin: !!rec.admin });
     /* 이 기기의 다른 계정이면 그 계정 지갑의 꾸미기를 그대로 보여 준다 */
     const loc = Store.list().find((a) => a && String(a.nick || '').trim().toLowerCase() === n);
     if (loc) {
       const w = readRaw(WKEY_OF(loc.id));
       const c = w && w.cos && typeof w.cos === 'object' ? w.cos : {};
-      return cosInfo({ av: c.av, fr: c.fr, ti: c.ti, bd: c.bd, nt: c.nt, admin: !!loc.isAdmin });
+      return cosInfo({ av: c.av, fr: c.fr, ti: c.ti, bd: c.bd, nt: c.nt, cs: c.cs, admin: !!loc.isAdmin });
     }
     return cosInfo({ admin: adminOfNick(n) });
+  }
+
+  /* ---- v2.17.0 — 🃏 카드 스킨 도우미 ---- */
+  /** 카드 스킨 id — 모르는 값이면 기본 cs0 */
+  function normCardSkin(id) {
+    const s = String(id || '');
+    return CARD_SKINS.some((x) => x.id === s) ? s : 'cs0';
+  }
+  /** 내가 지금 장착한 카드 스킨 id */
+  function myCardSkin() {
+    try { return normCardSkin(cosOf().cs); } catch (e) { return 'cs0'; }
+  }
+  /** 자리(플레이어)의 카드 스킨 id — 내 자리는 내 장착, 남의 자리는 상대가 실어 보낸 값 → 없으면 순위/접속 기록 */
+  function cardSkinOfPlayer(p) {
+    if (!p) return 'cs0';
+    if (p.id === VIEW.myId) return myCardSkin();
+    if (p.isBot) return 'cs0';
+    if (p.cardSkin) return normCardSkin(p.cardSkin);
+    try { const ci = cosOfNick(p.nick); if (ci && ci.cs) return normCardSkin(ci.cs); } catch (e) { /* ignore */ }
+    return 'cs0';
+  }
+  /** 스킨 루트에 붙일 클래스 — 기본은 빈 문자열 */
+  function cardSkinClass(id) {
+    const s = normCardSkin(id);
+    return s === 'cs0' ? '' : 'cskin-' + s;
   }
 
   /* ---- 리더보드(랭킹) ----
@@ -6590,7 +6645,7 @@
       /* 오늘 순위 — 오늘 첫 기록 때 손에 들고 있던 쩐 대비(꾸미기 소비는 빼고, 대출 부채 차감) */
       dpct: base > 0 && sameDay ? (((chips + spent - debt) - base) / base) * 100 : null,
       dmult: base > 0 && sameDay ? (chips + spent - debt) / base : null,
-      av: cos.av || 'a0', fr: cos.fr || 'f0', ti: cos.ti || '', nt: cos.nt || 'nt0',
+      av: cos.av || 'a0', fr: cos.fr || 'f0', ti: cos.ti || '', nt: cos.nt || 'nt0', cs: cos.cs || 'cs0',
       title: titleName(cos.ti || ''),
       gems: Math.max(0, Math.round(Number(w && w.gems) || 0)),
       admin: !!adm,
@@ -6685,7 +6740,7 @@
       creditBest: W.creditBest | 0, loanTakenCount: W.loanTakenCount | 0, attendTotal: W.attendTotal | 0,
       giftSentTotal: W.giftSentTotal | 0, bigLoanClean: W.bigLoanClean | 0,
       bankInterestTotal: W.bankInterestTotal | 0, bankInterestCount: W.bankInterestCount | 0,
-      av: c.av, fr: c.fr, ti: c.ti, bd: c.bd, nt: c.nt, title: titleName(c.ti),
+      av: c.av, fr: c.fr, ti: c.ti, bd: c.bd, nt: c.nt, cs: c.cs, title: titleName(c.ti),
       played: st.played, wins: st.wins, losses: st.losses, draws: st.draws,
       playSec: Math.max(0, Math.round(Number(W.playSec) || 0)),
       bestStreak: st.bestStreak, maxWin: st.maxWin,
@@ -7881,8 +7936,8 @@
      · 손에 든 쩐을 먼저 쓰고, 모자라면 통장에서 꺼내 결제한다
      · 지출은 소비이므로 오늘 순위 기준금(day.a)도 함께 낮춰
        쇼핑이 「오늘 손익 폭락」으로 보이지 않게 한다(전체 배율은 실제 자산 감소만큼 내려간다) */
-  const COS_LISTS = { av: AVATARS, fr: FRAMES, ti: TITLES, bd: BACKDROPS, nt: NAMEPLATES };
-  const COS_KIND_LABEL = { av: '아바타', fr: '테두리', ti: '칭호', bd: '배경', em: '이모티콘', nt: '이름표' };
+  const COS_LISTS = { av: AVATARS, fr: FRAMES, ti: TITLES, bd: BACKDROPS, nt: NAMEPLATES, cs: CARD_SKINS };
+  const COS_KIND_LABEL = { av: '아바타', fr: '테두리', ti: '칭호', bd: '배경', em: '이모티콘', nt: '이름표', cs: '카드 스킨' };
   let COS_BUY = null;                    /* 구매 확인 중인 상품 { kind, id } */
   function cosItemOf(kind, id) {
     if (kind === 'em') return EMOTE_BY_ID[id] || null;
@@ -7895,7 +7950,7 @@
   function newCosList() { if (!Array.isArray(W.newCos)) W.newCos = []; return W.newCos; }
   function kindOfCos(id) {
     if (!id) return '';
-    const kinds = ['bd', 'fr', 'ti', 'nt', 'av', 'em'];
+    const kinds = ['bd', 'fr', 'ti', 'nt', 'av', 'em', 'cs'];
     for (let i = 0; i < kinds.length; i++) { if (cosItemOf(kinds[i], id)) return kinds[i]; }
     return '';
   }
@@ -8014,7 +8069,7 @@
     const gachaOnly = !!it.gacha;
     /* 부를 수 있는 것: 쩐·💎 가격 / 이미 보유한 상자 한정. 나머지는 잠금 */
     const locked = !owned && !price && !gemP;
-    const cls = `cos-item${price || gemP ? ' shop' : ''}${gemP ? ' gemshop' : ''}${gachaOnly ? ' gacha-only rar-' + (it.rarity || 'common') : ''}${on ? ' on' : ''}${locked ? ' lock' : ''}${owned ? ' owned' : ''}${off ? ' on-sale' : ''}`;
+    const cls = `cos-item${kind === 'cs' ? ' cs-item cs-rar-' + cardSkinGradeOf(it) : ''}${price || gemP ? ' shop' : ''}${gemP ? ' gemshop' : ''}${gachaOnly ? ' gacha-only rar-' + (it.rarity || 'common') : ''}${on ? ' on' : ''}${locked ? ' lock' : ''}${owned ? ' owned' : ''}${off ? ' on-sale' : ''}`;
     let tail;
     if (owned) tail = `<span class="cos-price mine">${on ? '장착 중' : '보유'}</span>`;
     else if (gemP) tail = `<span class="cos-price gem">${gemOff ? `<s>${gemList}</s>` : ''}💎 ${fmtShort(gemP)}${gemOff ? `<em class="cos-off">${gemOff}% OFF</em>` : ''}</span>`;
@@ -8111,10 +8166,11 @@
     { k: 'ti', ic: '🏷️', name: '칭호' },
     { k: 'nt', ic: '🏷️', name: '이름표' },
     { k: 'av', ic: '🙂', name: '아바타' },
+    { k: 'cs', ic: '🃏', name: '카드 스킨' },
   ];
-  const COS_DEFAULT = { bd: 'b0', fr: 'f0', ti: '', av: 'a0', nt: 'nt0' };
-  let COS_TAB = 'bd';                    /* 꾸미기 탭 — bd | fr | ti | nt | av */
-  let SHOP_TAB = 'deal';                 /* 상점 탭 — deal | bd | fr | ti | nt | av | em | gacha */
+  const COS_DEFAULT = { bd: 'b0', fr: 'f0', ti: '', av: 'a0', nt: 'nt0', cs: 'cs0' };
+  let COS_TAB = 'bd';                    /* 꾸미기 탭 — bd | fr | ti | nt | av | cs */
+  let SHOP_TAB = 'deal';                 /* 상점 탭 — deal | bd | fr | ti | nt | av | em | gacha | cs */
   let SHOP_SELL = null;                  /* 되팔기 확인 중인 상품 { kind, id } */
   const SHOP_TABS = [
     { k: 'deal', ic: '⚡', name: '특가' },
@@ -8123,6 +8179,7 @@
     { k: 'ti', ic: '🏷️', name: '칭호' },
     { k: 'nt', ic: '🏷️', name: '이름표' },
     { k: 'av', ic: '🙂', name: '아바타' },
+    { k: 'cs', ic: '🃏', name: '카드 스킨' },
     { k: 'em', ic: '😀', name: '이모티콘' },
     { k: 'gacha', ic: '🎁', name: '상자' },
   ];
@@ -8171,9 +8228,35 @@
     return SHOP_TAB;
   }
   /** 꾸미기 카드 — 보유/해금한 장식 하나 (가격표 없음) */
+  /* v2.17.0 — 🃏 카드 스킨 미리보기(앞·뒤 한 쌍) — 꾸미기·상점·특가 공통 */
+  function cardSkinGradeOf(it) {
+    const g = it && (it.grade || it.rarity) ? (it.grade || it.rarity) : 'basic';
+    return CARD_SKIN_GRADE[g] ? g : 'basic';
+  }
+  function cardSkinPreviewHTML(skinId, opts) {
+    const o = opts || {};
+    const sk = cardSkinClass(skinId);
+    /* 샘플 카드는 8월 광 — 광 테두리와 월 색이 스킨 위에서도 살아나는지 함께 보인다 */
+    const sample = o.sample || { id: 'pv8', month: 8, type: 'gwang' };
+    return `<span class="cs-prev${o.cls ? ' ' + o.cls : ''}${sk ? ' ' + sk : ''}" aria-hidden="true">
+      <span class="card up"><span class="card-inner"><span class="face front">${C.faceHTML(sample)}</span><span class="face back">${C.backHTML()}</span></span></span>
+      <span class="card"><span class="card-inner"><span class="face front"></span><span class="face back">${C.backHTML()}</span></span></span>
+    </span>`;
+  }
+
   function cosEquipCellHTML(kind, it, cur, info) {
     const on = cur[kind] === it.id;
     let inner;
+    if (kind === 'cs') {
+      const g = cardSkinGradeOf(it);
+      return `<button type="button" class="cos-item cs-item cs-rar-${g} owned${on ? ' on' : ''}${isNewCos(it.id) ? ' has-new' : ''}" data-cos="${kind}" data-id="${it.id}" title="${escapeHTML(it.name)}${it.note ? ' — ' + escapeHTML(it.note) : ''}">
+        ${cardSkinPreviewHTML(it.id)}
+        ${isNewCos(it.id) ? '<em class="cos-new">NEW</em>' : ''}
+        <span class="cos-nm">${escapeHTML(it.name)}</span>
+        <span class="cs-grade g-${g}">${CARD_SKIN_GRADE[g] || ''}</span>
+        <span class="cos-equip-tag${on ? ' on' : ''}">${on ? '장착 중' : '장착'}</span>
+      </button>`;
+    }
     if (kind === 'av') inner = `<span class="cos-av ${on ? info.frameCls : ''}">${it.e}</span>`;
     else if (kind === 'fr') inner = `<span class="cos-av ${it.id}">${info.emoji}</span>`;
     else if (kind === 'ti') inner = `<span class="cos-av">${it.admin ? '👑' : '🏷️'}</span>`;
@@ -8218,6 +8301,7 @@
           <b><span class="${info.plateCls}">${escapeHTML(W.nick || '—')}</span>${adminBadgeHTML(adminActive())}</b>
           <i class="${cur.ti ? 'ti-' + cur.ti : ''}">${info.title ? escapeHTML(info.title) : '칭호 없음'}</i>
           <span class="dim">배경 · ${escapeHTML(info.bdName)}</span>
+          <span class="dim">🃏 카드 스킨 · ${escapeHTML((CARD_SKINS.find((x) => x.id === cur.cs) || CARD_SKINS[0]).name)}</span>
           <span class="dim">랭킹표 · 좌석 · 남의 통계에 이 모습으로 보입니다</span>
         </span>
       </div>
@@ -8230,8 +8314,10 @@
       <div class="cos-sec" id="cosSecEquip">
         <h3>${(COS_EQUIP_TABS.find((x) => x.k === tab) || {}).ic || ''} ${kindName} <span>${list.length}종 보유 · 눌러서 바로 장착</span></h3>
         ${canUnequip ? '<div class="rowbtns narrow"><button class="btn ghost sm" id="cosUnequip" type="button">장착 해제</button></div>' : ''}
-        ${cells ? `<div class="cos-grid bd-grid">${cells}</div>` : '<p class="cos-hint">아직 이 종류로 가진 것이 없습니다 — 🛒 상점에서 사거나 업적을 깨면 열립니다.</p>'}
-        <p class="cos-hint">🔒 업적·챕터 보상으로 열리는 장식도 여기에 함께 나옵니다. 안 산 유료 상품은 <b>🛒 상점</b>에 있습니다.</p>
+        ${cells ? `<div class="cos-grid ${tab === 'cs' ? 'cs-grid' : 'bd-grid'}">${cells}</div>` : '<p class="cos-hint">아직 이 종류로 가진 것이 없습니다 — 🛒 상점에서 사거나 업적을 깨면 열립니다.</p>'}
+        <p class="cos-hint">${tab === 'cs'
+          ? '🃏 카드 스킨은 게임 테이블에서 <b>내 카드 앞·뒷면에만</b> 적용됩니다. 온라인 대전에서는 상대 화면에서도 <b>내 자리 카드만</b> 이 스킨으로 보입니다.'
+          : '🔒 업적·챕터 보상으로 열리는 장식도 여기에 함께 나옵니다. 안 산 유료 상품은 <b>🛒 상점</b>에 있습니다.'}</p>
       </div>
       <div class="cos-sec">
         <h3>😀 내 이모티콘 <span>게임 중 😀 버튼에서 사용</span>${newCosOfKind('em').length ? `<em class="cos-tab-new inline">새 임티 ${newCosOfKind('em').length}</em>` : ''}</h3>
@@ -8347,7 +8433,7 @@
       const sellable = sellableItem(it);
       const v = sellValueOf(it);
       return `<div class="cos-cell">
-        <div class="cos-item shop owned${on ? ' on' : ''}">
+        <div class="cos-item${kind === 'cs' ? ' cs-item cs-rar-' + cardSkinGradeOf(it) : ''} shop owned${on ? ' on' : ''}">
           ${inner}
           <span class="cos-nm">${escapeHTML(it.name || it.text || '')}</span>
           <span class="cos-price mine">${on ? '장착 중' : '보유'}</span>
@@ -8410,14 +8496,17 @@
         else if (tab === 'fr') inner = `<span class="cos-av ${it.id}">${info.emoji}</span>`;
         else if (tab === 'ti') inner = `<span class="cos-av">🏷️</span>`;
         else if (tab === 'nt') inner = `<span class="cos-av nt-prev"><b class="nm-plate nt-${it.id}">닉네임</b></span>`;
+        else if (tab === 'cs') inner = `${cardSkinPreviewHTML(it.id)}<span class="cs-grade g-${cardSkinGradeOf(it)}">${CARD_SKIN_GRADE[cardSkinGradeOf(it)] || ''}</span>`;
         else inner = `<span class="cos-bd-prev bd-surface ${it.id === 'b0' ? 'b0' : 'bd-' + it.id}"></span>`;
         return shopCellHTML(tab, it, inner);
       }).join('');
       const kindName = (SHOP_TABS.find((x) => x.k === tab) || {}).name || '';
       content = `<div class="cos-sec" id="shopSecKind">
-        <h3>${(SHOP_TABS.find((x) => x.k === tab) || {}).ic || ''} ${kindName} <span>쩐·💎으로 사고, 안 쓰는 건 되팔기</span>${sale}</h3>
-        <div class="cos-grid bd-grid">${cells}</div>
-        <p class="cos-hint">🎁 상자 한정은 상자에서만 나오고 팔지 않습니다. 되팔면 <b>기준가의 50%</b>가 돌아오고, 장착 중이었다면 자동으로 기본으로 돌아갑니다.</p>
+        <h3>${(SHOP_TABS.find((x) => x.k === tab) || {}).ic || ''} ${kindName} <span>${tab === 'cs' ? '내 카드 앞·뒷면에만 적용 · 상대 화면에도 내 카드만' : '쩐·💎으로 사고, 안 쓰는 건 되팔기'}</span>${sale}</h3>
+        <div class="cos-grid ${tab === 'cs' ? 'cs-grid' : 'bd-grid'}">${cells}</div>
+        <p class="cos-hint">${tab === 'cs'
+          ? '🃏 카드 스킨은 게임 테이블에서 <b>내 카드 앞·뒷면에만</b> 적용됩니다 — 상대와 AI 카드는 그대로입니다. 온라인 대전에서는 상대 화면에서도 <b>내 자리 카드만</b> 이 스킨으로 보입니다. 되팔면 기준가의 50%가 돌아옵니다.'
+          : '🎁 상자 한정은 상자에서만 나오고 팔지 않습니다. 되팔면 <b>기준가의 50%</b>가 돌아오고, 장착 중이었다면 자동으로 기본으로 돌아갑니다.'}</p>
       </div>`;
     }
 
@@ -9121,12 +9210,20 @@
       const it = NAMEPLATES.find((a) => a.id === id);
       if (!it || !cosUnlocked(it)) return;
       c.nt = id;
+    } else if (kind === 'cs') {
+      /* v2.17.0 — 🃏 카드 스킨 */
+      const it = CARD_SKINS.find((a) => a.id === id);
+      if (!it || !cosUnlocked(it)) return;
+      c.cs = id;
     }
     W.cos = c;
     saveWallet();
     if (!W.muted) sfx.tick();
     renderCos();
     renderHome();
+    /* 홈 모드 카드 · 게임 테이블 · 쪼기 카드에 바로 반영 */
+    try { fillModeCards(); } catch (e) { /* ignore */ }
+    if (screen === 'scGame' && T) { try { renderGame(); } catch (e) { /* ignore */ } }
     publishLb(true);
     /* 꾸미기 장착 업적은 장착한 순간 바로 알린다 */
     try { announceAchievements(); } catch (e) { /* ignore */ }
@@ -9879,7 +9976,7 @@
   /** 특가 후보 — 보유하지 않은 상점 상품(쩐·💎 모두) */
   function dealPool() {
     const out = [];
-    ['bd', 'fr', 'ti', 'nt', 'av'].forEach((k) => {
+    ['bd', 'fr', 'ti', 'nt', 'av', 'cs'].forEach((k) => {
       (COS_LISTS[k] || []).forEach((it) => {
         if (!it || !it.id || it.admin || it.gacha || it.attend || it.ch) return;
         if (cosOwned(it.id)) return;
@@ -10017,6 +10114,7 @@
     if (kind === 'ti') return `<span class="cos-av">🏷️</span>`;
     if (kind === 'nt') return `<span class="cos-av nt-prev"><b class="nm-plate nt-${it.id}">닉네임</b></span>`;
     if (kind === 'em') return emoteFaceHTML(it, 'shop');
+    if (kind === 'cs') return `${cardSkinPreviewHTML(it.id)}<span class="cs-grade g-${cardSkinGradeOf(it)}">${CARD_SKIN_GRADE[cardSkinGradeOf(it)] || ''}</span>`;
     return `<span class="cos-bd-prev bd-surface ${it.id === 'b0' ? 'b0' : 'bd-' + it.id}"></span>`;
   }
 
@@ -10330,7 +10428,7 @@
     if (known.length >= 2) {
       const h = SD.evalPair(known[0], known[1]);
       now = `<div class="hp-now expect">
-        <div class="hp-mini">${known.map((c) => C.miniHTML(c)).join('')}
+        <div class="hp-mini">${known.map((c) => C.miniHTML(c, myCardSkin())).join('')}
           <div class="hp-expect-txt"><span class="hp-lab">보이는 두 장</span><b>${h ? h.name : '—'}</b>
           <span class="hp-sub">${h ? h.sub : ''}</span></div></div></div>`;
     }
@@ -10358,7 +10456,7 @@
     tier.textContent = first.month + '월 ' + md.name;
     body.innerHTML = `
       <div class="hp-now expect">
-        <div class="hp-mini">${C.miniHTML(first)}
+        <div class="hp-mini">${C.miniHTML(first, myCardSkin())}
           <div class="hp-expect-txt"><span class="hp-lab">현재 1장</span><b>${first.name}</b>
           <span class="hp-sub">${md.name}${first.type === 'gwang' ? ' · 광' : first.type === 'tti' ? ' · 띠' : ' · 열끗'}</span></div>
         </div>
@@ -10393,10 +10491,11 @@
      --------------------------------------------------------- */
   const CHOICE = { kind: null, chosen: null, locked: {}, finish: null };
 
-  function cardTileHTML(c, up, extraCls) {
-    return `<div class="card lg up${c && c.type === 'gwang' ? ' gw' : ''}">
+  function cardTileHTML(c, up, extraCls, skin) {
+    const sk = cardSkinClass(skin);
+    return `<div class="card lg up${c && c.type === 'gwang' ? ' gw' : ''}${sk ? ' ' + sk : ''}">
       <div class="card-inner"><div class="face front">${c ? C.faceHTML(c) : ''}</div>
-      <div class="face back"><span>섯</span></div></div>${extraCls || ''}</div>`;
+      <div class="face back">${C.backHTML()}</div></div>${extraCls || ''}</div>`;
   }
 
   function renderChoice() {
@@ -10432,7 +10531,7 @@
       body.className = 'ch-body open';
       body.innerHTML = me.cards.map((c, i) => `
         <button type="button" class="pickcard${chosen === i ? ' on' : ''}" data-pick="${i}">
-          ${cardTileHTML(c, true)}
+          ${cardTileHTML(c, true, '', myCardSkin())}
           <span class="picktag">${chosen === i ? '이 카드 공개' : '공개하기'}</span>
         </button>`).join('');
     } else {
@@ -10443,7 +10542,7 @@
         const pair = me.cards.filter((_, k) => k !== o.ex);
         const isOn = (chosen == null ? auto : chosen) === o.ex;
         return `<button type="button" class="pickcombo${isOn ? ' on' : ''}" data-pick="${o.ex}">
-          <span class="pcc-cards">${pair.map((c) => C.miniHTML(c)).join('')}</span>
+          <span class="pcc-cards">${pair.map((c) => C.miniHTML(c, myCardSkin())).join('')}</span>
           <b>${o.hand.name}</b>
           <span class="pcc-sub">${o.hand.sub}</span>
           ${o.ex === auto ? '<span class="pcc-best">★ 최고</span>' : ''}
@@ -10614,7 +10713,14 @@
     const t = $('#jgTitle'); if (t) t.textContent = title || '쪼기!';
     const s = $('#jgSub'); if (s) s.textContent = sub || '';
     const f = $('#jgFace'); if (f) f.innerHTML = C.faceHTML(card);
-    const b = $('#jgBack'); if (b) b.innerHTML = '<span>섯</span>';
+    const b = $('#jgBack'); if (b) b.innerHTML = C.backHTML();
+    /* v2.17.0 — 쪼기 카드에도 내 카드 스킨 */
+    const jg = $('#jgCard');
+    if (jg) {
+      [...jg.classList].filter((c) => c.indexOf('cskin-') === 0).forEach((c) => jg.classList.remove(c));
+      const sk = cardSkinClass(myCardSkin());
+      if (sk) jg.classList.add(sk);
+    }
     jjogiSet(0);
     return true;
   }
@@ -11399,6 +11505,7 @@
         folded: p.folded, allIn: p.allIn, acted: p.acted, sel: p.sel, winner: p.winner,
         showHand: p.showHand, isBot: false, sitOut: !!p.sitOut, profit: profitOf(p),
         isAdmin: !!p.isAdmin, streak: Math.max(0, Math.round(Number(p.streak) || 0)),
+        cardSkin: cardSkinOfPlayer(p),
         hw: p.hw | 0, hd: p.hd | 0,
         revealed: p.revealed, open: p.open,
         finalMode: !!p.finalMode, revN: p.revN || 0,
@@ -12606,7 +12713,7 @@
       concealWin: !!s.concealWin,
       hits: s.hits || null,
     };
-    T.players = s.players.map((p) => newPlayer(Object.assign({}, p, { cards: p.cards || [] })));
+    T.players = s.players.map((p) => newPlayer(Object.assign({}, p, { cards: p.cards || [], cardSkin: p.cardSkin ? normCardSkin(p.cardSkin) : '' })));
     if (s.phase === 'deal' && !s.carry) clearSpecialPending();
     const mine = T.players.find((p) => p.id === VIEW.myId);
     if (mine && !mine.finalMode && MY.handNo === s.handNo && MY.cards.length === mine.cards.length) {
@@ -12735,7 +12842,7 @@
       admin: adminActive(),
       queue: ROOM.queue.length,
       /* 방장이 사라졌을 때 남은 참가자가 방을 이어받을 수 있게 명단·쩐을 함께 남긴다 */
-      roster: ROOM.players.map((p) => ({ id: p.id, nick: p.nick, chips: p.chips, isAdmin: !!p.isAdmin })),
+      roster: ROOM.players.map((p) => ({ id: p.id, nick: p.nick, chips: p.chips, isAdmin: !!p.isAdmin, cardSkin: normCardSkin(p.cardSkin) })),
       at: ROOM.at || (ROOM.at = Date.now()), hb: Date.now(),
     };
   }
@@ -12758,7 +12865,7 @@
       queue: ROOM.queue.map((q) => ({ id: q.id, nick: q.nick })),
       players: ROOM.players.map((p) => ({
         id: p.id, nick: p.nick, chips: p.chips, ready: !!p.ready, connected: p.connected !== false,
-        isAdmin: !!p.isAdmin,
+        isAdmin: !!p.isAdmin, cardSkin: normCardSkin(p.cardSkin),
       })),
       specs: ROOM.specs.map((s) => ({ id: s.id, nick: s.nick, connected: s.connected !== false, pending: !!s.pending, isAdmin: !!s.isAdmin })),
       rev: ++roomRev,
@@ -12777,7 +12884,7 @@
     if (Array.isArray(r.banned)) ROOM.banned = r.banned.slice(0, 40);
     ROOM.players = (r.players || []).map((p) => ({
       id: p.id, nick: p.nick, chips: p.chips, ready: !!p.ready, connected: p.connected !== false,
-      isAdmin: !!p.isAdmin,
+      isAdmin: !!p.isAdmin, cardSkin: normCardSkin(p.cardSkin),
     }));
     ROOM.specs = (r.specs || []).map((s) => ({ id: s.id, nick: s.nick, connected: s.connected !== false, pending: !!s.pending, isAdmin: !!s.isAdmin }));
     if (Array.isArray(r.queue)) {
@@ -12818,9 +12925,9 @@
     const nick = String(msg.nick || '익명').slice(0, 10);
     const chips = Math.max(100, Number(msg.chips) || 20000);
     ROOM.queue = ROOM.queue.filter((q) => q.id !== from);
-    ROOM.queue.push({ id: from, nick, chips, at: Date.now(), isAdmin: !!msg.isAdmin });
+    ROOM.queue.push({ id: from, nick, chips, at: Date.now(), isAdmin: !!msg.isAdmin, cardSkin: normCardSkin(msg.cardSkin) });
     ROOM.specs = ROOM.specs.filter((s) => s.id !== from);
-    ROOM.specs.push({ id: from, nick, connected: true, lostAt: 0, at: Date.now(), pending: true, isAdmin: !!msg.isAdmin });
+    ROOM.specs.push({ id: from, nick, connected: true, lostAt: 0, at: Date.now(), pending: true, isAdmin: !!msg.isAdmin, cardSkin: normCardSkin(msg.cardSkin) });
     syncRoom();
     Net.sendRoom({ t: 'joined', to: from, as: 'spec', pending: true, roomId: ROOM.id, room: roomPayload() });
     logSys(`${nick} 중도 참가 대기 — 다음 판부터`);
@@ -12844,9 +12951,9 @@
     for (const q of seated) {
       const nick = q.nick || '참가자';
       const chips = Math.max(100, Number(q.chips) || 20000);
-      ROOM.players.push({ id: q.id, nick, chips, ready: false, connected: true, isAdmin: !!q.isAdmin });
+      ROOM.players.push({ id: q.id, nick, chips, ready: false, connected: true, isAdmin: !!q.isAdmin, cardSkin: normCardSkin(q.cardSkin) });
       ROOM.specs = ROOM.specs.filter((s) => s.id !== q.id);
-      if (T) T.players.push(newPlayer({ id: q.id, nick, chips }));
+      if (T) T.players.push(newPlayer({ id: q.id, nick, chips, cardSkin: normCardSkin(q.cardSkin) }));
       Net.sendRoom({ t: 'joined', to: q.id, as: 'player', roomId: ROOM.id, room: roomPayload() });
       chatSys(`${nick}님 다음 판부터 참가합니다`, true);
       logSys(`${nick} 합류 — ${fmt(chips)}쩐`);
@@ -13043,7 +13150,7 @@
     Net.enterRoom(room.id);
     pendingJoin = { id: room.id, at: Date.now() };
     /* 진행 중인 방이면 방장이 '다음 판 대기'로 받아 준다 — 이번 판은 관전, 다음 판부터 참가 */
-    Net.sendRoom({ t: 'join', from: Net.SID, nick: W.nick, chips: W.chips, pw: pw || '', inv: inv || '', queue: true, isAdmin: adminActive() });
+    Net.sendRoom({ t: 'join', from: Net.SID, nick: W.nick, chips: W.chips, pw: pw || '', inv: inv || '', queue: true, isAdmin: adminActive(), cardSkin: myCardSkin() });
     toast(room.status === 'playing' ? '진행 중인 방 — 이번 판을 관전하고 다음 판부터 참가합니다…' : '방에 참가하는 중…');
     setTimeout(() => {
       if (pendingJoin && pendingJoin.id === room.id && screen !== 'scWait') {
@@ -13108,7 +13215,7 @@
     ROOM.specAllow = true;
     ROOM.banned = [];
     ROOM.at = Date.now();
-    ROOM.players = [{ id: Net.SID, nick: W.nick, chips: W.chips, ready: true, connected: true, isAdmin: adminActive() }];
+    ROOM.players = [{ id: Net.SID, nick: W.nick, chips: W.chips, ready: true, connected: true, isAdmin: adminActive(), cardSkin: myCardSkin() }];
     Net.enterRoom(ROOM.id);
     VIEW.room = { id: ROOM.id, name: ROOM.name, mode: ROOM.mode };
     startRoomHeartbeat();
@@ -13239,6 +13346,7 @@
     const players = ROOM.players.map((p) => newPlayer({
       id: p.id, nick: p.nick, chips: Math.max(100, p.chips), ready: true, sel: null,
       isAdmin: !!p.isAdmin || (String(p.nick).toLowerCase() === String(W.nick).toLowerCase() && adminActive()),
+      cardSkin: normCardSkin(p.cardSkin),
     }));
     newTable(players, ROOM.mode, SD.baseStakeFor(players.map((p) => p.chips)));
     T._session = {};
@@ -13893,7 +14001,7 @@
       gm: Math.max(0, Math.round(Number(W.gems) || 0)),
       grw: normStampMap(W.gemRw), cgrw: normStampMap(W.chGemRw),
       /* a43 — 산 유료 꾸미기와 고른 배경·테두리·칭호 */
-      co: Array.isArray(W.cosOwned) ? W.cosOwned.slice(0, 120) : [], cs: cosOf(),
+      co: Array.isArray(W.cosOwned) ? W.cosOwned.slice(0, 200) : [], cs: cosOf(),
       /* a48 — 📅 출석 진행 · 🎁 무료 상자 수령 시각 · ⚡ 오늘의 특가 */
       at: normAtt(W.att), bx: normStampMap(W.bx), dl: normDeal(W.deal),
       se: Array.isArray(W.secretEmotes) ? W.secretEmotes.slice(0, 60) : [],
@@ -14424,10 +14532,11 @@
         already.connected = true;
         already.nick = nick;
         already.isAdmin = !!msg.isAdmin;
+        if (msg.cardSkin) already.cardSkin = normCardSkin(msg.cardSkin);
       } else {
         ROOM.players.push({
           id: from, nick, chips: Math.max(100, Number(msg.chips) || 20000),
-          ready: false, connected: true, isAdmin: !!msg.isAdmin,
+          ready: false, connected: true, isAdmin: !!msg.isAdmin, cardSkin: normCardSkin(msg.cardSkin),
         });
         if (T) logSys(nick + ' 입장');
       }
@@ -15561,6 +15670,9 @@
     $('#cosBody').addEventListener('click', (e) => {
       const b = e.target.closest('.cos-item');
       if (!b || b.disabled) return;
+      /* v2.17.0 — renderCos 가 카드마다 onclick(같은 항목 토글 해제 · NEW 배지 해제 포함)을 달았다.
+         여기서 또 equipCos 를 부르면 방금 해제한 항목이 다시 장착되므로 카드 자체 핸들러에 맡긴다 */
+      if (typeof b.onclick === 'function') return;
       equipCos(b.dataset.cos, b.dataset.id);
     });
     $('#lobbyBack').onclick = () => { goHome(); };
@@ -15683,7 +15795,7 @@
         el.innerHTML = ['🏆', '🥇', '🎖️'].map((e) => `<span>${e}</span>`).join('');
         return;
       }
-      el.innerHTML = (sets[i] || []).map((c) => C.miniHTML(c)).join('');
+      el.innerHTML = (sets[i] || []).map((c) => C.miniHTML(c, myCardSkin())).join('');
     });
   }
 
@@ -15862,7 +15974,7 @@
     if (!cand || cand.id !== VIEW.myId) return false;
     const keep = alive.map((q) => ({
       id: q.id, nick: q.nick || '참가자', chips: Math.max(100, Number(q.chips) || 20000),
-      ready: q.id === VIEW.myId, connected: true,
+      ready: q.id === VIEW.myId, connected: true, cardSkin: normCardSkin(q.cardSkin),
     }));
     ROOM.hostId = VIEW.myId;
     ROOM.host = W.nick;
@@ -15977,7 +16089,7 @@
     if (!title) return null;
     const mission = EV_MISSIONS.some((x) => x.k === raw.mission) ? raw.mission : 'play';
     const rw = raw.reward && typeof raw.reward === 'object' ? raw.reward : {};
-    const kindOk = ['bd', 'fr', 'ti', 'nt', 'av', 'em'].indexOf(String(rw.cosKind || '')) >= 0;
+    const kindOk = ['bd', 'fr', 'ti', 'nt', 'av', 'cs', 'em'].indexOf(String(rw.cosKind || '')) >= 0;
     const cosId = kindOk ? String(rw.cosId || '').slice(0, 16) : '';
     return {
       id: String(raw.id || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 24) || ('e' + Date.now().toString(36)),
@@ -16743,13 +16855,14 @@
     room: () => ({
       id: ROOM.id, name: ROOM.name, mode: ROOM.mode, status: ROOM.status,
       role: VIEW.role, locked: !!ROOM.locked,
-      players: ROOM.players.map((p) => ({ id: p.id, nick: p.nick, chips: p.chips })),
+      players: ROOM.players.map((p) => ({ id: p.id, nick: p.nick, chips: p.chips, cardSkin: normCardSkin(p.cardSkin) })),
       specs: ROOM.specs.map((s) => ({ id: s.id, nick: s.nick })),
       tokens: (ROOM.invTokens || []).length,
     }),
     screen: () => screen,
     table: () => (T ? T.players.map((p) => ({
       id: p.id, nick: p.nick, chips: p.chips, committed: p.committed || 0, bot: !!p.isBot,
+      cardSkin: cardSkinOfPlayer(p), ownSkin: p.cardSkin || '',
     })) : []),
     handPhase: () => (T ? T.phase : null),
     get boss() { return T && T.boss ? Object.assign({}, T.boss) : null; },
@@ -16868,12 +16981,20 @@
     gachaFree: (id) => runGacha(id, 1, { free: true }),
     setBoxAt: (id, ts) => { if (!W.bx || typeof W.bx !== 'object') W.bx = {}; W.bx[id] = Math.max(0, Math.round(Number(ts) || 0)); saveWallet(); if ($('#modalGacha') && !$('#modalGacha').hidden) renderGacha(); renderHome(); return boxFreeLeft(id); },
     equip: (kind, id) => { equipCos(kind, id); return cosOf(); },
+    /* v2.17.0 — 🃏 카드 스킨 검증 훅 */
+    cardSkins: () => CARD_SKINS.map((x) => ({
+      id: x.id, name: x.name, grade: cardSkinGradeOf(x), price: x.price || 0, gem: x.gem || 0,
+      owned: x.free ? true : cosOwned(x.id), unlocked: cosUnlocked(x), note: x.note || '',
+      equipped: cosOf().cs === x.id,
+    })),
+    cardSkin: () => myCardSkin(),
+    cardSkinOf: (pid) => { const p = T ? T.players.find((x) => x.id === pid) : null; return p ? cardSkinOfPlayer(p) : ''; },
     plate: () => cosInfo(Object.assign(cosOf(), { admin: adminActive() })).plateCls,
     plateEl: (sel) => { const el = document.querySelector(sel); return el ? { cls: String(el.className), text: el.textContent.trim() } : null; },
     /* a48b — ⭐ 즐겨찾기 · NEW 배지 · 전용 상자 검증 훅 */
     favToggle: (id) => { const r = toggleFavEmote(id); renderEmotePal(); return r; },
     favs: () => favEmoteIds().slice(),
-    newCos: () => ({ list: newCosList().slice(), count: newCosCount(), kinds: ['bd', 'fr', 'ti', 'nt', 'av', 'em'].map((k) => ({ kind: k, n: newCosOfKind(k).length })) }),
+    newCos: () => ({ list: newCosList().slice(), count: newCosCount(), kinds: ['bd', 'fr', 'ti', 'nt', 'av', 'em', 'cs'].map((k) => ({ kind: k, n: newCosOfKind(k).length })) }),
     newCosMark: (ids) => { markNewCos(ids); renderHomeCos(); if ($('#modalCos') && !$('#modalCos').hidden) renderCos(); return newCosList().slice(); },
     newCosClear: (id) => { const r = clearNewCos(id); renderHomeCos(); if ($('#modalCos') && !$('#modalCos').hidden) renderCos(); return r; },
     profileNew: () => { const el = $('#profileNew'); return el ? { hidden: el.hidden, text: el.textContent } : null; },

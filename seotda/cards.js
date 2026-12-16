@@ -25,7 +25,13 @@
     return byMonth.get(card.month) || MONTHS[0];
   }
 
-  /** 앞면 HTML — 그라데이션 + 월 숫자 (+광 배지 / 띠 표시) */
+  /** v2.17.0 — 카드 스킨 클래스 (기본 cs0 은 클래스 없음) */
+  function skinCls(skin) {
+    const s = String(skin || '');
+    return /^cs(?:[1-9]|1[01])$/.test(s) ? ' cskin-' + s : '';
+  }
+
+  /** 앞면 HTML — 그라데이션 + 월 숫자 (+광 배지 / 띠 표시). 스킨 장식 레이어 포함 */
   function faceHTML(card) {
     const md = monthOf(card);
     const isGwang = card.type === 'gwang';
@@ -35,6 +41,8 @@
       (isTti ? ' tti' : '') +
       (card.month === 10 ? ' two' : '');
     return `<div class="${cls}" style="--c1:${md.c1};--c2:${md.c2}">
+      <i class="cs-fx a" aria-hidden="true"></i>
+      <i class="cs-fx b" aria-hidden="true"></i>
       <div class="cf-sheen"></div>
       <div class="cf-num">${card.month}</div>
       <div class="cf-name">${md.name}</div>
@@ -43,15 +51,20 @@
     </div>`;
   }
 
+  /** 뒷면 안쪽 HTML — 스킨 장식 레이어 + ‘섯’ 글자 */
+  function backHTML() {
+    return '<i class="cs-bk a" aria-hidden="true"></i><i class="cs-bk b" aria-hidden="true"></i><span>섯</span>';
+  }
+
   /** 족보 패널용 작은 카드 */
-  function miniHTML(card) {
+  function miniHTML(card, skin) {
     const md = monthOf(card);
     const isGwang = card.type === 'gwang';
-    return `<div class="mini-face m${card.month}${isGwang ? ' gwang' : ''}" style="--c1:${md.c1};--c2:${md.c2}">
+    return `<div class="mini-face m${card.month}${isGwang ? ' gwang' : ''}${skinCls(skin)}" style="--c1:${md.c1};--c2:${md.c2}">
       <span>${card.month}</span>${isGwang ? '<i>光</i>' : ''}
       <em>${md.name}</em>
     </div>`;
   }
 
-  window.SeotdaCards = { MONTHS, GWANG_MONTHS, byMonth, monthOf, faceHTML, miniHTML };
+  window.SeotdaCards = { MONTHS, GWANG_MONTHS, byMonth, monthOf, faceHTML, backHTML, miniHTML, skinCls };
 })();
