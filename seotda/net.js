@@ -1090,9 +1090,20 @@
       const prev = hostRoomId;
       hostRoomId = next;
       if (!db || !client || !client.connected) return;
-      try {
-        if (prev && prev !== next) db.ref(`${ROOT}/rooms/${enc(prev)}`).onDisconnect().cancel().catch(() => { /* ignore */ });
-      } catch (e) { /* ignore */ }
+      if (prev && prev !== next) {
+        /* 내가 방장이던 방은 내가 다른 방으로 옮겨 간 순간 사라져야 한다.
+           다른 사람이 방장을 이어받았으면(hostId 가 나가 아님) 그대로 둔다. */
+        const p = `${ROOT}/rooms/${enc(prev)}`;
+        try { db.ref(p).onDisconnect().cancel().catch(() => { /* ignore */ }); } catch (e) { /* ignore */ }
+        try {
+          db.ref(p).once('value').then((s) => {
+            const v = s.val();
+            if (!v) return;
+            const mine = (v.hostId != null) ? String(v.hostId) === SID : String(v.id || '') === prev;
+            if (mine) db.ref(p).remove().catch(() => { /* ignore */ });
+          }).catch(() => { /* ignore */ });
+        } catch (e) { /* ignore */ }
+      }
       if (next) client._armRoom();
     },
     setRegStatus(roomId, patch) {
