@@ -1,6 +1,6 @@
 /* ==========================================================================
    update.js — 섯다 · 새 버전 알림 + 화면 내 「업데이트」 버튼 + 📋 패치 노트
-   v2.16.1 (2026-12-16)
+   v2.16.2 (2026-12-16)
 
    · 50초마다 + 탭 복귀(visibilitychange · focus · online) 시 version.json 을
      캐시 없이(no-store) 확인한다.
@@ -16,8 +16,8 @@
   /* ---------- 지금 이 화면의 버전 (index.html 의 meta 로 주입) ---------- */
   const metaV = document.querySelector('meta[name="app-version"]');
   const metaB = document.querySelector('meta[name="app-build"]');
-  const APP_VERSION = (metaV && metaV.content ? metaV.content : '2.16.1').trim();
-  const APP_BUILD = (metaB && metaB.content ? metaB.content : '20261216f2').trim();
+  const APP_VERSION = (metaV && metaV.content ? metaV.content : '2.16.2').trim();
+  const APP_BUILD = (metaB && metaB.content ? metaB.content : '20261216f3').trim();
 
   const VERSION_URL = 'version.json';
   const POLL_MS = 50000;          // 50초마다
@@ -27,7 +27,16 @@
   /* ---------- 패치 노트 (최신이 맨 위) ---------- */
   const NOTES = [
     {
-      v: '2.16.1', latest: true,
+      v: '2.16.2', latest: true,
+      items: [
+        '⚖️ 🪙 쩐 상자 확률·금액 한 번 더 하향 — 일반 구간 비중을 크게 올리고 잭팟 금액도 낮췄습니다',
+        '🪙 쩐 상자(💎5) — 일반 82% 1,000~3,000 · 고급 13% 5,000~10,000 · 희귀 4% 15,000~30,000 · 초희귀 0.9% 50,000~90,000 · 잭팟 0.1% 250,000 쩐 (기대값 약 4,400 쩐)',
+        '💰 고급 쩐 상자(💎15) — 일반 80% 4,000~10,000 · 고급 14% 15,000~30,000 · 희귀 4.9% 40,000~80,000 · 초희귀 1.0% 120,000~250,000 · 잭팟 0.1% 700,000 쩐 (기대값 약 1.4만 쩐)',
+        '📋 상자 카드의 「확률·구성 보기」 표와 실제 드랍 테이블 100% 일치'
+      ]
+    },
+    {
+      v: '2.16.1',
       items: [
         '⚖️ 🪙 쩐 상자 확률·기대값 대폭 하향 — 생태계 파괴 수준으로 혜자였던 보상량을 절제했습니다',
         '🪙 쩐 상자(💎5) — 일반 76% 3,000~8,000 · 고급 18% 10,000~25,000 · 희귀 5% 30,000~70,000 · 초희귀 0.85% 100,000~200,000 · 잭팟 0.15% 500,000 쩐 (기대값 약 1.2만 쩐)',
