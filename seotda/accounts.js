@@ -153,6 +153,24 @@
   function writeJSON(k, v) {
     try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* ignore */ }
   }
+  /** 브라우저 저장소에 실제로 쓸 수 있는지 — 시크릿 모드·쿠키 차단·용량 초과를 구분하기 위해 */
+  function storageAvailable() {
+    try {
+      const k = '__pickle_storage_test__';
+      localStorage.setItem(k, '1');
+      const ok = localStorage.getItem(k) === '1';
+      localStorage.removeItem(k);
+      return ok;
+    } catch (e) { return false; }
+  }
+  /** 쓰고 바로 다시 읽어 확인한다 — 저장이 조용히 실패해 「로그인했는데 반응 없음」이 되는 것을 막는다 */
+  function setItemChecked(k, v) {
+    try {
+      localStorage.setItem(k, v);
+      return localStorage.getItem(k) === v;
+    } catch (e) { return false; }
+  }
+  const STORAGE_ERR = '브라우저 저장 공간에 쓸 수 없습니다 — 시크릿(비공개) 모드이거나 저장 공간이 가득 찼는지 확인해 주세요.';
 
   /* ---------------- 공용(섯다 ↔ 미니게임) 계정 저장소 ---------------- */
   const SHARED = {
@@ -353,12 +371,13 @@
       return sanitizeStore(readJSON(accountsKey));
     }
     function write(d) {
-      try { localStorage.setItem(accountsKey, JSON.stringify(d)); } catch (e) { /* ignore */ }
+      return setItemChecked(accountsKey, JSON.stringify(d));
     }
     function readSession() { return rawGet(sessionKey) || null; }
     function writeSession(id) {
-      if (id) rawSet(sessionKey, id);
-      else rawDel(sessionKey);
+      if (id) return setItemChecked(sessionKey, id);
+      rawDel(sessionKey);
+      return true;
     }
     function list() {
       const d = read();
@@ -394,8 +413,8 @@
       if (d.accounts[a.id]) {
         d.accounts[a.id].seen = Date.now();
         d.current = a.id;
-        write(d);
-        writeSession(a.id);
+        if (!write(d)) return null;
+        if (!writeSession(a.id)) return null;
       }
       return a;
     }
@@ -409,6 +428,7 @@
       if (v.err) return { err: v.err };
       const pw = String(rawPw == null ? '' : rawPw);
       if (pw.length < minPw) return { err: '비밀번호는 ' + minPw + '자 이상으로 해 주세요.' };
+      if (!storageAvailable()) return { err: STORAGE_ERR };
       const d = read();
       if (findInStore(d, v.nick)) return { err: '이미 같은 닉네임의 계정이 있습니다. 로그인해 주세요.' };
       const id = 'a' + Date.now().toString(36) + rid(4);
@@ -417,8 +437,8 @@
       const acc = Object.assign({ id, nick: v.nick, salt, hash, created: Date.now(), seen: Date.now() }, extra || {});
       d.accounts[id] = acc;
       d.current = id;
-      write(d);
-      writeSession(id);
+      if (!write(d)) return { err: STORAGE_ERR };
+      if (!writeSession(id)) return { err: STORAGE_ERR };
       return { ok: true, account: acc };
     }
 
@@ -426,8 +446,10 @@
     async function login(rawNick, rawPw) {
       const nick = normNick(rawNick);
       if (!nick) return { err: '닉네임을 입력해 주세요.' };
+      if (!storageAvailable()) return { err: STORAGE_ERR };
       const acc = findNick(nick);
-      if (!acc) return { err: '그 닉네임의 계정이 없습니다. 새 계정으로 만들어 주세요.' };
+      if (!acc) return { err: '이 기기에는 그 닉네임의 계정이 없습니다 — 처음이면 「계정 만들기」, 다른 기기에서 만든 계정이면 「저장 코드로 계정 복원」을 해 주세요.' };
+      if (!acc.salt || !acc.hash) return { err: '이 계정은 아직 비밀번호가 없습니다 — 로그인된 상태에서 「계정」을 열어 비밀번호를 정해 주세요.' };
       const pw = String(rawPw == null ? '' : rawPw);
       let ok = (await hashPw(pw, acc.salt)) === acc.hash;
       if (!ok) {
@@ -436,7 +458,7 @@
         }
       }
       if (!ok) return { err: '비밀번호가 맞지 않습니다.' };
-      touch(acc);
+      if (!touch(acc)) return { err: STORAGE_ERR };
       return { ok: true, account: acc };
     }
 
@@ -501,7 +523,7 @@
       a.hash = await hashPw(pw, salt);
       delete a.alts;            /* 새 비밀번호로 바꾸면 예전 비밀번호는 더 이상 통하지 않는다 */
       a.pwAt = Date.now();
-      write(d);
+      if (!write(d)) return { err: STORAGE_ERR };
       return { ok: true, account: a };
     }
     /** 지금 비밀번호를 아는 사람이 바꿔 넣기(계정 관리) */
@@ -575,31 +597,63 @@
       return { ok: true, nick: v.nick };
     }
 
-    /** 다른 기기에서 만든 계정을 저장 코드로 되살린다 */
+    /** 다른 기기에서 만든 계정을 저장 코드로 되살린다
+     *  · 이 기기에 같은 닉네임 계정이 이미 있으면: 계정 정보(소금·해시)가 같으면 그대로 쓰고,
+     *    다르면(비밀번호 재설정 · 새 기기에서 같은 닉네임을 잘못 만든 경우) 저장 코드 쪽으로 맞춘다.
+     *    저장 코드는 계정 전체(비밀번호 해시 포함)를 담은 복원 수단이라 코드가 우선한다. */
     function adopt(obj) {
       const v = validateNick(obj && obj.n);
       if (v.err) return { err: '코드에 닉네임이 없습니다.' };
       if (!obj.s || !obj.h) return { err: '계정 정보가 담기지 않은 코드입니다.' };
+      if (!storageAvailable()) return { err: STORAGE_ERR };
       const d = read();
       const dup = findInStore(d, v.nick);
       if (dup) {
-        if (dup.hash === obj.h && dup.salt === obj.s) {
-          touch(dup);
-          return { ok: true, account: dup, existed: true };
+        const same = dup.hash === obj.h && dup.salt === obj.s;
+        if (!same) {
+          dup.salt = String(obj.s);
+          dup.hash = String(obj.h);
+          delete dup.alts;          /* 새 계정 정보로 맞추면 예전 보조 비밀번호는 버린다 */
+          dup.pwAt = Date.now();
         }
-        return { err: '같은 닉네임의 계정이 이미 있습니다(비밀번호가 다름).' };
+        dup.seen = Date.now();
+        d.current = dup.id;
+        if (!write(d)) return { err: STORAGE_ERR };
+        if (!writeSession(dup.id)) return { err: STORAGE_ERR };
+        return { ok: true, account: dup, existed: true, updated: !same };
       }
       const id = 'a' + Date.now().toString(36) + rid(4);
       const acc = { id, nick: v.nick, salt: String(obj.s), hash: String(obj.h), created: Number(obj.c) || Date.now(), seen: Date.now() };
       d.accounts[id] = acc;
       d.current = id;
-      write(d);
-      writeSession(id);
+      if (!write(d)) return { err: STORAGE_ERR };
+      if (!writeSession(id)) return { err: STORAGE_ERR };
+      return { ok: true, account: acc, created: true };
+    }
+
+    /** 계정 정보가 없는 아주 예전 저장 코드 — 닉네임만으로 이 기기 계정을 만들고,
+     *  비밀번호는 나중에 로그인된 상태에서 정하게 둔다(해시를 비워 둔 계정) */
+    function adoptOpen(rawNick) {
+      const v = validateNick(rawNick);
+      if (v.err) return { err: '코드에 닉네임이 없습니다.' };
+      if (!storageAvailable()) return { err: STORAGE_ERR };
+      const d = read();
+      const dup = findInStore(d, v.nick);
+      if (dup) {
+        if (!touch(dup)) return { err: STORAGE_ERR };
+        return { ok: true, account: dup, existed: true };
+      }
+      const id = 'a' + Date.now().toString(36) + rid(4);
+      const acc = { id, nick: v.nick, salt: rid(16), hash: '', created: Date.now(), seen: Date.now() };
+      d.accounts[id] = acc;
+      d.current = id;
+      if (!write(d)) return { err: STORAGE_ERR };
+      if (!writeSession(id)) return { err: STORAGE_ERR };
       return { ok: true, account: acc, created: true };
     }
 
     return {
-      list, get, current, findNick, create, login, logout, rename, adopt, validateNick, hashPw, touch,
+      list, get, current, findNick, create, login, logout, rename, adopt, adoptOpen, validateNick, hashPw, touch,
       setAdmin, isAdminOf,
       /* a211 — 복구 힌트 · 아이디/비밀번호 찾기 */
       hintQuizOf, hasHint, setHint, checkHint, setPw, changePw, deviceTrust, search, normAns,
@@ -621,5 +675,6 @@
   global.AccountKit = {
     store, openShared, migrateShared, SHARED, mergeProfile,
     sha256Hex, sha256HexJS, b64enc, b64dec, fnv1a, pack, unpack, rid, normNick,
+    storageAvailable, STORAGE_ERR,
   };
 })(typeof window !== 'undefined' ? window : globalThis);

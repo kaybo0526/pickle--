@@ -1,6 +1,6 @@
 /* ==========================================================================
    update.js — 섯다 · 새 버전 알림 + 화면 내 「업데이트」 버튼 + 📋 패치 노트
-   v2.17.0 (2026-12-16)
+   v2.17.1 (2026-12-17)
 
    · 50초마다 + 탭 복귀(visibilitychange · focus · online) 시 version.json 을
      캐시 없이(no-store) 확인한다.
@@ -16,8 +16,8 @@
   /* ---------- 지금 이 화면의 버전 (index.html 의 meta 로 주입) ---------- */
   const metaV = document.querySelector('meta[name="app-version"]');
   const metaB = document.querySelector('meta[name="app-build"]');
-  const APP_VERSION = (metaV && metaV.content ? metaV.content : '2.17.0').trim();
-  const APP_BUILD = (metaB && metaB.content ? metaB.content : '20261216g1').trim();
+  const APP_VERSION = (metaV && metaV.content ? metaV.content : '2.17.1').trim();
+  const APP_BUILD = (metaB && metaB.content ? metaB.content : '20261217a1').trim();
 
   const VERSION_URL = 'version.json';
   const POLL_MS = 50000;          // 50초마다
@@ -27,7 +27,17 @@
   /* ---------- 패치 노트 (최신이 맨 위) ---------- */
   const NOTES = [
     {
-      v: '2.17.0', latest: true,
+      v: '2.17.1', latest: true,
+      items: [
+        '🔐 로그인 · 저장 코드 복원 오류 수정 — 새 기기/브라우저에서 같은 닉네임 계정을 잘못 만들었거나 비밀번호를 바꾼 뒤에도 저장 코드로 계정과 지갑이 그대로 복원됩니다',
+        '💾 저장 코드를 붙여넣으면 지갑(쩐·통장·업적·카드 스킨 등)이 항상 코드 내용으로 복원되고, 계정 비밀번호 해시도 코드에 맞춰집니다',
+        '🔄 서바이벌(MG1-) 저장 코드로도 섯다 계정을 이어 받을 수 있고, 계정 정보가 없는 예전 SD1 코드도 이 기기 계정으로 복원됩니다',
+        '⚠️ 시크릿 모드 · 쿠키 차단 · 저장 공간 부족 등 브라우저에 저장이 안 되는 상황을 숨기지 않고 바로 안내합니다',
+        '🧹 저장 코드의 줄바꿈 · 공백 · 스마트 대시 · 영문 소문자 접두사도 자동으로 정리해 읽습니다'
+      ]
+    },
+    {
+      v: '2.17.0', latest: false,
       items: [
         '🃏 카드 스킨 11종 신설 — 내 카드(앞·뒷면)에만 적용되고, 온라인 대전 상대 화면에도 내 자리 카드만 이 스킨으로 보입니다',
         '일반 4종 — 에메랄드 펠트 · 로열 네이비 · 버건디 벨벳 · 모던 슬레이트 (깔끔한 단색·그라데이션)',

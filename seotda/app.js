@@ -2930,6 +2930,10 @@
     if (inp) inp.value = (ACC && ACC.nick) || (legacy && legacy.nick) || inp.value || '';
     const pw = $('#acctPw'); if (pw) pw.value = '';
     setNickErr('');
+    /* 저장소를 쓸 수 없는 브라우저(시크릿 모드 · 쿠키 차단)면 처음부터 알려 준다 */
+    if (window.AccountKit && window.AccountKit.storageAvailable && !window.AccountKit.storageAvailable()) {
+      setNickErr(window.AccountKit.STORAGE_ERR || '브라우저 저장 공간에 쓸 수 없습니다 — 시크릿(비공개) 모드이거나 저장 공간이 가득 찼는지 확인해 주세요.');
+    }
     setTimeout(() => {
       const f = (acctTab === 'login' && inp && inp.value) ? pw : inp;
       if (f) f.focus();
@@ -2941,7 +2945,7 @@
     $$('#acctTabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === acctTab));
     $('#nickGo').textContent = acctTab === 'create' ? '계정 만들기' : '로그인';
     $('#acctLead').textContent = acctTab === 'create'
-      ? '닉네임과 비밀번호만 정하면 바로 시작합니다.'
+      ? '닉네임과 비밀번호만 정하면 바로 시작합니다. 다른 기기에서 하던 계정이 있으면 「저장 코드로 계정 복원」을 쓰세요.'
       : '계정으로 로그인하면 쩐·통장·전적이 계정에 쌓입니다.';
     $('#acctPw').setAttribute('autocomplete', acctTab === 'create' ? 'new-password' : 'current-password');
     /* a211 — 복구 힌트 입력칸은 계정 만들기에서만 */
@@ -3236,23 +3240,29 @@
 
   function findFromCode() {
     const raw = $('#findCodeIn') ? $('#findCodeIn').value : '';
-    const r = unpackSave(raw);
+    const txt = cleanSaveInput(raw);
+    const isMg = /^MG1-/.test(txt);
+    const r = isMg ? unpackForeignSave(txt) : unpackSave(txt);
     const out = $('#findCodeOut');
     if (r.err) { findMsg(r.err, 'bad'); return; }
     const d = r.data;
     const acc = Store.findNick(d.nick);
     FIND.code = d;
+    const hasCred = !!(d.salt && d.hash);
+    const money = isMg ? '서바이벌 계정 코드' : (hasCred ? '쩐 ' + fmt(d.chips) : '예전 코드 — 계정 정보 없음');
     if (out) {
       out.hidden = false;
       out.innerHTML = `
         <div class="ao-head">저장 코드로 확인한 계정</div>
         <div class="find-row"><b>${escapeHTML(d.nick)}</b>
-          <span class="fr-meta">${acc ? '이 기기에 이미 있음' : '이 기기에 없음 — 복원할 수 있습니다'} · 쩐 ${fmt(d.chips)}</span>
+          <span class="fr-meta">${acc ? '이 기기에 이미 있음' : '이 기기에 없음 — 복원할 수 있습니다'} · ${money}</span>
           <button class="fr-btn" id="findAdopt" type="button">${acc ? '이 계정으로 가기' : '이 기기에 복원'}</button>
         </div>`;
       const ad = $('#findAdopt');
       if (ad) ad.onclick = () => {
-        const res = Store.adopt({ n: d.nick, s: d.salt, h: d.hash, c: Date.now() });
+        let res;
+        if (hasCred) res = Store.adopt({ n: d.nick, s: d.salt, h: d.hash, c: Date.now() });
+        else res = Store.adoptOpen(d.nick);
         if (res.err) { findMsg(res.err, 'bad'); return; }
         findMsg('계정을 확인했습니다 — 새로고침하면 로그인됩니다.', 'ok');
         setTimeout(() => location.reload(), 500);
@@ -3347,6 +3357,14 @@
         </div>`).join('')}
       </div>
       <div class="acc-sec">
+        ${!ACC.hash ? `
+        <div class="as-head">🔑 비밀번호 정하기</div>
+        <p class="cp-msg">예전 저장 코드로 복원한 계정이라 아직 비밀번호가 없습니다. 지금 정해 두면 다음부터 로그인 화면에서도 이 비밀번호로 들어올 수 있습니다.</p>
+        <label class="field"><span>새 비밀번호</span>
+          <input id="accSetPw" type="password" maxlength="40" placeholder="비밀번호 (4자 이상)" autocomplete="new-password">
+        </label>
+        <div class="rowbtns"><button class="btn primary" id="accSetPwGo" type="button">비밀번호 정하기</button></div>
+        ` : `
         <div class="as-head">🔑 비밀번호 · 복구 힌트</div>
         <label class="field"><span>지금 비밀번호</span>
           <input id="accOldPw" type="password" maxlength="40" placeholder="지금 비밀번호" autocomplete="current-password">
@@ -3355,6 +3373,7 @@
           <input id="accNewPw" type="password" maxlength="40" placeholder="새 비밀번호 (4자 이상)" autocomplete="new-password">
         </label>
         <div class="rowbtns"><button class="btn ghost" id="accPwGo" type="button">비밀번호 바꾸기</button></div>
+        `}
         <label class="field"><span>복구 힌트 <i>${curQ ? '(등록됨)' : '(선택)'}</i></span>
           <select id="accRecQ" aria-label="복구 힌트 질문">
             ${['', '전화번호 뒷자리 4자리', '내가 태어난 동네', '첫 반려동물 이름', '가장 좋아하는 영화', '나만 아는 별명 · 힌트']
@@ -3442,6 +3461,16 @@
       if (!pwMsg) return;
       pwMsg.textContent = text || '';
       pwMsg.className = 'cp-msg' + (bad ? ' bad' : ' ok');
+    };
+    const setPwGo = $('#accSetPwGo');
+    if (setPwGo) setPwGo.onclick = async () => {
+      const np = $('#accSetPw') ? $('#accSetPw').value : '';
+      if (np.length < 4) { say('새 비밀번호는 4자 이상으로 해 주세요.', true); return; }
+      const r = await Store.setPw(ACC.id, np);
+      if (r.err) { say(r.err, true); return; }
+      ACC = Store.get(ACC.id) || ACC;
+      toast('비밀번호를 정했습니다 — 이제 로그인 화면에서도 이 비밀번호로 들어올 수 있어요');
+      openAccountModal();
     };
     const pwGo = $('#accPwGo');
     if (pwGo) pwGo.onclick = async () => {
@@ -14040,7 +14069,7 @@
 
   /** 코드 검증 — 형식·체크섬·값 범위를 모두 통과해야 데이터를 돌려준다 */
   function unpackSave(raw) {
-    const txt = String(raw || '').replace(/\s+/g, '');
+    const txt = cleanSaveInput(raw);
     if (!txt) return { err: '저장 코드를 붙여넣어 주세요.' };
     const m = txt.match(/^SD1-([A-Za-z0-9_-]+)-([0-9a-z]{1,10})$/);
     if (!m) return { err: '저장 코드 형식이 아닙니다. 코드를 빠뜨리지 말고 그대로 붙여넣어 주세요.' };
@@ -14124,7 +14153,7 @@
     if (copyBtn) copyBtn.disabled = !hasAcct;
     const inp = $('#saveIn');
     if (inp) inp.value = '';
-    setSaveMsg(hasAcct ? '' : '로그인 없이도, 아래에 저장 코드를 붙여넣고 불러오면 계정을 되살릴 수 있습니다.');
+    setSaveMsg(hasAcct ? '' : '로그인 없이도, 아래에 저장 코드를 붙여넣고 불러오면 계정을 되살릴 수 있습니다. (서바이벌 MG1- 저장 코드도 계정 복원에 쓸 수 있습니다)');
     openModal('modalSave');
   }
 
@@ -14169,41 +14198,89 @@
     });
   }
 
+  /** 저장 코드 입력값 정리 — 줄바꿈·공백·스마트 대시를 걷어내고 접두사를 대문자로 */
+  function cleanSaveInput(raw) {
+    return String(raw || '')
+      .replace(/[\u2013\u2014\u2212]/g, '-')
+      .replace(/\s+/g, '')
+      .replace(/^(sd1|mg1)-/i, (s) => s.toUpperCase());
+  }
+
+  /** 서바이벌(MG1) 저장 코드 읽기 — 서바이벌·섯다는 같은 공용 계정이라 섯다에서도 계정을 이어 받는다 */
+  function unpackForeignSave(raw) {
+    const txt = cleanSaveInput(raw);
+    if (!txt) return { err: '저장 코드를 붙여넣어 주세요.' };
+    const m = txt.match(/^MG1-([A-Za-z0-9_-]+)-([0-9a-z]{1,10})$/);
+    if (!m) return { err: 'SD1- 또는 MG1- 로 시작하는 저장 코드 형식이 아닙니다.' };
+    if (fnv1a(m[1]) !== m[2]) return { err: '코드가 손상되었습니다. 복사한 코드를 다시 확인해 주세요.' };
+    let obj = null;
+    try { obj = JSON.parse(b64dec(m[1])); } catch (e) { obj = null; }
+    if (!obj || typeof obj !== 'object') return { err: '코드를 읽을 수 없습니다.' };
+    if (obj.v !== 1) return { err: '이 버전에서는 읽을 수 없는 코드입니다.' };
+    const nick = typeof obj.n === 'string' ? obj.n.trim().replace(/\s+/g, ' ') : '';
+    if (nick.length < 2) return { err: '닉네임이 담기지 않은 코드입니다.' };
+    if (!obj.s || !obj.h) return { err: '계정 정보가 담기지 않은 코드입니다.' };
+    return { data: { nick: nick.slice(0, 10), salt: String(obj.s), hash: String(obj.h) } };
+  }
+
+  /** 저장 코드를 계정 지갑에 적용하고 새로고침 — 지갑은 코드 내용으로 덮어쓴다 */
+  function applySaveToAccount(acc, d, legacy) {
+    const w = Object.assign(walletFromSave(d), { nick: acc.nick });
+    const txt = JSON.stringify(w);
+    try {
+      localStorage.setItem(WKEY_OF(acc.id), txt);
+      localStorage.setItem(MIG_KEY, acc.id);
+      if (localStorage.getItem(WKEY_OF(acc.id)) !== txt) throw new Error('write failed');
+    } catch (e) {
+      setSaveMsg('브라우저 저장 공간에 지갑을 저장하지 못했습니다 — 시크릿 모드이거나 저장 공간이 가득 찼는지 확인해 주세요.', true);
+      return;
+    }
+    try { sessionStorage.setItem('seotda.justRestored', JSON.stringify({ nick: acc.nick, chips: d.chips, bank: d.bank, legacy: !!legacy })); } catch (e) { /* ignore */ }
+    location.reload();
+  }
+
   function importSaveCode() {
     const inp = $('#saveIn');
-    const r = unpackSave(inp ? inp.value : '');
-    if (r.err) { setSaveMsg(r.err, true); return; }
-    const d = r.data;
-    /* 로그인 전: 코드에 계정 정보가 있으면 그 계정을 이 기기에 만들고 바로 로그인 */
-    if (!ACC) {
-      if (!d.salt || !d.hash) {
-        setSaveMsg('먼저 계정을 만들거나 로그인한 뒤 저장 코드를 불러와 주세요. (예전 코드에는 계정 정보가 없습니다)', true);
-        return;
-      }
-      const ad = Store.adopt({ n: d.nick, s: d.salt, h: d.hash });
+    const txt = cleanSaveInput(inp ? inp.value : '');
+    if (!txt) { setSaveMsg('저장 코드를 붙여넣어 주세요.', true); return; }
+    /* 서바이벌 저장 코드(MG1-...) — 같은 공용 계정이므로 섯다에서도 계정을 이어 받는다 */
+    if (/^MG1-/.test(txt)) {
+      const fr = unpackForeignSave(txt);
+      if (fr.err) { setSaveMsg(fr.err, true); return; }
+      const fd = fr.data;
+      const ad = Store.adopt({ n: fd.nick, s: fd.salt, h: fd.hash });
       if (ad.err) { setSaveMsg(ad.err, true); return; }
-      if (ad.created) {
-        try {
-          localStorage.setItem(WKEY_OF(ad.account.id), JSON.stringify(Object.assign(walletFromSave(d), { nick: ad.account.nick })));
-          localStorage.setItem(MIG_KEY, ad.account.id);
-        } catch (e) { /* ignore */ }
-      }
+      try { sessionStorage.setItem('seotda.justRestored', JSON.stringify({ nick: ad.account.nick, kind: 'MG1' })); } catch (e) { /* ignore */ }
       location.reload();
       return;
     }
-    /* 로그인 후: 지금 계정에 지갑을 적용. 닉네임이 다르면 닉네임도 맞춘다 */
-    if (d.nick && d.nick !== ACC.nick) {
-      const rn = Store.rename(ACC.id, d.nick);
-      if (rn.ok) ACC = Store.get(ACC.id);
+    const r = unpackSave(txt);
+    if (r.err) { setSaveMsg(r.err, true); return; }
+    const d = r.data;
+    /* 계정 정보가 없는 예전 코드(v4.1 이하) */
+    if (!d.salt || !d.hash) {
+      if (!ACC) {
+        /* 로그인 전이면 코드의 닉네임으로 이 기기 계정을 만들고 지갑을 복원한다 (비밀번호는 나중에 정한다) */
+        const ao = Store.adoptOpen(d.nick);
+        if (ao.err) { setSaveMsg(ao.err, true); return; }
+        applySaveToAccount(ao.account, d, true);
+        return;
+      }
+      W = Object.assign({}, DEF, walletFromSave(d), { nick: ACC.nick });
+      applyWalletState();
+      saveWallet();
+      Net.setNick(W.nick);
+      closeModal('modalSave');
+      goHome();
+      renderHome();
+      toast(`저장 코드를 불러왔습니다 — 손에 든 쩐 ${fmt(W.chips)} · 통장 ${fmt(W.bank)}`);
+      return;
     }
-    W = Object.assign({}, DEF, walletFromSave(d), { nick: (ACC && ACC.nick) || d.nick });
-    applyWalletState();
-    saveWallet();
-    Net.setNick(W.nick);
-    closeModal('modalSave');
-    goHome();
-    renderHome();
-    toast(`저장 코드를 불러왔습니다 — 손에 든 쩐 ${fmt(W.chips)} · 통장 ${fmt(W.bank)}`);
+    /* 계정 정보가 있는 코드 — 이 기기에 같은 닉네임 계정이 있으면 그 계정 정보(비밀번호 해시 포함)를
+       코드에 맞추고, 없으면 새로 만든다. 어느 쪽이든 그 계정으로 로그인된 상태가 된다. */
+    const ad = Store.adopt({ n: d.nick, s: d.salt, h: d.hash });
+    if (ad.err) { setSaveMsg(ad.err, true); return; }
+    applySaveToAccount(ad.account, d, false);
   }
   $('#saveCopy').onclick = copySaveCode;
   $('#saveLoad').onclick = importSaveCode;
@@ -15883,6 +15960,19 @@
         setTimeout(() => {
           if (just === 'migrated') toast('계정을 만들었습니다 — 기존 쩐·통장·전적을 그대로 이어받았습니다');
           else toast(ACC.nick + ' 계정을 만들었습니다. 즐기세요!');
+        }, 500);
+      }
+      let justR = null;
+      try { justR = sessionStorage.getItem('seotda.justRestored'); } catch (e) { justR = null; }
+      if (justR) {
+        try { sessionStorage.removeItem('seotda.justRestored'); } catch (e) { /* ignore */ }
+        let info = null;
+        try { info = JSON.parse(justR); } catch (e) { info = null; }
+        setTimeout(() => {
+          if (info && info.kind === 'MG1') toast(`${info.nick} 계정을 서바이벌 저장 코드로 확인했습니다 — 즐기세요!`);
+          else if (info && info.legacy) toast('예전 저장 코드를 복원했습니다 — 「계정」에서 비밀번호를 새로 정할 수 있어요');
+          else if (info) toast(`저장 코드를 불러왔습니다 — ${info.nick} · 손에 든 쩐 ${fmt(info.chips)} · 통장 ${fmt(info.bank)}`);
+          else toast('저장 코드를 불러왔습니다');
         }, 500);
       }
       goHome();
