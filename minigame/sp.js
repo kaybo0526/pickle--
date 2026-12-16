@@ -17,8 +17,7 @@
      · 손패 + 시드가 가장 높은 사람이 팟 획득
      · 동률이면 선 플레이어에 가까운 쪽 승리
      · 포기한 사람의 카드는 비공개 유지
-   · 칩이 0이 되면 그 라운드는 빠지고, 피스 1개로 3칩을 충전해
-     다음 라운드부터 다시 참가할 수 있다
+   · 칩이 0이 되면 그 라운드부터 빠진다
    ========================================================= */
 (function (global) {
   const DECK_MIN = 1, DECK_MAX = 15;
@@ -27,7 +26,6 @@
   const MIN_P = 3, MAX_P = 8;
   const TURN_MS = 22000;
   const RESOLVE_MS = 3200;
-  const PIECE_CHIPS = 3;
 
   function shuffle(a) {
     for (let i = a.length - 1; i > 0; i--) {
@@ -105,7 +103,6 @@
       results: null,
       pot: 0,
       carry: 0,
-      piece: {},                  /* 피스로 충전한 횟수 */
       sitOut: {},                 /* 칩 0으로 이번 라운드에 빠진 좌석 */
       log: [],
       over: null,
@@ -404,7 +401,7 @@
     g.phase = 'over';
     g.actUntil = 0;
     g.nextAt = 0;
-    const rows = g.order.map((seat) => ({ seat, nick: g.names[seat], stack: g.stacks[seat] | 0, pieceUsed: g.piece[seat] | 0 }));
+    const rows = g.order.map((seat) => ({ seat, nick: g.names[seat], stack: g.stacks[seat] | 0 }));
     rows.sort((a, b) => (b.stack - a.stack) || (g.order.indexOf(a.seat) - g.order.indexOf(b.seat)));
     let rank = 0, prev = null;
     rows.forEach((r, i) => {
@@ -413,17 +410,6 @@
     });
     g.over = { ranking: rows, rounds: g.round, reason: 'rounds' };
     return true;
-  }
-
-  /** 피스 1개 → 3칩 충전 (칩이 0일 때) */
-  function pieceUp(g, seat) {
-    if (!g || g.phase === 'over') return { err: '끝난 게임입니다.' };
-    if (g.order.indexOf(seat) < 0) return { err: '참가자가 아닙니다.' };
-    if ((g.stacks[seat] | 0) > 0) return { err: '칩이 남아 있어 필요하지 않습니다.' };
-    g.stacks[seat] = (g.stacks[seat] | 0) + PIECE_CHIPS;
-    g.piece[seat] = (g.piece[seat] | 0) + 1;
-    g.log.push({ round: g.round, type: 'piece', seat, chips: PIECE_CHIPS });
-    return { ok: true, chips: PIECE_CHIPS };
   }
 
   /* ---------------------------------------------------------
@@ -520,7 +506,6 @@
       order: g.order.slice(), names: Object.assign({}, g.names),
       leadSeat: g.leadSeat,
       sitOut: Object.keys(g.sitOut).filter((s) => g.sitOut[s]),
-      piece: Object.assign({}, g.piece),
       actor: g.phase === 'decide' ? g.actor : (g.phase === 'bet' ? g.actor : null),
       decideActor: g.phase === 'decide' ? g.actor : null,
       betActor: g.phase === 'bet' ? g.actor : null,
@@ -551,8 +536,8 @@
   }
 
   global.SP = {
-    DECK_MIN, DECK_MAX, START_CHIPS, ANTE, ROUNDS, SEED_MAX, MIN_P, MAX_P, TURN_MS, RESOLVE_MS, PIECE_CHIPS,
+    DECK_MIN, DECK_MAX, START_CHIPS, ANTE, ROUNDS, SEED_MAX, MIN_P, MAX_P, TURN_MS, RESOLVE_MS,
     buildDeck, createGame, startRound, decide, canDecide, startBet, betAct, canBet, autoBet,
-    showdown, nextRound, finish, pieceUp, aiAct, aiDecide, aiKeep, aiBet, publicView, nextSeat, estTotal,
+    showdown, nextRound, finish, aiAct, aiDecide, aiKeep, aiBet, publicView, nextSeat, estTotal,
   };
 })(typeof window !== 'undefined' ? window : globalThis);

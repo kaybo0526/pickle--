@@ -9,7 +9,6 @@
      · 힌트마다 유사도(%)가 공개된다
    · 정답 유추: 95% 힌트가 나오거나 5개가 차면 그제서야
      출제자 외 플레이어가 제한시간 안에 정답을 적어 동시 공개
-     · 피스 1개로 정답을 한 개 더 적을 수 있다 (문제당 1회)
    · 판정
      · 맞춘 사람이 있으면 정답자 각 +1점 · 출제자는 다음 사람으로
      · 아무도 못 맞추면 출제자 +1점 · 같은 출제자가 다시
@@ -453,8 +452,6 @@
       hintUntil: 0,
       guessUntil: 0,
       nextAt: 0,
-      piece: {},
-      extraUsed: {},
       log: [],
       over: null,
       startedAt: Date.now(),
@@ -520,7 +517,7 @@
     const seat = currentSeat(g);
     g.turn = {
       seat, word: g.words[seat], stage: 1, stint: 0, rotate: false,
-      hints: [], guesses: {}, gained: {}, extraUsed: {},
+      hints: [], guesses: {}, gained: {},
       resolved: false, guessSeats: g.order.filter((s) => s !== seat),
     };
     g.phase = 'hint';
@@ -556,7 +553,6 @@
     g.phase = 'guess';
     g.guessUntil = Date.now() + GUESS_MS;
     g.turn.guesses = {};
-    g.turn.extraUsed = {};
     g.nextAt = 0;
     return true;
   }
@@ -565,26 +561,15 @@
     return !!g && g.phase === 'guess' && g.turn && seat !== g.turn.seat && g.order.indexOf(seat) >= 0 && !g.turn.guesses[seat];
   }
 
-  function guess(g, seat, word, extra) {
+  function guess(g, seat, word) {
     if (!canGuess(g, seat)) return { err: '지금은 정답을 적을 수 없습니다.' };
     const v = validWord(word);
     if (!v.ok) return { err: v.reason };
-    if (extra && g.turn.extraUsed[seat]) return { err: '이번 문제에서 추가 입력은 이미 사용했습니다.' };
-    const cur = g.turn.guesses[seat] || { words: [], extra: false };
-    if (extra) {
-      g.piece[seat] = (g.piece[seat] | 0) + 1;
-      cur.extra = true;
-      cur.extraWord = v.word;
-      cur.extraSim = similarity(v.word, g.turn.word);
-      g.turn.extraUsed[seat] = true;
-      if (cur.extraSim === 100 || cur.words.some((w) => w.word === v.word)) cur.extraSim = similarity(v.word, g.turn.word);
-    } else {
-      cur.words = cur.words.concat([{ word: v.word, sim: similarity(v.word, g.turn.word), at: Date.now() }]);
-    }
+    const cur = g.turn.guesses[seat] || { words: [] };
+    cur.words = cur.words.concat([{ word: v.word, sim: similarity(v.word, g.turn.word), at: Date.now() }]);
     cur.correct = cur.words.some((w) => w.word === g.turn.word) || v.word === g.turn.word;
     cur.submitted = true;
     g.turn.guesses[seat] = cur;
-    if (extra) return { ok: true, extra: true, word: v.word };
     /* 출제자를 뺀 모두가 적었으면 바로 공개 */
     const all = g.turn.guessSeats.every((s) => g.turn.guesses[s]);
     if (all) resolveGuesses(g);
@@ -598,7 +583,7 @@
     const correct = [];
     t.guessSeats.forEach((seat) => {
       const rec = t.guesses[seat];
-      const ok = !!rec && (rec.correct || (rec.extraWord && rec.extraWord === t.word));
+      const ok = !!rec && !!rec.correct;
       if (ok) correct.push(seat);
     });
     t.correct = correct;
@@ -636,7 +621,6 @@
         t.resolved = false;
         t.solved = false;
         t.guesses = {};
-        t.extraUsed = {};
         g.phase = 'hint';
         g.hintUntil = Date.now() + HINT_MS;
         g.nextAt = 0;
@@ -674,7 +658,6 @@
       seat, nick: g.names[seat] || seat,
       points: g.points[seat] | 0,
       words: (g.used[seat] || []).slice(),
-      piece: g.piece[seat] | 0,
     }));
     rows.sort((a, b) => (b.points - a.points) || (g.order.indexOf(a.seat) - g.order.indexOf(b.seat)));
     let rank = 0, prev = null;
@@ -795,7 +778,7 @@
       isWriter: seat === t.seat,
       guesses: reveal ? Object.keys(t.guesses || {}).reduce((acc, s) => {
         const r = t.guesses[s];
-        acc[s] = { words: (r.words || []).map((w) => ({ word: w.word, sim: w.sim })), extraWord: r.extraWord || null, correct: !!r.correct || r.extraWord === t.word };
+        acc[s] = { words: (r.words || []).map((w) => ({ word: w.word, sim: w.sim })), correct: !!r.correct };
         return acc;
       }, {}) : null,
       guessCount: Object.keys(t.guesses || {}).length,
@@ -820,7 +803,6 @@
       canWord: !!(seat && g.phase === 'word' && !g.submitted[seat]),
       canHint: !!(seat && g.phase === 'hint' && t && t.seat === seat),
       canGuess: !!(seat && g.phase === 'guess' && t && t.seat !== seat && !(t.guesses || {})[seat]),
-      piece: Object.assign({}, g.piece || {}),
       log: (g.log || []).map((e) => Object.assign({}, e)),
       over: g.over,
       startedAt: g.startedAt,

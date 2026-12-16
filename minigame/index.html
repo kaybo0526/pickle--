@@ -5,9 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0a0f0d">
 <title>서바이벌 · 흑과 백 · 십이장기 · 양면포커 · 다인전 · 종합 서바이벌</title>
-<meta name="description" content="계정으로 전적을 쌓는 서바이벌 — 1대1 흑과 백·십이장기·양면포커, 다인전 마이너스 경매 2·시드 포커·시간 경매·HIT, STAY·히든 워드, 그리고 3세트 6판 종합 서바이벌 토너먼트. 링크만 열면 바로 시작.">
+<meta name="description" content="계정으로 전적을 쌓는 서바이벌 — 1대1 흑과 백·십이장기·양면포커, 다인전 마이너스 경매·시드 포커·시간 경매·HIT, STAY·히든 워드, 그리고 3세트 6판 종합 서바이벌 토너먼트. 링크만 열면 바로 시작.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%23f4efe2'/%3E%3Cpath d='M32 2a30 30 0 0 1 0 60z' fill='%23141719'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="styles.css?v=20261216t1">
+<link rel="stylesheet" href="styles.css?v=20261216t2">
 </head>
 <body>
 <div class="queuebar" id="mQueueBar" hidden>
@@ -76,7 +76,6 @@
         <button class="ghostbtn" id="btnSaveCode" type="button">저장 코드</button>
         <button class="ghostbtn" id="btnSettings" type="button">설정</button>
         <button class="ghostbtn statsbtn" id="btnStats" type="button">통계 <b id="homeRate">0%</b></button>
-        <button class="piecepill" id="homePieces" type="button" data-pieces title="피스 — 다인전 1·2·3위 +4·+2·+1, 1대1 승리 +4 (AI 연습은 지급 없음)">🪙 <b>0</b></button>
         <button class="iconbtn" id="btnSound" type="button" aria-label="효과음">🔊</button>
         <a class="ghostbtn navlink" href="../seotda/">섯다</a>
       </div>
@@ -92,11 +91,6 @@
           <p>짧게 한 판, 머리로 겨루는 승부. <b>흑과 백</b> · <b>십이장기</b> · <b>양면포커</b> · <b>다인전 5게임</b>.</p>
         </div>
         <div class="hero-stats" id="heroStats"></div>
-        <div class="hero-wallet" id="heroWallet" data-pieces title="피스 — 실시간 사람 대전에서 법니다 (다인전 1·2·3위 +4·+2·+1, 1대1 승리 +4)">
-          <span class="hw-lab">보유 피스</span>
-          <span class="hw-val">🪙 <b>0</b><em>개</em></span>
-          <span class="hw-sub">다인전 1위 +4 · 1대1 승리 +4</span>
-        </div>
         <div class="hero-art" aria-hidden="true">
           <span class="ha-tile black">0</span>
           <span class="ha-tile white">7</span>
@@ -196,7 +190,7 @@
             <div class="hfn-actions"><button class="ghostbtn" id="btnTgGuide2" type="button">십이장기 방법 보기</button></div>
           </div>
         </div>
-        <p class="hfn-note">돈·쿠폰 없이 전적만 쌓는 게임장입니다. 계정마다 전적이 따로 저장됩니다 · 다인전은 <b>마이너스 경매 2</b> · <b>시드 포커</b> · <b>시간 경매</b> · <b>HIT, STAY</b> · <b>히든 워드</b>를 AI로도 연습할 수 있습니다.</p>
+        <p class="hfn-note">돈·쿠폰 없이 전적만 쌓는 게임장입니다. 계정마다 전적이 따로 저장됩니다 · 다인전은 <b>마이너스 경매</b> · <b>시드 포커</b> · <b>시간 경매</b> · <b>HIT, STAY</b> · <b>히든 워드</b>를 AI로도 연습할 수 있습니다.</p>
       </section>
     </div>
   </section>
@@ -325,7 +319,7 @@
         <span class="gmode" id="gMode">AI 연습</span>
         <span class="gspec" id="gSpec" hidden>👀 0</span>
       </div>
-      <div class="gbar-mid"><span class="ground" id="gRound">라운드 1 / 9</span></div>
+      <div class="gbar-mid"><span class="ground" id="gRound">라운드 1 / 9</span><span class="mg-turnpill" id="bwTurnPill" hidden></span></div>
       <div class="gbar-right">
         <button class="ghostbtn" id="gGuide" type="button">게임 방법</button>
         <button class="iconbtn" id="gSound" type="button" aria-label="효과음">🔊</button>
@@ -338,6 +332,7 @@
         <div class="board">
           <div class="score-row">
             <div class="pl me" id="plMe">
+              <span class="pl-turnbadge" id="plMeTurn" hidden>▶ 차례</span>
               <span class="pl-nm" id="plMeName">나</span>
               <span class="pl-tag" id="plMeTag">선</span>
               <b class="pl-sc" id="plMeScore">0</b>
@@ -349,6 +344,7 @@
               <span class="rb-hint" id="rbHint">선공</span>
             </div>
             <div class="pl opp" id="plOpp">
+              <span class="pl-turnbadge" id="plOppTurn" hidden>▶ 차례</span>
               <span class="pl-nm" id="plOppName">상대</span>
               <span class="pl-tag" id="plOppTag">후</span>
               <b class="pl-sc" id="plOppScore">0</b>
@@ -358,6 +354,7 @@
 
           <div class="turnline" id="turnLine">내 차례입니다</div>
           <div class="leadline" id="leadLine" hidden></div>
+          <div class="cardrecv" id="bwRecv" hidden></div>
 
           <div class="tilezone">
             <div class="tz-head">
@@ -415,9 +412,8 @@
         <span class="gmode" id="dpMode">AI · 보통</span>
         <span class="gspec" id="dpSpec" hidden>👀 0</span>
       </div>
-      <div class="gbar-mid"><span class="ground" id="dpRound">라운드 1</span><span class="deckpill" id="dpDeck">덱 20장</span></div>
+      <div class="gbar-mid"><span class="ground" id="dpRound">라운드 1</span><span class="mg-turnpill" id="dpTurnPill" hidden></span><span class="deckpill" id="dpDeck">덱 20장</span></div>
       <div class="gbar-right">
-        <span class="piecepill" id="dpPieces" data-pieces>🪙 <b>0</b></span>
         <button class="ghostbtn" id="dpGuide" type="button">게임 방법</button>
         <button class="iconbtn" id="dpSound" type="button" aria-label="효과음">🔊</button>
         <button class="ghostbtn leavebtn" id="dpLeave" type="button">나가기</button>
@@ -429,6 +425,8 @@
         <div class="dptable">
           <div class="dpseats">
             <div class="dpseat opp" id="dpSeatOpp">
+              <span class="dps-turn" id="dpOppTurn" hidden>▶ 차례</span>
+              <span class="dps-lead" id="dpOppLead" hidden>👑 선</span>
               <span class="dps-nm" id="dpOppName">상대</span>
               <span class="dps-chips"><span class="chipstack" id="dpOppStack"></span><b id="dpOppChips">30</b><em>CHIPS</em></span>
               <span class="dps-stake" id="dpOppStake"></span>
@@ -440,6 +438,8 @@
               <span class="dppot-carry" id="dpCarry">이월 없음</span>
             </div>
             <div class="dpseat me" id="dpSeatMe">
+              <span class="dps-turn" id="dpMeTurn" hidden>▶ 차례</span>
+              <span class="dps-lead" id="dpMeLead" hidden>👑 선</span>
               <span class="dps-nm" id="dpMeName">나</span>
               <span class="dps-chips"><span class="chipstack" id="dpMeStack"></span><b id="dpMeChips">30</b><em>CHIPS</em></span>
               <span class="dps-stake" id="dpMeStake"></span>
@@ -462,6 +462,7 @@
           </div>
 
           <div class="dpbanner" id="dpBanner" hidden></div>
+          <div class="cardrecv" id="dpRecv" hidden></div>
           <div class="dpactions" id="dpActions"></div>
 
           <div class="board-foot dp-foot">
@@ -502,6 +503,7 @@
         <span class="gspec" id="tgSpec" hidden>👀 0</span>
       </div>
       <div class="gbar-mid"><span class="ground" id="tgRound">十二將棋</span></div>
+      <span class="mg-turnpill" id="tgTurnPill" hidden></span>
       <div class="gbar-right">
         <button class="ghostbtn" id="tgGuide" type="button">게임 방법</button>
         <button class="iconbtn" id="tgSound" type="button" aria-label="효과음">🔊</button>
@@ -514,6 +516,8 @@
         <div class="tgboard-col">
           <div class="tgseat opp" id="tgSeatOpp">
             <i class="tgseat-dot" aria-hidden="true"></i>
+            <span class="tg-turnbadge" id="tgOppTurn" hidden>▶ 차례</span>
+            <span class="tg-lead" id="tgOppLead" hidden>👑 선</span>
             <b id="tgOppName">상대</b>
             <span class="tgseat-cap" id="tgOppCap">포로 없음</span>
           </div>
@@ -523,6 +527,8 @@
           <div class="tgstatus" id="tgStatus"></div>
           <div class="tgseat me" id="tgSeatMe">
             <i class="tgseat-dot" aria-hidden="true"></i>
+            <span class="tg-turnbadge" id="tgMeTurn" hidden>▶ 차례</span>
+            <span class="tg-lead" id="tgMeLead" hidden>👑 선</span>
             <b id="tgMeName">나</b>
             <span class="tgseat-cap" id="tgMeCap">포로 없음</span>
           </div>
@@ -578,9 +584,9 @@
           <i class="gc-tile neg">-14</i><i class="ma-mini-chip"></i>
         </span>
         <span class="gc-info">
-          <b>마이너스 경매 2</b>
-          <span class="gc-en">MINUS AUCTION 2</span>
-          <p>3~8인. 1~3명만 남기고 <b>마이너스 타일</b>을 경매로 떠넘깁니다. 연속 숫자는 <b>상쇄</b>, 남은 칩은 <b>플러스 점수</b>.</p>
+          <b>마이너스 경매</b>
+          <span class="gc-en">MINUS AUCTION</span>
+          <p>3~8인. -3~-35 큐브 1장을 비공개로 빼고 32장 경매. 차례로 <b>칩 1개를 걸고 패스</b>하거나 <b>큐브와 쌓인 칩을 가져갑니다</b>. 연속 숫자는 <b>상쇄</b>, 남은 칩은 <b>플러스 점수</b>.</p>
           <em>방 만들기 · 참가하기 ›</em>
         </span>
       </button>
@@ -685,25 +691,23 @@
         <button class="btn ghost" id="mBtnReady" type="button">준비</button>
         <button class="btn primary big" id="mBtnStart" type="button" hidden>시작</button>
         <button class="btn ghost" id="mBtnGuide" type="button">게임 방법</button>
-        <button class="btn ghost" id="mBtnPiece" type="button" hidden>피스 → 칩</button>
       </div>
     </div>
   </section>
 
-  <!-- ================= 마이너스 경매 2 ================= -->
+  <!-- ================= 마이너스 경매 ================= -->
   <section class="screen sc-ma" id="scMa" hidden>
     <header class="gbar">
       <div class="gbar-left">
-        <span class="groom" id="maRoom">마이너스 경매 2</span>
+        <span class="groom" id="maRoom">마이너스 경매</span>
         <span class="gmode" id="maMode">AI 다인전</span>
         <span class="gspec" id="maSpec" hidden>👀 0</span>
       </div>
       <div class="gbar-mid">
-        <span class="ground" id="maRound">경매 1 / 32</span>
+        <span class="ground" id="maRound">경매 1 / 32</span><span class="mg-turnpill" id="maTurnPill" hidden></span>
         <span class="deckpill secret" id="maSecret" title="비공개로 빠진 타일">🎴 시크릿 ?</span>
       </div>
       <div class="gbar-right">
-        <span class="piecepill" id="maPieces" data-pieces>🪙 <b>0</b></span>
         <button class="ghostbtn" id="maGuide" type="button">게임 방법</button>
         <button class="iconbtn" id="maSound" type="button" aria-label="효과음">🔊</button>
         <button class="ghostbtn leavebtn" id="maLeave" type="button">나가기</button>
@@ -715,6 +719,7 @@
           <div class="maseats ring" id="maSeats"></div>
           <div class="macenter">
             <div class="matilebox" id="maTileBox"></div>
+            <div class="cardrecv" id="maRecv" hidden></div>
             <div class="mapot" id="maPotBox">
               <span class="mapot-lab">경매장</span>
               <span class="chipstack" id="maPotStack"></span>
@@ -727,9 +732,9 @@
         <div class="maactions" id="maActions"></div>
         <div class="board-foot ma-foot">
           <span><b>패스</b>내 칩 1개를 경매장에</span>
-          <span><b>낙찰</b>경매장 칩 전부 + 큐브</span>
-          <span><b>히든</b>2장 비공개 · 15번째 뒤 피스 경매</span>
-          <span><b>점수</b>반영 큐브 합 + 남은 칩</span>
+          <span><b>가져가기</b>현재 큐브 + 쌓인 칩 전부</span>
+          <span><b>제외</b>큐브 1장 비공개 · 칩 0이면 무조건 가져가기</span>
+          <span><b>점수</b>반영 큐브 합(연속은 큰 수 1장) + 남은 칩</span>
         </div>
       </div>
       <aside class="gside">
@@ -746,7 +751,6 @@
           </form>
         </section>
       </aside>
-      <div class="mahc" id="maHc" hidden></div>
       <div class="mafx" id="maFxLayer" aria-hidden="true"></div>
     </div>
     <div class="resultcard" id="maResultCard" hidden></div>
@@ -761,11 +765,10 @@
         <span class="gspec" id="spSpec" hidden>👀 0</span>
       </div>
       <div class="gbar-mid">
-        <span class="ground" id="spRound">라운드 1 / 5</span>
+        <span class="ground" id="spRound">라운드 1 / 5</span><span class="mg-turnpill" id="spTurnPill" hidden></span>
         <span class="deckpill" id="spDeck">덱 15장</span>
       </div>
       <div class="gbar-right">
-        <span class="piecepill" id="spPieces" data-pieces>🪙 <b>0</b></span>
         <button class="ghostbtn" id="spGuide" type="button">게임 방법</button>
         <button class="iconbtn" id="spSound" type="button" aria-label="효과음">🔊</button>
         <button class="ghostbtn leavebtn" id="spLeave" type="button">나가기</button>
@@ -778,6 +781,7 @@
           <div class="spcenter">
             <div class="spseeds" id="spSeeds"></div>
             <div class="spopen" id="spOpen"></div>
+            <div class="cardrecv" id="spRecv" hidden></div>
             <div class="sppot" id="spPotBox">
               <span class="sppot-lab">POT</span>
               <span class="chipstack" id="spPotStack"></span>
@@ -823,11 +827,10 @@
         <span class="gspec" id="taSpec" hidden>👀 0</span>
       </div>
       <div class="gbar-mid">
-        <span class="ground" id="taRound">ROUND 1 / 8</span>
+        <span class="ground" id="taRound">ROUND 1 / 8</span><span class="mg-turnpill" id="taTurnPill" hidden></span>
         <span class="deckpill gold" id="taMyPill">내 시간 120.0초</span>
       </div>
       <div class="gbar-right">
-        <span class="piecepill" id="taPieces" data-pieces>🪙 <b>0</b></span>
         <button class="ghostbtn" id="taGuide" type="button">게임 방법</button>
         <button class="iconbtn" id="taSound" type="button" aria-label="효과음">🔊</button>
         <button class="ghostbtn leavebtn" id="taLeave" type="button">나가기</button>
@@ -898,12 +901,11 @@
         <span class="gspec" id="hsSpec" hidden>👀 0</span>
       </div>
       <div class="gbar-mid">
-        <span class="ground" id="hsRound">라운드 1</span>
+        <span class="ground" id="hsRound">라운드 1</span><span class="mg-turnpill" id="hsTurnPill" hidden></span>
         <span class="deckpill" id="hsBase">기본 베팅 1칩</span>
         <span class="deckpill gold" id="hsLimitPill">한계 ?</span>
       </div>
       <div class="gbar-right">
-        <span class="piecepill" id="hsPieces" data-pieces>🪙 <b>0</b></span>
         <button class="ghostbtn" id="hsGuide" type="button">게임 방법</button>
         <button class="iconbtn" id="hsSound" type="button" aria-label="효과음">🔊</button>
         <button class="ghostbtn leavebtn" id="hsLeave" type="button">나가기</button>
@@ -921,6 +923,7 @@
             <span class="hspot-sub" id="hsPotSub">칩</span>
           </div>
           <div class="hsme" id="hsMeBox"></div>
+          <div class="cardrecv" id="hsRecv" hidden></div>
           <div class="hsturn" id="hsTurnTx">카드를 준비하는 중…</div>
           <div class="hsshow" id="hsShowBox" hidden></div>
         </div>
@@ -960,12 +963,11 @@
         <span class="gspec" id="hwSpec" hidden>👀 0</span>
       </div>
       <div class="gbar-mid">
-        <span class="ground" id="hwRound">라운드 1 / 2</span>
+        <span class="ground" id="hwRound">라운드 1 / 2</span><span class="mg-turnpill" id="hwTurnPill" hidden></span>
         <span class="deckpill" id="hwPhase">단어 정하기</span>
         <span class="deckpill gold" id="hwTimer">30.0초</span>
       </div>
       <div class="gbar-right">
-        <span class="piecepill" id="hwPieces" data-pieces>🪙 <b>0</b></span>
         <button class="ghostbtn" id="hwGuide" type="button">게임 방법</button>
         <button class="iconbtn" id="hwSound" type="button" aria-label="효과음">🔊</button>
         <button class="ghostbtn leavebtn" id="hwLeave" type="button">나가기</button>
@@ -1114,7 +1116,7 @@
   </div>
 </div>
 
-<!-- ================= 마이너스 경매 2 결과 ================= -->
+<!-- ================= 마이너스 경매 결과 ================= -->
 <div class="modal" id="modalMaResult" hidden>
   <div class="sheet result-sheet" role="dialog" aria-modal="true" aria-labelledby="maResTitle">
     <div class="result-hero ma-res-hero" id="maResHero">
@@ -1131,11 +1133,11 @@
   </div>
 </div>
 
-<!-- ================= 마이너스 경매 2 튜토리얼 ================= -->
+<!-- ================= 마이너스 경매 튜토리얼 ================= -->
 <div class="modal" id="modalMaTuto" hidden>
   <div class="sheet wide tutosheet" role="dialog" aria-modal="true" aria-labelledby="maTutoTitle">
     <div class="sheet-head">
-      <h2 id="maTutoTitle">마이너스 경매 2, 이렇게 합니다</h2>
+      <h2 id="maTutoTitle">마이너스 경매, 이렇게 합니다</h2>
       <span class="st-nick" id="maTutoStep">1 / 5</span>
       <button class="xbtn" id="maTutoX" type="button" aria-label="닫기">✕</button>
     </div>
@@ -1151,11 +1153,11 @@
   </div>
 </div>
 
-<!-- ================= 마이너스 경매 2 게임 방법 ================= -->
+<!-- ================= 마이너스 경매 게임 방법 ================= -->
 <div class="modal" id="modalMaGuide" hidden>
   <div class="sheet wide" role="dialog" aria-modal="true" aria-labelledby="maGuideTitle">
     <div class="sheet-head">
-      <h2 id="maGuideTitle">마이너스 경매 2 게임 방법</h2>
+      <h2 id="maGuideTitle">마이너스 경매 게임 방법</h2>
       <button class="xbtn" data-close="modalMaGuide" type="button" aria-label="닫기">✕</button>
     </div>
     <div class="sheet-body" id="maGuideBody"></div>
@@ -1355,14 +1357,14 @@
   </div>
 </div>
 
-<!-- ================= 피스 교환 ================= -->
-<div class="modal" id="modalPiece" hidden>
-  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="pieceTitle">
+<!-- ================= 설정 ================= -->
+<div class="modal" id="modalSettings" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
     <div class="sheet-head">
-      <h2 id="pieceTitle">피스</h2>
-      <button class="xbtn" data-close="modalPiece" type="button" aria-label="닫기">✕</button>
+      <h2 id="settingsTitle">설정</h2>
+      <button class="xbtn" data-close="modalSettings" type="button" aria-label="닫기">✕</button>
     </div>
-    <div class="sheet-body" id="pieceBody"></div>
+    <div class="sheet-body" id="settingsBody"></div>
   </div>
 </div>
 
@@ -1525,22 +1527,22 @@
   <div class="tour-body" id="tourBody"></div>
 </section>
 
-<div class="verlabel" id="verLabel">서바이벌 v2.0.0</div>
+<div class="verlabel" id="verLabel">서바이벌 v2.1.0</div>
 
 <div class="toast" id="toast"></div>
 
-<script src="mqtt.min.js?v=20261216t1"></script>
-<script src="mqtt-stub.js?v=20261216t1"></script>
-<script src="bw.js?v=20261216t1"></script>
-<script src="s12.js?v=20261216t1"></script>
-<script src="dp.js?v=20261216t1"></script>
-<script src="ma.js?v=20261216t1"></script>
-<script src="ta.js?v=20261216t1"></script>
-<script src="hs.js?v=20261216t1"></script>
-<script src="sp.js?v=20261216t1"></script>
-<script src="hw.js?v=20261216t1"></script>
-<script src="accounts.js?v=20261216t1"></script>
-<script src="net.js?v=20261216t1"></script>
-<script src="app.js?v=20261216t1"></script>
+<script src="mqtt.min.js?v=20261216t2"></script>
+<script src="mqtt-stub.js?v=20261216t2"></script>
+<script src="bw.js?v=20261216t2"></script>
+<script src="s12.js?v=20261216t2"></script>
+<script src="dp.js?v=20261216t2"></script>
+<script src="ma.js?v=20261216t2"></script>
+<script src="ta.js?v=20261216t2"></script>
+<script src="hs.js?v=20261216t2"></script>
+<script src="sp.js?v=20261216t2"></script>
+<script src="hw.js?v=20261216t2"></script>
+<script src="accounts.js?v=20261216t2"></script>
+<script src="net.js?v=20261216t2"></script>
+<script src="app.js?v=20261216t2"></script>
 </body>
 </html>
