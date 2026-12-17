@@ -6059,6 +6059,12 @@
     { id: 't24', name: '최우량 신용', req: 'credit1' },
     /* v2.16.0 — 전설 최고 희귀 업적 보상: 반짝이는 전용 칭호 */
     { id: 'tx1', name: '✨ 10배 역전의 신', req: 'clutch10x', shine: true },
+    /* v2.21.0 — 📜 누적 체인 최종 단계 보상 칭호 (계열의 그 단계 목표를 넘기면 열린다) */
+    { id: 'tc1', name: '천판의 주인', chain: 'clPlay', st: 6 },
+    { id: 'tc2', name: '누적의 지배자', chain: 'clWin', st: 6 },
+    { id: 'tc3', name: '대승부사', chain: 'clGain', st: 6 },
+    { id: 'tc4', name: '올인의 화신', chain: 'clAllin', st: 5 },
+    { id: 'tc5', name: '연대기', chain: 'clTime', st: 5 },
     /* a43 — 쩐으로 사는 프리미엄 칭호(영구 소장) */
     { id: 'tp1', name: '타짜의 후예', price: 200000 },
     { id: 'tp2', name: '밤의 승부사', price: 800000 },
@@ -6245,7 +6251,7 @@
       FRAMES.find((a) => a.id === c.fr),
       TITLES.find((t) => t.id === c.ti),
     ];
-    return items.some((it) => !!(it && ((it.req && !it.free) || it.ch)));
+    return items.some((it) => !!(it && ((it.req && !it.free) || it.ch || it.chain)));
   }
   /* ---- 업적 챕터 (a42) ----
      Chapter 1 입문(쉬움) · 2 숙련(보통 I) · 3 고수(보통 II) · 4 전설(어려움)
@@ -6255,6 +6261,8 @@
     { n: 2, ic: '⚔️', name: '숙련', lv: '보통 I', tone: 'mid1', chips: 150000, gm: 35, cos: { av: 'a12', fr: 'f11' }, note: '베팅과 족보가 손에 붙는 단계' },
     { n: 3, ic: '🏹', name: '고수', lv: '보통 II', tone: 'mid2', chips: 300000, gm: 60, cos: { ti: 't16', fr: 'f12' }, note: '족보·보스·다인전을 넘나드는 단계' },
     { n: 4, ic: '👑', name: '전설', lv: '어려움', tone: 'hard', chips: 500000, gm: 100, cos: { av: 'a13', fr: 'f13', ti: 't17' }, note: '한 번 나오기 힘든 판을 실제로 잡아야 하는 단계' },
+    /* v2.21.0 — Chapter 5 누적: 계열별 체인 업적 전용 탭 (챕터 올클리어 보상 없음 · 진행도만 따로 센다) */
+    { n: 5, ic: '📜', name: '누적', lv: '체인', tone: 'chain', chips: 0, gm: 0, cos: {}, chain: true, note: '한 칸이 한 계열 — 단계를 받으면 다음 단계가 바로 열립니다' },
   ];
   const ACH = [
     /* ── Chapter 1 · 입문 (쉬움) ── */
@@ -6353,6 +6361,346 @@
     /* v2.16.0 — 전설(Ch.4) 최고 희귀 업적: 보스전 10배 자금 차이 역전 승리 */
     { id: 'clutch10x', ch: 4, ic: '🔱', name: '10배 역전의 신', desc: '보스전에서 보스 자금이 내 자금의 10배 이상이던 순간을 넘어 보스 파산 승리', goal: 1, chips: 1500000, gm: 60, reward: '반짝이는 칭호 「✨ 10배 역전의 신」' },
   ];
+
+  /* =========================================================
+     v2.21.0 — 🔗 누적 체인 업적 (Chapter 5 · 누적)
+     · 한 칸(카드)이 한 계열이다. 단계를 달성해 보상을 받으면 그 자리에서
+       바로 다음 단계 목표가 열리고, 이미 조건을 넘겨 두었으면 수령 즉시
+       다음 단계도 이어서 받을 수 있다(연달아 수령).
+     · 칸을 단계 수만큼 늘리지 않으므로 업적 목록은 그대로 짧다.
+     · 수령 기록은 기존 기록(W.achRw · W.gemRw)을 그대로 쓰되 열쇠를
+       「계열id#단계」로 둔다 — 기존 단발 업적 기록과 섞이지 않는다.
+     · 누적 값은 이미 쌓여 있는 통계(stats · W.attendTotal 등)에서 읽으므로
+       예전부터 쌓아 둔 계정도 그대로 소급 반영된다.
+     · 챕터 올클리어 조건은 기존 1~4챕터(단발 업적)만 본다 — 누적 계열은
+       별도 탭이라 챕터 보상이 막히거나 왜곡되지 않는다.
+     ========================================================= */
+  const ACH_CHAIN_TAB = 5;
+  const ACH_CHAIN = [
+    {
+      id: 'clPlay', ic: '🎴', name: '총 플레이', desc: '모든 모드 합쳐 누적 판 수', unit: '판',
+      val: () => statsOf().played,
+      stages: [
+        { g: 10, chips: 6000, gm: 2 },
+        { g: 50, chips: 12000, gm: 3 },
+        { g: 150, chips: 25000, gm: 5 },
+        { g: 400, chips: 60000, gm: 8 },
+        { g: 700, chips: 150000, gm: 12 },
+        { g: 1000, chips: 500000, gm: 25, reward: '칭호 「천판의 주인」' },
+      ],
+    },
+    {
+      id: 'clWin', ic: '🥇', name: '총 승리', desc: '누적 승리 횟수', unit: '승',
+      val: () => statsOf().wins,
+      stages: [
+        { g: 5, chips: 8000, gm: 3 },
+        { g: 25, chips: 20000, gm: 5 },
+        { g: 80, chips: 50000, gm: 8 },
+        { g: 200, chips: 120000, gm: 12 },
+        { g: 400, chips: 300000, gm: 20 },
+        { g: 600, chips: 700000, gm: 40, reward: '칭호 「누적의 지배자」' },
+      ],
+    },
+    {
+      id: 'clGain', ic: '💰', name: '누적 획득 쩐', desc: '판에서 딴 돈을 모두 합친 순이익', unit: '쩐',
+      val: () => Math.max(0, statsOf().profit),
+      stages: [
+        { g: 100000, chips: 10000, gm: 3 },
+        { g: 1000000, chips: 25000, gm: 5 },
+        { g: 5000000, chips: 60000, gm: 8 },
+        { g: 20000000, chips: 180000, gm: 12 },
+        { g: 100000000, chips: 400000, gm: 20 },
+        { g: 500000000, chips: 1000000, gm: 50, reward: '칭호 「대승부사」' },
+      ],
+    },
+    {
+      id: 'clAllin', ic: '💣', name: '올인 승리', desc: '올인한 판에서 이긴 횟수', unit: '회',
+      val: () => statsOf().allInWins,
+      stages: [
+        { g: 3, chips: 10000, gm: 3 },
+        { g: 15, chips: 30000, gm: 5 },
+        { g: 50, chips: 80000, gm: 8 },
+        { g: 150, chips: 200000, gm: 14 },
+        { g: 300, chips: 450000, gm: 24, reward: '칭호 「올인의 화신」' },
+      ],
+    },
+    {
+      id: 'clTtaeng', ic: '💠', name: '땡 이상 족보', desc: '땡(같은 월 두 장) 이상으로 이긴 판', unit: '승',
+      val: () => chainHandSum(TTAENG_NAMES),
+      stages: [
+        { g: 3, chips: 8000, gm: 3 },
+        { g: 15, chips: 25000, gm: 5 },
+        { g: 50, chips: 70000, gm: 8 },
+        { g: 150, chips: 180000, gm: 12 },
+        { g: 300, chips: 400000, gm: 22 },
+      ],
+    },
+    {
+      id: 'clSpecial', ic: '🕵️', name: '특수패 발동', desc: '암행어사 · 땡잡이 · 구사를 쓴 횟수', unit: '회',
+      val: () => chainSpecialSum(),
+      stages: [
+        { g: 1, chips: 10000, gm: 3 },
+        { g: 5, chips: 25000, gm: 5 },
+        { g: 15, chips: 70000, gm: 8 },
+        { g: 40, chips: 180000, gm: 12 },
+        { g: 100, chips: 420000, gm: 22 },
+      ],
+    },
+    {
+      id: 'clGwang', ic: '🌟', name: '광땡 승리', desc: '13 · 18 · 38광땡으로 이긴 판', unit: '승',
+      val: () => chainHandSum(GWANG_NAMES),
+      stages: [
+        { g: 1, chips: 12000, gm: 4 },
+        { g: 5, chips: 30000, gm: 6 },
+        { g: 20, chips: 90000, gm: 10 },
+        { g: 50, chips: 220000, gm: 16 },
+        { g: 120, chips: 500000, gm: 28 },
+      ],
+    },
+    {
+      id: 'clBoss', ic: '🗡️', name: '보스전 격파', desc: '보스전에서 이긴 판', unit: '승',
+      val: () => (statsOf().boss || {}).wins,
+      stages: [
+        { g: 1, chips: 15000, gm: 4 },
+        { g: 5, chips: 40000, gm: 6 },
+        { g: 15, chips: 100000, gm: 10 },
+        { g: 40, chips: 250000, gm: 16 },
+        { g: 100, chips: 600000, gm: 30 },
+      ],
+    },
+    {
+      id: 'clAttend', ic: '📅', name: '누적 출석', desc: '7일 출석표에서 채운 날 수', unit: '일',
+      val: () => W.attendTotal,
+      stages: [
+        { g: 1, chips: 5000, gm: 2 },
+        { g: 3, chips: 12000, gm: 3 },
+        { g: 7, chips: 30000, gm: 5 },
+        { g: 15, chips: 70000, gm: 8 },
+        { g: 30, chips: 180000, gm: 14 },
+      ],
+    },
+    {
+      id: 'clGift', ic: '💎', name: '보석 선물', desc: '친구에게 보낸 💎 보석 수', unit: '회',
+      val: () => W.giftSentTotal,
+      stages: [
+        { g: 1, chips: 6000, gm: 2 },
+        { g: 5, chips: 15000, gm: 3 },
+        { g: 10, chips: 35000, gm: 5 },
+        { g: 30, chips: 90000, gm: 9 },
+        { g: 60, chips: 220000, gm: 16 },
+      ],
+    },
+    {
+      id: 'clBank', ic: '🏦', name: '통장 이자', desc: '통장에 넣어 둔 쩐으로 번 이자 누계', unit: '쩐',
+      val: () => W.bankInterestTotal,
+      stages: [
+        { g: 10000, chips: 6000, gm: 2 },
+        { g: 100000, chips: 18000, gm: 4 },
+        { g: 1000000, chips: 50000, gm: 7 },
+        { g: 5000000, chips: 150000, gm: 11 },
+        { g: 20000000, chips: 380000, gm: 18 },
+      ],
+    },
+    {
+      id: 'clTime', ic: '⏱️', name: '플레이 시간', desc: '앱을 켜 두고 섯다를 한 시간', unit: '',
+      val: () => Math.max(0, Math.round(Number(W.playSec) || 0) + (PLAY.sec || 0)),
+      show: (v) => fmtPlay(v),
+      stages: [
+        { g: 3600, chips: 8000, gm: 3 },
+        { g: 18000, chips: 25000, gm: 5 },
+        { g: 54000, chips: 60000, gm: 8 },
+        { g: 144000, chips: 150000, gm: 12 },
+        { g: 360000, chips: 350000, gm: 20, reward: '칭호 「연대기」' },
+      ],
+    },
+  ];
+  /** 족보 이름 묶음의 승리 합계 — 누적 땡·광땡 계열이 본다 */
+  function chainHandSum(names) {
+    const bn = statsOf().byName || {};
+    return (names || []).reduce((s, n) => s + (Math.max(0, Number(bn[n]) || 0)), 0);
+  }
+  /** 특수패(암행어사·땡잡이·구사) 발동 합계 — 멍텅구리 구사는 구사에 포함되므로 따로 더하지 않는다 */
+  function chainSpecialSum() {
+    const sp = statsOf().special || {};
+    return Math.max(0, Math.round(Number(sp.jabi) || 0))
+      + Math.max(0, Math.round(Number(sp.amhaeng) || 0))
+      + Math.max(0, Math.round(Number(sp.gusa) || 0));
+  }
+  /** 단계 열쇠 — 기존 수령 기록(W.achRw · W.gemRw)에 그대로 담는다 */
+  function chainKey(c, i) { return `${c.id}#${Number(i) + 1}`; }
+  function chainStageClaimed(c, i) {
+    const k = chainKey(c, i);
+    return !!(((W.achRw || {})[k]) || ((W.gemRw || {})[k]));
+  }
+  /** 계열의 지금 누적 값 */
+  function chainStat(c) {
+    try { return Math.max(0, Math.round(Number(c.val()) || 0)); } catch (e) { return 0; }
+  }
+  /** 누적 값 표시 — 시간 계열은 「1시간 20분」처럼 */
+  function chainValText(c, v) {
+    const n = Math.max(0, Math.round(Number(v) || 0));
+    if (typeof c.show === 'function') { try { return c.show(n); } catch (e) { /* ignore */ } }
+    return fmt(n) + (c.unit || '');
+  }
+  /** 카드 안 좁은 자리에 쓰는 짧은 표시 — 100만 이상은 「320만쩐」 */
+  function chainValShort(c, v) {
+    const n = Math.max(0, Math.round(Number(v) || 0));
+    if (typeof c.show === 'function') return chainValText(c, n);
+    return (n >= 1000000 ? fmtShort(n) : fmt(n)) + (c.unit || '');
+  }
+  /** 계열 하나의 지금 상태 — 지금 단계 · 받은 단계 수 · 다음 단계 */
+  function chainRow(c) {
+    const n = c.stages.length;
+    let idx = 0;
+    while (idx < n && chainStageClaimed(c, idx)) idx++;
+    const cur = chainStat(c);
+    const allClaimed = idx >= n;
+    const si = allClaimed ? n - 1 : idx;
+    const st = c.stages[si] || { g: 1, chips: 0, gm: 0 };
+    const goal = Math.max(1, Math.round(Number(st.g) || 1));
+    const reached = cur >= goal;
+    const next = allClaimed ? null : (c.stages[si + 1] || null);
+    return {
+      c, id: c.id, ic: c.ic, name: c.name, desc: c.desc, unit: c.unit || '', stages: n,
+      idx: si, stageNo: si + 1, claimed: idx, allClaimed, cur, goal, reached, next,
+      chips: Math.round((Number(st.chips) || 0) * achBoost()), gm: Math.max(0, Math.round(Number(st.gm) || 0)),
+      reward: st.reward || '',
+      can: !allClaimed && reached,
+      pct: Math.max(0, Math.min(100, Math.round((cur / goal) * 100))),
+      nextGoal: next ? Math.max(1, Math.round(Number(next.g) || 1)) : 0,
+      nextReward: next ? { chips: Math.round((Number(next.chips) || 0) * achBoost()), gm: Math.max(0, Math.round(Number(next.gm) || 0)), reward: next.reward || '' } : null,
+    };
+  }
+  /** 누적 탭 전체 진행도 — 계열 수 · 받은 단계 · 완주 계열 */
+  function chainTotals() {
+    let total = 0, claimed = 0, doneChains = 0, open = 0;
+    ACH_CHAIN.forEach((c) => {
+      const r = chainRow(c);
+      total += c.stages.length;
+      claimed += r.claimed;
+      if (r.allClaimed) doneChains++;
+      if (r.can) open++;
+    });
+    return { total, claimed, doneChains, open, chains: ACH_CHAIN.length };
+  }
+  /** 지금 받을 수 있는 누적 보상 단계 수 — 빨간 배지와 「모두 받기」가 함께 본다
+     (계열 수가 아니라 「받을 수 있는 단계」 수 — 한 번에 받는 건수와 정확히 같은 숫자) */
+  function chainClaimableN() {
+    let n = 0;
+    ACH_CHAIN.forEach((c) => {
+      const cur = chainStat(c);
+      let i = 0;
+      while (i < c.stages.length && chainStageClaimed(c, i)) i++;
+      for (; i < c.stages.length; i += 1) {
+        if (cur >= Math.max(1, Math.round(Number(c.stages[i].g) || 1))) n += 1;
+        else break;
+      }
+    });
+    return n;
+  }
+  /** 꾸미기 해금 판정 — 계열의 n단계 목표를 넘겼는가(수령 여부와 무관) */
+  function chainStageDone(id, st) {
+    const c = ACH_CHAIN.find((x) => x.id === id);
+    if (!c) return false;
+    const i = Math.max(0, Math.min(c.stages.length - 1, (Math.round(Number(st) || 1) - 1)));
+    return chainStat(c) >= Math.max(1, Math.round(Number(c.stages[i].g) || 1));
+  }
+  /** 보상 문구에 적힌 꾸미기 개수 — 「칭호 「천판의 주인」」 → { ti: 1 } */
+  function cosCountOfText(txt) {
+    const t = String(txt || '');
+    const cnt = (re) => (t.match(re) || []).length;
+    return { ti: cnt(/칭호/g), av: cnt(/아바타/g), fr: cnt(/테두리/g), bd: cnt(/배경/g), nt: cnt(/이름표/g) };
+  }
+  /** 누적 단계 하나 수령 — 그 자리에서 다음 단계가 열린다 */
+  function chainClaimStage(c, row) {
+    const r = row || chainRow(c);
+    if (r.allClaimed) return { err: '이미 모든 단계를 받았습니다', already: true };
+    if (!r.reached) return { err: `아직 조건을 못 채웠습니다 — ${chainValText(c, r.cur)} / ${chainValText(c, r.goal)}` };
+    const st = c.stages[r.idx];
+    if (!W.achRw || typeof W.achRw !== 'object') W.achRw = {};
+    if (!W.gemRw || typeof W.gemRw !== 'object') W.gemRw = {};
+    const key = chainKey(c, r.idx);
+    let chips = 0, gems = 0;
+    W.achRw[key] = Date.now();
+    chips = payRewardChips(Math.round((Number(st.chips) || 0) * achBoost()));
+    if (Math.max(0, Math.round(Number(st.gm) || 0)) > 0) {
+      W.gemRw[key] = Date.now();
+      gems = payGems(Math.max(0, Math.round(Number(st.gm) || 0)));
+    }
+    /* 이 단계로 열린 칭호 같은 장식도 NEW */
+    try {
+      const unlocked = [];
+      ['ti', 'av', 'fr', 'bd', 'nt'].forEach((k) => {
+        (COS_LISTS[k] || []).forEach((it) => { if (it.chain === c.id && Math.round(Number(it.st) || 0) === r.idx + 1) unlocked.push(it.id); });
+      });
+      if (unlocked.length) markNewCos(unlocked);
+    } catch (e) { /* ignore */ }
+    return {
+      ok: true, chips, gems, stage: r.idx + 1, stages: c.stages.length,
+      name: c.name, reward: st.reward || '', cos: cosCountOfText(st.reward),
+    };
+  }
+  /** 카드의 「+보상」 — 한 계열의 지금 단계만 받는다 */
+  function chainClaim(id) {
+    const c = ACH_CHAIN.find((x) => x.id === id);
+    if (!c) return { err: '없는 누적 업적입니다' };
+    const got = chainClaimStage(c, chainRow(c));
+    if (got.err) return got;
+    if (!W.muted) { sfx.chips(); if (got.gems) setTimeout(() => { try { sfx.gem(); } catch (e) { /* ignore */ } }, 140); }
+    toast(`누적 ${c.name} ${got.stage}/${got.stages}단계 · +${rewardText(got.chips, got.gems)}${got.reward ? ' · ' + got.reward : ''}`);
+    try { renderAch(); } catch (e) { /* ignore */ }
+    renderHome();
+    publishLb(true);
+    return got;
+  }
+  /* v2.21.0 — 「모두 받기」 요약 — 받은 것을 종류별로 모아 한 줄 배너로 띄운다 */
+  let ACH_SUM = null, ACH_SUM_T = 0;
+  function newClaimSum() { return { count: 0, chips: 0, gems: 0, ti: 0, av: 0, fr: 0, bd: 0, nt: 0, chapters: [] }; }
+  function addClaimSum(sum, got) {
+    if (!got) return;
+    sum.count += 1;
+    sum.chips += Math.max(0, Math.round(Number(got.chips) || 0));
+    sum.gems += Math.max(0, Math.round(Number(got.gems) || 0));
+    const cc = got.cos || {};
+    ['ti', 'av', 'fr', 'bd', 'nt'].forEach((k) => { sum[k] += Math.max(0, Math.round(Number(cc[k]) || 0)); });
+    if (got.chapter && sum.chapters.indexOf(got.chapter) < 0) sum.chapters.push(got.chapter);
+  }
+  function claimSumCosText(s) {
+    const bits = [];
+    if (s.ti) bits.push(`칭호 ${s.ti}개`);
+    if (s.av) bits.push(`아바타 ${s.av}개`);
+    if (s.fr) bits.push(`테두리 ${s.fr}개`);
+    if (s.bd) bits.push(`배경 ${s.bd}개`);
+    if (s.nt) bits.push(`이름표 ${s.nt}개`);
+    return bits.join(' · ');
+  }
+  function claimsBannerHTML(s) {
+    if (!s || !s.count) return '';
+    const money = [];
+    if (s.chips > 0) money.push(`<i class="as-money">+${fmt(s.chips)}쩐</i>`);
+    if (s.gems > 0) money.push(`<i class="as-gem">💎 ${fmt(s.gems)}</i>`);
+    const cos = claimSumCosText(s);
+    const chap = s.chapters.length ? `Chapter ${s.chapters.join(' · ')} 올클리어 보상 포함` : '';
+    return `
+      <div class="ach-sum" role="status" aria-live="polite">
+        <span class="as-ic" aria-hidden="true">🎉</span>
+        <span class="as-tx">
+          <b>업적 <em>${fmt(s.count)}</em>건 수령!</b>
+          <span class="as-row">${money.join('')}${cos ? `<i class="as-item">${escapeHTML(cos)}</i>` : ''}</span>
+          ${chap ? `<span class="as-sub">${escapeHTML(chap)}</span>` : ''}
+        </span>
+        <button class="as-x" type="button" data-csum="x" aria-label="요약 닫기">✕</button>
+      </div>`;
+  }
+  function showClaimSummary(s) {
+    ACH_SUM = s;
+    clearTimeout(ACH_SUM_T);
+    /* 20초 뒤 스스로 사라진다 — 다음 수령·화면 이동에서도 정리된다 */
+    ACH_SUM_T = setTimeout(() => { ACH_SUM = null; try { renderAch(); } catch (e) { /* ignore */ } }, 20000);
+    return s;
+  }
+  function clearClaimSummary() { ACH_SUM = null; clearTimeout(ACH_SUM_T); }
+
   function achList() {
     return ACH.map((a) => {
       const raw = Math.max(0, Number(achVal(a.id)) || 0);
@@ -6421,16 +6769,18 @@
   /* a43 — 홈 「업적」 칸·챕터 탭 빨간 배지
      숫자 = 달성했지만 아직 안 받은 업적 보상 + 안 받은 챕터 올클리어 보상 */
   function achUnclaimed() {
-    let n = 0;
+    let n = chainClaimableN();
     achList().forEach((a) => { if (a.done && achClaimPending(a)) n++; });
-    ACH_CH.forEach((m) => { const info = chapterInfo(m.n); if (info.cleared && !info.claimed) n++; });
-    ACH_CH.forEach((m) => { const info = chapterInfo(m.n); if (info.cleared && info.claimed && !info.gemClaimed && info.gm > 0) n++; });
+    ACH_CH.forEach((m) => { if (m.chain) return; const info = chapterInfo(m.n); if (info.cleared && !info.claimed) n++; });
+    ACH_CH.forEach((m) => { if (m.chain) return; const info = chapterInfo(m.n); if (info.cleared && info.claimed && !info.gemClaimed && info.gm > 0) n++; });
     return n;
   }
   /** 챕터 하나의 미수령 보상 개수 — 업적 보상 + (다 깼는데 아직 안 받은 챕터 보상) */
   function achUnclaimedOf(n) {
-    let k = achList().filter((a) => a.ch === n && a.done && achClaimPending(a)).length;
-    const info = chapterInfo(n);
+    const num = Number(n) || 1;
+    if (num === ACH_CHAIN_TAB) return chainClaimableN();
+    let k = achList().filter((a) => a.ch === num && a.done && achClaimPending(a)).length;
+    const info = chapterInfo(num);
     if (info.cleared && !info.claimed) k++;
     else if (info.cleared && !info.gemClaimed && info.gm > 0) k++;
     return k;
@@ -6512,27 +6862,57 @@
     publishLb(true);
     return { ok: true, paid, gems, chips: W.chips, totalGems: gemsVal() };
   }
-  /** 챕터 안에서 아직 안 받은 업적 보상을 몽니 받는다 */
+  /** 한 번에 받기 — 챕터(1~4) 또는 누적 탭(5)의 안 받은 보상을 모두 받고, 받은 것을 한 줄 요약으로 띄운다 */
   function achClaimAll(n) {
-    const list = achList().filter((a) => a.ch === n && a.done && achClaimPending(a));
-    if (!list.length) return { err: '받을 보상이 없습니다' };
-    let paid = 0, gems = 0;
-    if (!W.achRw || typeof W.achRw !== 'object') W.achRw = {};
-    if (!W.gemRw || typeof W.gemRw !== 'object') W.gemRw = {};
-    list.forEach((a) => {
-      if (achChipPending(a)) { W.achRw[a.id] = Date.now(); paid += payRewardChips(Math.round((a.rawChips != null ? a.rawChips : a.chips) * achBoost())); }
-      if (achGemPending(a)) { W.gemRw[a.id] = Date.now(); gems += payGems(achGemOf(a)); }
-    });
-    if (!W.muted) { sfx.chips(); if (gems) setTimeout(() => { try { sfx.gem(); } catch (e) { /* ignore */ } }, 140); }
-    toast(`업적 보상 ${list.length}건 · +${rewardText(paid, gems)}`);
-    try { renderAch(); } catch (e) { /* ignore */ }
+    const num = Number(n) || 1;
+    const sum = newClaimSum();
+    let chipsTotal = 0, gemsTotal = 0;
+    if (num === ACH_CHAIN_TAB) {
+      /* 누적 탭 — 계열마다 지금 단계부터, 이미 조건을 넘긴 다음 단계까지 연달아 받는다 */
+      ACH_CHAIN.forEach((c) => {
+        for (let guard = 0; guard < 24; guard += 1) {
+          const r = chainRow(c);
+          if (r.allClaimed || !r.reached) break;
+          const got = chainClaimStage(c, r);
+          if (got.err) break;
+          addClaimSum(sum, got);
+          chipsTotal += got.chips; gemsTotal += got.gems;
+        }
+      });
+    } else {
+      const list = achList().filter((a) => a.ch === num && a.done && achClaimPending(a));
+      if (!W.achRw || typeof W.achRw !== 'object') W.achRw = {};
+      if (!W.gemRw || typeof W.gemRw !== 'object') W.gemRw = {};
+      list.forEach((a) => {
+        let chips = 0, gems = 0;
+        if (achChipPending(a)) { W.achRw[a.id] = Date.now(); chips = payRewardChips(Math.round((a.rawChips != null ? a.rawChips : a.chips) * achBoost())); }
+        if (achGemPending(a)) { W.gemRw[a.id] = Date.now(); gems = payGems(achGemOf(a)); }
+        addClaimSum(sum, { chips, gems, name: a.name, reward: a.reward || '', cos: cosCountOfText(a.reward) });
+        chipsTotal += chips; gemsTotal += gems;
+      });
+      /* 챕터를 다 깼으면 올클리어 보상도 같은 요약에 함께 담아 받는다 */
+      const info = chapterInfo(num);
+      if (!info.chain && info.cleared && (!info.claimed || (info.gm > 0 && !info.gemClaimed))) {
+        const ch = chapterClaimRaw(num);
+        if (ch.ok) {
+          addClaimSum(sum, { chips: ch.paid, gems: ch.gems, cos: ch.cosKinds, chapter: info.n });
+          chipsTotal += ch.paid; gemsTotal += ch.gems;
+        }
+      }
+    }
+    if (!sum.count) return { err: '받을 보상이 없습니다' };
+    if (!W.muted) { sfx.chips(); if (gemsTotal) setTimeout(() => { try { sfx.gem(); } catch (e) { /* ignore */ } }, 140); }
+    /* 받은 보상 요약 — 토스트 대신 읽기 쉬운 미니 배너로 */
+    showClaimSummary(sum);
+    try { renderAch(true); } catch (e) { /* ignore */ }
     renderHome();
     publishLb(true);
-    return { ok: true, paid, gems, count: list.length, totalGems: gemsVal() };
+    return { ok: true, paid: chipsTotal, gems: gemsTotal, count: sum.count, sum: Object.assign({}, sum), totalGems: gemsVal() };
   }
-  /** 챕터 올클리어 보상 — 많은 쩐 + 💎 + 전용 희귀 꾸미기 해금 (종류별 1회) */
-  function achClaimChapter(n) {
+  /** 챕터 올클리어 보상 지급만 — 화면·알림은 부르는 쪽이 책임진다 */
+  function chapterClaimRaw(n) {
     const c = chapterInfo(n);
+    if (c.chain) return { err: '누적 탭에는 챕터 보상이 없습니다' };
     if (!c.cleared) return { err: `Chapter ${c.n} 업적을 모두 깨야 받을 수 있습니다 (${c.done}/${c.total})` };
     const chipDue = !c.claimed;
     const gemDue = c.gm > 0 && !c.gemClaimed;
@@ -6544,6 +6924,16 @@
     if (gemDue) { W.chGemRw[c.n] = Date.now(); gems = payGems(c.gm); }
     /* a48b — 챕터 보상으로 열린 꾸미기도 NEW */
     try { const cc = c.cos || {}; markNewCos(Object.keys(cc).map((k) => cc[k])); } catch (e) { /* ignore */ }
+    const cosKinds = {};
+    if (chipDue) Object.keys(c.cos || {}).forEach((k) => { cosKinds[k] = 1; });
+    return { ok: true, paid, gems, chipDue, gemDue, cos: c.cos, cosKinds, meta: c };
+  }
+  /** 챕터 올클리어 보상 — 많은 쩐 + 💎 + 전용 희귀 꾸미기 해금 (종류별 1회) */
+  function achClaimChapter(n) {
+    const c = chapterInfo(n);
+    const got = chapterClaimRaw(n);
+    if (got.err) return got;
+    const paid = got.paid, gems = got.gems, chipDue = got.chipDue;
     if (!W.muted) { sfx.chips(); setTimeout(() => { try { sfx.cheer(); } catch (e) { /* ignore */ } }, 160); if (gems) setTimeout(() => { try { sfx.gem(); } catch (e) { /* ignore */ } }, 300); }
     toast(`Chapter ${c.n} ${c.name} 올클리어 · +${rewardText(paid, gems)}${chipDue ? ` · ${chapCosText(c)} 해금!` : ''}`);
     try { renderAch(); } catch (e) { /* ignore */ }
@@ -6613,23 +7003,40 @@
     achList().forEach((a) => {
       if (a.done && !W.achAt[a.id]) { W.achAt[a.id] = Date.now(); fresh.push(a); }
     });
-    if (!fresh.length) return [];
+    /* v2.21.0 — 누적 체인: 지금 단계를 넘겨 보상을 받을 수 있게 되면 한 번만 알린다 */
+    const chainFresh = [];
+    ACH_CHAIN.forEach((c) => {
+      const r = chainRow(c);
+      if (r.allClaimed || !r.can) return;
+      const k = 'c:' + chainKey(c, r.idx);
+      if (!W.achAt[k]) { W.achAt[k] = Date.now(); chainFresh.push(r); }
+    });
+    if (!fresh.length && !chainFresh.length) return [];
     /* a48b — 업적으로 열린 꾸미기(아바타·테두리·칭호·이름표)도 NEW */
     try {
       const unlockedNow = [];
       ['av', 'fr', 'ti', 'nt'].forEach((k) => {
-        (COS_LISTS[k] || []).forEach((it) => { if (it.req && fresh.some((a) => a.id === it.req)) unlockedNow.push(it.id); });
+        (COS_LISTS[k] || []).forEach((it) => {
+          if (it.req && fresh.some((a) => a.id === it.req)) unlockedNow.push(it.id);
+          if (it.chain && chainFresh.some((r) => r.id === it.chain && Math.round(Number(it.st) || 0) === r.stageNo)) unlockedNow.push(it.id);
+        });
       });
       if (unlockedNow.length) markNewCos(unlockedNow);
     } catch (e) { /* ignore */ }
     saveWallet();
     if (!W.muted) { sfx.ding(); setTimeout(() => sfx.cheer(), 160); }
-    const money = fresh.filter((a) => achClaimPending(a)).length;
-    toast(fresh.length === 1
-      ? `업적 달성 — ${fresh[0].name}${achClaimPending(fresh[0]) ? ' · 업적에서 보상 받기' : ''}`
-      : `업적 ${fresh.length}개 달성${money ? ' · 보상 받을 수 있습니다' : ''}`);
+    const money = fresh.filter((a) => achClaimPending(a)).length + chainFresh.length;
+    const total = fresh.length + chainFresh.length;
+    if (total === 1 && fresh.length) {
+      toast(`업적 달성 — ${fresh[0].name}${achClaimPending(fresh[0]) ? ' · 업적에서 보상 받기' : ''}`);
+    } else if (total === 1) {
+      const r = chainFresh[0];
+      toast(`누적 업적 — ${r.name} ${r.stageNo}/${r.stages}단계 · 보상 받기`);
+    } else {
+      toast(`업적 ${total}개 달성${money ? ' · 보상 받을 수 있습니다' : ''}`);
+    }
     /* 방금 다 깬 챕터가 있으면 한 번 더 알린다 */
-    const clearedNow = ACH_CH.filter((c) => chapterInfo(c.n).cleared && !chapRewarded(c.n));
+    const clearedNow = ACH_CH.filter((c) => !c.chain && chapterInfo(c.n).cleared && !chapRewarded(c.n));
     if (clearedNow.length) {
       const c = clearedNow[clearedNow.length - 1];
       const cinfo = chapterInfo(c.n);
@@ -6649,6 +7056,7 @@
     if (!it) return false;
     if (it.admin) return adminActive();      /* 관리자 전용 — 인증한 계정만 */
     if (it.ch) return chapRewarded(it.ch);   /* 챕터 올클리어 보상 — 보상을 받은 챕터만 */
+    if (it.chain) return chainStageDone(it.chain, it.st);  /* v2.21.0 — 누적 계열 단계 도달 */
     if (it.attend) return cosOwned(it.id);   /* 출석 한정 — 7일 출석으로 받은 계정만 */
     if (it.gacha) return cosOwned(it.id);    /* 상자 한정 — 상자에서 나온 계정만 */
     if (it.gem) return cosOwned(it.id);      /* 💎 보석 상품 — 산 계정만 */
@@ -7192,7 +7600,7 @@
       : '<p class="ad-empty">족보별 승리 기록이 없습니다.</p>';
     const achKnown = achIds ? achIds.filter((id) => ACH.some((a) => a.id === id)) : null;
     const achTotal = achKnown ? achKnown.length : 0;
-    const chHTML = ACH_CH.map((m) => {
+    const chHTML = ACH_CH.filter((m) => !m.chain).map((m) => {
       const list = ACH.filter((a) => a.ch === m.n);
       const got = achKnown ? list.filter((a) => achKnown.indexOf(a.id) >= 0) : [];
       const full = list.length > 0 && got.length === list.length;
@@ -8032,8 +8440,59 @@
   }
 
   /* ---- 업적 화면 ---- */
-  /* ---- 업적 화면 — 4개 챕터 탭 + 진행도·보상 수령 ---- */
+  /* ---- 업적 화면 — 4개 챕터 탭 + 📜 누적 탭 + 진행도·보상 수령 ---- */
   let achTab = 1;
+  /** 누적 계열 카드 한 장 — [n/m단계] 배지 · 지금 값 · 지금 목표 · 다음 목표 */
+  function chainCardHTML(r) {
+    const c = r.c;
+    const stepTxt = r.allClaimed ? `완주 ${r.stages}/${r.stages}` : `${r.stageNo}/${r.stages}단계`;
+    const foot = r.allClaimed
+      ? '<span class="ach-pct done">✓ 완주</span><span class="ach-rew">모든 단계 보상 수령 완료</span>'
+      : r.can
+        ? `<span class="ach-pct">${r.pct}%</span><button class="ach-claim" type="button" data-achchain="${r.id}">+${rewardShort(r.chips, r.gm)} 받기</button>`
+        : `<span class="ach-pct">${r.pct}%</span><span class="ach-rew">보상 · ${rewardText(r.chips, r.gm)}${r.reward ? ' · ' + escapeHTML(r.reward) : ''}</span>`;
+    const goalLine = r.allClaimed
+      ? `<span class="ach-chain-goal">누적 <b>${chainValShort(c, r.cur)}</b> · 모든 단계 완주</span>`
+      : r.reached
+        ? `<span class="ach-chain-goal">지금 <b>${chainValShort(c, r.cur)}</b> · ${r.stageNo}단계 목표 <b>${chainValShort(c, r.goal)}</b> 달성</span>`
+        : `<span class="ach-chain-goal">지금 <b>${chainValShort(c, r.cur)}</b> · 목표 <b>${chainValShort(c, r.goal)}</b></span>`;
+    const nextLine = r.allClaimed || !r.next
+      ? ''
+      : `<span class="ach-chain-next">다음 ${r.stageNo + 1}단계 · ${chainValShort(c, r.nextGoal)} · ${rewardShort(r.nextReward.chips, r.nextReward.gm)}</span>`;
+    const barW = r.allClaimed ? 100 : r.pct;
+    return `
+      <div class="ach-card chain${r.can ? ' on' : ''}${r.allClaimed ? ' full' : ''}">
+        <span class="ach-ic">${c.ic}</span>
+        <span class="ach-txt">
+          <b>${escapeHTML(c.name)} <em class="ach-step">${stepTxt}</em></b>
+          <span class="ach-chain-desc">${escapeHTML(c.desc)}</span>
+          <span class="ach-mini"><i style="width:${barW}%"></i></span>
+          ${goalLine}
+          ${nextLine}
+          <span class="ach-chain-foot">${foot}</span>
+        </span>
+      </div>`;
+  }
+  /** 📜 누적 탭 — 계열별 체인 카드 (챕터 올클리어 보상 없음 · 단계 진행도만 센다) */
+  function chainSectionHTML() {
+    const t = chainTotals();
+    const pct = t.total ? Math.round((t.claimed / t.total) * 100) : 0;
+    const rows = ACH_CHAIN.map(chainRow);
+    return `
+      <section class="ach-ch chain">
+        <div class="ach-chhead">
+          <span class="ach-chic">📜</span>
+          <span class="ach-chtxt">
+            <b>Chapter ${ACH_CHAIN_TAB} · 누적 <em>체인</em></b>
+            <span>한 칸이 한 계열입니다 — 단계를 받으면 바로 다음 단계 목표가 열립니다. 계열 ${t.chains}개 · ${t.doneChains}개 완주.</span>
+          </span>
+          <span class="ach-chpct"><b>${t.claimed}</b>/${t.total}</span>
+        </div>
+        <div class="ach-bar wide"><i style="width:${pct}%"></i></div>
+        <div class="ach-chainnote">누적 값은 지금까지 쌓인 전적·기록에서 그대로 읽습니다 — 예전에 쌓아 둔 기록도 소급 반영됩니다. 챕터 올클리어 보상은 1~4챕터의 단발 업적만으로 판정합니다.</div>
+        <div class="ach-grid">${rows.map(chainCardHTML).join('')}</div>
+      </section>`;
+  }
   function renderAch(reset) {
     const body = $('#achBody');
     if (!body) return;
@@ -8044,15 +8503,19 @@
     if (sub) sub.textContent = `${p.done}/${p.total} 달성`;
     if (!ACH_CH.some((c) => c.n === achTab)) achTab = 1;
     const c = chapterInfo(achTab);
+    const chainT = chainTotals();
     const cpct = c.total ? Math.round((c.done / c.total) * 100) : 0;
     const rw = W.achRw || {};
     const grw = W.gemRw || {};
-    const claimableN = c.list.filter((a) => a.done && achClaimPending(a)).length;
+    /* 「모두 받기」 숫자 — 탭 배지와 같은 기준(안 받은 업적 보상 + 안 받은 챕터/누적 보상) */
+    const claimableN = achUnclaimedOf(c.n);
     const tabs = ACH_CH.map((m) => {
       const info = chapterInfo(m.n);
       const waiting = achUnclaimedOf(m.n);
-      return `<button type="button" data-achtab="${m.n}" class="${m.n === c.n ? 'on' : ''} ${info.cleared ? 'clear' : ''}${waiting ? ' has-claim' : ''}" title="Chapter ${m.n} · ${m.name}${waiting ? ` · 받을 보상 ${waiting}개` : ''}">
-        <i>${m.ic}</i><b>${m.name}</b><span>${info.done}/${info.total}</span>${waiting ? `<em class="ach-tab-badge">${waiting > 99 ? '99+' : waiting}</em>` : ''}
+      const num = m.chain ? `${chainT.claimed}/${chainT.total}` : `${info.done}/${info.total}`;
+      const cleared = m.chain ? (chainT.chains > 0 && chainT.doneChains === chainT.chains) : info.cleared;
+      return `<button type="button" data-achtab="${m.n}" class="${m.n === c.n ? 'on' : ''} ${cleared ? 'clear' : ''}${waiting ? ' has-claim' : ''}" title="Chapter ${m.n} · ${m.name}${waiting ? ` · 받을 보상 ${waiting}개` : ''}">
+        <i>${m.ic}</i><b>${m.name}</b><span>${num}</span>${waiting ? `<em class="ach-tab-badge">${waiting > 99 ? '99+' : waiting}</em>` : ''}
       </button>`;
     }).join('');
     const cards = c.list.map((a) => {
@@ -8094,9 +8557,11 @@
         <span>${p.done} / ${p.total} 업적 달성</span>
         <div class="ach-bar"><i style="width:${pct}%"></i></div>
       </div>
+      ${claimsBannerHTML(ACH_SUM)}
       ${claimAll}
       ${adminActive() ? '<p class="ad-note"><b>관리자 계정</b><span>업적은 그대로 쌓이지만 오늘·전체 순위 경쟁에서는 제외됩니다. 관리자 전용 장식은 꾸미기의 「관리자 전용」 칸에 따로 있습니다.</span></p>' : ''}
       <div class="ach-tabs">${tabs}</div>
+      ${c.chain ? chainSectionHTML() : `
       <section class="ach-ch ${c.tone}">
         <div class="ach-chhead">
           <span class="ach-chic">${c.ic}</span>
@@ -8114,8 +8579,8 @@
           ${chBtn}
         </div>
         <div class="ach-grid">${cards}</div>
-      </section>
-      <p class="cos-hint">업적 하나를 깨면 그 카드의 <b>「+보상」</b>으로 <b>쩐 + 💎 보석</b>을 받습니다(업적마다 1회, 예전에 이미 깬 업적도 소급 수령). 챕터를 모두 깨면 위의 <b>올클리어 보상</b>(많은 쩐 + 💎 + 전용 희귀 꾸미기)을 받습니다. 보상 쩐은 오늘·전체 순위 기준금에도 함께 반영되어 배율이 부풀지 않고, 보석은 순위에 쓰이지 않는 꾸미기 전용 재화입니다.</p>
+      </section>`}
+      <p class="cos-hint">업적 하나를 깨면 그 카드의 <b>「+보상」</b>으로 <b>쩐 + 💎 보석</b>을 받습니다(업적마다 1회, 예전에 이미 깬 업적도 소급 수령). 📜 <b>누적</b> 탭은 한 칸이 한 계열로, 지금 단계를 받으면 바로 다음 단계가 열리고 이미 넘겨 둔 기록은 이어서 받습니다. 챕터를 모두 깨면 위의 <b>올클리어 보상</b>(많은 쩐 + 💎 + 전용 희귀 꾸미기)을 받습니다 — 올클리어 판정은 1~4챕터의 단발 업적만 봅니다. <b>「모두 받기」</b>를 누르면 받은 보상(건수·쩐·💎·꾸미기)을 한 줄 요약으로 띄웁니다. 보상 쩐은 오늘·전체 순위 기준금에도 함께 반영되어 배율이 부풀지 않고, 보석은 순위에 쓰이지 않는 꾸미기 전용 재화입니다.</p>
       <div class="rowbtns">
         <button class="btn primary" id="achToCos" type="button">🎨 꾸미기</button>
         <button class="btn primary" id="achToShop" type="button">🛒 상점</button>
@@ -8130,6 +8595,17 @@
         const r = achClaim(b.dataset.achclaim);
         if (r.err) toast(r.err, true);
       };
+    });
+    /* v2.21.0 — 누적 계열 단계 보상 */
+    body.querySelectorAll('[data-achchain]').forEach((b) => {
+      b.onclick = () => {
+        const r = chainClaim(b.dataset.achchain);
+        if (r.err) toast(r.err, true);
+      };
+    });
+    /* 요약 배너 닫기 */
+    body.querySelectorAll('[data-csum]').forEach((b) => {
+      b.onclick = () => { clearClaimSummary(); renderAch(); };
     });
     const all = $('#achClaimAll');
     if (all) all.onclick = () => { const r = achClaimAll(c.n); if (r.err) toast(r.err, true); };
@@ -8948,6 +9424,11 @@
   function cosLockText(it) {
     if (!it) return '';
     if (it.ch) return `Ch.${it.ch} 올클리어`;
+    /* v2.21.0 — 누적 계열 단계로 열리는 장식 */
+    if (it.chain) {
+      const c = ACH_CHAIN.find((x) => x.id === it.chain);
+      if (c) return `누적 ${c.name} ${Math.round(Number(it.st) || 1)}단계`;
+    }
     return achName(it.req);
   }
 
@@ -17545,9 +18026,25 @@
     lbRows: () => rankRows(), achList: () => achList(), prog: () => progOf(),
     /* a42 — 4챕터 업적 · 보상 · 플레이 시간 검증 훅 */
     achChapters: () => ACH_CH.map((c) => chapterInfo(c.n)).map((c) => ({
-      n: c.n, name: c.name, lv: c.lv, chips: c.chips, gm: c.gm, cos: c.cos,
+      n: c.n, name: c.name, lv: c.lv, chips: c.chips, gm: c.gm, cos: c.cos, chain: !!c.chain,
       done: c.done, total: c.total, cleared: c.cleared, claimed: c.claimed, gemClaimed: c.gemClaimed,
     })),
+    /* v2.21.0 — 📜 누적 체인 업적 검증 훅 */
+    achChainTab: ACH_CHAIN_TAB,
+    achChains: () => ACH_CHAIN.map((c) => {
+      const r = chainRow(c);
+      return {
+        id: c.id, name: c.name, stages: r.stages, stageNo: r.stageNo, claimed: r.claimed,
+        cur: r.cur, goal: r.goal, reached: r.reached, can: r.can, allClaimed: r.allClaimed,
+        chips: r.chips, gm: r.gm, nextGoal: r.nextGoal, reward: r.reward,
+        steps: c.stages.map((s, i) => ({ g: s.g, chips: s.chips, gm: s.gm || 0, claimed: chainStageClaimed(c, i) })),
+      };
+    }),
+    achChainTotals: () => chainTotals(),
+    achChainClaim: (id) => chainClaim(id),
+    achChainClaimAll: () => achClaimAll(ACH_CHAIN_TAB),
+    achSum: () => (ACH_SUM ? Object.assign({}, ACH_SUM, { chapters: ACH_SUM.chapters.slice() }) : null),
+    achSumClose: () => { clearClaimSummary(); renderAch(); return true; },
     achTab: (n) => { achTab = Number(n) || 1; renderAch(); return achTab; },
     achRewards: () => achList().map((a) => ({
       id: a.id, ch: a.ch, chips: a.chips, gm: achGemOf(a), done: a.done, cur: a.cur, goal: a.goal,
