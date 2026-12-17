@@ -7332,8 +7332,9 @@
   };
   /* v2.24.0 — 👁️ 크로마 「우치하 사륜안」 — 카드 스킨 id 와 컷인 타이밍 */
   const SHARINGAN_SKIN = 'cs22';
-  /* 각성 GIF 는 39프레임 · 재생 100ms/프레임(3.9초) → 여운까지 약 4.15초 강제 구경 */
-  const SHARINGAN_CUT_MS = 4150;
+  /* 각성 GIF 는 39프레임 — 38프레임×100ms(3.8초) + 마지막 검은 프레임 600ms = 4.4초
+     마지막 프레임이 길게 물린 뒤에 컷인을 걷어, 움짤이 처음으로 돌아가는 느낌 없이 끝난다 */
+  const SHARINGAN_CUT_MS = 4000;
   /* 움짤이 눈을 뜨는 프레임(20번째)의 시점 — 타이포·충격음이 여기서 터진다 */
   const SHARINGAN_OPEN_MS = 2050;
 
@@ -12823,8 +12824,8 @@
         el.classList.add('open');
         try { if (!W.muted) sfx.sharinganOpen(); } catch (e) { /* ignore */ }
       }, openAt));
-      /* 결과창이 올라오기 전에 어두운 막부터 걷는다 */
-      CUTIN.timers.push(setTimeout(() => el.classList.add('out'), Math.max(0, ms - 340)));
+      /* 결과창이 올라오기 전에 어두운 막부터 걷는다 (움짤이 한 바퀴 돌기 전에 끝난다) */
+      CUTIN.timers.push(setTimeout(() => el.classList.add('out'), Math.max(0, ms - 300)));
       CUTIN.timers.push(setTimeout(() => {
         if (el.parentNode) el.parentNode.removeChild(el);
         const im = el.querySelector('.ct-gif');
