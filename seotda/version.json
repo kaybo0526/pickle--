@@ -1,8 +1,8 @@
 {
   "app": "seotda",
   "name": "섯다 · 멀티 대전",
-  "version": "2.19.0",
-  "build": "20261217a4",
-  "summary": "🚀 실시간 서버를 Firebase Realtime Database 로 전환 · 🧹 접속자·방 자동 정리(onDisconnect) · 📉 오래된 메시지 자동 청소",
-  "releasedAt": "2026-12-17T02:40:00+09:00"
+  "version": "2.19.1",
+  "build": "20261217a5",
+  "summary": "🃏 온라인에서 카드를 받아도 내 패가 안 보이던 문제 수정 — Firebase 가 덮인 카드(null)를 지워 장수가 줄던 원인 · 🤝 방 참가가 튕기던 문제 수정",
+  "releasedAt": "2026-12-17T09:20:00+09:00"
 }

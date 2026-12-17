@@ -1,6 +1,6 @@
 /* ==========================================================================
    update.js — 섯다 · 새 버전 알림 + 화면 내 「업데이트」 버튼 + 📋 패치 노트
-   v2.19.0 (2026-12-17)
+   v2.19.1 (2026-12-17)
 
    · 50초마다 + 탭 복귀(visibilitychange · focus · online) 시 version.json 을
      캐시 없이(no-store) 확인한다.
@@ -16,8 +16,8 @@
   /* ---------- 지금 이 화면의 버전 (index.html 의 meta 로 주입) ---------- */
   const metaV = document.querySelector('meta[name="app-version"]');
   const metaB = document.querySelector('meta[name="app-build"]');
-  const APP_VERSION = (metaV && metaV.content ? metaV.content : '2.19.0').trim();
-  const APP_BUILD = (metaB && metaB.content ? metaB.content : '20261217a4').trim();
+  const APP_VERSION = (metaV && metaV.content ? metaV.content : '2.19.1').trim();
+  const APP_BUILD = (metaB && metaB.content ? metaB.content : '20261217a5').trim();
 
   const VERSION_URL = 'version.json';
   const POLL_MS = 50000;          // 50초마다
@@ -27,7 +27,17 @@
   /* ---------- 패치 노트 (최신이 맨 위) ---------- */
   const NOTES = [
     {
-      v: '2.19.0', latest: true,
+      v: '2.19.1', latest: true,
+      items: [
+        '🃏 온라인 대전에서 카드를 받아도 내 패가 안 보이던 문제를 고쳤습니다 — Firebase 가 「덮인 카드(빈칸)」를 저장하지 않아 카드 장수가 2장→1장→0장으로 줄어들던 것이 원인이었고, 이제 장수를 따로 보내 그대로 되살립니다',
+        '🂠 같은 이유로 상대 좌석의 카드 뒷면까지 사라져 상대 패가 몇 장인지 안 보이던 문제도 함께 고쳤습니다',
+        '🤝 방에 참가할 때 방장의 옘 방 상태가 먼저 도착하면 「내보내졌다」고 잘못 판단해 방에서 튕겨 나가던 문제(참가 실패)를 고쳤습니다',
+        '📨 내 패 쪽지가 늦거나 사라지면 참가자 화면이 방장에게 다시 청해 스스로 복구합니다 — 쪽지 하나가 유실돼도 패가 안 보이는 일이 없습니다',
+        '🧪 라이브 서버에서 두 사람이 실제로 2장·3장 판을 끝까지(패 → 공개 선택 → 3번째 장 → 조합 선택 → 베팅 → 쇼다운 → 결과 → 재경기 → 다음 판) 돌리고 양쪽 화면의 패·좌석 카드가 같게 보이는지 확인했습니다'
+      ]
+    },
+    {
+      v: '2.19.0', latest: false,
       items: [
         '🚀 실시간 서버를 Firebase Realtime Database(싱가포르)로 옮겼습니다 — 지금까지 쓰던 공개 무료 브로커(emqx·hivemq·mosquitto)는 남의 트래픽과 섞이고 자주 끊겼는데, 이제 우리 전용 서버에서 돌아갑니다',
         '🧹 접속자를 닫으면 서버가 알아서 지웁니다(onDisconnect) — 브라우저를 그냥 닫거나 연결이 뚝 끊겨도 유령 접속자·유령 방이 남지 않습니다. 방장이 나간 방은 목록에서 바로 사라집니다',

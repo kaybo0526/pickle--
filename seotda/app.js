@@ -11734,6 +11734,10 @@
   function statePlayerOf(p) {
     const o = {
       id: p.id, nick: p.nick, chips: p.chips, committed: p.committed, roundCommitted: p.roundCommitted,
+      /* v2.19.1 — 카드 수(n)를 따로 싣는다.
+         Firebase RTDB 는 배열 끝의 null 을 지워 저장하므로(예: [카드, null] → [카드]),
+         덮인 카드를 null 로 가린 배열만 보내면 받는 쪽 카드 수가 줄어 내 패가 사라진다. */
+      n: p.cards.length || undefined,
       cards: stateCardsOf(p),
     };
     if (p.folded) o.folded = true;
@@ -11758,6 +11762,7 @@
     /* 관전자·참가자 모두 깨어난 카드만 — 쇼다운 카드도 뒤집힌 만큼만 보낸다 */
     if (p.finalMode && p.final && !T.concealWin) {
       o.final = [(p.revN >= 1 ? p.final[0] : null), (p.revN >= 2 ? p.final[1] : null)];
+      o.fn = 2;      /* v2.19.1 — 쇼다운 최종 패도 항상 2장으로 복원한다(끝 null 이 지워져도) */
     }
     return o;
   }
@@ -12940,6 +12945,21 @@
   /* ---------------------------------------------------------
      참가자(guest) 상태 적용
      --------------------------------------------------------- */
+  /** v2.19.1 — 받은 카드 배열을 원래 장수만큼 null 로 채운다.
+     Firebase 는 배열 끝(과 앞)의 null 을 저장하지 않아 2장이 1장·0장으로 줄어든다.
+     방장이 함께 보낸 장수(n)를 믿고 그 길이까지 채워, 내 패·상대 패 뒷면이 사라지지 않게 한다. */
+  function padCards(arr, n, min) {
+    const want = Math.max(0, Math.round(Number(min) || 0), Math.round(Number(n) || 0));
+    let list = [];
+    if (Array.isArray(arr)) list = arr.slice();
+    else if (arr && typeof arr === 'object') {
+      /* 혹시 숫자 키 객체로 왔으면 키 순서대로 되살린다 */
+      const keys = Object.keys(arr).filter((k) => /^\d+$/.test(k)).sort((a, b) => Number(a) - Number(b));
+      keys.forEach((k) => { const i = Number(k); while (list.length < i) list.push(null); list.push(arr[k]); });
+    }
+    for (let i = list.length; i < want; i++) list.push(null);
+    return want ? list.slice(0, want) : list;
+  }
   let lastStateAt = 0;
   let lastResultHand = -1;
   let lastPeekHand = -1;
@@ -12967,13 +12987,24 @@
       concealWin: !!s.concealWin,
       hits: s.hits || null,
     };
-    T.players = s.players.map((p) => newPlayer(Object.assign({}, p, { cards: p.cards || [], cardSkin: p.cardSkin ? normCardSkin(p.cardSkin) : '' })));
+    T.players = s.players.map((p) => newPlayer(Object.assign({}, p, {
+      cards: padCards(p.cards, p.n),
+      final: padCards(p.final, p.fn, 2),
+      cardSkin: p.cardSkin ? normCardSkin(p.cardSkin) : '',
+    })));
     if (s.phase === 'deal' && !s.carry) clearSpecialPending();
     const mine = T.players.find((p) => p.id === VIEW.myId);
-    if (mine && !mine.finalMode && MY.handNo === s.handNo && MY.cards.length === mine.cards.length) {
-      mine.cards = MY.cards.slice();
-      if (MY.sel != null) mine.sel = MY.sel;
-      if (MY.open != null) mine.open = MY.open;
+    if (mine && !mine.finalMode) {
+      const want = mine.cards.length;
+      if (want && MY.handNo === s.handNo && MY.cards.length === want) {
+        mine.cards = MY.cards.slice();
+        if (MY.sel != null) mine.sel = MY.sel;
+        if (MY.open != null) mine.open = MY.open;
+      } else if (want && (MY.handNo !== s.handNo || MY.cards.length !== want)) {
+        /* v2.19.1 — 내 패 쪽지(DM)가 늦거나 사라졌으면 방장에게 다시 청한다.
+           예전에는 이 경우 내 패가 영영 안 보였다. */
+        askHand(s.handNo);
+      }
     }
     renderGame();
     /* 게스트도 내 두 장이 처음 온 순간 섯다/반짝임 연출을 본다 */
@@ -13159,8 +13190,14 @@
       toast('다른 참가자가 방장을 이어받았습니다');
     }
     VIEW.room = { id: ROOM.id, name: ROOM.name, mode: ROOM.mode };
-    /* 내가 명단에 없는데 방 상태가 왔다 = 내보내짐·자리에서 빼짐 — 스스로 나간다 */
+    /* 내가 명단에 없는데 방 상태가 왔다 = 내보내짐·자리에서 빼짐 — 스스로 나간다.
+       v2.19.1 — 아직 입장 답장(joined)을 받기 전에는 명단에 없는 게 당연하다.
+       예전에는 방장이 보낸 옛 방 상태가 먼저 도착하면 곧 입장할 사람을 「내보내짐」으로 보고 방에서 빼버렸다
+       (방에 들어가지 못하는 문제). 입장 대기 중이면 이 판단을 건너뛴다. */
     if (VIEW.role !== 'host' && ROOM.id) {
+      const waitingJoin = !!(pendingJoin && pendingJoin.id === ROOM.id);
+      const waitingSpec = !!(pendingSpec && pendingSpec.id === ROOM.id);
+      if (waitingJoin || waitingSpec) { renderWait(); return; }
       const inP = ROOM.players.some((p) => p.id === VIEW.myId);
       const inS = ROOM.specs.some((s) => s.id === VIEW.myId);
       if (!inP && !inS) {
@@ -14819,6 +14856,13 @@
       if (sp) { sp.connected = true; sp.lostAt = 0; syncRoom(); }
       return;
     }
+    /* v2.19.1 — 참가자가 자기 패를 다시 청한다(쪽지 유실·순서 꼬임 대비). 방장이 그 자리 패를 다시 보낸다 */
+    if (msg.t === 'handAsk') {
+      if (!T) return;
+      const tp = T.players.find((p) => p.id === msg.from);
+      if (tp) Net.sendDirect(msg.from, { t: 'hand', handNo: T.handNo, cards: tp.cards, sel: tp.sel, open: tp.open });
+      return;
+    }
     if (msg.t === 'join') {
       const from = msg.from;
       if (!from) return;
@@ -15138,6 +15182,19 @@
       handleKicked(msg);
       return;
     }
+  }
+
+  /* v2.19.1 — 내 패 쪽지가 오지 않았을 때 방장에게 다시 청한다(같은 판은 1.2초에 한 번만) */
+  let handAskAt = 0;
+  let handAskNo = -1;
+  function askHand(handNo) {
+    if (VIEW.role !== 'guest' || !Net.connected) return;
+    const no = Number(handNo) || 0;
+    const now = Date.now();
+    if (handAskNo === no && now - handAskAt < 1200) return;
+    handAskNo = no;
+    handAskAt = now;
+    Net.sendRoom({ t: 'handAsk', from: Net.SID, handNo: no });
   }
 
   /* ---------------------------------------------------------

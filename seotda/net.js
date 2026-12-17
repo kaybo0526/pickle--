@@ -1,6 +1,6 @@
 'use strict';
 /* =========================================================
-   실시간 통신 — Firebase Realtime Database (v4 · v2.19.0)
+   실시간 통신 — Firebase Realtime Database (v4 · v2.19.1)
    · 예전 공개 MQTT 브로커 대신 Firebase RTDB(싱가포르)로 그대로 옮겼다.
      바깥에 보이는 API(SDNet)와 토픽 이름은 그대로라 app.js 호출부는 손대지 않았다.
    · 접속자 presence   seotda/presence/{sid}      — onDisconnect().remove() 로 유령 접속자 자동 정리
@@ -141,6 +141,14 @@
      오래된 것만 골라 지우는 청소(endAt)가 아주 싸다. */
   let seq = 0;
   function cutoffKey(ts) { return Math.floor(ts).toString(36).padStart(9, '0'); }
+  /* 메시지 키 앞 9자리 = 보낸 시각(36진수 ms). 구독 시점보다 이만큼 오래된 것만 「접속 전」으로 본다. */
+  const LIST_OLD_MS = 2500;
+  function keyTime(k) {
+    const head = String(k || '').slice(0, 9);
+    if (!/^[0-9a-z]{9}$/.test(head)) return 0;
+    const ts = parseInt(head, 36);
+    return Number.isFinite(ts) ? ts : 0;
+  }
   function msgKey() {
     const ts = cutoffKey(Date.now());
     seq = (seq + 1) % 1296;
@@ -244,11 +252,14 @@
   }
 
   /** 밀어넣기 목록 구독 — 접속 전에 쌓여 있던 메시지는 흘려보내고 새 메시지만 전한다.
-      먼저 지금 목록을 한 번 읽어 「접속 전 메시지」 목록을 만들고, 그 뒤에 붙는다.
-      붙는 사이에 들어온 새 메시지는 목록에 없으므로 그대로 전달된다(놓치지 않는다). */
+      v2.19.1 — 메시지 키에 적힌 시각으로 판단한다.
+      예전에는 「구독 직전 목록을 한 번 읽어 그 안에 있던 키는 버리기」였는데,
+      목록을 읽는 사이에 도착한 메시지(방장이 방금 보낸 내 패 등)까지 버려서 패가 안 보였다.
+      지금은 구독 뒤 도착한 메시지는 언제나 전달하고, 구독 시각보다 아주 오래된 것만 건넌다. */
   function subList(c, t, base) {
     const ref = db.ref(base);
     touchPrune(base);
+    const since = Date.now() - LIST_OLD_MS;
     const offs = [];
     const seen = new Set();
     const order = [];
@@ -259,22 +270,14 @@
       if (order.length > 400) seen.delete(order.shift());
       emit(c, t, safeStr(v));
     };
-    const attach = (before) => {
+    const ha = ref.on('child_added', (snap) => {
       if (c._dead) return;
-      const ha = ref.on('child_added', (snap) => {
-        if (c._dead) return;
-        lastRx = Date.now();
-        if (before && before.has(snap.key)) { seen.add(snap.key); return; }
-        deliver(snap.key, snap.val());
-      });
-      offs.push(() => ref.off('child_added', ha));
-    };
-    ref.once('value').then((snap) => {
-      if (c._dead) return;
-      const before = new Set();
-      try { snap.forEach((ch) => { before.add(ch.key); }); } catch (e) { /* ignore */ }
-      attach(before);
-    }).catch(() => { attach(null); });
+      lastRx = Date.now();
+      const ts = keyTime(snap.key);
+      if (ts && ts < since) { seen.add(snap.key); return; }   /* 접속 전 메시지 */
+      deliver(snap.key, snap.val());
+    });
+    offs.push(() => ref.off('child_added', ha));
     return () => { for (const f of offs) { try { f(); } catch (e) { /* ignore */ } } };
   }
 
