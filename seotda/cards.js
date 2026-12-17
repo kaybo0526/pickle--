@@ -25,10 +25,10 @@
     return byMonth.get(card.month) || MONTHS[0];
   }
 
-  /** v2.17.0 — 카드 스킨 클래스 (기본 cs0 은 클래스 없음) */
+  /** v2.17.0 — 카드 스킨 클래스 (기본 cs0 은 클래스 없음) · v2.23.0 — 연말 한정 cs12~cs21 */
   function skinCls(skin) {
     const s = String(skin || '');
-    return /^cs(?:[1-9]|1[01])$/.test(s) ? ' cskin-' + s : '';
+    return /^cs(?:[1-9]|1[0-9]|2[01])$/.test(s) ? ' cskin-' + s : '';
   }
 
   /** 앞면 HTML — 그라데이션 + 월 숫자 (+광 배지 / 띠 표시). 스킨 장식 레이어 포함 */

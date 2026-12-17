@@ -5753,6 +5753,25 @@ body[data-screen="scGame"] .emotefab{display:inline-flex}
 .cskin-cs11 .face.back::after,.cskin-cs11 .jg-back::after{border-color:rgba(190,120,255,.3)}
 .cskin-cs11 .face.back span,.cskin-cs11 .jg-back span{position:relative;color:#efdcff;text-shadow:0 0 12px rgba(190,100,255,.95),0 0 22px rgba(255,60,200,.6)}
 
+/* ---------- 족보 패널 미니 카드 — 연말 한정 ---------- */
+.mini-face.cskin-cs12{background:linear-gradient(152deg,#eef6ff,#bcd4ec);color:#2f4d6b;text-shadow:none;box-shadow:0 4px 10px rgba(0,0,0,.3),inset 0 0 0 1px rgba(255,255,255,.9)}
+.mini-face.cskin-cs12 i{color:#2f4d6b}
+.mini-face.cskin-cs13{background:linear-gradient(152deg,#fdf7e8,#e9d6ae);color:#b3262f;text-shadow:none;box-shadow:0 4px 10px rgba(0,0,0,.3),inset 0 0 0 2px #1f6b3a}
+.mini-face.cskin-cs13 i{color:#1f6b3a}
+.mini-face.cskin-cs14{background:repeating-linear-gradient(135deg,#d2212e 0 9%,#fff 9% 21%);color:#fff;text-shadow:0 1px 4px rgba(120,10,20,.9);box-shadow:0 4px 10px rgba(0,0,0,.3),inset 0 0 0 2px #fff}
+.mini-face.cskin-cs15{background:linear-gradient(152deg,#b57c45,#78481f);box-shadow:0 4px 10px rgba(0,0,0,.3),inset 0 0 0 2px #fdf2dd}
+.mini-face.cskin-cs16{background:linear-gradient(152deg,#fdf6e7,#e6d3b2);color:#9c1f2e;text-shadow:none;box-shadow:0 4px 10px rgba(0,0,0,.3),inset 0 0 0 2px #9c1f2e}
+.mini-face.cskin-cs16 i{color:#9c1f2e}
+.mini-face.cskin-cs17{background:linear-gradient(180deg,#fdfaf2 0 58%,#d8352f 58% 72%,#f7d34a 72% 82%,#2f6fbf 82% 100%);color:#2b2b3a;text-shadow:none;box-shadow:0 4px 10px rgba(0,0,0,.3),inset 0 0 0 1px rgba(255,255,255,.8)}
+.mini-face.cskin-cs17 i{color:#2f6fbf}
+.mini-face.cskin-cs18{background:linear-gradient(152deg,#efd07d,#a8762a);box-shadow:0 4px 10px rgba(0,0,0,.3),inset 0 0 0 1px #fff3cd,0 0 10px rgba(255,200,90,.35)}
+.mini-face.cskin-cs19{background:linear-gradient(152deg,#a9e8dd,#cbe9f9 45%,#8f7bff);box-shadow:0 4px 10px rgba(0,0,0,.3),inset 0 0 0 1px rgba(255,255,255,.7),0 0 10px rgba(140,255,230,.3)}
+.mini-face.cskin-cs20{background:linear-gradient(152deg,#2c3272,#080a20);color:#ffe9a6;box-shadow:0 4px 10px rgba(0,0,0,.3),inset 0 0 0 2px #e8c15c,0 0 10px rgba(255,200,90,.35)}
+.mini-face.cskin-cs21{background:radial-gradient(circle at 70% 25%,rgba(255,220,130,.5),transparent 42%),linear-gradient(152deg,#3a1660,#0a0416);box-shadow:0 4px 10px rgba(0,0,0,.3),inset 0 0 0 1px rgba(210,150,255,.6),0 0 10px rgba(190,120,255,.35)}
+@media (prefers-reduced-motion:reduce){
+  .mini-face.cskin-cs18,.mini-face.cskin-cs19,.mini-face.cskin-cs20,.mini-face.cskin-cs21{animation:none!important}
+}
+
 /* ---------- 족보 패널·홈 모드 카드 미니 스킨 ---------- */
 .mini-face.cskin-cs1{background:linear-gradient(152deg,#1b8a5b,#0a4a31);box-shadow:0 4px 10px rgba(0,0,0,.3),inset 0 0 0 1px rgba(185,255,225,.35)}
 .mini-face.cskin-cs2{background:linear-gradient(152deg,#2a5cae,#0c2757);box-shadow:0 4px 10px rgba(0,0,0,.3),inset 0 0 0 1px rgba(255,218,140,.4)}
@@ -5853,9 +5872,677 @@ body[data-screen="scGame"] .emotefab{display:inline-flex}
 .sk-void .sk-p{background:#d49bff;box-shadow:0 0 10px #b45cff,0 0 22px #ff3dcc}
 .sk-void .sk-p:nth-child(3n){background:#ff6cd6;box-shadow:0 0 10px #ff3dcc,0 0 22px #7a2dff}
 @keyframes skcorevoid{0%{transform:scale(1.4);opacity:0}18%{opacity:1}55%{transform:scale(.75);opacity:.95}100%{transform:scale(2.4);opacity:0}}
+/* =========================================================
+   v2.23.0 — 🎄 연말 한정 카드 스킨 10종 (cs12~cs21)
+   · 눈·초불·종소리 — 한 해의 끝을 담은 10종 · 내 카드 앞·뒷면에만 적용
+   · 일반 3(cs12~14) · 고급 3(cs15~17) · 희귀 2(cs18~19 · 시머) · 전설 2(cs20~21 · 시머+전용 이펙트)
+   · 무늬는 ::before 와 .cs-fx / .cs-bk 레이어로만 그린다 (.card-face::after 는 광 테두리용으로 비워 둔다)
+   ========================================================= */
+@keyframes cs-xmas-sheen{0%{transform:translateX(-44%)}54%{transform:translateX(46%)}100%{transform:translateX(46%)}}
+@keyframes cs-bellglow{from{opacity:.32}to{opacity:.7}}
+@keyframes cs-fw-twinkle{from{opacity:.55}to{opacity:.95}}
+
+/* ---------- 일반 3종 ---------- */
+
+/* cs12 — 첫눈 스노우 (네이비 눈송이 도트) */
+.cskin-cs12 .card-face{
+  background:linear-gradient(168deg,#f4f9ff 0%,#e2edf9 46%,#c9dcf0 100%);
+  color:#3a5471;
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.95),inset 0 0 0 3px rgba(120,152,190,.22),inset 0 0 calc(var(--cw)*.24) rgba(120,155,200,.18);
+}
+.cskin-cs12 .card-face::before{content:"";position:absolute;inset:0;opacity:.9;
+  background:
+    radial-gradient(circle,rgba(255,255,255,1) 0 1.3px,transparent 1.5px) 0 0/13px 13px,
+    radial-gradient(circle,rgba(255,255,255,.85) 0 1px,transparent 1.2px) 6px 7px/19px 19px,
+    radial-gradient(circle,rgba(120,150,190,.22) 0 .9px,transparent 1.1px) 3px 5px/27px 27px}
+.cskin-cs12 .cf-sheen{opacity:.34}
+.cskin-cs12 .cf-num{color:#31506f;text-shadow:0 1px 0 rgba(255,255,255,.9),0 2px 8px rgba(60,95,140,.28)}
+.cskin-cs12 .cf-name{color:#5b7695;opacity:.95}
+.cskin-cs12 .card-face.gwang{box-shadow:inset 0 0 0 calc(var(--cw)*.038) #2c4a6e,inset 0 0 0 calc(var(--cw)*.062) rgba(255,255,255,.9),inset 0 0 calc(var(--cw)*.3) rgba(120,170,225,.35)}
+.cskin-cs12 .cf-gwang{background:radial-gradient(circle at 35% 30%,#33587f,#132c47 72%);box-shadow:0 0 0 calc(var(--cw)*.014) #ffffff,0 0 calc(var(--cw)*.1) rgba(90,140,200,.55)}
+.cskin-cs12 .cf-tti{background:rgba(44,74,110,.85);color:#eef6ff}
+.cskin-cs12 .face.back,.cskin-cs12 .jg-back{
+  background:
+    radial-gradient(circle,rgba(255,255,255,.9) 0 1.4px,transparent 1.6px) 0 0/12px 12px,
+    radial-gradient(circle,rgba(190,220,255,.65) 0 1px,transparent 1.2px) 7px 5px/18px 18px,
+    radial-gradient(120% 100% at 50% 18%,#2a4070 0%,#16274a 55%,#081428 100%);
+  border:1px solid rgba(210,232,255,.5);
+  box-shadow:inset 0 0 0 2px rgba(6,16,34,.7),inset 0 0 0 4px rgba(210,232,255,.28),inset 0 0 26px rgba(0,0,0,.45),0 6px 16px rgba(0,0,0,.35);
+}
+.cskin-cs12 .face.back::after,.cskin-cs12 .jg-back::after{border-color:rgba(210,232,255,.3)}
+.cskin-cs12 .face.back span,.cskin-cs12 .jg-back span{color:#eaf4ff;text-shadow:0 0 10px rgba(170,215,255,.6)}
+
+/* cs13 — 홀리 타탄 (호랑가시나무 잎·열매 + 초록/빨강 타탄 체크) */
+.cskin-cs13 .card-face{
+  background:linear-gradient(170deg,#fdf7e8 0%,#f6ecd6 55%,#eddfc3 100%);
+  color:#b3262f;
+  box-shadow:inset 0 0 0 calc(var(--cw)*.028) #fdf7e8,inset 0 0 0 calc(var(--cw)*.042) rgba(179,38,47,.4),inset 0 0 0 calc(var(--cw)*.058) #fdf7e8,inset 0 0 calc(var(--cw)*.2) rgba(150,60,40,.14);
+}
+.cskin-cs13 .card-face::before{content:"";position:absolute;inset:calc(var(--cw)*.075);border-radius:calc(var(--cw)*.03);
+  background:radial-gradient(circle,rgba(179,38,47,.5) 0 1.1px,transparent 1.3px) 0 0/12px 12px;opacity:.45}
+.cskin-cs13 .cs-fx.a{display:block;inset:0;
+  background:
+    radial-gradient(ellipse 13% 6.5% at 16% 15%,#1f6b3a 0 92%,transparent 100%),
+    radial-gradient(ellipse 13% 6.5% at 27% 20%,#2f8a4c 0 92%,transparent 100%),
+    radial-gradient(circle at 19.5% 24%,#d32634 0 3.4%,#8c1018 3.6% 4.2%,transparent 4.8%),
+    radial-gradient(circle at 26% 27%,#d32634 0 3.0%,#8c1018 3.2% 3.8%,transparent 4.4%);
+  opacity:.98}
+.cskin-cs13 .cf-sheen{opacity:.3}
+.cskin-cs13 .cf-num{color:#b3262f;text-shadow:0 1px 0 rgba(255,255,255,.9),0 2px 7px rgba(140,25,35,.25)}
+.cskin-cs13 .cf-name{color:#a8393f;opacity:.95}
+.cskin-cs13 .card-face.gwang{box-shadow:inset 0 0 0 calc(var(--cw)*.038) #1f6b3a,inset 0 0 0 calc(var(--cw)*.062) #fdf7e8,inset 0 0 calc(var(--cw)*.3) rgba(196,66,60,.28)}
+.cskin-cs13 .cf-gwang{background:radial-gradient(circle at 35% 30%,#2b7a45,#0c3a1e 72%);box-shadow:0 0 0 calc(var(--cw)*.014) #fdf7e8,0 0 calc(var(--cw)*.1) rgba(60,160,100,.5)}
+.cskin-cs13 .cf-gwang b{color:#fdf7e8}
+.cskin-cs13 .cf-tti{background:#1f6b3a;color:#fdf7e8}
+.cskin-cs13 .face.back,.cskin-cs13 .jg-back{
+  background:
+    repeating-linear-gradient(0deg,rgba(140,20,30,.55) 0 9%,transparent 9% 22%,rgba(20,95,52,.5) 22% 31%,transparent 31% 47%,rgba(245,235,210,.22) 47% 50%,transparent 50% 66%,rgba(20,95,52,.5) 66% 75%,transparent 75% 100%),
+    repeating-linear-gradient(90deg,rgba(140,20,30,.48) 0 10%,transparent 10% 23%,rgba(20,95,52,.42) 23% 32%,transparent 32% 49%,rgba(245,235,210,.2) 49% 52%,transparent 52% 69%,rgba(20,95,52,.42) 69% 78%,transparent 78% 100%),
+    linear-gradient(170deg,#84131f 0%,#4a0b13 60%,#2e060c 100%);
+  border:2px solid #f3e6cb;
+  box-shadow:inset 0 0 0 2px rgba(60,10,16,.9),inset 0 0 0 4px rgba(243,230,203,.35),inset 0 0 22px rgba(0,0,0,.45),0 6px 16px rgba(0,0,0,.35);
+}
+.cskin-cs13 .face.back::after,.cskin-cs13 .jg-back::after{border-color:rgba(243,230,203,.4)}
+.cskin-cs13 .face.back span,.cskin-cs13 .jg-back span{color:#fdf3dd;text-shadow:0 1px 0 rgba(60,10,16,.85),0 0 10px rgba(255,220,170,.35)}
+
+/* cs14 — 캔디케인 (빨강/하양 사선 줄무늬) */
+.cskin-cs14 .card-face{
+  background:repeating-linear-gradient(135deg,#d2212e 0 9%,#ffffff 9% 21%);
+  color:#c8202d;
+  box-shadow:inset 0 0 0 2px #ffffff,inset 0 0 0 4px rgba(200,32,45,.35),inset 0 0 calc(var(--cw)*.22) rgba(120,10,20,.28);
+}
+.cskin-cs14 .card-face::before{content:"";position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
+  width:64%;height:64%;border-radius:50%;
+  background:radial-gradient(circle,#ffffff 0 68%,rgba(255,255,255,.72) 72%,rgba(255,255,255,0) 92%);
+  box-shadow:0 0 calc(var(--cw)*.09) rgba(255,255,255,.85)}
+.cskin-cs14 .cf-sheen{opacity:.22}
+.cskin-cs14 .cf-num{color:#c8202d;text-shadow:0 1px 0 #fff,0 2px 7px rgba(150,20,30,.3)}
+.cskin-cs14 .cf-name{color:#b32a34;opacity:.95}
+.cskin-cs14 .card-face.gwang{box-shadow:inset 0 0 0 calc(var(--cw)*.038) #c8202d,inset 0 0 0 calc(var(--cw)*.062) #ffffff,inset 0 0 calc(var(--cw)*.3) rgba(210,50,60,.28)}
+.cskin-cs14 .cf-gwang{background:radial-gradient(circle at 35% 30%,#e0403f,#8c1018 72%);box-shadow:0 0 0 calc(var(--cw)*.014) #ffffff,0 0 calc(var(--cw)*.1) rgba(220,70,70,.45)}
+.cskin-cs14 .cf-tti{background:#c8202d;color:#fff}
+.cskin-cs14 .face.back,.cskin-cs14 .jg-back{
+  background:repeating-linear-gradient(135deg,#c8202d 0 9%,#ffffff 9% 21%);
+  border:2px solid #ffffff;
+  box-shadow:inset 0 0 0 2px rgba(120,10,20,.55),inset 0 0 0 4px rgba(255,255,255,.6),inset 0 0 22px rgba(120,10,20,.28),0 6px 16px rgba(0,0,0,.35);
+}
+.cskin-cs14 .face.back::before,.cskin-cs14 .jg-back::before{content:"";position:absolute;left:50%;top:50%;width:60%;height:60%;transform:translate(-50%,-50%);
+  border-radius:50%;background:#ffffff;box-shadow:inset 0 0 0 3px rgba(200,32,45,.85),0 0 calc(var(--cw)*.12) rgba(255,255,255,.5)}
+.cskin-cs14 .face.back::after,.cskin-cs14 .jg-back::after{border-color:rgba(200,32,45,.35)}
+.cskin-cs14 .face.back span,.cskin-cs14 .jg-back span{position:relative;color:#c8202d;text-shadow:0 1px 0 rgba(255,255,255,.8)}
+
+/* ---------- 고급 3종 ---------- */
+
+/* cs15 — 진저브레드 (쿠키 브라운 + 흰 점선 아이싱 + 컬러 도트) */
+.cskin-cs15 .card-face{
+  background:
+    radial-gradient(circle at 30% 18%,rgba(205,150,95,.55) 0 14%,transparent 42%),
+    radial-gradient(circle at 78% 82%,rgba(120,68,32,.5) 0 18%,transparent 48%),
+    linear-gradient(165deg,#b57c45 0%,#9a6231 52%,#78481f 100%);
+  color:#fdf2dd;
+  box-shadow:inset 0 0 0 1px rgba(255,240,215,.4),inset 0 0 calc(var(--cw)*.24) rgba(60,30,8,.45);
+}
+.cskin-cs15 .card-face::before{content:"";position:absolute;inset:calc(var(--cw)*.075);border-radius:calc(var(--cw)*.045);
+  border:2px dashed #fdf2dd;opacity:.92}
+.cskin-cs15 .cs-fx.a{display:block;inset:0;
+  background:
+    radial-gradient(circle at 22% 22%,#e04a5f 0 5%,transparent 6%),
+    radial-gradient(circle at 80% 30%,#5fc47a 0 4%,transparent 5%),
+    radial-gradient(circle at 26% 80%,#5fc47a 0 5%,transparent 6%),
+    radial-gradient(circle at 78% 78%,#e04a5f 0 4%,transparent 5%),
+    radial-gradient(circle at 50% 14%,#f7d34a 0 3%,transparent 4%);
+  opacity:.95}
+.cskin-cs15 .cf-num{color:#fdf2dd;text-shadow:0 2px 8px rgba(50,24,6,.55)}
+.cskin-cs15 .cf-name{color:#f6e3c8;opacity:.95}
+.cskin-cs15 .card-face.gwang{box-shadow:inset 0 0 0 calc(var(--cw)*.038) #fdf2dd,inset 0 0 0 calc(var(--cw)*.062) rgba(80,42,14,.85),inset 0 0 calc(var(--cw)*.3) rgba(255,235,200,.32)}
+.cskin-cs15 .cf-gwang{background:radial-gradient(circle at 35% 30%,#d9a066,#7a4a22 72%);box-shadow:0 0 0 calc(var(--cw)*.014) #fdf2dd,0 0 calc(var(--cw)*.1) rgba(255,220,170,.5)}
+.cskin-cs15 .cf-tti{background:rgba(253,242,221,.9);color:#7a4a22}
+.cskin-cs15 .face.back,.cskin-cs15 .jg-back{
+  background:
+    radial-gradient(circle at 24% 26%,#e04a5f 0 4%,transparent 5%),
+    radial-gradient(circle at 76% 24%,#5fc47a 0 4%,transparent 5%),
+    radial-gradient(circle at 22% 76%,#5fc47a 0 4%,transparent 5%),
+    radial-gradient(circle at 78% 78%,#f7d34a 0 4%,transparent 5%),
+    radial-gradient(circle at 50% 50%,#8a5628 0%,#5c3416 62%,#3d2009 100%);
+  border:1px solid rgba(253,242,221,.55);
+  box-shadow:inset 0 0 0 2px rgba(50,26,6,.85),inset 0 0 0 4px rgba(253,242,221,.32),inset 0 0 24px rgba(0,0,0,.45),0 6px 16px rgba(0,0,0,.35);
+}
+.cskin-cs15 .face.back::before,.cskin-cs15 .jg-back::before{content:"";position:absolute;left:50%;top:50%;width:58%;height:58%;transform:translate(-50%,-50%);
+  border-radius:50%;border:2px dashed #fdf2dd;opacity:.85}
+.cskin-cs15 .face.back::after,.cskin-cs15 .jg-back::after{border-color:rgba(253,242,221,.3)}
+.cskin-cs15 .face.back span,.cskin-cs15 .jg-back span{position:relative;color:#fdf2dd;text-shadow:0 2px 8px rgba(40,20,4,.6)}
+
+/* cs16 — 노르딕 니트 (크림/버건디 털스웨터 무늬) */
+.cskin-cs16 .card-face{
+  background:linear-gradient(172deg,#fdf6e7 0%,#f3e6cf 58%,#e9d8bc 100%);
+  color:#9c1f2e;
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.9),inset 0 0 0 3px rgba(156,31,46,.22),inset 0 0 calc(var(--cw)*.2) rgba(120,60,40,.14);
+}
+.cskin-cs16 .cs-fx.a{display:block;inset:0;
+  background:
+    repeating-linear-gradient(45deg,#9c1f2e 0 22%,#fdf6e7 22% 44%) top left/100% calc(var(--cw)*.125) no-repeat,
+    repeating-linear-gradient(45deg,#9c1f2e 0 22%,#fdf6e7 22% 44%) bottom left/100% calc(var(--cw)*.125) no-repeat;
+  opacity:.92}
+.cskin-cs16 .cs-fx.b{display:block;left:0;right:0;top:calc(var(--cw)*.155);height:calc(var(--cw)*.055);
+  background:repeating-linear-gradient(90deg,#9c1f2e 0 6%,transparent 6% 12%);opacity:.55}
+.cskin-cs16 .cf-sheen{opacity:.28}
+.cskin-cs16 .cf-num{color:#9c1f2e;text-shadow:0 1px 0 rgba(255,255,255,.9),0 2px 7px rgba(140,30,45,.22)}
+.cskin-cs16 .cf-name{color:#a83a48;opacity:.95}
+.cskin-cs16 .card-face.gwang{box-shadow:inset 0 0 0 calc(var(--cw)*.038) #9c1f2e,inset 0 0 0 calc(var(--cw)*.062) #fdf6e7,inset 0 0 calc(var(--cw)*.3) rgba(180,60,80,.25)}
+.cskin-cs16 .cf-gwang{background:radial-gradient(circle at 35% 30%,#c33a4a,#6d101c 72%);box-shadow:0 0 0 calc(var(--cw)*.014) #fdf6e7,0 0 calc(var(--cw)*.1) rgba(200,70,90,.45)}
+.cskin-cs16 .cf-tti{background:#9c1f2e;color:#fdf6e7}
+.cskin-cs16 .face.back,.cskin-cs16 .jg-back{
+  background:
+    repeating-linear-gradient(45deg,rgba(255,235,215,.16) 0 6%,transparent 6% 12%) 0 0/calc(var(--cw)*.2) calc(var(--cw)*.2),
+    repeating-linear-gradient(-45deg,rgba(255,235,215,.14) 0 6%,transparent 6% 12%) 0 0/calc(var(--cw)*.2) calc(var(--cw)*.2),
+    radial-gradient(120% 100% at 50% 20%,#9e2436 0%,#751526 55%,#4a0a14 100%);
+  border:1px solid rgba(253,246,231,.5);
+  box-shadow:inset 0 0 0 2px rgba(60,6,14,.8),inset 0 0 0 4px rgba(253,246,231,.28),inset 0 0 24px rgba(0,0,0,.45),0 6px 16px rgba(0,0,0,.35);
+}
+.cskin-cs16 .face.back::before,.cskin-cs16 .jg-back::before{content:"";position:absolute;inset:8%;border-radius:calc(var(--cw)*.05);
+  background:repeating-linear-gradient(45deg,rgba(253,246,231,.35) 0 8%,transparent 8% 16%);opacity:.35}
+.cskin-cs16 .face.back::after,.cskin-cs16 .jg-back::after{border-color:rgba(253,246,231,.35)}
+.cskin-cs16 .face.back span,.cskin-cs16 .jg-back span{position:relative;color:#fdf6e7;text-shadow:0 1px 0 rgba(60,6,14,.8),0 0 10px rgba(255,220,200,.35)}
+
+/* cs17 — 송년 색동 (오방 색동 스트라이프) */
+.cskin-cs17 .card-face{
+  background:linear-gradient(172deg,#fdfaf2 0%,#f6efdd 62%,#efe4cd 100%);
+  color:#2b2b3a;
+  padding-bottom:calc(var(--cw)*.28);
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.95),inset 0 0 0 3px rgba(70,80,120,.16),inset 0 0 calc(var(--cw)*.2) rgba(90,80,60,.12);
+}
+.cskin-cs17 .card-face::before{content:"";position:absolute;left:0;right:0;bottom:0;height:31%;
+  border-top:1px solid rgba(60,70,110,.22);
+  background:linear-gradient(90deg,#2f6fbf 0 13%,#eef5fd 13% 19%,#d8352f 19% 32%,#f7d34a 32% 43%,#2f8f57 43% 57%,#f5efe0 57% 63%,#7b4bb7 63% 76%,#e8812f 76% 87%,#2f6fbf 87% 100%);
+  opacity:.92}
+.cskin-cs17 .cf-num{color:#2b2b3a;text-shadow:0 1px 0 rgba(255,255,255,.9),0 2px 7px rgba(60,60,90,.2)}
+.cskin-cs17 .cf-name{color:#4a4a5e;opacity:.9}
+.cskin-cs17 .card-face.gwang{box-shadow:inset 0 0 0 calc(var(--cw)*.038) #2f6fbf,inset 0 0 0 calc(var(--cw)*.062) #fdfaf2,inset 0 0 calc(var(--cw)*.3) rgba(90,120,190,.25)}
+.cskin-cs17 .cf-gwang{background:radial-gradient(circle at 35% 30%,#2f6fbf,#123258 72%);box-shadow:0 0 0 calc(var(--cw)*.014) #fdfaf2,0 0 calc(var(--cw)*.1) rgba(90,140,220,.5)}
+.cskin-cs17 .cf-tti{background:#2f6fbf;color:#fff}
+.cskin-cs17 .face.back,.cskin-cs17 .jg-back{
+  background:linear-gradient(90deg,#2f6fbf 0 12%,#eef5fd 12% 17%,#d8352f 17% 29%,#f7d34a 29% 39%,#2f8f57 39% 52%,#f5efe0 52% 57%,#7b4bb7 57% 70%,#e8812f 70% 80%,#2f6fbf 80% 92%,#d8352f 92% 100%);
+  border:2px solid #fdfaf2;
+  box-shadow:inset 0 0 0 2px rgba(30,40,80,.45),inset 0 0 22px rgba(0,0,0,.3),0 6px 16px rgba(0,0,0,.35);
+}
+.cskin-cs17 .face.back::before,.cskin-cs17 .jg-back::before{content:"";position:absolute;left:50%;top:50%;width:62%;height:62%;transform:translate(-50%,-50%);
+  border-radius:50%;background:radial-gradient(circle at 40% 32%,#26355c,#101c33 72%);
+  box-shadow:0 0 calc(var(--cw)*.12) rgba(10,20,40,.5),inset 0 0 0 2px rgba(253,250,242,.5)}
+.cskin-cs17 .face.back::after,.cskin-cs17 .jg-back::after{border-color:rgba(253,250,242,.45)}
+.cskin-cs17 .face.back span,.cskin-cs17 .jg-back span{position:relative;color:#fdfaf2;text-shadow:0 2px 8px rgba(0,0,0,.55)}
+
+/* ---------- 희귀 2종 (시머 애니메이션 · 전용 이펙트) ---------- */
+
+/* cs18 — 샴페인 카운트다운 (골드 반짝이 + 2027) */
+.cskin-cs18 .card-face{
+  background:
+    radial-gradient(circle at 70% 20%,rgba(255,252,230,.85) 0 7%,transparent 22%),
+    linear-gradient(166deg,#efd07d 0%,#d7ab4a 42%,#b8862f 76%,#93671f 100%);
+  color:#fffaf0;
+  box-shadow:inset 0 0 0 1px #ffeec0,inset 0 0 0 3px rgba(110,74,18,.5),inset 0 0 calc(var(--cw)*.26) rgba(255,235,180,.45);
+}
+.cskin-cs18 .card-face::before{content:"";position:absolute;inset:0;
+  background:
+    radial-gradient(circle at 18% 74%,rgba(255,255,255,.85) 0 2.2%,transparent 3.4%),
+    radial-gradient(circle at 30% 58%,rgba(255,255,255,.7) 0 1.6%,transparent 2.8%),
+    radial-gradient(circle at 44% 78%,rgba(255,255,255,.8) 0 2%,transparent 3.2%),
+    radial-gradient(circle at 62% 62%,rgba(255,255,255,.6) 0 1.4%,transparent 2.6%),
+    radial-gradient(circle at 80% 84%,rgba(255,255,255,.75) 0 2.4%,transparent 3.6%),
+    radial-gradient(circle at 52% 34%,rgba(255,255,255,.55) 0 1.2%,transparent 2.4%);
+  opacity:.9}
+.cskin-cs18 .cs-fx.a{display:block;inset:-40% -60%;mix-blend-mode:screen;opacity:.6;
+  background:linear-gradient(115deg,transparent 36%,rgba(255,252,225,.95) 45%,rgba(255,255,255,.4) 51%,transparent 60%);
+  animation:cs-xmas-sheen 4.2s ease-in-out infinite}
+.cskin-cs18 .cf-sheen{opacity:.35}
+.cskin-cs18 .cf-num{color:#fffdf4;text-shadow:0 2px 8px rgba(90,55,10,.5),0 0 calc(var(--cw)*.12) rgba(255,250,200,.6)}
+.cskin-cs18 .cf-name{color:#fff6dd;opacity:.95;letter-spacing:.2em}
+.cskin-cs18 .card-face.gwang{box-shadow:inset 0 0 0 calc(var(--cw)*.038) #fffbe8,inset 0 0 0 calc(var(--cw)*.062) rgba(110,70,14,.7),inset 0 0 calc(var(--cw)*.3) rgba(255,246,200,.55)}
+.cskin-cs18 .cf-gwang{background:radial-gradient(circle at 35% 30%,#f6d783,#9a6a1c 72%);box-shadow:0 0 0 calc(var(--cw)*.014) #fffbe8,0 0 calc(var(--cw)*.12) rgba(255,225,140,.7)}
+.cskin-cs18 .cf-gwang b{color:#3a2506}
+.cskin-cs18 .cf-tti{background:rgba(60,40,8,.7);color:#ffeec0}
+.cskin-cs18 .face.back,.cskin-cs18 .jg-back{
+  background:radial-gradient(120% 100% at 50% 12%,#1e2f52 0%,#111c36 55%,#050a18 100%);
+  border:1px solid rgba(255,222,150,.6);
+  box-shadow:inset 0 0 0 2px rgba(4,8,20,.85),inset 0 0 0 4px rgba(255,222,150,.35),inset 0 0 26px rgba(0,0,0,.55),0 6px 16px rgba(0,0,0,.4);
+}
+.cskin-cs18 .cs-bk.a{display:block;inset:0;
+  background:
+    radial-gradient(circle,rgba(255,225,150,.9) 0 1.1px,transparent 1.3px) 0 0/14px 14px,
+    radial-gradient(circle,rgba(255,240,190,.7) 0 .9px,transparent 1.1px) 6px 8px/21px 21px;
+  opacity:.85}
+.cskin-cs18 .cs-bk.a::after{content:"2027";position:absolute;left:0;right:0;top:13%;text-align:center;
+  font-size:calc(var(--cw)*.15);font-weight:900;letter-spacing:.2em;color:#ffd977;
+  text-shadow:0 0 calc(var(--cw)*.1) rgba(255,190,80,.85),0 1px 0 rgba(60,36,4,.9)}
+.cskin-cs18 .cs-bk.b{display:block;inset:-30% -60%;mix-blend-mode:screen;opacity:.5;
+  background:linear-gradient(115deg,transparent 38%,rgba(255,250,220,.85) 47%,transparent 58%);
+  animation:cs-xmas-sheen 5.4s ease-in-out infinite}
+.cskin-cs18 .face.back::before,.cskin-cs18 .jg-back::before{content:"";position:absolute;left:50%;top:62%;width:46%;height:46%;transform:translate(-50%,-50%);
+  border-radius:50%;border:2px solid rgba(255,222,150,.55);
+  box-shadow:0 0 calc(var(--cw)*.1) rgba(255,200,110,.4),inset 0 0 12px rgba(255,210,130,.25)}
+.cskin-cs18 .face.back::after,.cskin-cs18 .jg-back::after{border-color:rgba(255,222,150,.3)}
+.cskin-cs18 .face.back span,.cskin-cs18 .jg-back span{position:relative;top:calc(var(--cw)*.06);color:#ffe9a6;text-shadow:0 0 12px rgba(255,200,90,.75),0 1px 0 rgba(50,30,4,.9)}
+.cskin-cs18 .face.back{animation:none}
+
+/* cs19 — 오로라 설원 (민트/퍼플 극광 그라데이션) */
+.cskin-cs19 .card-face{
+  background:
+    radial-gradient(120% 68% at 28% -6%,rgba(110,250,215,.92) 0%,rgba(120,232,210,.58) 30%,transparent 60%),
+    radial-gradient(92% 52% at 80% 4%,rgba(190,130,255,.78) 0%,transparent 58%),
+    radial-gradient(70% 42% at 58% -8%,rgba(150,120,255,.55) 0%,transparent 62%),
+    linear-gradient(180deg,#a9e8dd 0%,#cbe9f9 36%,#eefaff 64%,#ffffff 100%);
+  color:#1c5f66;
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.9),inset 0 0 0 3px rgba(90,160,180,.28),inset 0 0 calc(var(--cw)*.26) rgba(160,230,240,.4);
+}
+.cskin-cs19 .cs-fx.a{display:block;inset:0;mix-blend-mode:screen;opacity:.7;
+  background:
+    linear-gradient(112deg,transparent 16%,rgba(110,255,220,.55) 30%,transparent 44%),
+    linear-gradient(126deg,transparent 34%,rgba(255,150,235,.42) 48%,transparent 62%),
+    linear-gradient(104deg,transparent 54%,rgba(140,190,255,.45) 68%,transparent 82%);
+  background-size:220% 220%,200% 200%,240% 240%;
+  animation:cs-aurora 7.5s ease-in-out infinite alternate}
+.cskin-cs19 .cs-fx.b{display:block;inset:0;mix-blend-mode:screen;opacity:.75;
+  background:
+    radial-gradient(circle at 22% 76%,rgba(255,255,255,.95) 0 2%,transparent 3%),
+    radial-gradient(circle at 40% 84%,rgba(255,255,255,.85) 0 1.4%,transparent 2.6%),
+    radial-gradient(circle at 64% 88%,rgba(255,255,255,.9) 0 2.2%,transparent 3.4%),
+    radial-gradient(circle at 82% 78%,rgba(255,255,255,.8) 0 1.6%,transparent 2.8%);
+  animation:cs-fw-twinkle 4s ease-in-out infinite alternate}
+.cskin-cs19 .cf-sheen{opacity:.3}
+.cskin-cs19 .cf-num{color:#0f5a63;
+  text-shadow:0 1px 0 rgba(255,255,255,.95),0 0 calc(var(--cw)*.12) rgba(255,255,255,.85),0 3px 9px rgba(10,80,90,.35)}
+.cskin-cs19 .cf-name{color:#1f6b74;opacity:.95}
+.cskin-cs19 .card-face.gwang{box-shadow:inset 0 0 0 calc(var(--cw)*.038) #ffffff,inset 0 0 0 calc(var(--cw)*.062) rgba(40,110,120,.6),inset 0 0 calc(var(--cw)*.3) rgba(190,255,245,.55)}
+.cskin-cs19 .cf-gwang{background:radial-gradient(circle at 35% 30%,#2a8f9c,#0b3d47 72%);box-shadow:0 0 0 calc(var(--cw)*.014) #ffffff,0 0 calc(var(--cw)*.12) rgba(140,255,240,.6)}
+.cskin-cs19 .cf-tti{background:rgba(20,80,90,.75);color:#eafcff}
+.cskin-cs19 .face.back,.cskin-cs19 .jg-back{
+  background:
+    radial-gradient(120% 58% at 24% 6%,rgba(80,255,210,.5) 0%,transparent 60%),
+    radial-gradient(100% 52% at 82% 0%,rgba(170,120,255,.45) 0%,transparent 58%),
+    radial-gradient(120% 100% at 50% 58%,#0f4150 0%,#082633 58%,#03121a 100%);
+  border:1px solid rgba(160,255,235,.55);
+  box-shadow:inset 0 0 0 2px rgba(2,14,20,.85),inset 0 0 0 4px rgba(160,255,235,.28),inset 0 0 26px rgba(0,0,0,.5),0 6px 16px rgba(0,0,0,.4);
+}
+.cskin-cs19 .cs-bk.a{display:block;inset:-24% -18%;mix-blend-mode:screen;opacity:.6;
+  background:
+    linear-gradient(116deg,transparent 22%,rgba(120,255,220,.5) 36%,transparent 50%),
+    linear-gradient(128deg,transparent 40%,rgba(180,140,255,.42) 56%,transparent 70%);
+  background-size:220% 220%,200% 200%;
+  animation:cs-aurora 9s ease-in-out infinite alternate}
+.cskin-cs19 .cs-bk.b{display:block;inset:0;
+  background:
+    radial-gradient(circle,rgba(235,255,255,.85) 0 1px,transparent 1.2px) 0 0/15px 15px,
+    radial-gradient(circle,rgba(200,255,245,.6) 0 .8px,transparent 1px) 7px 9px/23px 23px;
+  opacity:.55}
+.cskin-cs19 .face.back::before,.cskin-cs19 .jg-back::before{content:"";position:absolute;left:50%;top:50%;width:52%;height:52%;transform:translate(-50%,-50%);
+  border-radius:50%;border:1px solid rgba(180,255,240,.45);
+  box-shadow:0 0 calc(var(--cw)*.12) rgba(110,255,225,.35),inset 0 0 14px rgba(120,255,225,.2)}
+.cskin-cs19 .face.back::after,.cskin-cs19 .jg-back::after{border-color:rgba(180,255,240,.3)}
+.cskin-cs19 .face.back span,.cskin-cs19 .jg-back span{position:relative;color:#eafffb;text-shadow:0 0 12px rgba(140,255,235,.7),0 0 20px rgba(180,140,255,.4)}
+
+/* ---------- 전설 2종 (시머 애니메이션 · 전용 이펙트) ---------- */
+
+/* cs20 — 제야의 종 (딥네이비 금박 종 문양) */
+.cskin-cs20 .card-face{
+  background:
+    radial-gradient(circle at 50% 18%,rgba(255,215,130,.2) 0 20%,transparent 58%),
+    radial-gradient(130% 100% at 50% -10%,#2c3272 0%,#171b48 46%,#080a20 100%);
+  color:#ffe9a6;
+  box-shadow:inset 0 0 0 2px #e8c15c,inset 0 0 0 4px rgba(10,12,40,.9),inset 0 0 0 5px rgba(255,220,130,.45),inset 0 0 calc(var(--cw)*.28) rgba(0,0,0,.5);
+}
+.cskin-cs20 .cs-fx.a{display:block;inset:0;mix-blend-mode:screen;
+  background:radial-gradient(circle at 50% 24%,rgba(255,215,120,.4),transparent 56%);
+  animation:cs-bellglow 3.6s ease-in-out infinite alternate}
+.cskin-cs20 .cs-fx.b{display:block;inset:0;mix-blend-mode:screen;opacity:.3;
+  background:linear-gradient(118deg,transparent 40%,rgba(255,240,190,.65) 48%,transparent 58%);
+  animation:cs-xmas-sheen 5s ease-in-out infinite}
+.cskin-cs20 .cf-num{background:linear-gradient(180deg,#fff8d8 0%,#f3cd67 44%,#a97c1f 80%,#ffe9a0 100%);
+  -webkit-background-clip:text;background-clip:text;color:transparent;text-shadow:none;
+  filter:drop-shadow(0 2px 3px rgba(0,0,0,.65))}
+.cskin-cs20 .cf-name{color:#f3d98d;opacity:.95;letter-spacing:.2em}
+.cskin-cs20 .card-face.gwang{box-shadow:inset 0 0 0 2px #ffe9a6,inset 0 0 0 4px rgba(10,12,40,.9),inset 0 0 0 5px rgba(255,220,130,.8),inset 0 0 calc(var(--cw)*.3) rgba(255,190,80,.28)}
+.cskin-cs20 .cf-gwang{background:radial-gradient(circle at 35% 30%,#f6d783,#8c6216 72%);box-shadow:0 0 0 calc(var(--cw)*.014) #ffe9a6,0 0 calc(var(--cw)*.12) rgba(255,200,90,.7)}
+.cskin-cs20 .cf-gwang b{color:#2b1c04}
+.cskin-cs20 .cf-tti{background:rgba(232,193,92,.9);color:#15183c}
+.cskin-cs20 .face.back,.cskin-cs20 .jg-back{
+  background:radial-gradient(120% 100% at 50% 24%,#252c63 0%,#121540 58%,#06081c 100%);
+  border:1px solid rgba(232,193,92,.7);
+  box-shadow:inset 0 0 0 2px rgba(6,8,26,.9),inset 0 0 0 4px rgba(232,193,92,.32),inset 0 0 26px rgba(0,0,0,.5),0 6px 16px rgba(0,0,0,.4);
+}
+.cskin-cs20 .cs-bk.a{display:block;inset:0}
+.cskin-cs20 .cs-bk.a::before{content:"";position:absolute;left:50%;top:53%;transform:translate(-50%,-50%);
+  width:54%;height:50%;
+  background:linear-gradient(168deg,#ffeeb4 0%,#e8bd63 40%,#b8862f 76%,#8c6216 100%);
+  border-radius:46% 46% 22% 22% / 78% 78% 22% 22%;
+  box-shadow:0 0 calc(var(--cw)*.14) rgba(255,190,80,.45),inset 0 0 0 1px rgba(255,244,200,.75),inset 0 -6px 10px rgba(120,80,10,.35)}
+.cskin-cs20 .cs-bk.a::after{content:"";position:absolute;left:50%;top:83%;transform:translate(-50%,-50%);
+  width:15%;height:15%;border-radius:50%;background:radial-gradient(circle,#ffeeb4,#a97c1f);
+  box-shadow:0 0 calc(var(--cw)*.08) rgba(255,200,90,.5)}
+.cskin-cs20 .cs-bk.b{display:block;inset:0}
+.cskin-cs20 .cs-bk.b::before{content:"";position:absolute;left:50%;top:28%;width:17%;height:9%;transform:translate(-50%,-50%);
+  border-radius:50% 50% 0 0;border:2px solid rgba(255,226,150,.85);border-bottom:none;
+  box-shadow:0 0 calc(var(--cw)*.06) rgba(255,200,90,.4)}
+.cskin-cs20 .cs-bk.b::after{content:"";position:absolute;left:50%;top:72.5%;width:48%;height:3.4%;transform:translate(-50%,0);
+  border-radius:2px;background:linear-gradient(180deg,#ffeeb4,#b8862f 70%,#8c6216);
+  box-shadow:0 0 calc(var(--cw)*.07) rgba(255,200,90,.5)}
+.cskin-cs20 .face.back::before,.cskin-cs20 .jg-back::before{content:"";position:absolute;left:50%;top:50%;width:100%;height:100%;transform:translate(-50%,-50%);
+  border-radius:0;border:none;
+  background:radial-gradient(circle at 50% 50%,rgba(255,210,120,.16),transparent 62%);
+  animation:cs-bellglow 3.6s ease-in-out infinite alternate}
+.cskin-cs20 .face.back::after,.cskin-cs20 .jg-back::after{border:1px solid rgba(255,226,150,.32);border-radius:4px;inset:9%}
+.cskin-cs20 .face.back span,.cskin-cs20 .jg-back span{position:relative;color:#1b1f4a;font-family:"Noto Serif KR",Batang,serif;
+  text-shadow:0 1px 0 rgba(255,240,190,.9)}
+
+/* cs21 — 자정 불꽃놀이 (딥퍼플 밤하늘 폭죽) */
+.cskin-cs21 .card-face{
+  background:
+    radial-gradient(circle at 78% 22%,rgba(255,225,150,.28) 0 3%,transparent 12%),
+    radial-gradient(circle at 22% 72%,rgba(190,150,255,.24) 0 3%,transparent 14%),
+    radial-gradient(125% 100% at 50% -10%,#3a1660 0%,#1c0a34 52%,#0a0416 100%);
+  color:#fff4ff;
+  box-shadow:inset 0 0 0 1px rgba(210,150,255,.55),inset 0 0 0 3px rgba(16,4,32,.8),inset 0 0 calc(var(--cw)*.28) rgba(0,0,0,.5);
+}
+.cskin-cs21 .card-face::before{content:"";position:absolute;inset:0;mix-blend-mode:screen;opacity:.95;
+  background:
+    radial-gradient(circle at 78% 23%,rgba(255,255,255,.95) 0 2%,rgba(255,230,160,.5) 2.6%,transparent 6%),
+    radial-gradient(circle at 22% 74%,rgba(255,255,255,.9) 0 1.7%,rgba(200,255,220,.45) 2.3%,transparent 5.4%),
+    radial-gradient(circle at 46% 32%,rgba(255,245,210,.9) 0 1.1%,transparent 2.4%),
+    radial-gradient(circle at 62% 86%,rgba(220,200,255,.85) 0 1.2%,transparent 2.6%),
+    radial-gradient(circle at 34% 14%,rgba(255,255,255,.8) 0 .9%,transparent 2%),
+    radial-gradient(circle at 88% 62%,rgba(255,230,200,.75) 0 1%,transparent 2.2%);
+  animation:cs-fw-twinkle 3.2s ease-in-out infinite alternate}
+.cskin-cs21 .cs-fx.a{display:block;inset:0;mix-blend-mode:screen;
+  background:
+    conic-gradient(from 0deg at 78% 23%,transparent 0 3%,rgba(255,220,120,.95) 4% 5%,transparent 6% 14%,rgba(255,140,200,.8) 15% 16%,transparent 17% 26%,rgba(160,220,255,.85) 27% 28%,transparent 29% 39%,rgba(255,220,120,.85) 40% 41%,transparent 42% 55%,rgba(255,140,200,.75) 56% 57%,transparent 58% 70%,rgba(180,255,210,.8) 71% 72%,transparent 73% 100%),
+    conic-gradient(from 40deg at 22% 74%,transparent 0 5%,rgba(180,255,210,.85) 6% 7%,transparent 8% 18%,rgba(255,220,120,.8) 19% 20%,transparent 21% 33%,rgba(255,150,200,.75) 34% 35%,transparent 36% 48%,rgba(160,200,255,.8) 49% 50%,transparent 51% 62%,rgba(255,230,160,.7) 63% 64%,transparent 65% 100%);
+  -webkit-mask-image:radial-gradient(circle at 78% 23%,#000 0 15%,transparent 24%),radial-gradient(circle at 22% 74%,#000 0 13%,transparent 22%);
+  mask-image:radial-gradient(circle at 78% 23%,#000 0 15%,transparent 24%),radial-gradient(circle at 22% 74%,#000 0 13%,transparent 22%);
+  animation:cs-fw-twinkle 3.2s ease-in-out infinite alternate}
+.cskin-cs21 .cs-fx.b{display:block;inset:0;mix-blend-mode:screen;opacity:.4;
+  background:linear-gradient(120deg,transparent 42%,rgba(255,235,200,.55) 50%,transparent 60%);
+  animation:cs-xmas-sheen 5.2s ease-in-out infinite}
+.cskin-cs21 .cf-num{color:#ffffff;text-shadow:0 2px 10px rgba(20,4,40,.75),0 0 calc(var(--cw)*.14) rgba(200,150,255,.75)}
+.cskin-cs21 .cf-name{color:#f0e2ff;opacity:.95}
+.cskin-cs21 .card-face.gwang{box-shadow:inset 0 0 0 calc(var(--cw)*.038) #d8a6ff,inset 0 0 0 calc(var(--cw)*.062) rgba(14,4,28,.85),inset 0 0 calc(var(--cw)*.3) rgba(200,150,255,.42)}
+.cskin-cs21 .cf-gwang{background:radial-gradient(circle at 35% 30%,#8c3ad4,#2a0a4a 72%);box-shadow:0 0 0 calc(var(--cw)*.014) #e0bcff,0 0 calc(var(--cw)*.12) rgba(190,120,255,.7)}
+.cskin-cs21 .cf-gwang b{color:#f4e4ff}
+.cskin-cs21 .cf-tti{background:rgba(58,22,96,.85);color:#f0e2ff}
+.cskin-cs21 .face.back,.cskin-cs21 .jg-back{
+  background:
+    radial-gradient(circle at 50% 38%,rgba(255,200,120,.16) 0 16%,transparent 46%),
+    radial-gradient(125% 100% at 50% 0%,#34135a 0%,#190829 55%,#07030f 100%);
+  border:1px solid rgba(210,150,255,.6);
+  box-shadow:inset 0 0 0 2px rgba(10,2,20,.85),inset 0 0 0 4px rgba(210,150,255,.32),inset 0 0 26px rgba(0,0,0,.55),0 6px 16px rgba(0,0,0,.4);
+}
+.cskin-cs21 .cs-bk.a{display:block;inset:0;mix-blend-mode:screen;
+  background:conic-gradient(from 12deg at 50% 38%,transparent 0 2%,rgba(255,220,130,.9) 3% 4%,transparent 5% 12%,rgba(255,150,200,.8) 13% 14%,transparent 15% 23%,rgba(170,220,255,.85) 24% 25%,transparent 26% 34%,rgba(255,220,130,.85) 35% 36%,transparent 37% 46%,rgba(190,255,220,.8) 47% 48%,transparent 49% 57%,rgba(255,160,210,.8) 58% 59%,transparent 60% 100%);
+  -webkit-mask-image:radial-gradient(circle at 50% 38%,#000 0 34%,transparent 46%);
+  mask-image:radial-gradient(circle at 50% 38%,#000 0 34%,transparent 46%);
+  animation:cs-fw-twinkle 2.8s ease-in-out infinite alternate}
+.cskin-cs21 .cs-bk.b{display:block;inset:-30% -50%;mix-blend-mode:screen;opacity:.45;
+  background:linear-gradient(122deg,transparent 40%,rgba(255,235,200,.7) 48%,transparent 58%);
+  animation:cs-xmas-sheen 5.8s ease-in-out infinite}
+.cskin-cs21 .face.back::before,.cskin-cs21 .jg-back::before{content:"";position:absolute;left:50%;top:46%;width:64%;height:64%;transform:translate(-50%,-50%);
+  border-radius:50%;border:1px solid rgba(230,180,255,.4);
+  box-shadow:0 0 calc(var(--cw)*.12) rgba(200,140,255,.45),inset 0 0 16px rgba(180,110,255,.28)}
+.cskin-cs21 .face.back::after,.cskin-cs21 .jg-back::after{border:1px solid rgba(230,180,255,.32);border-radius:4px;inset:9%}
+.cskin-cs21 .face.back span,.cskin-cs21 .jg-back span{position:relative;color:#fff6ff;text-shadow:0 0 12px rgba(220,170,255,.8),0 2px 8px rgba(0,0,0,.6)}
+
+@media (prefers-reduced-motion:reduce){
+  .cskin-cs18 .cs-fx.a,.cskin-cs18 .cs-bk.b,.cskin-cs19 .cs-fx.a,.cskin-cs19 .cs-fx.b,
+  .cskin-cs19 .cs-bk.a,.cskin-cs20 .cs-fx.a,.cskin-cs20 .cs-fx.b,.cskin-cs20 .face.back::before,
+  .cskin-cs21 .cs-fx.a,.cskin-cs21 .cs-fx.b,.cskin-cs21 .cs-bk.a,.cskin-cs21 .cs-bk.b{animation:none!important}
+}
+
 @media (prefers-reduced-motion:reduce){
   .skinfx i{animation:none!important;opacity:.6}
   .skinfx .sk-p{display:none}
+}
+
+/* =========================================================
+   v2.23.0 — 🎄 연말 한정 희귀·전설 4종 전용 섯다·승리 이펙트
+   cs18 샴페인 카운트다운 · cs19 오로라 설원 · cs20 제야의 종 · cs21 자정 불꽃놀이
+   ─ 앞의 세 가지는 내 자리 중심(.skinfx), 오로라·불꽃놀이는 화면 전체(.xmasfx)로도 번진다
+   ========================================================= */
+
+/* cs18 — 샴페인 카운트다운: 코르크가 터지며 금빛 기포가 솟아오름 */
+.skinfx.sk-champagne{--sp:#ffe9a6}
+.sk-champagne .sk-flash{background:radial-gradient(circle at var(--sx) var(--sy),rgba(255,250,225,.9),rgba(255,215,120,.45) 24%,rgba(220,160,60,.2) 46%,transparent 72%)}
+.sk-champagne .sk-core{background:radial-gradient(circle,rgba(255,252,230,.95),rgba(250,205,110,.6) 44%,transparent 72%)}
+.sk-champagne .sk-ring{border-color:rgba(255,238,190,.95);box-shadow:0 0 20px rgba(255,220,140,.9),0 0 46px rgba(230,170,70,.55),inset 0 0 16px rgba(255,245,215,.6)}
+.sk-champagne .sk-ring.b{border-color:rgba(255,255,240,.9);box-shadow:0 0 20px rgba(255,245,210,.8),0 0 42px rgba(255,200,110,.5)}
+.sk-champagne .sk-rays{background:conic-gradient(from 0deg,transparent 0 5%,rgba(255,244,205,.9) 6% 7%,transparent 8% 15%,rgba(255,214,130,.75) 16% 17%,transparent 18% 27%,rgba(255,250,225,.85) 28% 29%,transparent 30% 40%,rgba(240,190,95,.7) 41% 42%,transparent 43% 54%,rgba(255,240,195,.85) 55% 56%,transparent 57% 68%,rgba(235,180,85,.7) 69% 70%,transparent 71% 82%,rgba(255,250,220,.85) 83% 84%,transparent 85% 100%)}
+.sk-champagne .sk-wave{background:linear-gradient(100deg,transparent,rgba(255,248,220,.9),rgba(240,190,95,.55),transparent)}
+.sk-champagne .sk-p{background:#fff3cd;box-shadow:0 0 10px #ffe9a6,0 0 22px #e0a94a}
+.sk-champagne .sk-p:nth-child(3n){background:#f7d783}
+/* 코르크 — 위로 튀어 오르며 회전 */
+.sk-champagne .sk-cork{width:12px;height:22px;margin:-11px 0 0 -6px;border-radius:3px;
+  background:linear-gradient(160deg,#f4dfae,#b8862f 70%,#8a5f1a);
+  box-shadow:0 0 10px rgba(255,215,140,.8);opacity:0;
+  animation:skcork 1.5s cubic-bezier(.2,.7,.4,1) forwards}
+@keyframes skcork{
+  0%{opacity:0;transform:translate(0,10px) rotate(0deg) scale(.6)}
+  14%{opacity:1;transform:translate(0,-14px) rotate(40deg) scale(1)}
+  70%{opacity:.9;transform:translate(-26px,-120px) rotate(210deg) scale(.9)}
+  100%{opacity:0;transform:translate(-44px,-168px) rotate(330deg) scale(.8)}}
+/* 기포 — 아래에서 위로 솟아오름 */
+.sk-champagne .sk-bub{width:calc(4px * var(--bs,1));height:calc(4px * var(--bs,1));
+  margin:0 0 0 0;border-radius:50%;
+  left:calc(var(--sx) + (var(--bx) - 50) * 1.5px);top:var(--sy);
+  background:radial-gradient(circle at 34% 30%,rgba(255,255,255,.98),rgba(255,225,150,.75) 58%,rgba(220,160,60,.45));
+  box-shadow:0 0 8px rgba(255,225,150,.85);opacity:0;
+  animation:skbub 1.5s ease-out var(--bd,0ms) forwards}
+@keyframes skbub{
+  0%{opacity:0;transform:translateY(18px) scale(.4)}
+  22%{opacity:1}
+  100%{opacity:0;transform:translateY(-118px) scale(1.15)}}
+.sk-champagne .sk-pops{left:0;top:0;inset:0;width:auto;height:auto;
+  background:radial-gradient(circle at var(--sx) var(--sy),rgba(255,255,240,.65),transparent 42%);
+  mix-blend-mode:screen;animation:skflash 1.5s ease-out forwards}
+
+/* cs19 — 오로라 설원: 화면 위로 오로라 물결이 번짐 */
+.skinfx.sk-snowaurora{--sp:#c8fff0}
+.sk-snowaurora .sk-flash{background:radial-gradient(circle at var(--sx) var(--sy),rgba(140,255,225,.4),rgba(170,140,255,.28) 32%,rgba(230,250,255,.16) 52%,transparent 74%)}
+.sk-snowaurora .sk-core{background:radial-gradient(circle,rgba(220,255,248,.9),rgba(140,255,225,.5) 40%,rgba(170,140,255,.35) 62%,transparent 76%)}
+.sk-snowaurora .sk-ring{border-color:rgba(180,255,240,.92);box-shadow:0 0 24px rgba(120,255,225,.75),0 0 50px rgba(170,140,255,.45),inset 0 0 18px rgba(140,255,235,.45)}
+.sk-snowaurora .sk-ring.b{border-color:rgba(210,180,255,.9);box-shadow:0 0 24px rgba(180,140,255,.7),0 0 48px rgba(120,255,230,.4)}
+.sk-snowaurora .sk-rays{background:conic-gradient(from 0deg,transparent 0 8%,rgba(120,255,225,.55) 14%,transparent 22%,rgba(180,160,255,.5) 32%,transparent 42%,rgba(150,220,255,.55) 52%,transparent 62%,rgba(255,255,255,.5) 72%,transparent 82%,rgba(120,255,220,.45) 92%,transparent 100%);filter:blur(4px)}
+.sk-snowaurora .sk-wave.a{background:linear-gradient(90deg,transparent,rgba(120,255,225,.75),rgba(160,190,255,.5),transparent)}
+.sk-snowaurora .sk-wave.b{background:linear-gradient(90deg,transparent,rgba(210,170,255,.65),rgba(140,255,235,.5),transparent)}
+.sk-snowaurora .sk-p{background:#e6fffb;box-shadow:0 0 10px #b6ffe9,0 0 22px #b8a6ff}
+.sk-snowaurora .sk-p:nth-child(3n){background:#dcd0ff;box-shadow:0 0 10px #c8b8ff,0 0 22px #8fffe0}
+.sk-snowaurora .sk-veil{left:0;top:0;inset:0;width:auto;height:auto;mix-blend-mode:screen;opacity:0;
+  background:linear-gradient(116deg,transparent 18%,rgba(110,255,220,.4) 34%,transparent 50%,rgba(190,150,255,.32) 66%,transparent 84%);
+  background-size:260% 260%;animation:skveil 1.7s ease-out forwards}
+.sk-snowaurora .sk-veil.b{animation-delay:.18s;
+  background:linear-gradient(96deg,transparent 24%,rgba(160,200,255,.35) 40%,transparent 56%,rgba(255,180,250,.28) 74%,transparent 90%)}
+.sk-snowaurora .sk-veil.c{animation-delay:.36s;
+  background:linear-gradient(138deg,transparent 30%,rgba(150,255,235,.32) 46%,transparent 64%)}
+@keyframes skveil{
+  0%{opacity:0;background-position:0% 60%}
+  24%{opacity:.9}
+  100%{opacity:0;background-position:100% 40%}}
+
+/* 화면 전체 오로라 물결 */
+.xmasfx{position:fixed;inset:0;z-index:200;pointer-events:none;overflow:hidden;isolation:isolate}
+.xmasfx i{position:absolute;display:block;pointer-events:none;font-style:normal}
+.xf-snowaurora .xf-aur{left:-25%;right:-25%;height:46%;mix-blend-mode:screen;opacity:0;
+  background:linear-gradient(100deg,transparent 10%,rgba(110,255,220,.34) 30%,rgba(160,190,255,.28) 48%,rgba(210,160,255,.26) 66%,transparent 88%);
+  filter:blur(14px);animation:xfaur 2.4s ease-out forwards}
+.xf-snowaurora .xf-aur.a{top:2%}
+.xf-snowaurora .xf-aur.b{top:26%;animation-delay:.18s;
+  background:linear-gradient(96deg,transparent 14%,rgba(200,170,255,.3) 34%,rgba(120,255,235,.3) 56%,rgba(150,210,255,.24) 76%,transparent 92%)}
+.xf-snowaurora .xf-aur.c{top:50%;animation-delay:.36s;
+  background:linear-gradient(106deg,transparent 18%,rgba(255,210,250,.22) 38%,rgba(140,255,230,.28) 60%,transparent 86%)}
+@keyframes xfaur{
+  0%{opacity:0;transform:translateY(28px) scaleY(.7);background-position:0% 50%}
+  26%{opacity:1}
+  100%{opacity:0;transform:translateY(-34px) scaleY(1.15);background-position:100% 50%}}
+.xf-snowaurora .xf-snow{inset:0;opacity:.0;
+  background:
+    radial-gradient(circle,rgba(255,255,255,.85) 0 1.4px,transparent 1.6px) 0 0/34px 34px,
+    radial-gradient(circle,rgba(220,255,250,.7) 0 1.1px,transparent 1.3px) 14px 18px/52px 52px;
+  animation:xfsnow 2.4s linear forwards}
+@keyframes xfsnow{0%{opacity:0;background-position:0 0,0 0}20%{opacity:.85}100%{opacity:0;background-position:0 160px,0 240px}}
+
+/* cs20 — 제야의 종: 종이 울리며 금빛 파동이 퍼짐 */
+.skinfx.sk-bell{--sp:#ffe6a4}
+.sk-bell .sk-flash{background:radial-gradient(circle at var(--sx) var(--sy),rgba(255,240,200,.55),rgba(255,200,110,.28) 30%,rgba(120,110,220,.12) 56%,transparent 76%)}
+.sk-bell .sk-core{background:radial-gradient(circle,rgba(255,245,210,.9),rgba(240,190,95,.5) 44%,transparent 74%)}
+.sk-bell .sk-ring{border-color:rgba(255,232,170,.95);box-shadow:0 0 22px rgba(255,215,120,.95),0 0 50px rgba(200,160,60,.5),inset 0 0 18px rgba(255,240,190,.55)}
+.sk-bell .sk-ring.b{border-color:rgba(255,245,205,.9);animation-delay:.22s}
+.sk-bell .sk-ring.c{border-color:rgba(255,215,130,.75);animation-delay:.46s}
+.sk-bell .sk-ring.d{border-color:rgba(255,250,225,.6);animation-delay:.7s}
+.sk-bell .sk-rays{background:conic-gradient(from 0deg,transparent 0 6%,rgba(255,238,180,.85) 7% 8%,transparent 9% 18%,rgba(230,180,80,.6) 19% 20%,transparent 21% 32%,rgba(255,246,210,.8) 33% 34%,transparent 35% 46%,rgba(220,165,65,.6) 47% 48%,transparent 49% 62%,rgba(255,240,190,.8) 63% 64%,transparent 65% 78%,rgba(235,185,85,.6) 79% 80%,transparent 81% 100%)}
+.sk-bell .sk-wave.a{background:linear-gradient(90deg,transparent,rgba(255,240,190,.9),rgba(220,165,65,.5),transparent)}
+.sk-bell .sk-wave.b{background:linear-gradient(90deg,transparent,rgba(255,250,225,.7),rgba(255,210,120,.45),transparent)}
+.sk-bell .sk-p{background:#ffeec2;box-shadow:0 0 10px #ffd98a,0 0 22px #c99a3a}
+.sk-bell .sk-p:nth-child(3n){background:#fff8e0}
+/* 종 — 위에서 내려앉아 흔들린다 */
+.sk-bell .sk-bell{width:34px;height:38px;margin:-19px 0 0 -17px;opacity:0;
+  background:linear-gradient(168deg,#ffeeb4,#e8bd63 44%,#a97c1f 86%);
+  border-radius:50% 50% 32% 32% / 76% 76% 24% 24%;
+  box-shadow:0 0 18px rgba(255,190,80,.7),inset 0 0 0 1px rgba(255,248,215,.8);
+  animation:skbell 1.6s cubic-bezier(.2,.7,.3,1) forwards;transform-origin:50% 0}
+@keyframes skbell{
+  0%{opacity:0;transform:translateY(-26px) scale(.55) rotate(0deg)}
+  18%{opacity:1;transform:translateY(0) scale(1) rotate(-7deg)}
+  38%{transform:translateY(0) scale(1) rotate(7deg)}
+  58%{transform:translateY(0) scale(1) rotate(-4deg)}
+  78%{transform:translateY(0) scale(1) rotate(2deg)}
+  100%{opacity:0;transform:translateY(6px) scale(1.04) rotate(0deg)}}
+.sk-bell .sk-swing{left:calc(var(--sx) - 40px);top:calc(var(--sy) - 46px);width:80px;height:20px;
+  border-radius:50%;border-top:2px solid rgba(255,230,170,.75);opacity:0;
+  animation:skflash 1.6s ease-out forwards}
+
+/* cs21 — 자정 불꽃놀이: 화면 전체에 축포가 터짐 */
+.skinfx.sk-fireworks{--sp:#ffd9f4}
+.sk-fireworks .sk-flash{background:radial-gradient(circle at var(--sx) var(--sy),rgba(255,240,255,.55),rgba(220,150,255,.26) 28%,rgba(120,60,220,.14) 54%,transparent 76%)}
+.sk-fireworks .sk-core{background:conic-gradient(from 0deg,rgba(255,90,160,.5),rgba(255,210,90,.5),rgba(90,255,190,.5),rgba(120,160,255,.5),rgba(220,120,255,.5),rgba(255,90,160,.5));filter:blur(12px);opacity:.85}
+.sk-fireworks .sk-ring{border-color:#fff;box-shadow:0 0 18px #ff6ca8,0 0 36px #ffd96a,0 0 54px #8f6bff,inset 0 0 16px #fff}
+.sk-fireworks .sk-ring.b{border-color:#ffeccb;box-shadow:0 0 18px #8fffd8,0 0 36px #8fa8ff,0 0 54px #ff8ce0}
+.sk-fireworks .sk-rays{background:conic-gradient(from 0deg,#ff2d6f,#ffd22d,#44ff8a,#2dd9ff,#8a5bff,#d44dff,#ff2d6f)}
+.sk-fireworks .sk-wave.a{background:linear-gradient(90deg,transparent,#ff6ca8,#ffd96a,#8fffd8,transparent);opacity:.8}
+.sk-fireworks .sk-wave.b{background:linear-gradient(90deg,transparent,#8fa8ff,#d44dff,#ff8ce0,transparent);opacity:.8}
+.sk-fireworks .sk-p{background:#fff;box-shadow:0 0 10px #fff,0 0 22px #ff9ee6}
+.sk-fireworks .sk-p:nth-child(4n+1){background:#ffe44d;box-shadow:0 0 10px #ffe44d,0 0 22px #ff9d2d}
+.sk-fireworks .sk-p:nth-child(4n+2){background:#5ff2ff;box-shadow:0 0 10px #5ff2ff,0 0 22px #2d7dff}
+.sk-fireworks .sk-p:nth-child(4n+3){background:#ff7ad9;box-shadow:0 0 10px #ff7ad9,0 0 22px #c14dff}
+.sk-fireworks .sk-p:nth-child(4n+4){background:#7dff9e;box-shadow:0 0 10px #7dff9e,0 0 22px #2dd9ff}
+.sk-fireworks .sk-boom{left:0;top:0;inset:0;width:auto;height:auto;mix-blend-mode:screen;
+  background:radial-gradient(circle at var(--sx) var(--sy),rgba(255,220,255,.45),transparent 44%);
+  animation:skflash 1s ease-out forwards}
+/* 화면 전체 축포 — 여러 지점에서 터진다 */
+.xf-fireworks .xf-fw{left:var(--fx,50%);top:var(--fy,30%);width:0;height:0;border-radius:50%;opacity:0;
+  box-shadow:0 0 0 0 transparent;
+  animation:xffw 1.5s ease-out var(--fd,0ms) forwards}
+.xf-fireworks .xf-fw::before{content:"";position:absolute;left:-90px;top:-90px;width:180px;height:180px;border-radius:50%;
+  background:conic-gradient(from 0deg,transparent 0 3%,rgba(255,214,120,.95) 4% 5%,transparent 6% 13%,rgba(255,120,190,.85) 14% 15%,transparent 16% 24%,rgba(150,220,255,.9) 25% 26%,transparent 27% 35%,rgba(255,240,200,.9) 36% 37%,transparent 38% 46%,rgba(160,255,200,.85) 47% 48%,transparent 49% 57%,rgba(230,150,255,.85) 58% 59%,transparent 60% 100%);
+  -webkit-mask-image:radial-gradient(circle,transparent 0 34%,#000 40% 88%,transparent 96%);
+  mask-image:radial-gradient(circle,transparent 0 34%,#000 40% 88%,transparent 96%);
+  filter:drop-shadow(0 0 6px rgba(255,220,160,.75))}
+.xf-fireworks .xf-fw[style*="--fc:1"]::before{background:conic-gradient(from 20deg,transparent 0 3%,rgba(160,255,210,.9) 4% 5%,transparent 6% 13%,rgba(255,240,190,.9) 14% 15%,transparent 16% 24%,rgba(180,200,255,.9) 25% 26%,transparent 27% 35%,rgba(255,150,210,.85) 36% 37%,transparent 38% 100%)}
+.xf-fireworks .xf-fw[style*="--fc:2"]::before{background:conic-gradient(from 45deg,transparent 0 3%,rgba(255,180,140,.9) 4% 5%,transparent 6% 13%,rgba(220,160,255,.9) 14% 15%,transparent 16% 24%,rgba(255,250,200,.9) 25% 26%,transparent 27% 35%,rgba(150,255,220,.85) 36% 37%,transparent 38% 100%)}
+@keyframes xffw{
+  0%{opacity:0;transform:scale(.25)}
+  18%{opacity:1}
+  60%{opacity:.95;transform:scale(1)}
+  100%{opacity:0;transform:scale(1.25)}}
+
+@media (prefers-reduced-motion:reduce){
+  .xmasfx{display:none}
+  .skinfx .sk-cork,.skinfx .sk-bub,.skinfx .sk-veil,.skinfx .sk-bell,.skinfx .sk-swing{animation:none!important;opacity:.5}
+}
+
+/* =========================================================
+   v2.23.0 — 🎄 연말 한정 UI (배지 · 상점 묶음 · 연말 상자 · 이벤트 카드)
+   ========================================================= */
+/* 카드 스킨 칸의 「🎄 연말 한정!!」 배지 */
+.cs-xmas{display:block;font-size:6.5px;font-weight:900;letter-spacing:-.02em;line-height:1.2;
+  padding:1px 5px;border-radius:999px;white-space:nowrap;font-style:normal;
+  color:#ffe9b8;background:linear-gradient(120deg,rgba(200,40,50,.38),rgba(30,110,70,.34));
+  border:1px solid rgba(255,214,140,.45);box-shadow:0 0 8px rgba(255,190,110,.18)}
+.cs-xmas.over{color:#c8d3cd;background:rgba(255,255,255,.06);border-color:rgba(255,255,255,.16);box-shadow:none}
+.cos-item.xmas-item{border-color:rgba(255,214,140,.3)}
+.cos-lock.xmas-closed{color:#ffb59f;border-color:rgba(255,150,120,.45);background:rgba(220,90,60,.14)}
+
+/* 상점 › 카드 스킨 탭 — 🎄 연말 한정 묶음 섹션 */
+.cos-sec.cs-xmas-sec{position:relative;border-color:rgba(255,206,120,.36);
+  background:
+    radial-gradient(120% 90% at 12% -10%,rgba(200,40,50,.16),transparent 62%),
+    radial-gradient(120% 90% at 88% 0%,rgba(30,120,80,.16),transparent 62%),
+    linear-gradient(180deg,rgba(255,255,255,.035),rgba(255,255,255,.012))}
+.cos-sec.cs-xmas-sec h3{color:#ffe9b8}
+.cos-sec.cs-xmas-sec h3 span{color:#bdd2c6}
+.cos-sec.cs-xmas-sec.closed h3{color:#c8d3cd}
+.cos-sec.cs-xmas-sec .cos-hint{color:#cfe0d5}
+.cs-sale.xmas{color:#ffe9b8;border-color:rgba(255,206,120,.5);background:rgba(255,190,90,.12)}
+.cs-sale.over{color:#c8d3cd;border-color:rgba(255,255,255,.2);background:rgba(255,255,255,.06)}
+.xmas-grid .cos-item.cs-item{background:linear-gradient(180deg,rgba(255,255,255,.05),rgba(255,255,255,.015))}
+.xmas-grid .cos-item.cs-rar-legend{box-shadow:0 0 16px rgba(255,190,90,.2)}
+@media (max-width:400px){
+  .xmas-grid .cos-item,.xmas-grid > .cos-cell{width:96px}
+}
+
+/* 상점 › 상자 탭 · 상자 화면 — 🎄 연말 상자 */
+.gzcard.xmas{border-color:rgba(255,206,120,.5);
+  background:
+    radial-gradient(120% 90% at 10% -10%,rgba(200,40,50,.16),transparent 60%),
+    linear-gradient(160deg,rgba(255,206,120,.1),rgba(255,255,255,.02))}
+.gzcard.xmas .gz-nm b{color:#ffe9b8}
+.gz-ontip{font-style:normal;font-weight:800;font-size:8.5px;letter-spacing:0;
+  margin-left:4px;padding:1px 6px;border-radius:999px;color:#141c17;
+  background:linear-gradient(120deg,#ffe1a0,#f0b85c)}
+.gz-tkonly{display:flex;flex-direction:column;gap:3px;margin:6px 0 0;
+  padding:8px 10px;border-radius:11px;border:1px dashed rgba(255,206,120,.42);
+  background:rgba(255,206,120,.07)}
+.gz-tkonly b{font-size:11.5px;color:#ffe9b8;font-weight:900}
+.gz-tkonly span{font-size:10px;line-height:1.45;color:#cfe0d5;word-break:keep-all}
+.gz-tkonly.closed{border-color:rgba(255,150,120,.4);background:rgba(220,90,60,.1)}
+.gz-tkonly.closed b{color:#ffb59f}
+.gz-ticket.gz-xmas-tk{border-color:rgba(255,206,120,.55);background:linear-gradient(120deg,rgba(255,206,120,.16),rgba(255,140,90,.1))}
+.gzcard.closed{opacity:.94}
+.gzcard.closed .gz-price,.gzcard.closed .gz-btns{opacity:.6}
+.gzo-sums{display:flex;flex-wrap:wrap;gap:4px 6px;align-items:center;margin:6px 0 2px}
+.gzo-sums>span{font-size:9.5px;font-weight:800;color:#9dbcb0}
+.gzo-sum{font-style:normal;font-size:9.5px;font-weight:800;padding:1px 7px;border-radius:999px;
+  border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.05);color:#dfeae3}
+.gzo-sum.rar-advanced{color:#8ff0b6;border-color:rgba(110,235,170,.4);background:rgba(80,220,150,.1)}
+.gzo-sum.rar-rare{color:#d9b8ff;border-color:rgba(190,150,255,.45);background:rgba(150,100,255,.12)}
+.gzo-sum.rar-legend{color:#ffe08a;border-color:rgba(255,210,120,.5);background:linear-gradient(120deg,rgba(255,200,90,.2),rgba(255,140,90,.14))}
+
+/* 상점 › 🎁 상자 탭 — 🎄 연말 카드스킨 상자 줄 */
+.shop-gzcard.xmas{border-color:rgba(255,206,120,.45);background:linear-gradient(160deg,rgba(255,206,120,.12),rgba(255,255,255,.02))}
+.shop-gzcard.xmas b{color:#ffe9b8}
+.shop-xmas-box .sxb-row{display:flex;align-items:center;gap:9px;flex-wrap:wrap;
+  padding:9px 11px;border-radius:12px;border:1px solid rgba(255,206,120,.35);
+  background:linear-gradient(120deg,rgba(255,206,120,.11),rgba(255,120,90,.06))}
+.sxb-ic{font-size:22px;line-height:1;flex:0 0 auto}
+.sxb-tx{display:flex;flex-direction:column;gap:1px;flex:1 1 150px;min-width:0}
+.sxb-tx b{font-size:12px;font-weight:900;color:#ffe9b8}
+.sxb-tx i{font-style:normal;font-size:9.5px;line-height:1.4;color:#cfe0d5;word-break:keep-all}
+.sxb-go{flex:0 0 auto}
+.sxb-tip{font-size:10.5px;font-weight:900;color:#c8d3cd;padding:3px 9px;border-radius:999px;
+  border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.06)}
+.sxb-tip.closed{color:#ffb59f;border-color:rgba(255,150,120,.45);background:rgba(220,90,60,.12)}
+@media (max-width:400px){ .sxb-go{width:100%} }
+
+/* 이벤트 탭 — 🎄 연말 카드스킨 상자권 카드 */
+.ev-card.xmas{border-color:rgba(255,206,120,.45);
+  background:
+    radial-gradient(120% 90% at 8% -10%,rgba(200,40,50,.2),transparent 58%),
+    radial-gradient(120% 90% at 92% 0%,rgba(30,120,80,.2),transparent 58%),
+    linear-gradient(170deg,rgba(255,255,255,.05),rgba(255,255,255,.012))}
+.ev-card.xmas .ev-tt b{color:#ffe9b8}
+.ev-card.xmas.done{border-color:rgba(255,206,120,.6);box-shadow:0 0 18px rgba(255,190,90,.14)}
+.ev-xmas-odds{display:flex;flex-wrap:wrap;gap:4px 6px;align-items:center;margin:7px 0 2px}
+.ev-xmas-odds b{font-size:10px;font-weight:900;color:#ffe9b8;margin-right:2px}
+.ev-xmas-odds i{font-style:normal;font-size:9.5px;font-weight:800;padding:1px 7px;border-radius:999px;
+  border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.05);color:#dfeae3}
+.ev-xmas-odds i.rar-advanced{color:#8ff0b6;border-color:rgba(110,235,170,.4);background:rgba(80,220,150,.1)}
+.ev-xmas-odds i.rar-rare{color:#d9b8ff;border-color:rgba(190,150,255,.45);background:rgba(150,100,255,.12)}
+.ev-xmas-odds i.rar-legend{color:#ffe08a;border-color:rgba(255,210,120,.5);background:linear-gradient(120deg,rgba(255,200,90,.2),rgba(255,140,90,.14))}
+@media (max-width:400px){
+  .ev-xmas-odds i{font-size:9px;padding:1px 6px}
 }
 
 /* =========================================================

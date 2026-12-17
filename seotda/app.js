@@ -169,7 +169,7 @@
     cliffLowAt: 0, cliffRevives: 0, bigDeposits: 0,
     gemSantaDays: 0, gemSantaDay: '', dailyMillionDone: false,
     /* a210 — 🎁 상자 무료 뽑기권(상자 id → 장수) · 🎉 이벤트 진행도 · 도전 횟수(하루) · 받은 전체 뿌리기 · 시크릿 감사 이벤트 수령 */
-    tickets: {}, evProg: {}, evTries: {}, claimedBroadcasts: [], secretBoxFreeUsed: false };
+    tickets: {}, evProg: {}, evTries: {}, claimedBroadcasts: [], secretBoxFreeUsed: false, xmasBoxFreeUsed: false };
   /* a211 — 최근 10경기 기록 상수 (W 초기화보다 먼저 있어야 한다) */
   const RECENT_MAX = 10;
   const RECENT_KIND = ['win', 'lose', 'die', 'draw'];
@@ -219,6 +219,8 @@
     W.evProg = normEvProg(W.evProg);
     W.evTries = normEvTries(W.evTries);
     if (!Array.isArray(W.claimedBroadcasts)) W.claimedBroadcasts = [];
+    /* v2.23.0 — 🎄 연말 카드스킨 상자권 수령 기록 */
+    W.xmasBoxFreeUsed = !!W.xmasBoxFreeUsed;
     /* a212 — 친구 선물 기록은 항상 쓸 수 있는 모양으로 */
     if (!W.friendGiftSent || typeof W.friendGiftSent !== 'object') W.friendGiftSent = {};
     if (!W.friendGiftGot || typeof W.friendGiftGot !== 'object') W.friendGiftGot = {};
@@ -611,6 +613,7 @@
       evTries: normEvTries(s.evTries),
       claimedBroadcasts: Array.isArray(s.claimedBroadcasts) ? s.claimedBroadcasts.filter((x) => typeof x === 'string' && x.length <= 40).slice(-60) : [],
       secretBoxFreeUsed: !!s.secretBoxFreeUsed,
+      xmasBoxFreeUsed: !!s.xmasBoxFreeUsed,
       /* a211 — 최근 10경기 기록 */
       recentHands: Array.isArray(s.recentHands) ? s.recentHands.map(normRecentOne).filter(Boolean).slice(0, RECENT_MAX) : [],
       /* v2.13.0 — 💳 신용 · 대출 */
@@ -2864,6 +2867,31 @@
     },
     /* 예전 이름 유지 — 등장·단두대 승리 연출은 초특급 승리음으로 */
     epic: () => { sfx.winEpic(); },
+
+    /* v2.23.0 — 🎄 연말 카드 스킨 전용 효과음 (cs20 제야의 종 · cs21 자정 불꽃놀이) */
+    /* 제야의 종 — 낮게 깔리는 범종 타종 + 금빛 잔향 */
+    xmasBell: () => {
+      if (W.muted) return;
+      voice({ f: 55, to: 41, dur: 0.5, type: 'sine', vol: 0.16 });
+      gong(73.42, 2.6, 0.062, 0);
+      gong(110, 2.2, 0.03, 0.02);
+      noiseFx({ dur: 0.16, vol: 0.075, f: 700, q: 0.6 });
+      bell(293.66, 2.4, 0.028, 0.02, 2.01, 1.6);
+      bell(440, 2.2, 0.02, 0.05, 2.01, 1.5);
+      bell(587.33, 1.9, 0.014, 0.09, 2.01, 1.4);
+      [1567.98, 1975.53, 2349.32].forEach((f, i) => bell(f, 1.6, 0.011, 0.24 + i * 0.1, 2.01, 1.3));
+      voice({ f: 146.83, dur: 1.8, type: 'triangle', vol: 0.014, delay: 0.1, attack: 0.02, lp: 1200 });
+    },
+    /* 자정 불꽃놀이 — 축포 연속 + 금빛 파편 */
+    xmasFire: () => {
+      if (W.muted) return;
+      voice({ f: 62, to: 38, dur: 0.5, type: 'sine', vol: 0.15 });
+      fireworkBurst(0, 0.06);
+      [0.22, 0.44, 0.7, 0.95, 1.24].forEach((d, i) => fireworkBurst(d, i % 2 ? 0.045 : 0.055));
+      coinCascade(18, 0.018, 0.18, 1.4, 1600, 4200);
+      [1046.5, 1318.51, 1567.98, 2093.0].forEach((f, i) => bell(f, 0.7, 0.016, 0.2 + i * 0.12, 2.01, 1.2));
+      noiseFx({ dur: 1.1, vol: 0.018, f: 6200, q: 0.8, delay: 0.2, type: 'highpass' });
+    },
 
     /* 특수패 등장 · 구사 이월 등에 쓰는 짧은 상승 라이저 */
     special: () => {
@@ -6170,6 +6198,19 @@
     /* 전설 — 움직이는 화려한 비주얼·오라 */
     { id: 'cs10', name: '무지개 천상 스펙트럼', gem: 1040, rarity: 'legend', winFx: true, note: '흐르는 무지개와 빛 스파클' },
     { id: 'cs11', name: '암흑 에너지 보이드', price: 40000000, rarity: 'legend', winFx: true, note: '맥동하는 다크 퍼플 보이드 코어' },
+    /* ===== v2.23.0 — 🎄 연말 한정 10종 (Asia/Seoul 2026-12-31 23:59:59 까지만 판매) =====
+       · 눈 · 초불 · 종소리 — 한 해의 끝을 담은 10종 · 내 카드 앞·뒷면에만 적용
+       · xmas: true → 상점 카드 스킨 탭 맨 위 「🎄 연말 한정!!」 묶음 · 기한이 지나면 판매 종료(보유 스킨은 계속 사용) */
+    { id: 'cs12', name: '첫눈 스노우', price: 200000, rarity: 'common', xmas: true, note: '소복이 쌓인 첫눈의 설렘' },
+    { id: 'cs13', name: '홀리 타탄', price: 350000, rarity: 'common', xmas: true, note: '호랑가시나무와 체크 담요' },
+    { id: 'cs14', name: '캔디케인', price: 600000, rarity: 'common', xmas: true, note: '새빨간 지팡이 사탕 줄무늬' },
+    { id: 'cs15', name: '진저브레드', price: 2000000, rarity: 'advanced', xmas: true, note: '아이싱으로 구민 쿠키 한 장' },
+    { id: 'cs16', name: '노르딕 니트', price: 4000000, rarity: 'advanced', xmas: true, note: '벽난로 앞 털스웨터 무늬' },
+    { id: 'cs17', name: '송년 색동', price: 7000000, rarity: 'advanced', xmas: true, note: '한 해를 보내는 오방 색동' },
+    { id: 'cs18', name: '샴페인 카운트다운', gem: 560, rarity: 'rare', winFx: true, xmas: true, note: '자정을 기다리는 금빛 기포' },
+    { id: 'cs19', name: '오로라 설원', price: 18000000, rarity: 'rare', winFx: true, xmas: true, note: '설원 위 일렁이는 극광' },
+    { id: 'cs20', name: '제야의 종', gem: 1040, rarity: 'legend', winFx: true, xmas: true, note: '자정에 울리는 금빛 타종' },
+    { id: 'cs21', name: '자정 불꽃놀이', price: 40000000, rarity: 'legend', winFx: true, xmas: true, note: '새해를 여는 축포의 밤' },
   ];
   const CARD_SKIN_GRADE = { basic: '기본', common: '일반', advanced: '고급', rare: '희귀', legend: '전설' };
 
@@ -7206,8 +7247,12 @@
     const s = normCardSkin(id);
     return s === 'cs0' ? '' : 'cskin-' + s;
   }
-  /* v2.18.0 — 희귀 이상(cs8~cs11) 카드 스킨 전용 섯다·승리 이펙트 */
-  const CARD_SKIN_FX = { cs8: 'chrome', cs9: 'aurora', cs10: 'rainbow', cs11: 'void' };
+  /* v2.18.0 — 희귀 이상(cs8~cs11) 카드 스킨 전용 섯다·승리 이펙트
+     v2.23.0 — 연말 한정 희귀·전설(cs18~cs21) 4종 전용 이펙트 */
+  const CARD_SKIN_FX = {
+    cs8: 'chrome', cs9: 'aurora', cs10: 'rainbow', cs11: 'void',
+    cs18: 'champagne', cs19: 'snowaurora', cs20: 'bell', cs21: 'fireworks',
+  };
   function cardSkinFxKind(id) { return CARD_SKIN_FX[normCardSkin(id)] || ''; }
   function cardSkinHasWinFx(it) { return !!(it && (it.winFx || CARD_SKIN_FX[it.id])); }
   /** 카드 스킨 설명 — 희귀 이상은 「- 승리 이펙트 포함」 문구를 붙인다 */
@@ -7219,6 +7264,23 @@
   }
   function cardSkinWinNoteHTML(it) {
     return cardSkinHasWinFx(it) ? '<span class="cs-win">- 승리 이펙트 포함</span>' : '';
+  }
+
+  /* ---- v2.23.0 — 🎄 연말 한정 (판매 기한 · 배지) ----
+     · Asia/Seoul 기준 2026-12-31 23:59:59 까지 판매 · 2027-01-01 00:00:00 부터 판매 종료
+     · KST 는 UTC+9 고정 — 기기 시간대와 무관하게 같은 순간에 닫힌다 */
+  const XMAS_END_MS = Date.UTC(2026, 11, 31, 15, 0, 0);      /* 2026-12-31 23:59:59 KST 의 다음 순간 = 2027-01-01 00:00:00 KST */
+  const XMAS_END_TEXT = '12월 31일 23:59';
+  /** 연말 한정 판매가 끝났는가 */
+  function xmasOver() { return Date.now() >= XMAS_END_MS; }
+  function xmasItem(it) { return !!(it && it.xmas); }
+  function xmasSkins() { return CARD_SKINS.filter(xmasItem); }
+  /** 연말 한정 배지 — 기한이 지나면 「판매 종료」 */
+  function xmasBadgeHTML(it) {
+    if (!xmasItem(it)) return '';
+    const owned = cosOwned(it.id);
+    if (xmasOver()) return `<i class="cs-xmas over" title="연말 한정 판매가 끝났습니다 (${XMAS_END_TEXT}까지)">⏳ ${owned ? '연말 한정 · 보유' : '판매 종료'}</i>`;
+    return '<i class="cs-xmas">🎄 연말 한정!!</i>';
   }
 
   /* ---- v2.22.0 — 🎴 게임 판 스킨 도우미 ---- */
@@ -8803,6 +8865,8 @@
   function buyCos(kind, id) {
     const it = cosItemOf(kind, id);
     if (!it) return { err: '없는 상품입니다' };
+    /* v2.23.0 — 🎄 연말 한정은 12월 31일 23:59(KST)까지만 판매 — 이미 산 스킨은 계속 장착·사용 */
+    if (xmasItem(it) && xmasOver()) return { err: `🎄 연말 한정 카드 스킨은 ${XMAS_END_TEXT}까지만 살 수 있습니다 — 판매가 끝났습니다${cosOwned(it.id) ? ' (이미 보유한 스킨은 계속 쓸 수 있습니다)' : ''}` };
     /* v2.20.0 — 비밀 임티는 개별 구매 불가: 상자 뽑기 또는 관리자 지급으로만 */
     if (it.tier === 'secret' || it.secret) return { err: '비밀 임티는 상자 뽑기 또는 관리자 지급으로만 획득할 수 있습니다' };
     if (cosOwned(it.id)) return { err: '이미 보유한 상품입니다', already: true };
@@ -8855,11 +8919,14 @@
     const unlocked = cosUnlocked(it);
     const on = curId === it.id;
     const gachaOnly = !!it.gacha;
+    /* v2.23.0 — 🎄 연말 한정 판매 기한이 지난 상품은 살 수 없다 (보유한 것은 그대로) */
+    const xmasClosed = xmasItem(it) && xmasOver() && !owned;
     /* 부를 수 있는 것: 쩐·💎 가격 / 이미 보유한 상자 한정. 나머지는 잠금 */
-    const locked = !owned && !price && !gemP;
-    const cls = `cos-item${kind === 'cs' ? ' cs-item cs-rar-' + cardSkinGradeOf(it) : ''}${price || gemP ? ' shop' : ''}${gemP ? ' gemshop' : ''}${gachaOnly ? ' gacha-only rar-' + (it.rarity || 'common') : ''}${on ? ' on' : ''}${locked ? ' lock' : ''}${owned ? ' owned' : ''}${off ? ' on-sale' : ''}`;
+    const locked = xmasClosed || (!owned && !price && !gemP);
+    const cls = `cos-item${kind === 'cs' ? ' cs-item cs-rar-' + cardSkinGradeOf(it) : ''}${price || gemP ? ' shop' : ''}${gemP ? ' gemshop' : ''}${gachaOnly ? ' gacha-only rar-' + (it.rarity || 'common') : ''}${on ? ' on' : ''}${locked ? ' lock' : ''}${owned ? ' owned' : ''}${off && !xmasClosed ? ' on-sale' : ''}${xmasItem(it) ? ' xmas-item' : ''}`;
     let tail;
     if (owned) tail = `<span class="cos-price mine">${on ? '장착 중' : '보유'}</span>`;
+    else if (xmasClosed) tail = `<span class="cos-lock xmas-closed">⏳ 판매 종료</span>`;
     else if (gemP) tail = `<span class="cos-price gem">${gemOff ? `<s>${gemList}</s>` : ''}💎 ${fmtShort(gemP)}${gemOff ? `<em class="cos-off">${gemOff}% OFF</em>` : ''}</span>`;
     else if (price) tail = `<span class="cos-price">${off ? `<s>${fmtShort(list)}</s>` : ''}🪙 ${fmtShort(price)}쩐${off ? `<em class="cos-off">${off}% OFF</em>` : ''}</span>`;
     else if (gachaOnly) tail = `<span class="cos-lock gz-lock">🎁 ${RARITY[it.rarity] ? RARITY[it.rarity].name : '상자'} 한정</span>`;
@@ -8871,6 +8938,7 @@
       + (off ? ` (원가 ${fmt(list)}쩐)` : '') + (skinDesc ? ` — ${escapeHTML(skinDesc)}` : '');
     return `<button type="button" class="${cls}" data-cos="${kind}" data-id="${it.id}" ${locked ? 'disabled' : ''} title="${tip}">
       ${inner}
+      ${xmasBadgeHTML(it)}
       <span class="cos-nm">${escapeHTML(nmTxt)}</span>
       ${tail}
     </button>`;
@@ -9126,10 +9194,11 @@
     }
     if (kind === 'cs') {
       const g = cardSkinGradeOf(it);
-      return `<button type="button" class="cos-item cs-item cs-rar-${g} owned${on ? ' on' : ''}${isNewCos(it.id) ? ' has-new' : ''}" data-cos="${kind}" data-id="${it.id}" title="${escapeHTML(it.name)}${cardSkinDescOf(it) ? ' — ' + escapeHTML(cardSkinDescOf(it)) : ''}">
+      return `<button type="button" class="cos-item cs-item cs-rar-${g} owned${on ? ' on' : ''}${isNewCos(it.id) ? ' has-new' : ''}${xmasItem(it) ? ' xmas-item' : ''}" data-cos="${kind}" data-id="${it.id}" title="${escapeHTML(it.name)}${cardSkinDescOf(it) ? ' — ' + escapeHTML(cardSkinDescOf(it)) : ''}">
         ${cardSkinPreviewHTML(it.id)}
         ${isNewCos(it.id) ? '<em class="cos-new">NEW</em>' : ''}
         <span class="cos-nm">${escapeHTML(it.name)}</span>
+        ${xmasBadgeHTML(it)}
         <span class="cs-grade g-${g}">${CARD_SKIN_GRADE[g] || ''}</span>
         ${cardSkinWinNoteHTML(it)}
         <span class="cos-equip-tag${on ? ' on' : ''}">${on ? '장착 중' : '장착'}</span>
@@ -9368,8 +9437,9 @@
       const sellable = sellableItem(it);
       const v = sellValueOf(it);
       return `<div class="cos-cell">
-        <div class="cos-item${kind === 'cs' ? ' cs-item cs-rar-' + cardSkinGradeOf(it) : kind === 'tb' ? ' tb-item tb-rar-' + tableSkinGradeOf(it) : ''} shop owned${on ? ' on' : ''}">
+        <div class="cos-item${kind === 'cs' ? ' cs-item cs-rar-' + cardSkinGradeOf(it) : kind === 'tb' ? ' tb-item tb-rar-' + tableSkinGradeOf(it) : ''} shop owned${on ? ' on' : ''}${xmasItem(it) ? ' xmas-item' : ''}">
           ${inner}
+          ${xmasBadgeHTML(it)}
           <span class="cos-nm">${escapeHTML(it.name || it.text || '')}</span>
           <span class="cos-price mine">${on ? '장착 중' : '보유'}</span>
         </div>
@@ -9406,15 +9476,33 @@
       const boxes = visibleGachas().map((b) => {
         const gemPay = Math.max(0, Math.round(Number(b.gems) || 0));
         const priceTxt = gemPay ? `💎 ${fmt(gemPay)}` : `${fmt(gachaPrice(b))}${gachaOffPct() ? ` <s>${fmt(b.price)}</s>` : ''}`;
-        return `<button class="shop-gzcard${ticketCount(b.id) > 0 ? ' has-tk' : ''}${gemPay ? ' chipbox' : ''}" type="button" data-gz="${b.id}">
+        const isXmas = !!b.xmas;
+        return `<button class="shop-gzcard${ticketCount(b.id) > 0 ? ' has-tk' : ''}${gemPay ? ' chipbox' : ''}${isXmas ? ' xmas' : ''}" type="button" data-gz="${b.id}">
           <span class="gzc-ic">${b.ic || '🎁'}</span>
           <b>${escapeHTML(b.name)}</b>
-          <small>1회 ${priceTxt}</small>
+          <small>${isXmas ? (boxClosedNow(b) ? '⏳ 판매·오픈 종료' : (b.ticketOnly ? '🎟️ 상자권 전용' : `1회 ${priceTxt}`)) : `1회 ${priceTxt}`}</small>
           ${ticketCount(b.id) > 0 ? `<em class="gzc-tk">🎁 무료권 ${ticketCount(b.id)}장</em>` : ''}
         </button>`;
       }).join('');
       const catBoxes = visibleGachas().filter((b) => b.cat);
-      content = `<div class="cos-sec" id="shopSecGacha">
+      /* v2.23.0 — 🎄 연말 카드스킨 상자 — 상자권이 있으면 이 버튼이 맨 위 */
+      const xmBox = GACHAS.find((b) => b.id === 'xmasbox');
+      const xmTk = xmBox ? ticketCount(xmBox.id) : 0;
+      const xmClosed = xmBox ? boxClosedNow(xmBox) : false;
+      const xmasBoxSec = xmBox ? `<div class="cos-sec cs-xmas-sec shop-xmas-box${xmClosed ? ' closed' : ''}" id="shopSecXmasBox">
+        <h3>🎄 연말 카드스킨 상자 <span>${xmClosed ? '판매·오픈 종료 — 이미 받은 스킨은 계속 사용' : '상자권으로만 열립니다 · 12월 31일 23:59까지'}</span></h3>
+        <div class="sxb-row">
+          <span class="sxb-ic">🎄</span>
+          <span class="sxb-tx"><b>연말 카드스킨 상자</b><i>연말 한정 10종 중 1종 확정 · 일반 55% / 고급 30% / 희귀 12% / 전설 3%</i></span>
+          ${xmClosed
+          ? '<span class="sxb-tip closed">⏳ 판매 종료</span>'
+          : xmTk > 0
+            ? `<button class="btn primary sm sxb-go" type="button" data-gzxmasbox="open">🎟️ 무료 상자권으로 열기 (${xmTk}개 보유)</button>`
+            : '<button class="btn ghost sm sxb-go" type="button" data-gzxmasbox="go">🎟️ 상자권 받으러 가기</button>'}
+        </div>
+        <p class="cos-hint">🎟️ 상자권은 🎉 이벤트 탭 「🎄 연말 카드스킨 상자권」에서 계정당 1장 받을 수 있습니다${xmTk > 0 ? ` · 보유 ${xmTk}장` : ''}.</p>
+      </div>` : '';
+      content = `${xmasBoxSec}<div class="cos-sec" id="shopSecGacha">
         <h3>🎁 상자 뽑기 <span>일반·고급·전설 + 종류별 전용 상자 + 💎 🪙 쩐 상자</span></h3>
         <div class="shop-gzgrid">${boxes}</div>
         <p class="cos-hint">🪙 <b>쩐 상자</b>는 💎 보석으로 사서 3,000쩐~잭팟 쩐을 뽑습니다(잭팟 70만 · 고급 150만) · 1회/5연차.<br>
@@ -9424,20 +9512,29 @@
         <div class="rowbtns narrow"><button class="btn primary" id="shopToGacha" type="button">🎁 상자 뽑기 열기</button></div>
       </div>`;
     } else {
-      const list = (COS_LISTS[tab] || []).filter((it) => it.id && !it.admin && shopSells(it));
+      const list = (COS_LISTS[tab] || []).filter((it) => it.id && !it.admin && shopSells(it) && !(tab === 'cs' && xmasItem(it)));
+      const skinInner = (it) => `${cardSkinPreviewHTML(it.id)}<span class="cs-grade g-${cardSkinGradeOf(it)}">${CARD_SKIN_GRADE[cardSkinGradeOf(it)] || ''}</span>${cardSkinWinNoteHTML(it)}`;
       const cells = list.map((it) => {
         let inner;
         if (tab === 'av') inner = `<span class="cos-av ${it.id === cur.av ? info.frameCls : ''}">${it.e}</span>`;
         else if (tab === 'fr') inner = `<span class="cos-av ${it.id}">${info.emoji}</span>`;
         else if (tab === 'ti') inner = `<span class="cos-av">🏷️</span>`;
         else if (tab === 'nt') inner = `<span class="cos-av nt-prev"><b class="nm-plate nt-${it.id}">닉네임</b></span>`;
-        else if (tab === 'cs') inner = `${cardSkinPreviewHTML(it.id)}<span class="cs-grade g-${cardSkinGradeOf(it)}">${CARD_SKIN_GRADE[cardSkinGradeOf(it)] || ''}</span>${cardSkinWinNoteHTML(it)}`;
+        else if (tab === 'cs') inner = skinInner(it);
         else if (tab === 'tb') inner = `${tableSkinPreviewHTML(it.id)}<span class="cs-grade g-${tableSkinGradeOf(it)}">${CARD_SKIN_GRADE[tableSkinGradeOf(it)] || ''}</span>`;
         else inner = `<span class="cos-bd-prev bd-surface ${it.id === 'b0' ? 'b0' : 'bd-' + it.id}"></span>`;
         return shopCellHTML(tab, it, inner);
       }).join('');
+      /* v2.23.0 — 🎄 연말 한정 묶음 (카드 스킨 탭 맨 위) */
+      const xmasCells = tab === 'cs' ? xmasSkins().map((it) => shopCellHTML('cs', it, skinInner(it))).join('') : '';
+      const xmasOwnedN = tab === 'cs' ? xmasSkins().filter((it) => cosOwned(it.id)).length : 0;
+      const xmasSec = tab === 'cs' ? `<div class="cos-sec cs-xmas-sec${xmasOver() ? ' closed' : ''}" id="shopSecXmas">
+        <h3>🎄 연말 한정!! <span>${xmasOver() ? '판매 종료 — 보유한 스킨은 계속 장착·사용됩니다' : `${XMAS_END_TEXT}까지 · 눈·불빛·종소리, 한 해의 끝을 담은 10종`}</span>${xmasOver() ? '<em class="cos-sale over">판매 종료</em>' : '<em class="cos-sale xmas">한정 10종</em>'}</h3>
+        <p class="cos-hint">🎄 <b>일반 3종</b> · <b>고급 3종</b> · <b>희귀 2종</b> · <b>전설 2종</b> — 내 카드 앞·뒷면에만 적용되고, 희귀·전설 4종은 섯다·승리 때 <b>전용 이펙트</b>가 터집니다. <b>보유 ${xmasOwnedN}/10</b></p>
+        <div class="cos-grid cs-grid xmas-grid">${xmasCells}</div>
+      </div>` : '';
       const kindName = (SHOP_TABS.find((x) => x.k === tab) || {}).name || '';
-      content = `<div class="cos-sec" id="shopSecKind">
+      content = `${xmasSec}<div class="cos-sec" id="shopSecKind">
         <h3>${(SHOP_TABS.find((x) => x.k === tab) || {}).ic || ''} ${kindName} <span>${tab === 'cs' ? '내 카드 앞·뒷면에만 적용 · 상대 화면에도 내 카드만' : tab === 'tb' ? '내 게임 화면 중앙 판에 바로 적용' : '쩐·💎으로 사고, 안 쓰는 건 되팔기'}</span>${sale}</h3>
         <div class="cos-grid ${tab === 'cs' ? 'cs-grid' : tab === 'tb' ? 'tb-grid' : 'bd-grid'}">${cells}</div>
         <p class="cos-hint">${tab === 'cs'
@@ -9546,6 +9643,13 @@
     if (gz) gz.onclick = () => { closeModal('modalShop'); openGacha(); };
     body.querySelectorAll('[data-gz]').forEach((b) => {
       b.onclick = () => { closeModal('modalShop'); openGacha(); };
+    });
+    /* v2.23.0 — 🎄 연말 상자 — 상자권 있으면 바로 상자 화면에서 열어 준다 */
+    body.querySelectorAll('[data-gzxmasbox]').forEach((b) => {
+      b.onclick = () => {
+        if (b.dataset.gzxmasbox === 'go') { closeModal('modalShop'); openEvent(); return; }
+        closeModal('modalShop'); openGacha();
+      };
     });
     const toCos = $('#shopToCos');
     if (toCos) toCos.onclick = () => { closeModal('modalShop'); openCos(); };
@@ -10327,10 +10431,45 @@
         { rarity: 'legend', w: 10, label: '🟡 비밀 임티 1종(최고가)' },
       ],
     },
+    /* ===== v2.23.0 — 🎄 연말 카드스킨 상자 =====
+       · 이벤트 탭에서 받는 「🎄 연말 카드스킨 상자권」으로만 연다 (ticketOnly · 판매하지 않는다)
+       · 등급 순 확률: 일반 3종 합 55% · 고급 3종 합 30% · 희귀 2종 합 12% · 전설 2종 합 3%
+       · 같은 스킨이 또 나오면 기존 상자처럼 보석 환급 · 판매는 12월 31일 23:59(KST)까지 */
+    {
+      id: 'xmasbox', ic: '🎄', name: '연말 카드스킨 상자', lv: '연말 한정 10종', tone: 'gold', ticketOnly: true, xmas: true, onTip: '📅 12월 31일 23:59까지',
+      head: '🎄 연말 카드 스킨 10종 중 1종 · 등급 순 확률',
+      drops: [
+        { itemId: 'cs12', w: 55 / 3, rarity: 'common', label: '⚪ 일반 · 첫눈 스노우' },
+        { itemId: 'cs13', w: 55 / 3, rarity: 'common', label: '⚪ 일반 · 홀리 타탄' },
+        { itemId: 'cs14', w: 55 / 3, rarity: 'common', label: '⚪ 일반 · 캔디케인' },
+        { itemId: 'cs15', w: 10, rarity: 'advanced', label: '🟢 고급 · 진저브레드' },
+        { itemId: 'cs16', w: 10, rarity: 'advanced', label: '🟢 고급 · 노르딕 니트' },
+        { itemId: 'cs17', w: 10, rarity: 'advanced', label: '🟢 고급 · 송년 색동' },
+        { itemId: 'cs18', w: 6, rarity: 'rare', label: '🟣 희귀 · 샴페인 카운트다운' },
+        { itemId: 'cs19', w: 6, rarity: 'rare', label: '🟣 희귀 · 오로라 설원' },
+        { itemId: 'cs20', w: 1.5, rarity: 'legend', label: '🟡 전설 · 제야의 종' },
+        { itemId: 'cs21', w: 1.5, rarity: 'legend', label: '🟡 전설 · 자정 불꽃놀이' },
+      ],
+    },
   ];
+  /** v2.23.0 — 상자 풀 표시용 — 아이템 id 를 직접 지정한 상자(연말)는 그 목록만 보여 준다 */
+  function boxPoolItems(box) {
+    if (!box) return [];
+    if (Array.isArray(box.drops) && box.drops.some((d) => d.itemId)) {
+      return box.drops.filter((d) => d.itemId).map((d) => {
+        const it = CARD_SKINS.find((x) => x.id === d.itemId) || {};
+        return { kind: 'cs', id: d.itemId, name: it.name || d.itemId, e: '', rarity: d.rarity || it.rarity || 'common' };
+      });
+    }
+    return catPool(box);
+  }
+  /** 지금 열 수 있는 상자인가 — 연말 상자는 기한이 지나면 닫힌다 */
+  function boxClosedNow(box) { return !!(box && box.xmas && xmasOver()); }
   /** 지금 보이는 상자 — 🤫 비밀 상자는 시크릿 코드로 해금한 계정에만 */
   function visibleGachas() {
-    return GACHAS.filter((b) => !b.secret || secretUnlockedCount() > 0);
+    const list = GACHAS.filter((b) => !b.secret || secretUnlockedCount() > 0);
+    /* v2.23.0 — 🎄 연말 한정 상자를 맨 위에 */
+    return list.slice().sort((a, b) => (b.xmas ? 1 : 0) - (a.xmas ? 1 : 0));
   }
   /** 카테고리 상자 풀 — 그 종류의 살 수 있는 꾸미기(챕터·출석·기본·관리자 제외) */
   function catItemRarity(it) {
@@ -10406,6 +10545,20 @@
     let r = Math.random() * total;
     let pick = box.drops[box.drops.length - 1];
     for (const d of box.drops) { if (r < d.w) { pick = d; break; } r -= d.w; }
+    /* v2.23.0 — 🎄 연말 카드스킨 상자: 스킨 id 를 직접 지정한 결과 — 중복이면 보석 환급 */
+    if (pick.itemId) {
+      const it = CARD_SKINS.find((x) => x.id === pick.itemId);
+      if (!it) return { kind: 'gems', gems: 30, gainGems: 0, rarity: 'advanced', jack: false, box: box.id };
+      const rar = it.rarity || pick.rarity || 'common';
+      const dupC = cosOwned(it.id);
+      return {
+        kind: 'item',
+        item: { kind: 'cs', id: it.id, name: it.name, rarity: rar },
+        rarity: rar, dup: dupC,
+        refund: dupC ? ((RARITY[rar] || RARITY.common).refund) : 0,
+        gainGems: 0, box: box.id,
+      };
+    }
     /* a48b — 카테고리 전용 상자: 그 등급의 그 종류 꾸미기 1종 확정 */
     if (box.cat) {
       const pool = catPool(box);
@@ -10461,7 +10614,11 @@
     const box = GACHAS.find((b) => b.id === boxId);
     if (!box) return { err: '없는 상자입니다' };
     if (box.secret && secretUnlockedCount() <= 0) return { err: '없는 상자입니다' };
+    /* v2.23.0 — 🎄 연말 카드스킨 상자는 12월 31일 23:59(KST)까지만 열 수 있다 */
+    if (boxClosedNow(box)) return { err: `🎄 연말 카드스킨 상자는 ${XMAS_END_TEXT}까지만 열 수 있습니다 — 판매와 상자 오픈이 모두 끝났습니다`, closed: true };
     if (shopLockedNow()) return { err: shopLockReason() || '지금은 상점을 이용할 수 없습니다' };
+    /* v2.23.0 — 상자권 전용 상자(연말) — 무료권으로만 1회 */
+    if (box.ticketOnly && !(opts && opts.ticket)) return { err: '🎟️ 이 상자는 이벤트에서 받는 「연말 카드스킨 상자권」으로만 열 수 있습니다' };
     const free = !!(opts && opts.free) && !!BOX_FREE[box.id];
     /* a210 — 관리자·이벤트로 받은 무료 뽑기권 — 어떤 상자든 1회 무료 */
     const byTicket = !!(opts && opts.ticket) && ticketCount(box.id) > 0;
@@ -10474,6 +10631,8 @@
       const use = useTicket(box.id);
       if (use.err) return use;
       n = 1;
+    } else if (box.ticketOnly) {
+      return { err: '🎟️ 무료 상자권이 없습니다 — 🎉 이벤트 탭에서 받은 「🎄 연말 카드스킨 상자권」으로만 열 수 있습니다' };
     } else if (free) {
       if (!boxFreeReady(box)) return { err: `아직 무료 시간이 아닙니다 — ${fmtCoolLeft(boxFreeLeft(box))} 후에 무료로 열 수 있습니다` };
       n = 1;
@@ -10662,21 +10821,30 @@
     const total = box.drops.reduce((s, d) => s + d.w, 0);
     const rows = box.drops.map((d) => {
       const pct = (d.w / total) * 100;
-      const txt = pct >= 10 ? pct.toFixed(0) : pct >= 1 ? pct.toFixed(1) : pct.toFixed(2);
+      /* 18.33% 처럼 소수 둘째 자리까지 — 정수는 그대로 */
+      const txt = String(Math.round(pct * 100) / 100);
       return `<li class="${d.jack ? 'jack' : ''}"><span>${d.label}</span><b>${txt}%</b></li>`;
     }).join('');
-    const srcPool = catPool(box);
+    /* v2.23.0 — 등급 합계 안내 (연말 상자처럼 등급 순 확률을 쓰는 상자) */
+    const gradeSum = RARITY_ORDER.map((r) => {
+      const s = box.drops.filter((d) => d.rarity === r).reduce((a, d) => a + d.w, 0);
+      if (!s) return '';
+      return `<i class="gzo-sum rar-${r}">${RARITY[r].ic} ${RARITY[r].name} ${String(Math.round((s / total) * 10000) / 100)}%</i>`;
+    }).join('');
+    const hasGrade = box.drops.every((d) => d.rarity) && RARITY_ORDER.filter((r) => box.drops.some((d) => d.rarity === r)).length > 1;
+    const srcPool = boxPoolItems(box);
     const pool = RARITY_ORDER.map((r) => {
       const items = srcPool.filter((it) => it.rarity === r);
       if (!items.length) return '';
       return `<p class="gzo-rar rar-${r}"><em>${RARITY[r].ic} ${RARITY[r].name}</em><span>${items.map((it) => escapeHTML(it.name)).join(' · ')}</span><i>중복 💎${RARITY[r].refund}</i></p>`;
     }).join('');
-    const hasPool = !!(box.cat || box.drops.some((d) => d.item));
+    const hasPool = !!(box.cat || box.drops.some((d) => d.item || d.itemId));
     return `<div class="gzo">
       <ul class="gzo-rows">${rows}</ul>
+      ${hasGrade ? `<div class="gzo-sums"><span>등급 합계</span>${gradeSum}</div>` : ''}
       ${hasPool ? `<p class="gzo-head">나오는 꾸미기 <span>같은 것이 또 나오면 보석으로 환급</span></p>${pool}`
         : '<p class="gzo-note">이 상자에서는 꾸미기가 나오지 않고 <b>쩐</b>만 나옵니다. 지급된 쩐은 오늘·전체 순위 기준금에도 함께 반영됩니다.</p>'}
-      <p class="gzo-note">확률은 상자마다 고정입니다. 5연차는 같은 확률로 5번 뽑습니다.</p>
+      <p class="gzo-note">${box.ticketOnly ? '확률은 고정입니다. 🎟️ 상자권은 🎉 이벤트 탭에서 계정당 1장 받습니다.' : '확률은 상자마다 고정입니다. 5연차는 같은 확률로 5번 뽑습니다.'}</p>
     </div>`;
   }
   function gachaBoxHTML(box) {
@@ -10701,14 +10869,22 @@
           <span class="gz-freetxt" data-freebox="${box.id}">${fmtCoolLeft(freeLeft)} 후 무료</span>
           <span class="gz-freecool">⏳ ${BOX_FREE_LABEL[box.id] || ''} 1회 무료</span>
         </div>`;
-    /* a210 — 이벤트·관리자로 받은 무료 뽑기권 */
+    /* a210 — 이벤트·관리자로 받은 무료 뽑기권 — v2.23.0 연말 상자는 이 버튼이 맨 위 */
     const tk = ticketCount(box.id);
-    const ticketBlock = tk > 0
-      ? `<div class="gz-free on gz-ticket">
-          <button class="btn primary sm gz-freebtn" type="button" data-gzticket="${box.id}">🎁 무료 뽑기권 1회 사용!</button>
-          <span class="gz-freetxt">보유 ${tk}장 · 쩐을 받지 않고 바로 1회 오픈</span>
+    const closed = boxClosedNow(box);
+    const ticketBlock = tk > 0 && !closed
+      ? `<div class="gz-free on gz-ticket${box.xmas ? ' gz-xmas-tk' : ''}">
+          <button class="btn primary sm gz-freebtn" type="button" data-gzticket="${box.id}">${box.xmas ? `🎟️ 무료 상자권으로 열기 (${tk}개 보유)` : '🎁 무료 뽑기권 1회 사용!'}</button>
+          <span class="gz-freetxt">${box.xmas ? `🎄 연말 카드스킨 상자 · 보유 ${tk}장 · 쩐을 받지 않고 1회 오픈` : `보유 ${tk}장 · 쩐을 받지 않고 바로 1회 오픈`}</span>
         </div>` : '';
-    const priceBlock = gemPay
+    const ticketOnlyNote = box.ticketOnly
+      ? `<div class="gz-tkonly${closed ? ' closed' : ''}">
+          <b>${closed ? '⏳ 판매·오픈 종료' : '🎟️ 상자권 전용 상자'}</b>
+          <span>${closed ? `연말 한정은 ${XMAS_END_TEXT}까지만 열 수 있습니다 · 이미 받은 스킨은 계속 사용` : '🎉 이벤트 탭에서 받는 「🎄 연말 카드스킨 상자권」으로만 열 수 있습니다 (계정당 1장)'}</span>
+        </div>` : '';
+    const priceBlock = box.ticketOnly
+      ? ''
+      : gemPay
       ? `<div class="gz-price gem">
           <b>💎 ${fmt(unit)}</b><span>보석</span>
           <i>5연차 💎 ${fmt(five)}</i>
@@ -10719,17 +10895,24 @@
         ${off ? `<s>${fmt(box.price)}</s><em class="cos-off">${off}% OFF</em>` : ''}
         <i>5연차 ${fmt(five)}쩐</i>
       </div>`;
-    return `<section class="gzcard ${box.tone}${gemPay ? ' gem' : ''}">
+    const btns = box.ticketOnly
+      ? ''
+      : `<div class="gz-btns">
+        <button class="btn primary sm" type="button" data-gz="1" data-box="${box.id}" ${can1 && !closed ? '' : 'disabled'}>1회 뽑기</button>
+        <button class="btn ghost sm" type="button" data-gz="5" data-box="${box.id}" ${can5 && !closed ? '' : 'disabled'}>5연차</button>
+      </div>`;
+    return `<section class="gzcard ${box.tone}${gemPay ? ' gem' : ''}${box.xmas ? ' xmas' : ''}${closed ? ' closed' : ''}">
       <div class="gz-top">
         <span class="gz-ic">${box.ic}</span>
-        <span class="gz-nm"><b>${box.name}</b><i>${box.lv}</i><em>${box.head}</em></span>
+        <span class="gz-nm"><b>${box.name}${box.onTip && !closed ? ` <i class="gz-ontip">${box.onTip}</i>` : ''}</b><i>${box.lv}</i><em>${box.head}</em></span>
       </div>
+      ${ticketBlock}
+      ${ticketOnlyNote}
+      ${closed && !box.ticketOnly ? `<p class="cos-locknote">⏳ ${XMAS_END_TEXT}까지 판매했습니다 — 상자 오픈이 끝났습니다</p>` : ''}
       ${priceBlock}
       ${freeBlock}
-      ${ticketBlock}
+      ${btns}
       <div class="gz-btns">
-        <button class="btn primary sm" type="button" data-gz="1" data-box="${box.id}" ${can1 ? '' : 'disabled'}>1회 뽑기</button>
-        <button class="btn ghost sm" type="button" data-gz="5" data-box="${box.id}" ${can5 ? '' : 'disabled'}>5연차</button>
         <button class="btn ghost xs gz-oddsbtn" type="button" data-gzodds="${box.id}" aria-expanded="${open ? 'true' : 'false'}">${open ? '확률 접기' : '확률·구성 보기'}</button>
       </div>
       ${open ? gachaOddsHTML(box) : ''}
@@ -10760,6 +10943,7 @@
       ${shopLockedNow() ? `<p class="cos-locknote">🔒 ${escapeHTML(shopLockReason())}</p>` : ''}
       <p class="gz-lead">상자를 열면 <b>💎 보석</b>과 <b>🎁 상자 한정 꾸미기</b>가 나옵니다. 같은 꾸미기가 또 나오면 등급에 따라 <b>💎 보석으로 환급</b>됩니다.<br>🪙 <b>쩐 상자</b> — 💎 보석으로 사서 <b>쩐</b>을 뽑는 상자! 3,000 쩐부터 <b>잭팟 70만·150만 쩐</b>까지.</p>
       <p class="gz-free-lead">🎁 <b>무료 열기</b> — 일반 상자 3시간 · 고급 상자 하루 · 전설 상자 5일마다 쩐 없이 1회!<br>
+        🎄 <b>연말 카드스킨 상자</b> — 🎉 이벤트 탭에서 받은 <b>무료 상자권</b>으로만 열 수 있고, 12월 31일 23:59까지만 엽니다.<br>
         🎯 <b>전용 상자</b> — 테두리 · 이모티콘 · 이름표 · 배경은 그 종류 1종이 확정으로 나옵니다.${ticketCount('secretbox') > 0 ? '<br>🤫 <b>비밀 임티 무료권</b> — 이벤트에서 받은 무료권으로 비밀 임티 상자를 쩐 없이 1회 열 수 있습니다.' : ''}</p>
       ${visibleGachas().map(gachaBoxHTML).join('')}
       ${gachaLastHTML()}
@@ -10952,6 +11136,8 @@
       (COS_LISTS[k] || []).forEach((it) => {
         if (!it || !it.id || it.admin || it.gacha || it.attend || it.ch) return;
         if (cosOwned(it.id)) return;
+        /* v2.23.0 — 🎄 판매 기한이 지난 연말 한정은 특가에도 올리지 않는다 */
+        if (xmasItem(it) && xmasOver()) return;
         const chip = listPriceOf(it);
         const gem = gemPriceOf(it);
         if (!chip && !gem) return;
@@ -12313,6 +12499,8 @@
       const felt = $('#felt');
       if (!felt) return false;
       const k = kind === 'seotda' ? 'seotda' : 'win';
+      /* v2.23.0 — 화면 전체로 번지는 연출(오로라·불꽃놀이)은 화면 단위 레이어를 따로 띄운다 */
+      const full = (theme === 'snowaurora' || theme === 'fireworks');
       const host = $('#meZone');
       const fr = felt.getBoundingClientRect();
       let cx = fr.width / 2;
@@ -12329,6 +12517,7 @@
       cy = Math.max(24, Math.min(Math.max(24, fr.height - 24), cy));
       /* 같은 순간에 겹쳐 부른 이전 이펙트는 정리하고 새로 재생 */
       felt.querySelectorAll('.skinfx').forEach((n) => n.remove());
+      document.querySelectorAll('.xmasfx').forEach((n) => n.remove());
       const el = document.createElement('div');
       el.className = 'skinfx sk-' + theme + ' kind-' + k;
       el.dataset.skin = skin;
@@ -12352,8 +12541,45 @@
         const dl = (i * 24) % 280;
         parts.push(`<i class="sk-p${i % 3 === 0 ? ' star' : ''}" style="--ang:${ang}deg;--dist:${dist}px;--dl:${dl}ms"></i>`);
       }
+      /* v2.23.0 — 테마 전용 조각 */
+      if (theme === 'champagne') {
+        /* 코르크가 터지면서 금빛 기포가 솟아오름 */
+        parts.push('<i class="sk-cork"></i>');
+        for (let i = 0; i < 18; i++) {
+          parts.push(`<i class="sk-bub" style="--bx:${Math.round((i * 37) % 100)};--bd:${(i * 71) % 900}ms;--bs:${(i % 4) + 1}"></i>`);
+        }
+        parts.push('<i class="sk-pops"></i>');
+      } else if (theme === 'snowaurora') {
+        /* 화면 위로 오로라 물결이 번짐 */
+        parts.push('<i class="sk-veil a"></i><i class="sk-veil b"></i><i class="sk-veil c"></i>');
+      } else if (theme === 'bell') {
+        /* 종이 울리며 금빛 파동이 퍼짐 */
+        parts.push('<i class="sk-bell"></i><i class="sk-ring c"></i><i class="sk-ring d"></i><i class="sk-swing"></i>');
+      } else if (theme === 'fireworks') {
+        /* 화면 전체에 축포가 터짐 (조각은 화면 레이어에서 그린다) */
+        parts.push('<i class="sk-boom"></i>');
+      }
       el.innerHTML = parts.join('');
       felt.appendChild(el);
+      /* 화면 단위 연출 — 오로라 · 불꽃놀이 */
+      if (full) {
+        const fx = document.createElement('div');
+        fx.className = 'xmasfx xf-' + theme + ' kind-' + k;
+        fx.dataset.theme = theme;
+        fx.dataset.kind = k;
+        fx.innerHTML = theme === 'snowaurora'
+          ? '<i class="xf-aur a"></i><i class="xf-aur b"></i><i class="xf-aur c"></i><i class="xf-snow"></i>'
+          : Array.from({ length: 9 }, (_, i) => `<i class="xf-fw" style="--fx:${8 + (i * 37) % 84}%;--fy:${10 + (i * 29) % 55}%;--fd:${i * 105}ms;--fc:${i % 3}"></i>`).join('');
+        document.body.appendChild(fx);
+        setTimeout(() => { if (fx.parentNode) fx.parentNode.removeChild(fx); }, 2600);
+      }
+      /* 전용 효과음 — 제야의 종 · 자정 불꽃놀이 */
+      if (!W.muted) {
+        try {
+          if (theme === 'bell') sfx.xmasBell();
+          else if (theme === 'fireworks') sfx.xmasFire();
+        } catch (e) { /* ignore */ }
+      }
       SKINFXL.last = { skin, theme, kind: k, at: Date.now(), seq: ++SKINFXL.seq };
       const life = k === 'win' ? 2100 : 1700;
       setTimeout(() => { if (el.parentNode) el.parentNode.removeChild(el); }, life);
@@ -17606,6 +17832,8 @@
     { k: 'lucky', name: '행운 숫자 뽑기', ic: '🎲', tone: 'lucky' },
   ];
   const SECRET_EV_ID = 'secret-free';
+  /* v2.23.0 — 🎄 연말 기념 무료 카드스킨 상자권 이벤트 (계정당 1회 · 12/31 까지) */
+  const XMAS_EV_ID = 'xmas-free';
   const EV_MAX = 12;
   let EVS = { list: [], at: 0 };
   let GIFT = { last: null };
@@ -17735,15 +17963,18 @@
     return out;
   }
 
-  /** 이벤트 목록에 보이는 카드 — 시크릿 코드 감사 이벤트가 맨 앞 */
+  /** 이벤트 목록에 보이는 카드 — 시크릿 코드 감사 이벤트와 🎄 연말 이벤트가 맨 앞 */
   function evCards() {
     const out = [];
     if (secretUnlockedCount() > 0) out.push({ builtin: 'secret', id: SECRET_EV_ID });
+    /* v2.23.0 — 연말 카드스킨 상자권 — 이벤트 기간(12/31 23:59 KST)까지만 보인다 */
+    if (!xmasOver()) out.push({ builtin: 'xmas', id: XMAS_EV_ID });
     EVS.list.filter(evLive).forEach((ev) => out.push(ev));
     return out;
   }
   function evHasClaim() {
     if (secretUnlockedCount() > 0 && !W.secretBoxFreeUsed) return true;
+    if (!xmasOver() && !W.xmasBoxFreeUsed) return true;
     return EVS.list.some(evClaimable);
   }
   function renderEventBadge() {
@@ -17792,6 +18023,7 @@
   function evClaim(id) {
     if (eventLockedNow()) return { err: eventLockReason(), locked: true };
     if (id === SECRET_EV_ID) return evSecretClaim();
+    if (id === XMAS_EV_ID) return evXmasClaim();
     const ev = EVS.list.find((x) => x.id === id);
     if (!ev) return { err: '없는 이벤트입니다' };
     if (!evLive(ev)) return { err: '지금은 진행 중인 이벤트가 아닙니다' };
@@ -17962,6 +18194,7 @@
   }
   function evCardHTML(ev) {
     if (ev && ev.builtin === 'secret') return evSecretCardHTML();
+    if (ev && ev.builtin === 'xmas') return evXmasCardHTML();
     const lock = EV_UI_LOCK;
     const k = evKindOf(ev.kind);
     const p = evProgOf(ev.id);
@@ -18030,6 +18263,51 @@
           : `<button class="ev-btn" type="button" data-evsecret="claim" ${EV_UI_LOCK ? 'disabled' : ''}>🎁 무료 뽑기권 받기</button><span class="ev-hint">${EV_UI_LOCK ? '🔒 지금은 이벤트를 이용할 수 없습니다' : '이 카드를 눌러야 지급됩니다'}</span>`}
       </div>
     </section>`;
+  }
+  /** v2.23.0 — 🎄 연말 카드스킨 상자권 이벤트 카드 — 계정당 1장, 12월 31일까지 */
+  function evXmasCardHTML() {
+    const claimed = !!W.xmasBoxFreeUsed;
+    const tickets = ticketCount('xmasbox');
+    const ownedN = xmasSkins().filter((it) => cosOwned(it.id)).length;
+    return `<section class="ev-card xmas${claimed ? ' claimed' : ' done'}" data-evcard="${XMAS_EV_ID}">
+      <div class="ev-head">
+        <span class="ev-ic">🎄</span>
+        <span class="ev-tt"><b>🎄 연말 카드스킨 상자권</b><i>연말 한정 카드 스킨 10종 중 1종 · 계정당 1장</i></span>
+        ${claimed ? '<span class="ev-tag gray">수령 완료</span>' : '<span class="ev-tag">받을 수 있어요</span>'}
+        <span class="ev-tag gray">~12/31</span>
+      </div>
+      <p class="ev-body">한 해의 끝을 담은 <b>🎄 연말 한정 카드 스킨 10종</b>을 모으는 이벤트입니다.<br>
+        아래 버튼을 누르면 <b>🎄 연말 카드스킨 상자권 1장</b>을 받습니다 — 🛒 상점 › 🎁 상자에서 이 상자권으로 <b>연말 카드스킨 상자 1회</b>를 무료로 열 수 있고, 나온 스킨은 바로 내 카드에 장착됩니다.</p>
+      <div class="ev-reward"><span>🎟️ 상자권 1장 · 계정당 1회</span><span>🃏 연말 스킨 1종 확정</span><span>📅 ${XMAS_END_TEXT}까지</span></div>
+      <div class="ev-xmas-odds"><b>등급 순 확률</b>
+        <i class="rar-common">⚪ 일반 3종 합 55% (각 18.33%)</i>
+        <i class="rar-advanced">🟢 고급 3종 합 30% (각 10%)</i>
+        <i class="rar-rare">🟣 희귀 2종 합 12% (각 6%)</i>
+        <i class="rar-legend">🟡 전설 2종 합 3% (각 1.5%)</i>
+      </div>
+      <div class="ev-foot">
+        ${claimed
+          ? `<button class="ev-btn" type="button" data-evxmas="go">🎄 상자 뽑기에서 열기${tickets ? ` (상자권 ${tickets}장 보유)` : ''}</button><span class="ev-hint">상자권은 한 번만 드립니다 · 보유 ${ownedN}/10종</span>`
+          : `<button class="ev-btn" type="button" data-evxmas="claim" ${EV_UI_LOCK ? 'disabled' : ''}>🎟️ 연말 카드스킨 상자권 받기</button><span class="ev-hint">${EV_UI_LOCK ? '🔒 지금은 이벤트를 이용할 수 없습니다' : `${XMAS_END_TEXT}까지 받을 수 있습니다`}</span>`}
+      </div>
+    </section>`;
+  }
+  /** 🎄 연말 카드스킨 상자권 수령 — 계정당 1회, 기한이 지나면 받을 수 없다 */
+  function evXmasClaim() {
+    if (eventLockedNow()) return { err: eventLockReason(), locked: true };
+    if (xmasOver()) return { err: `🎄 연말 이벤트가 끝났습니다 — ${XMAS_END_TEXT}까지만 받을 수 있습니다` };
+    if (W.xmasBoxFreeUsed) return { err: '이미 연말 카드스킨 상자권을 받았습니다' };
+    W.xmasBoxFreeUsed = true;
+    addTicket('xmasbox', 1);
+    saveWallet();
+    renderHome();
+    renderGemBits();
+    renderEventBadge();
+    if ($('#modalEvent') && !$('#modalEvent').hidden) renderEvent();
+    if ($('#modalGacha') && !$('#modalGacha').hidden) renderGacha();
+    toast('🎄 연말 카드스킨 상자권 1장을 받았습니다 — 🛒 상점 › 🎁 상자에서 「🎟️ 무료 상자권으로 열기」를 누르면 1회 무료로 열립니다');
+    if (!W.muted) { try { sfx.win(); } catch (e) { /* ignore */ } }
+    return { ok: true, ticket: ticketCount('xmasbox'), xmasBoxFreeUsed: true };
   }
   /** 이벤트 탭 안내(튜토리얼) — 처음 연 사람에게 무엇을 하는 곳인지 알려 준다 */
   function evTutorialHTML() {
@@ -18101,6 +18379,16 @@
         closeModal('modalEvent');
         openShop();
         setTimeout(() => setShopTab('gacha'), 60);
+      };
+    });
+    /* v2.23.0 — 🎄 연말 카드스킨 상자권 — 받고 바로 상자 화면으로 */
+    body.querySelectorAll('[data-evxmas]').forEach((b) => {
+      b.onclick = () => {
+        if (b.dataset.evxmas === 'go') { closeModal('modalEvent'); openGacha(); return; }
+        const r = evXmasClaim();
+        if (r.err) { toast(r.err, true); return; }
+        closeModal('modalEvent');
+        openGacha();
       };
     });
     /* ⏱ 진행 중이면 숫자를 계속 갱신한다 */
@@ -18565,6 +18853,46 @@
       anim: [...el.querySelectorAll('i')].filter((x) => { const s = getComputedStyle(x); return s.animationName && s.animationName !== 'none'; }).length,
     })),
     cardSkinLabel: (skinId) => cardSkinLabelHTML(skinId == null ? myCardSkin() : skinId),
+    /* v2.23.0 — 🎄 연말 한정 검증 훅 */
+    xmasState: () => ({
+      over: xmasOver(), endMs: XMAS_END_MS, nowMs: Date.now(), endText: XMAS_END_TEXT,
+      claimed: !!W.xmasBoxFreeUsed, tickets: ticketCount('xmasbox'),
+      owned: xmasSkins().filter((it) => cosOwned(it.id)).map((it) => it.id),
+      shopSec: !!document.querySelector('#shopBody #shopSecXmas'),
+      shopSecTitle: (document.querySelector('#shopBody #shopSecXmas h3') || {}).textContent || '',
+      shopCards: [...document.querySelectorAll('#shopBody #shopSecXmas .cos-item')].map((b) => ({
+        id: b.dataset.id, name: (b.querySelector('.cos-nm') || {}).textContent || '',
+        price: (b.querySelector('.cos-price') || {}).textContent || '',
+        badge: (b.querySelector('.cs-xmas') || {}).textContent || '',
+        disabled: !!b.disabled, cls: String(b.className),
+      })),
+      secNote: (document.querySelector('#shopBody #shopSecXmas .cos-hint') || {}).textContent || '',
+      evCards: evCards().map((e) => (e && e.builtin) || (e && e.id) || ''),
+      evCardDom: [...document.querySelectorAll('#eventBody .ev-card.xmas')].map((c) => ({
+        title: (c.querySelector('.ev-tt b') || {}).textContent || '',
+        odds: [...c.querySelectorAll('.ev-xmas-odds i')].map((i) => String(i.textContent || '').trim()),
+        btn: (c.querySelector('[data-evxmas]') || {}).textContent || '',
+        claimed: c.classList.contains('claimed'),
+      })),
+      boxCards: [...document.querySelectorAll('#gachaBody .gzcard.xmas')].map((c) => ({
+        name: (c.querySelector('.gz-nm b') || {}).textContent || '',
+        ticketBtn: (c.querySelector('[data-gzticket], [data-gz]') || {}).textContent || '',
+        tkOnly: (c.querySelector('.gz-tkonly') || {}).textContent || '',
+        oddsBtn: !!c.querySelector('[data-gzodds]'),
+        closed: c.classList.contains('closed'),
+        firstBtnIsTicket: (() => { const t = c.querySelector('.gz-ticket'); const p = c.querySelector('.gz-price'); return !!t && (!p || !!(t.compareDocumentPosition(p) & Node.DOCUMENT_POSITION_FOLLOWING)); })(),
+      })),
+      boxOdds: (() => {
+        const b = GACHAS.find((x) => x.id === 'xmasbox');
+        if (!b) return null;
+        const total = b.drops.reduce((s, d) => s + d.w, 0);
+        return b.drops.map((d) => ({ id: d.itemId, rarity: d.rarity, pct: Math.round((d.w / total) * 10000) / 100 }));
+      })(),
+      xmasFxDom: [...document.querySelectorAll('.xmasfx')].map((el) => ({ theme: el.dataset.theme || '', parts: el.children.length, cls: String(el.className) })),
+    }),
+    xmasBadges: () => [...document.querySelectorAll('#shopBody #shopSecXmas .cs-xmas')].map((b) => String(b.textContent || '')),
+    xmasBuy: (id) => buyCos('cs', id || 'cs12'),
+    xmasClaim: () => evXmasClaim(),
     /* v2.22.0 — 🎴 게임 판 스킨 검증 훅 */
     tableSkins: () => TABLE_SKINS.map((x) => ({
       id: x.id, name: x.name, grade: tableSkinGradeOf(x), price: x.price || 0, gem: x.gem || 0,
