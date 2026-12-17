@@ -7543,6 +7543,97 @@
       return achList().filter((a) => a.done).map((a) => a.id);
     } catch (e) { return []; } finally { W = old; }
   }
+  /* =========================================================
+     v2.24.1 — 🚫 테스트 계정은 순위표(lb)에 절대 올리지 않는다
+     · 테스트 신호: ?test=1 · window.__SEOTDA_TEST__ · localStorage 'seotda_test' · navigator.webdriver(자동화)
+     · 닉네임 패턴: 테스트·테스터·test/tester·dummy·더미·qa·asdf·검증·섯다…·연말…처럼
+       지난 버전 검증에 쓴 계정 이름도 함께 막는다
+     · 서버에 이미 올라가 있던 내 테스트 기록은 접속할 때 스스로 지운다.
+     ========================================================= */
+  const TEST_NICK_RE = /테스트|테스터|검증|더미|dummy|tester|(?:^|[^a-z])test(?:[^a-z]|$)|test[0-9]/i;
+  const TEST_NICK_PREFIX_RE = /^(?:asdf|ㅁㄴㅇ|qa[0-9_-]*$|test[0-9_-]*$|연말첫챕|연말스킨|연말한정|연말상자|연말이벤트|연말테스트|이자테스트)/i;
+  let TEST_ENV = null;
+  function testEnvOn() {
+    if (TEST_ENV != null) return TEST_ENV;
+    let on = false;
+    try {
+      const q = new URLSearchParams(location.search || '');
+      if (q.has('test')) {
+        const v = String(q.get('test') || '').toLowerCase();
+        if (v === '' || v === '1' || v === 'true' || v === 'yes') on = true;
+      }
+    } catch (e) { /* ignore */ }
+    try { if (window.__SEOTDA_TEST__) on = true; } catch (e) { /* ignore */ }
+    try { if (localStorage.getItem('seotda_test')) on = true; } catch (e) { /* ignore */ }
+    try { if (navigator.webdriver) on = true; } catch (e) { /* ignore */ }
+    TEST_ENV = on;
+    return on;
+  }
+  function isTestNick(nick) {
+    const n = String(nick || '').trim();
+    if (!n) return false;
+    if (TEST_NICK_RE.test(n)) return true;          /* 이름에 테스트·검증·더미 등이 들어감 */
+    return TEST_NICK_PREFIX_RE.test(n);
+  }
+  /** 지금 이 화면의 계정이 테스트 계정인가 — 순위표에 쓰면 안 되는 계정 */
+  function isTestAccount() {
+    if (testEnvOn()) return true;
+    try { if (isTestNick(W && W.nick)) return true; } catch (e) { /* ignore */ }
+    try { if (isTestNick(ACC && ACC.nick)) return true; } catch (e) { /* ignore */ }
+    return false;
+  }
+  /** 순위표에서 빼야 하는 레코드인가 — 테스트 플래그(isTest) · 테스트 닉네임 · 서버에서 지워진 계정 */
+  function isTestRecord(r) {
+    if (!r) return false;
+    if (r.isTest) return true;
+    if (isTestNick(r.nick)) return true;
+    /* 내 기록은 지워짐 표시와 무관하게 보인다(로그아웃 → 다시 접속 흐름) */
+    if (r._src !== 'me') { try { if (r.id && lbGoneHas(r.id)) return true; } catch (e) { /* ignore */ } }
+    return false;
+  }
+
+  /* 서버에서 지워진 계정 id — 이번 접속에서 본 삭제를 저장해, 다음에 열어도 로컬 지갑으로 되살아나지 않게 한다 */
+  const LBGONE_KEY = 'seotda.lbgone.v1';
+  let lbGoneSet = null;
+  function lbGoneLoad() {
+    if (lbGoneSet) return lbGoneSet;
+    lbGoneSet = new Set();
+    try {
+      const arr = JSON.parse(localStorage.getItem(LBGONE_KEY) || '[]');
+      if (Array.isArray(arr)) arr.forEach((x) => { if (x) lbGoneSet.add(String(x)); });
+    } catch (e) { /* ignore */ }
+    return lbGoneSet;
+  }
+  function lbGoneHas(id) { return !!id && lbGoneLoad().has(String(id)); }
+  /** 순위표에 다시 올라온 계정은 「지워짐」 표시를 푼다(로그아웃 뒤 다시 접속한 내 계정 등) */
+  function lbGoneDel(id) {
+    const v = String(id || '');
+    if (!v) return false;
+    const set = lbGoneLoad();
+    if (!set.delete(v)) return false;
+    try { localStorage.setItem(LBGONE_KEY, JSON.stringify([...set].slice(-300))); } catch (e) { /* ignore */ }
+    return true;
+  }
+  function lbGoneAdd(id) {
+    const v = String(id || '');
+    if (!v) return false;
+    const set = lbGoneLoad();
+    if (set.has(v)) return false;
+    set.add(v);
+    try {
+      const arr = [...set].slice(-300);
+      localStorage.setItem(LBGONE_KEY, JSON.stringify(arr));
+    } catch (e) { /* ignore */ }
+    return true;
+  }
+  /** 서버에서 내 순위 기록이 지워졌다면 스스로도 지운다(테스트 계정 정리) */
+  let TEST_LB_CLEARED = false;
+  function clearMyLbIfTest() {
+    if (TEST_LB_CLEARED || !ACC || !isTestAccount()) return;
+    TEST_LB_CLEARED = true;
+    try { if (Net.boardOf && Net.boardOf(ACC.id)) Net.clearLb(); } catch (e) { /* ignore */ }
+  }
+
   function lbRecord() {
     const st = statsOf();
     const c = cosOf();
@@ -7604,23 +7695,41 @@
   let lbTimer = 0;
   function publishLb(now) {
     if (!ACC) return;
+    /* v2.24.1 — 테스트 계정은 Firebase lb 에 한 건도 쓰지 않는다(이미 있던 내 기록은 지운다) */
+    if (isTestAccount()) { clearMyLbIfTest(); return; }
     clearTimeout(lbTimer);
     lbTimer = setTimeout(() => {
       try { if (Net.setTag) Net.setTag(myStyleTag()); } catch (e) { /* ignore */ }
-      try { Net.publishLb(lbRecord()); } catch (e) { /* ignore */ }
+      let ok = false;
+      try { ok = Net.publishLb(lbRecord()); } catch (e) { /* ignore */ }
+      /* v2.24.1 — 발행에 성공한 적이 있는 계정은 지갑에 시각을 남긴다(서버에서 지워졌는지 판단하는 근거) */
+      if (ok && W && ACC) { try { W.lbAt = Date.now(); saveWallet(); } catch (e) { /* ignore */ } }
       /* a211 — 최근 10경기(공개)를 접속 표시에도 싣는다 */
       try { if (Net.setRecent) Net.setRecent(recentPub()); } catch (e) { /* ignore */ }
       if (screen === 'scHome') renderRankBoard();
     }, now ? 0 : 500);
   }
-  /** 이 기기에 저장된 다른 계정 — 접속하지 않아도 순위에 들어간다 */
+  /** 이 기기에 저장된 다른 계정 — 접속하지 않아도 순위에 들어간다
+      v2.24.1 — 테스트 계정과 서버에서 지워진 계정은 여기서도 빼서 서버 lb 와 1:1로 맞춘다. */
   function localRecords() {
     const out = [];
     const me = ACC ? ACC.id : '';
+    const board = (Net.boardList ? Net.boardList() : []) || [];
+    const boardIds = new Set(board.map((r) => String((r && r.id) || '')));
+    /* 순위 구독이 열린 뒤 스냅샷이 다 도착했을 때만 「서버에 없음 = 지워짐」으로 본다 */
+    const syncAt = (Net.boardSyncAt ? Net.boardSyncAt() : 0) || 0;
+    /* 접속이 살아 있을 때만 「서버에 없음 = 지워짐」으로 본다(오프라인에서 로컬 기록이 몽땅 사라지지 않게) */
+    const synced = !!Net.connected && syncAt > 0 && (Date.now() - syncAt) > 2500;
     Store.list().forEach((a) => {
       if (!a || !a.id || a.id === me) return;
+      if (isTestNick(a.nick)) return;               /* 테스트 계정 이름 — 순위표에 올리지 않는다 */
+      if (lbGoneHas(a.id)) return;                  /* 이 기기에서 서버 삭제를 본 계정 */
+      if (Net.boardGone && Net.boardGone(a.id)) { lbGoneAdd(a.id); return; }
       const w = readRaw(WKEY_OF(a.id));
       if (!w || typeof w !== 'object') return;
+      /* 서버 순위 스냅샷에 없다 → 지워진 계정(관리자 삭제·테스트 정리). 지갑 데이터는 그대로 둔다.
+         (서버 기록이 없는 계정은 순위표에 올리지 않는다 — 순위표는 서버 lb 와 1:1) */
+      if (synced && !boardIds.has(String(a.id))) { lbGoneAdd(a.id); return; }
       out.push(recFromWallet(a.id, a.nick, w, a.isAdmin));
     });
     return out;
@@ -7630,6 +7739,8 @@
     const map = new Map();
     const put = (rec) => {
       if (!rec || !rec.nick) return;
+      /* v2.24.1 — 테스트 계정·서버에서 지워진 계정은 순위표 원자료에도 넣지 않는다 */
+      if (isTestRecord(rec)) return;
       const key = String(rec.id || ('n:' + String(rec.nick).toLowerCase()));
       const prev = map.get(key);
       if (!prev || prev._src === 'local' || rec._src === 'me') map.set(key, rec);
@@ -7694,8 +7805,8 @@
   }
   function rankRows() {
     const list = rankRecords();
-    /* 관리자 계정과 관리자가 숨긴 계정은 순위표에 올리지 않는다 */
-    const shown = list.filter((r) => !r.admin && !r.hidden);
+    /* 관리자 계정과 관리자가 숨긴 계정·테스트 계정은 순위표에 올리지 않는다 */
+    const shown = list.filter((r) => !r.admin && !r.hidden && !isTestRecord(r));
     /* a47 — 전체 순위 단일 리스트 · 기준은 배율이 아니라 총 보유 자본(손 쩐 + 통장) 내림차순 */
     shown.sort((a, b) => {
       const d = (Number(b.total) || 0) - (Number(a.total) || 0);
@@ -12752,8 +12863,12 @@
   const CUTIN = { on: false, till: 0, timers: [], last: null, seq: 0 };
   /* 각성 움짤 — 매번 첫 프레임부터. 같은 URL 의 <img> 를 새로 만들어도 브라우저가
      재생 위치를 이어 가기 때문에, 한 번만 받아 둔 Blob 으로 매번 새 objectURL 을 만든다
-     (네트워크 재다운로드 없이 처음 프레임부터 재생된다) */
-  const SHAR_GIF_URL = 'assets/skins/sharingan.gif?v=2240';
+     (네트워크 재다운로드 없이 처음 프레임부터 재생된다)
+     v2.24.1 — 렉 최적화:
+      ① 움짤 자체를 2.4MB → 약 670KB(460px · 24색 · 35프레임)로 경량 리마스터했다.
+      ② 2.4MB 를 통째로 받아 두던 것을 그대로 쓰지 않고, 사륜안이 실제로 판에 앉아 있을 때만
+         한 번 받아 둔다(디코드는 재생할 때뿐). 실패하거나 아직 없으면 원래 URL 로 그대로 재생한다. */
+  const SHAR_GIF_URL = 'assets/skins/sharingan.gif?v=2241';
   let SHAR_BLOB = null;
   let SHAR_BLOB_TRIED = false;
   function sharinganPreload() {
@@ -12767,8 +12882,10 @@
     } catch (e) { /* ignore */ }
   }
   function sharinganSrc() {
-    if (!SHAR_BLOB) { sharinganPreload(); return SHAR_GIF_URL; }
-    try { return URL.createObjectURL(SHAR_BLOB); } catch (e) { return SHAR_GIF_URL; }
+    if (SHAR_BLOB) {
+      try { return URL.createObjectURL(SHAR_BLOB); } catch (e) { /* ignore */ }
+    }
+    return SHAR_GIF_URL;
   }
   function counterCutClear() {
     CUTIN.timers.forEach((t) => clearTimeout(t));
@@ -12778,6 +12895,7 @@
       if (s.indexOf('blob:') === 0) { try { URL.revokeObjectURL(s); } catch (e) { /* ignore */ } }
     });
     document.querySelectorAll('.cutin').forEach((n) => n.remove());
+    try { document.body.classList.remove('cutin-on'); } catch (e) { /* ignore */ }
     CUTIN.on = false;
   }
   function counterCutPlay(cut, remainMs) {
@@ -12800,7 +12918,7 @@
         <i class="ct-bar t"></i><i class="ct-bar b"></i>
         <div class="ct-stage">
           <div class="ct-frame">
-            <img class="ct-gif" src="${sharinganSrc()}" alt="사륜안 각성" draggable="false">
+            <img class="ct-gif" src="${sharinganSrc()}" alt="사륜안 각성" draggable="false" decoding="async">
             <i class="ct-speed l"></i><i class="ct-speed r"></i>
             <i class="ct-vig"></i>
             <i class="ct-shock a"></i><i class="ct-shock b"></i>
@@ -12816,6 +12934,8 @@
         ${feathers.join('')}
       `;
       document.body.appendChild(el);
+      /* v2.24.1 — 컷인이 떠 있는 동안 뒤 카드 장식은 잠시 멈춘다(움짤 디코딩과 겹치면 가장 버벅인다) */
+      try { document.body.classList.add('cutin-on'); } catch (e) { /* ignore */ }
       CUTIN.on = true;
       CUTIN.till = Date.now() + ms;
       CUTIN.last = Object.assign({}, c, { remainMs: ms, seq: ++CUTIN.seq });
@@ -12831,6 +12951,7 @@
         const im = el.querySelector('.ct-gif');
         const src = im ? String(im.getAttribute('src') || '') : '';
         if (src.indexOf('blob:') === 0) { try { URL.revokeObjectURL(src); } catch (e) { /* ignore */ } }
+        try { document.body.classList.remove('cutin-on'); } catch (e2) { /* ignore */ }
         CUTIN.on = false;
       }, ms + 80));
       return true;
@@ -17832,6 +17953,8 @@
           Net.publishPresence(true);
           /* 방금 붙었을 때 첫 기록이 소켓 준비 전에 나가 버리지 않게 한 번 더 올린다 */
           if (ACC) publishLb(true);
+          /* v2.24.1 — 서버 순위 스냅샷이 다 도착한 뒤 한 번 더 그린다(지워진 계정이 있으면 이때 사라진다) */
+          setTimeout(() => { if (screen === 'scHome') { try { renderRankBoard(); } catch (e) { /* ignore */ } } }, 3000);
         }
       },
       onPresence: (list) => {
@@ -17842,11 +17965,19 @@
         handlePresenceForRoom(list);
       },
       onBoard: () => {
+        /* 서버 순위에 다시 올라온 계정은 「지워짐」 표시를 푼다 */
+        try { ((Net.boardList && Net.boardList()) || []).forEach((r) => { if (r && r.id) lbGoneDel(r.id); }); } catch (e) { /* ignore */ }
         if (screen === 'scHome') renderRankBoard();
         /* 콘솔을 열어 둔 채 지급·차감하면 그 줄의 보유 쩐도 바로 맞춘다 */
         if (adminActive() && $('#admUsers')) { try { renderAdmUsers(); } catch (e) { /* ignore */ } }
         if (T && screen === 'scGame') renderSeats();
         if ($('#modalFriends') && !$('#modalFriends').hidden) renderFriends();
+      },
+      /* v2.24.1 — 서버에서 순위 기록이 지워졌다: 로컬 지갑으로 되살아나지 않게 기억하고 바로 다시 그린다 */
+      onBoardRemoved: (id) => {
+        if (id) lbGoneAdd(id);
+        if (screen === 'scHome') renderRankBoard();
+        if (adminActive() && $('#admUsers')) { try { renderAdmUsers(); } catch (e) { /* ignore */ } }
       },
       onFriend: onFriendMsg,
       onFriendGift: onGemGift,
@@ -18835,6 +18966,14 @@
     /* a38 — 랭킹·꾸미기·업적·친구·단계별 보스 검증 훅 */
     openAch, openCos, openFriends, openLive, openUserStats, openAccountModal, openStats,
     lbRows: () => rankRows(), achList: () => achList(), prog: () => progOf(),
+    /* v2.24.1 — 테스트 계정 순위표 차단 검증 훅 */
+    isTestAccount: () => isTestAccount(),
+    isTestNick: (n) => isTestNick(n),
+    isTestRecord: (r) => isTestRecord(r || {}),
+    lbGone: () => [...lbGoneLoad()],
+    lbGoneAdd: (id) => lbGoneAdd(id),
+    publishLbNow: () => { publishLb(true); return true; },
+    netLbCount: () => (Net.boardList ? Net.boardList().length : -1),
     /* a42 — 4챕터 업적 · 보상 · 플레이 시간 검증 훅 */
     achChapters: () => ACH_CH.map((c) => chapterInfo(c.n)).map((c) => ({
       n: c.n, name: c.name, lv: c.lv, chips: c.chips, gm: c.gm, cos: c.cos, chain: !!c.chain,

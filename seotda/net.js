@@ -56,6 +56,9 @@
   const rooms = new Map();
   /* 리더보드 — 계정별 한 줄(오프라인 계정도 남는다) */
   const board = new Map();
+  /* v2.24.1 — 이번 접속에서 서버에서 지워진 계정 id — 로컬 지갑이 있어도 순위표에 다시 올리지 않는다 */
+  const lbGone = new Set();
+  let lbSyncedAt = 0;                /* 순위 구독을 연 시각 — 스냅샷이 다 도착하기 전 삭제 판정을 피한다 */
   let lastLb = null;                  /* 마지막으로 올린 내 순위 기록 — 하트비트마다 lastSeen 만 새로 찍어 다시 올린다 */
   let accId = '';
   let adminFlag = false;              /* 이 접속이 관리자 계정인가 — presence 로 함께 알린다 */
@@ -291,6 +294,7 @@
     if (ch.kind === 'map' && ch.wc) {
       const base = ch.segs.slice(0, -1).join('/');
       const ref = db.ref(base);
+      if (ch.head === 'lb') lbSyncedAt = Date.now();
       const prefix = t.slice(0, -1);          /* '.../presence/' */
       const isPresence = ch.head === 'presence';
       const add = (snap) => emit(c, prefix + dec(snap.key), safeStr(snap.val()));
@@ -524,15 +528,41 @@
   function knowBoard(msg) {
     if (!msg || !msg.id) return;
     const id = String(msg.id);
+    lbGone.delete(id);                 /* 다시 올라온 기록 — 지워짐 표시를 푼다 */
     board.set(id, Object.assign({}, msg, { _rx: Date.now() }));
     if (cb.onBoard) { try { cb.onBoard(listBoard()); } catch (e) { /* ignore */ } }
   }
   function dropBoard(id) {
-    if (!id || !board.delete(id)) return;
-    if (cb.onBoard) { try { cb.onBoard(listBoard()); } catch (e) { /* ignore */ } }
+    if (!id) return;
+    const key = String(id);
+    lbGone.add(key);
+    if (lastLb && String(lastLb.id) === key) lastLb = null;
+    const had = board.delete(key);
+    if (cb.onBoardRemoved) { try { cb.onBoardRemoved(key); } catch (e) { /* ignore */ } }
+    if (had && cb.onBoard) { try { cb.onBoard(listBoard()); } catch (e) { /* ignore */ } }
   }
   function listBoard() {
     return [...board.values()].filter((r) => r && r.id);
+  }
+
+  /* ---------------------------------------------------------
+     v2.24.1 — 테스트 계정 차단
+     · 테스트 신호(?test=1 · window.__SEOTDA_TEST__ · localStorage 'seotda_test' · navigator.webdriver)가
+       켜져 있으면 순위표(lb)에 절대 쓰지 않는다. app.js 도 같은 판정을 하지만,
+       publishLb · refreshLbSeen · 접속 내리기 경로 어디로 불려도 세지 않도록 여기서도 막는다.
+     --------------------------------------------------------- */
+  function isTestHere() {
+    try { if (typeof window !== 'undefined' && window.__SEOTDA_TEST__) return true; } catch (e) { /* ignore */ }
+    try { if (typeof localStorage !== 'undefined' && localStorage.getItem('seotda_test')) return true; } catch (e) { /* ignore */ }
+    try { if (typeof navigator !== 'undefined' && navigator.webdriver) return true; } catch (e) { /* ignore */ }
+    try {
+      const q = new URLSearchParams((typeof location !== 'undefined' && location.search) || '');
+      if (q.has('test')) {
+        const v = String(q.get('test') || '').toLowerCase();
+        if (v === '' || v === '1' || v === 'true' || v === 'yes') return true;
+      }
+    } catch (e) { /* ignore */ }
+    return false;
   }
 
   function listRooms() {
@@ -550,6 +580,7 @@
   /** 내 순위 기록의 lastSeen 만 갱신해 다시 올린다 — 접속해 있는 동안 「방금 전」으로 보이게 */
   function refreshLbSeen() {
     if (!lastLb || !accId) return false;
+    if (isTestHere()) return false;              /* v2.24.1 — 테스트 계정은 순위표에 쓰지 않는다 */
     const now = Date.now();
     const body = Object.assign({}, lastLb, { lastSeen: now, at: now });
     knowBoard(body);
@@ -736,7 +767,7 @@
       (브라우저가 그대로 닫히면 onDisconnect 가 서버에서 노드를 지운다) */
   function offlineNow() {
     if (nick) { try { publishPresence(false); } catch (e) { /* ignore */ } }
-    if (accId && lastLb) {
+    if (accId && lastLb && !isTestHere()) {
       try {
         const now = Date.now();
         const body = Object.assign({}, lastLb, { id: accId, online: false, lastSeen: now, at: now });
@@ -914,6 +945,7 @@
     /** 내 기록을 보관 노드로 올린다 — 접속을 끊어도 남아 순위에 계속 보인다 */
     publishLb(rec) {
       if (!rec || !accId) return false;
+      if (isTestHere()) return false;            /* v2.24.1 — 테스트 계정은 순위표에 쓰지 않는다 */
       const now = Date.now();
       const body = Object.assign({}, rec, { id: accId, online: true, lastSeen: now, at: now });
       lastLb = body;
@@ -940,6 +972,10 @@
       return ok;
     },
     boardList: listBoard,
+    /* v2.24.1 — 서버에서 지워진 계정(이번 접속에 본 삭제) 과 순위 구독 시각 */
+    boardGone: (id) => (id ? lbGone.has(String(id)) : false),
+    boardSyncAt: () => lbSyncedAt,
+    isTestHere,
     boardOf(id) { return id ? (board.get(String(id)) || null) : null; },
     /** 친구 요청/수락 — 상대 계정 주소로 보낸다(보관됨: 상대가 나중에 접속해도 남는다) */
     sendFriend(toId, obj) {

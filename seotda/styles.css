@@ -6864,10 +6864,10 @@ button,.btn,.ghostbtn,.iconbtn,.backbtn,.xbtn,.emotefab,.chatfab,.seg button{-we
    · 전용 승리 이펙트(.sk-sharingan) · 역전 카운터 컷인(.cutin)
    ========================================================= */
 
-/* ---------- 크로마 등급 배지 · 상점/꾸미기 카드 테두리 ---------- */
-@keyframes cs-chroma-flow{0%{background-position:0% 50%}100%{background-position:200% 50%}}
+/* ---------- 크로마 등급 배지 · 상점/꾸미기 카드 테두리 ----------
+   v2.24.1 — 렉 최적화: background-position / box-shadow 애니메이션은 매 프레임 다시 칠하는
+   비용이 커서(특히 모바일 Safari) 정적 그라데이션·정적 광택으로 바꿨다. 움직임은 transform·opacity 만. */
 @keyframes cs-chroma-sweep{0%{transform:translateX(-130%) rotate(14deg)}55%{transform:translateX(140%) rotate(14deg)}100%{transform:translateX(140%) rotate(14deg)}}
-@keyframes cs-chroma-pulse{0%,100%{box-shadow:0 0 12px rgba(255,120,170,.32),0 0 22px rgba(120,180,255,.2)}50%{box-shadow:0 0 18px rgba(255,120,170,.5),0 0 30px rgba(120,180,255,.34),0 0 40px rgba(200,120,255,.24)}}
 
 .cs-grade.g-chroma{
   position:relative;color:#fff6fa;letter-spacing:.06em;
@@ -6876,21 +6876,20 @@ button,.btn,.ghostbtn,.iconbtn,.backbtn,.xbtn,.emotefab,.chatfab,.seg button{-we
     linear-gradient(120deg,rgba(60,6,18,.92),rgba(40,6,30,.92)) padding-box,
     linear-gradient(120deg,#ff5470,#ffd27a,#6bffd0,#6ba8ff,#d478ff,#ff5470) border-box;
   background-size:200% 100%,200% 100%;
-  animation:cs-chroma-flow 5s linear infinite;
   box-shadow:0 0 10px rgba(255,120,170,.42),0 0 20px rgba(120,180,255,.26);
   text-shadow:0 0 8px rgba(255,180,210,.8);
 }
 .cos-item.cs-rar-chroma{
   border-color:rgba(255,150,190,.55);
   background:linear-gradient(158deg,rgba(255,90,130,.13),rgba(255,200,120,.08) 38%,rgba(120,180,255,.11) 66%,rgba(180,120,255,.13));
-  animation:cs-chroma-pulse 4.2s ease-in-out infinite;
+  box-shadow:0 0 12px rgba(255,120,170,.4),0 0 22px rgba(120,180,255,.26),0 0 30px rgba(200,120,255,.18);
   overflow:hidden;
 }
+/* 상점·꾸미기 그리드는 여러 칸이 한꺼번에 보인다 — 시머는 멈춘 광택 한 줄로만 */
 .cos-item.cs-rar-chroma::before{
-  content:"";position:absolute;top:-30%;bottom:-30%;left:0;width:44%;
-  background:linear-gradient(90deg,transparent,rgba(255,255,255,.34),rgba(255,190,220,.22),transparent);
+  content:"";position:absolute;top:-30%;bottom:-30%;left:22%;width:40%;transform:rotate(14deg);
+  background:linear-gradient(90deg,transparent,rgba(255,255,255,.3),rgba(255,190,220,.18),transparent);
   mix-blend-mode:screen;pointer-events:none;
-  animation:cs-chroma-sweep 3.8s ease-in-out infinite;
 }
 .cs-item.cs-rar-chroma .cs-win{color:#ffe3f0;text-shadow:0 0 8px rgba(255,140,190,.5)}
 .cs-item.cs-rar-chroma .cs-grade{margin-top:-1px}
@@ -6904,19 +6903,25 @@ button,.btn,.ghostbtn,.iconbtn,.backbtn,.xbtn,.emotefab,.chatfab,.seg button{-we
   box-shadow:inset 0 0 0 1px rgba(255,110,130,.5),inset 0 0 0 3px rgba(10,2,4,.85),
              inset 0 0 calc(var(--cw)*.3) rgba(0,0,0,.6);
 }
-/* 사륜안 토모에(곡옥) 링 — 천천히 회전 */
+/* 사륜안 토모에(곡옥) 링 — 천천히 회전
+   v2.24.1 — filter:drop-shadow 두 겹을 걷어냈다(회전하는 레이어에 필터가 걸리면 매 프레임
+   다시 래스터화해 모바일에서 프레임이 떨어진다). 빛은 sharingan_ring.svg 안에 미리 그려 둔다. */
 .cskin-cs22 .cs-fx.a{
   display:block;inset:0;opacity:.95;
-  background:url("assets/skins/sharingan_ring.svg") no-repeat center 45%/76% auto;
-  filter:drop-shadow(0 0 calc(var(--cw)*.05) rgba(255,40,70,.85)) drop-shadow(0 0 calc(var(--cw)*.22) rgba(150,6,26,.6));
+  background:url("assets/skins/sharingan_ring.svg?v=2241") no-repeat center 45%/76% auto;
   animation:cs-eye-spin 16s linear infinite;
+  will-change:transform;transform:translateZ(0);
+  contain:layout style paint;
 }
 @keyframes cs-eye-spin{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}
-/* 크로마 프리즘 시머 — 부드럽게 지나간다 */
+/* 크로마 프리즘 시머 — 부드럽게 지나간다
+   v2.24.1 — mix-blend-mode+blur 를 걷어냈다(뒤 배경을 매 프레임 다시 읽어 합성해야 해서 가장 무거웠다).
+   같은 그라데이션을 일반 알파로 얹고 transform 만 움직인다. */
 .cskin-cs22 .cs-fx.b{
-  display:block;inset:0;mix-blend-mode:screen;opacity:.26;filter:blur(2px);
-  background:linear-gradient(116deg,transparent 30%,rgba(255,120,160,.42) 46%,rgba(140,200,255,.36) 52%,rgba(120,255,210,.3) 57%,rgba(255,240,190,.34) 62%,transparent 78%);
+  display:block;inset:0;opacity:.2;
+  background:linear-gradient(116deg,transparent 30%,rgba(255,120,160,.5) 46%,rgba(140,200,255,.44) 52%,rgba(120,255,210,.36) 57%,rgba(255,240,190,.42) 62%,transparent 78%);
   animation:cs-xmas-sheen 6.4s ease-in-out infinite;
+  will-change:transform;
 }
 .cskin-cs22 .cf-num{
   color:#fff;letter-spacing:-.03em;
@@ -6939,32 +6944,51 @@ button,.btn,.ghostbtn,.iconbtn,.backbtn,.xbtn,.emotefab,.chatfab,.seg button{-we
     repeating-linear-gradient(45deg,rgba(255,255,255,.024) 0 5px,transparent 5px 11px),
     linear-gradient(160deg,#1a0509 0%,#0d0205 58%,#050102 100%);
   border:1px solid rgba(255,90,120,.55);
-  box-shadow:inset 0 0 0 2px rgba(6,0,2,.9),inset 0 0 0 3px rgba(255,90,120,.22),
-             inset 0 0 26px rgba(0,0,0,.6),0 6px 16px rgba(0,0,0,.45);
+  /* v2.24.1 — 그림자는 한 번만 칠한다(움직이지 않는다) · 무지개 테두리는 위 ::before 가 돈다 */
+  box-shadow:inset 0 0 0 2px rgba(6,0,2,.9),inset 0 0 0 3px rgba(255,84,112,.55),
+             inset 0 0 26px rgba(0,0,0,.6),0 0 13px rgba(255,84,112,.4),0 6px 16px rgba(0,0,0,.45);
 }
-/* 우치하 일족 부채 — 카드를 가운데에 크게 */
+/* 우치하 일족 부채 — 카드를 가운데에 크게
+   v2.24.1 — drop-shadow 두 겹 제거(붉은 빛은 뒷면 배경 그라데이션이 낸다) · 움직임은 scale·opacity 만 */
 .cskin-cs22 .cs-bk.a{
   display:block;inset:0;
-  background:url("assets/skins/uchiha_fan.png") no-repeat center 44%/62% auto;
-  filter:drop-shadow(0 0 calc(var(--cw)*.1) rgba(255,40,70,.55)) drop-shadow(0 0 calc(var(--cw)*.26) rgba(150,10,40,.5));
+  background:url("assets/skins/uchiha_fan.png?v=2241") no-repeat center 44%/62% auto;
   animation:cs-fan-breathe 4.6s ease-in-out infinite alternate;
+  will-change:transform,opacity;
 }
 @keyframes cs-fan-breathe{from{opacity:.88;transform:scale(.985)}to{opacity:1;transform:scale(1.015)}}
-/* 홀로그램 테두리 시머 — 무지개 광택이 카드 테두리를 돈다 */
+/* 홀로그램 테두리 시머 — 무지개 광택이 카드 테두리를 돈다
+   v2.24.1 — box-shadow 색을 매 프레임 바꾸던 키프레임을 없앴다(카드마다 그림자를 다시 칠해야 했다).
+   대신 테두리 두께만 남긴 회전 레이어(::before)로 무지개를 돌린다 — transform 뿐이다. */
 .cskin-cs22 .cs-bk.b{
-  display:block;inset:0;mix-blend-mode:screen;opacity:.3;filter:blur(3px);
-  background:linear-gradient(116deg,transparent 28%,rgba(255,120,160,.4) 44%,rgba(140,200,255,.34) 50%,rgba(120,255,210,.28) 55%,rgba(255,240,190,.32) 60%,transparent 76%);
+  display:block;inset:0;opacity:.15;
+  background:linear-gradient(116deg,transparent 30%,rgba(255,120,160,.4) 45%,rgba(140,200,255,.34) 50%,rgba(120,255,210,.28) 55%,rgba(255,240,190,.32) 60%,transparent 74%);
   animation:cs-xmas-sheen 6s ease-in-out infinite;
+  will-change:transform;
 }
-/* 크로마 홀로그램 테두리 — 무지개 광택이 카드 테두리를 돈다 */
-@keyframes cs-chroma-ring{
-  0%,100%{box-shadow:inset 0 0 0 2px rgba(6,0,2,.9),inset 0 0 0 3px rgba(255,84,112,.6),inset 0 0 26px rgba(0,0,0,.6),0 0 13px rgba(255,84,112,.45),0 6px 16px rgba(0,0,0,.45)}
-  25%{box-shadow:inset 0 0 0 2px rgba(6,0,2,.9),inset 0 0 0 3px rgba(255,210,122,.6),inset 0 0 26px rgba(0,0,0,.6),0 0 13px rgba(255,210,122,.4),0 6px 16px rgba(0,0,0,.45)}
-  50%{box-shadow:inset 0 0 0 2px rgba(6,0,2,.9),inset 0 0 0 3px rgba(107,255,208,.6),inset 0 0 26px rgba(0,0,0,.6),0 0 13px rgba(107,255,208,.4),0 6px 16px rgba(0,0,0,.45)}
-  75%{box-shadow:inset 0 0 0 2px rgba(6,0,2,.9),inset 0 0 0 3px rgba(212,120,255,.6),inset 0 0 26px rgba(0,0,0,.6),0 0 13px rgba(212,120,255,.4),0 6px 16px rgba(0,0,0,.45)}
+@keyframes cs-chroma-turn{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}
+/* v2.24.1 — 무지개 테두리: 마스크 합성(브라우저별 차이) 대신 «회전하는 무지개 위에 카드 속을 덮는 층»을 얹어
+   테두리 1px 만 비치게 했다. 회전은 transform 만 — 합성으로 돌아간다. */
+.cskin-cs22 .face.back::before,.cskin-cs22 .jg-back::before{
+  content:"";position:absolute;inset:-1px;border-radius:inherit;pointer-events:none;z-index:0;
+  background:conic-gradient(from 0deg,#ff5470,#ffd27a,#6bffd0,#6ba8ff,#d478ff,#ff5470);
+  animation:cs-chroma-turn 9s linear infinite;
+  will-change:transform;
 }
-.cskin-cs22 .face.back,.cskin-cs22 .jg-back{animation:cs-chroma-ring 5.6s linear infinite}
-.cskin-cs22 .face.back::after,.cskin-cs22 .jg-back::after{border:1px solid rgba(255,120,150,.26);border-radius:4px;inset:8%}
+/* 카드 속을 덮는 층(테두리만 무지개가 남는다) — 기존 점선 테두리 자리를 대신한다.
+   transform·will-change 는 «회전하는 ::before 보다 위»로 확실히 올리기 위해 필요(합성 레이어 순서) */
+.cskin-cs22 .face.back::after,.cskin-cs22 .jg-back::after{
+  content:"";position:absolute;inset:1px;border-radius:inherit;pointer-events:none;z-index:1;border:0;
+  transform:translateZ(0);will-change:transform;
+  background:
+    radial-gradient(circle at 50% 42%,rgba(190,20,40,.24) 0 18%,transparent 52%),
+    repeating-linear-gradient(45deg,rgba(255,255,255,.024) 0 5px,transparent 5px 11px),
+    linear-gradient(160deg,#1a0509 0%,#0d0205 58%,#050102 100%);
+  box-shadow:inset 0 0 0 1px rgba(255,120,150,.26);
+}
+.cskin-cs22 .cs-bk.a,.cskin-cs22 .cs-bk.b{z-index:2}
+.cskin-cs22 .face.back span,.cskin-cs22 .jg-back span{z-index:2}
+.cskin-cs22 .face.back::before,.cskin-cs22 .jg-back::before{opacity:.78}
 /* '섯' — 부채 아래쪽에 작게 */
 .cskin-cs22 .face.back span,.cskin-cs22 .jg-back span{
   position:absolute;left:0;right:0;bottom:6%;top:auto;text-align:center;
@@ -7074,12 +7098,15 @@ button,.btn,.ghostbtn,.iconbtn,.backbtn,.xbtn,.emotefab,.chatfab,.seg button{-we
   animation:ctFrame .62s cubic-bezier(.16,.9,.22,1) .06s both;
 }
 @keyframes ctFrame{
-  0%{transform:scale(.88);opacity:0;filter:brightness(.4) saturate(.6)}
+  /* v2.24.1 — filter 애니메이션 제거(큰 프레임 전체를 매 프레임 다시 래스터화했다) · scale·opacity 만 */
+  0%{transform:scale(.88);opacity:0}
   55%{opacity:1}
-  100%{transform:scale(1);opacity:1;filter:brightness(1) saturate(1)}
+  100%{transform:scale(1);opacity:1}
 }
+/* v2.24.1 — 움짤에 filter 를 걸면 GIF 프레임이 바뀔 때마다 다시 걸러야 해서 가장 무거웠다.
+   화면 느낌은 움짤 자체(경량 리마스터)에 굽고 여기서는 아무 필터도 걸지 않는다. */
 .cutin .ct-gif{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;
-  display:block;background:#000;filter:saturate(1.08) contrast(1.06)}
+  display:block;background:#000}
 .cutin .ct-vig{position:absolute;inset:0;pointer-events:none;
   background:
     linear-gradient(180deg,rgba(0,0,0,.86) 0 8%,transparent 26%,transparent 52%,rgba(0,0,0,.5) 70%,rgba(0,0,0,.9) 100%),
@@ -7105,7 +7132,8 @@ button,.btn,.ghostbtn,.iconbtn,.backbtn,.xbtn,.emotefab,.chatfab,.seg button{-we
   background:conic-gradient(from 0deg,rgba(255,50,70,0) 0 5%,rgba(255,80,100,.95) 9% 14%,rgba(140,0,20,0) 18% 36%,rgba(255,80,100,.95) 41% 46%,rgba(140,0,20,0) 50% 68%,rgba(255,80,100,.95) 73% 78%,rgba(140,0,20,0) 82% 100%);
   -webkit-mask-image:radial-gradient(circle,transparent 0 44%,#000 49% 84%,transparent 90%);
   mask-image:radial-gradient(circle,transparent 0 44%,#000 49% 84%,transparent 90%);
-  filter:drop-shadow(0 0 14px rgba(255,44,66,.9))}
+  /* v2.24.1 — 회전하는 링에 drop-shadow 필터를 빼고 테두리 발광은 정적 box-shadow 로 */
+  box-shadow:0 0 18px rgba(255,44,66,.55),0 0 38px rgba(150,0,30,.35)}
 .cutin.open .ct-ring{animation:ctRing .9s ease-out .1s both,ctSpin 2.6s linear .1s infinite}
 @keyframes ctRing{0%{opacity:0;transform:scale(.4)}45%{opacity:.95}100%{opacity:.55}}
 @keyframes ctSpin{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}
@@ -7165,4 +7193,22 @@ button,.btn,.ghostbtn,.iconbtn,.backbtn,.xbtn,.emotefab,.chatfab,.seg button{-we
   .cutin .ct-speed,.cutin .ct-feather,.cutin .ct-ring,.cutin .ct-shock{animation:none!important}
   .cutin .ct-ring{opacity:.5}
   .cutin .ct-typo{opacity:1}
+}
+
+/* =========================================================
+   v2.24.1 — 역전 컷인(강제 구경) 동안 뒤 화면은 숨을 멈춤
+   · 움짤을 디코딩하는 4초 동안 카드 레이어까지 같이 움직이면 모바일에서 가장 버벅인다.
+   · 컷인이 뜨는 동안 body 에 .cutin-on 을 걸고, 사륜안 카드 장식은 잠시 멈춘다(되감기 없이 이어짐).
+   ========================================================= */
+body.cutin-on .cskin-cs22 .cs-fx.a,
+body.cutin-on .cskin-cs22 .cs-fx.b,
+body.cutin-on .cskin-cs22 .cs-bk.a,
+body.cutin-on .cskin-cs22 .cs-bk.b,
+body.cutin-on .cskin-cs22 .face.back::before,
+body.cutin-on .cskin-cs22 .jg-back::before{animation-play-state:paused!important}
+
+/* v2.24.1 — 움직임 줄이기 설정에서는 사륜안 장식도 완전히 멈춘다 */
+@media (prefers-reduced-motion:reduce){
+  .cskin-cs22 .cs-fx.a,.cskin-cs22 .cs-fx.b,.cskin-cs22 .cs-bk.a,.cskin-cs22 .cs-bk.b,
+  .cskin-cs22 .face.back::before,.cskin-cs22 .jg-back::before{animation:none!important}
 }
