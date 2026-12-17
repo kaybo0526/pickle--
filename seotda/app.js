@@ -164,6 +164,8 @@
     friendGiftSent: {}, friendGiftGot: {}, friendGiftAck: {}, frRejected: {},
     /* a47 — 관리자 정지 명령으로 이 기기에 남은 정지 상태(서버 정지 목록과 함께 본다) */
     suspLocal: null,
+    /* v2.25.0 — 최다 연속 재경기(구사·무승부로 이어진 한 판 안의 재경기 횟수) — 전설 「삼연재경」 판정 */
+    rematchBest: 0,
     /* v2.16.0 — 업적 판정용 누적 기록(신용불량·회복 · 벼랑 끝 부활 · 큰손 입금 · 보석 나눔 · 일일 백만장자) */
     creditBadEver: false, creditRecoveredLoan: false, creditRecovered: false,
     cliffLowAt: 0, cliffRevives: 0, bigDeposits: 0,
@@ -203,6 +205,8 @@
     W.gemSantaDays = num0(W.gemSantaDays);
     W.gemSantaDay = typeof W.gemSantaDay === 'string' ? W.gemSantaDay.slice(0, 10) : '';
     W.dailyMillionDone = !!W.dailyMillionDone;
+    /* v2.25.0 — 최다 연속 재경기 */
+    W.rematchBest = Math.max(0, Math.round(Number(W.rematchBest) || 0));
     /* a45 — 보석은 항상 0 이상의 정수 — 예전 지갑에는 없는 값이다 */
     W.gems = Math.max(0, Math.round(Number(W.gems) || 0));
     /* a48 — 출석·무료 상자·특가는 항상 쓸 수 있는 모양으로 맞춰 둔다 */
@@ -6187,6 +6191,10 @@
     { id: 'tc3', name: '대승부사', chain: 'clGain', st: 6 },
     { id: 'tc4', name: '올인의 화신', chain: 'clAllin', st: 5 },
     { id: 'tc5', name: '연대기', chain: 'clTime', st: 5 },
+    /* v2.25.0 — 누적 「상점 소비」 최종 단계 보상 칭호 */
+    { id: 'tc6', name: '소비의 제왕', chain: 'clSpend', st: 5 },
+    /* v2.25.0 — 전설 「삼연재경」 보상 칭호 */
+    { id: 't25', name: '재경기의 신', req: 'rematch3' },
     /* a43 — 쩐으로 사는 프리미엄 칭호(영구 소장) */
     { id: 'tp1', name: '타짜의 후예', price: 200000 },
     { id: 'tp2', name: '밤의 승부사', price: 800000 },
@@ -6369,6 +6377,8 @@
       case 'jabiStreak2': return st.bestJabiStreak || 0;
       case 'kill0': return st.kill0 || 0;
       case 'meongWin': return sp.gusaMeongWin || 0;
+      /* v2.25.0 — 최다 연속 재경기(구사·무승부로 이어진 재경기 횟수) */
+      case 'rematch3': return Math.max(0, Math.round(Number(W.rematchBest) || 0));
       case 'gwang38': return bn['38광땡'] || 0;
       case 'gwang18': return (bn['13광땡'] || 0) + (bn['18광땡'] || 0);
       case 'ttaeng': return bn['장땡'] || 0;
@@ -6516,6 +6526,8 @@
     { id: 'gwang38x3', ch: 4, ic: '🌟', name: '38광땡 3회 승리', desc: '38광땡으로 3판 승리', goal: 3, chips: 150000, gm: 26 },
     { id: 'allinBig', ch: 4, ic: '☄️', name: '초특급 올인 승리', desc: '올인 승리로 한 판에 500,000쩐 이상 법니다', goal: 500000, chips: 150000, gm: 25 },
     { id: 'meongWin', ch: 4, ic: '🌀', name: '멍텅구리 구사 역전승', desc: '멍텅구리 구사로 판을 엎고 그 재경기를 이깁니다', goal: 1, chips: 150000, gm: 26 },
+    /* v2.25.0 — 👑 전설: 한 판 안에서 구사·멍텅구리 구사·무승부로 재경기가 3번 연속 이어짐 */
+    { id: 'rematch3', ch: 4, ic: '♻️', name: '삼연재경', desc: '한 판에서 구사·멍텅구리 구사나 무승부로 재경기가 3번 연속 이어집니다 (1차 → 2차 → 3차 재경기)', goal: 3, chips: 250000, gm: 30, reward: '칭호 「재경기의 신」' },
     { id: 'bigwin', ch: 4, ic: '💥', name: '한 판 대박', desc: '한 판에 500,000쩐 넘게 땁니다', goal: 500000, chips: 120000, gm: 22, reward: '칭호 「큰손」' },
     { id: 'rich10m', ch: 4, ic: '🏦', name: '1,000만 쩐', desc: '손+통장 합쳐 1,000만 쩐', goal: 1, chips: 120000, gm: 22, reward: '아바타 신사' },
     { id: 'rich100m', ch: 4, ic: '💰', name: '1억 쩐', desc: '손+통장 합쳐 1억 쩐', goal: 1, chips: 200000, gm: 30 },
@@ -6665,6 +6677,19 @@
         { g: 1000000, chips: 50000, gm: 7 },
         { g: 5000000, chips: 150000, gm: 11 },
         { g: 20000000, chips: 380000, gm: 18 },
+      ],
+    },
+    {
+      id: 'clSpend', ic: '🛒', name: '상점 소비', desc: '상점·상자에서 쓴 쩐의 누계 (되판 돈은 빼지 않는다)', unit: '쩐',
+      /* v2.25.0 — W.spentMoney 는 구매할 때마다 쌓이는 실제 소비 누계다.
+         예전부터 산 기록도 그대로 소급 반영된다(이미 쌓여 있는 값). */
+      val: () => W.spentMoney,
+      stages: [
+        { g: 100000, chips: 8000, gm: 3 },
+        { g: 1000000, chips: 25000, gm: 5 },
+        { g: 10000000, chips: 70000, gm: 8 },
+        { g: 50000000, chips: 200000, gm: 14 },
+        { g: 100000000, chips: 500000, gm: 24, reward: '칭호 「소비의 제왕」' },
       ],
     },
     {
@@ -6973,7 +6998,9 @@
       rawChips: Math.max(0, Number(meta.chips) || 0),
       gm: Math.max(0, Math.round(Number(meta.gm) || 0)),
       list, done, total: list.length,
-      cleared: list.length > 0 && done === list.length,
+      /* v2.25.0 — 전설 챕터에 업적이 하나 늘어도, 이미 올클리어 보상을 받은 계정은
+         그대로 「올클리어」로 본다(예전에 받은 챕터 보상이 취소되지 않게). */
+      cleared: (list.length > 0 && done === list.length) || chapRewarded(meta.n),
       claimed,
       gemClaimed: chapGemRewarded(meta.n),
     });
@@ -7211,6 +7238,37 @@
     if (screen === 'scHome') { renderHome(); }
     if ($('#modalAch') && !$('#modalAch').hidden) renderAch();
     return fresh;
+  }
+
+  /* ---------------------------------------------------------
+     v2.25.0 — ♻️ 전설 「삼연재경」
+     · 한 판(핸드 체인) 안에서 구사·멍텅구리 구사나 무승부로 재경기가
+       이어지면 runHand 가 T.carryNo 를 1, 2, 3 … 으로 올린다.
+     · 그 3차 재경기가 실제로 성사되는 순간(n >= 3)에 최다 기록을 남긴다.
+       판이 새로 시작되거나 승부가 나면 T.carryNo 가 0 이 되므로 따로 지울 것이 없다.
+     · AI전·보스전은 방장 엔진(runHand)이, 온라인 참가자는 방장이 보낸 상태의
+       carryNo 가 applyState 에서 이 함수를 부른다.
+     --------------------------------------------------------- */
+  function noteRematchStreak(n) {
+    const v = Math.max(0, Math.round(Number(n) || 0));
+    if (v < 1) return false;
+    const best = Math.max(0, Math.round(Number(W.rematchBest) || 0));
+    if (v <= best) return false;
+    W.rematchBest = v;
+    saveWallet();
+    if (v < 3) return true;
+    /* 해금 알림 — 다음 판 도중에 겹치지 않게 이 자리에서 한 번만 띄운다 */
+    try {
+      if (!W.achAt || typeof W.achAt !== 'object') W.achAt = {};
+      if (!W.achAt.rematch3) {
+        W.achAt.rematch3 = Date.now();
+        try { markNewCos(['t25']); } catch (e) { /* ignore */ }
+        if (screen === 'scHome') { try { renderHome(); } catch (e) { /* ignore */ } }
+        if (!W.muted) { try { sfx.ding(); setTimeout(() => { try { sfx.cheer(); } catch (e) { /* ignore */ } }, 160); } catch (e) { /* ignore */ } }
+        toast('전설 업적 달성 — 삼연재경! 재경기 3연속 · 업적에서 보상 받기');
+      }
+    } catch (e) { /* ignore */ }
+    return true;
   }
 
   /* ---- 장착 꾸미기 ---- */
@@ -7835,8 +7893,7 @@
         <span class="rk-no">${i + 1}위</span>
         <span class="rk-who">
           <span class="rk-av ${info.frameCls}">${info.emoji}</span>
-          <span class="rk-nm"><span class="rk-nrow"><b class="${info.plateCls}">${escapeHTML(r.nick)}</b>${styleTagHTML(tag, 'sm')}${adminBadgeHTML(r.admin, 'sm')}</span>${info.title ? `<i class="rk-ti ${info.tiCls}">${escapeHTML(info.title)}</i>` : ''}</span>
-          ${liveChipHTML(seen, 'rk')}
+          <span class="rk-nm"><span class="rk-nrow"><b class="${info.plateCls}">${escapeHTML(r.nick)}</b>${seen.online ? '<i class="rk-dot" title="지금 접속 중" aria-label="온라인"></i>' : ''}${styleTagHTML(tag, 'sm')}${adminBadgeHTML(r.admin, 'sm')}</span>${info.title ? `<i class="rk-ti ${info.tiCls}">${escapeHTML(info.title)}</i>` : ''}</span>
           ${(!r.mine && r.id && ACC && !isFriend(r.id, r.nick)) ? `<button class="rk-addfr" type="button" data-addfr="${escapeHTML(String(r.id))}" data-nick="${escapeHTML(r.nick)}" title="${escapeHTML(r.nick)}님 친구 추가" aria-label="${escapeHTML(r.nick)}님 친구 추가">＋</button>` : ''}
         </span>
         <span class="rk-val"><b class="rk-money">${fmt(total)}쩐</b><small>손 ${fmt(hand)} · 통장 ${fmt(bank)}${debt ? ` · 💳 부채 ${fmt(debt)}` : ''}</small></span>
@@ -9177,7 +9234,7 @@
       <span class="cos-nm">${escapeHTML(it.text || '')}</span>
       ${tail}
     </button>`;
-    if (!owned) return `<div class="cos-cell">${card}</div>`;
+    if (!owned) return `<div class="cos-cell">${card}${shopQuickChipHTML('em', it)}</div>`;
     const sellable = sellableItem(it);
     const v = sellValueOf(it);
     return `<div class="cos-cell">${card}${sellable
@@ -9387,7 +9444,6 @@
         ${isNewCos(it.id) ? '<em class="cos-new">NEW</em>' : ''}
         <span class="cos-nm">${escapeHTML(it.name)}</span>
         <span class="cs-grade g-${g}">${CARD_SKIN_GRADE[g] || ''}</span>
-        <span class="cos-equip-tag${on ? ' on' : ''}">${on ? '장착 중' : '장착'}</span>
         ${isGrantedItem(it.id) ? '<span class="cos-granted">지급템 (되팔기 불가)</span>' : ''}
       </button>`;
     }
@@ -9400,7 +9456,6 @@
         ${xmasBadgeHTML(it)}
         <span class="cs-grade g-${g}">${CARD_SKIN_GRADE[g] || ''}</span>
         ${cardSkinWinNoteHTML(it)}
-        <span class="cos-equip-tag${on ? ' on' : ''}">${on ? '장착 중' : '장착'}</span>
         ${isGrantedItem(it.id) ? '<span class="cos-granted">지급템 (되팔기 불가)</span>' : ''}
       </button>`;
     }
@@ -9408,14 +9463,309 @@
     else if (kind === 'fr') inner = `<span class="cos-av ${it.id}">${info.emoji}</span>`;
     else if (kind === 'ti') inner = `<span class="cos-av">${it.admin ? '👑' : '🏷️'}</span>`;
     else if (kind === 'nt') inner = `<span class="cos-av nt-prev"><b class="${it.id === 'nt0' ? '' : 'nm-plate nt-' + it.id}">닉네임</b></span>`;
-    else inner = `<span class="cos-bd-prev bd-surface ${it.id === 'b0' ? 'b0' : 'bd-' + it.id}">${on ? '<i>장착</i>' : ''}</span>`;
+    else inner = `<span class="cos-bd-prev bd-surface ${it.id === 'b0' ? 'b0' : 'bd-' + it.id}"></span>`;
     return `<button type="button" class="cos-item owned${on ? ' on' : ''}${isNewCos(it.id) ? ' has-new' : ''}" data-cos="${kind}" data-id="${it.id}" title="${escapeHTML(it.name)}">
       ${inner}
       ${isNewCos(it.id) ? '<em class="cos-new">NEW</em>' : ''}
       <span class="cos-nm">${escapeHTML(it.name)}</span>
-      <span class="cos-equip-tag${on ? ' on' : ''}">${on ? '장착 중' : '장착'}</span>
       ${isGrantedItem(it.id) ? '<span class="cos-granted">지급템 (되팔기 불가)</span>' : ''}
     </button>`;
+  }
+
+  /* =========================================================
+     v2.25.0 — 🔍 상품 상세보기 · 미리보기 (꾸미기 · 상점 공통)
+     ---------------------------------------------------------
+     · 카드(상품)를 누르면 실제로 적용된 모습을 크게 보여 주는 창이 열린다
+       (카드 스킨은 앞·뒷면 두 장, 게임 판은 중앙 펠트, 아바타·테두리·칭호·
+        이름표·배경·이모티콘은 실제 표시 그대로)
+     · 희귀 이상 카드 스킨은 「✨ 이펙트 미리보기」로 실제 승리 이펙트를,
+       우치하 사륜안(cs22)은 「🩸 카운터 컷인」까지 그 자리에서 재생한다
+       — 게임과 같은 skinWinFx · counterCutPlay 를 그대로 쓰되, 재생 무대만
+         이 창의 미리보기 판으로 바꿔 끼운다.
+     · 상세 창 안에서 장착/해제·구매·되팔기가 모두 되고,
+       꾸미기 카드 아래 「⚡ 바로 장착」 칩과 상점 카드 아래 「구매」 칩으로
+       예전처럼 한 번에 처리하는 길도 남겨 둔다.
+     ========================================================= */
+  let COS_VIEW = null;                 /* { kind, id, from:'cos'|'shop', sellAsk } */
+  function cosViewItem() { return COS_VIEW ? cosItemOf(COS_VIEW.kind, COS_VIEW.id) : null; }
+  function openCosView(kind, id, from) {
+    const it = cosItemOf(kind, id);
+    if (!it) return false;
+    clearNewCos(it.id);
+    COS_VIEW = { kind, id: it.id, from: from === 'shop' ? 'shop' : 'cos', sellAsk: false };
+    renderCosView();
+    openModal('modalCosView');
+    return true;
+  }
+  function closeCosView() {
+    COS_VIEW = null;
+    try { counterCutClear(); } catch (e) { /* ignore */ }
+    closeModal('modalCosView');
+  }
+  /** 미리보기 무대 — 상품 종류별로 실제 모습 그대로 */
+  function cosViewStageHTML(kind, it) {
+    const cur = cosOf();
+    const info = cosInfo(Object.assign({}, cur, { admin: adminActive() }));
+    const nick = escapeHTML(W.nick || '나');
+    if (kind === 'cs') {
+      return `<div class="cv-stage cv-stage-cs">
+        <span class="cv-cs">${cardSkinPreviewHTML(it.id, { cls: 'cv-big' })}</span>
+        <span class="cv-stage-lab">내 카드 앞 · 뒷면</span>
+        <i class="cv-fxanchor" id="cvFxAnchor" aria-hidden="true"></i>
+      </div>`;
+    }
+    if (kind === 'tb') {
+      const cls = tableSkinClass(it.id);
+      return `<div class="cv-stage cv-stage-tb">
+        <span class="tb-prev cv-tb${cls ? ' ' + cls : ''}"><i class="tb-prev-in"></i><i class="tb-prev-pot"></i></span>
+        <span class="cv-stage-lab">중앙 테이블 펠트</span>
+      </div>`;
+    }
+    if (kind === 'av') {
+      return `<div class="cv-stage cv-stage-one">
+        <span class="cv-av ${info.frameCls}">${it.e || info.emoji}</span>
+        <span class="cv-stage-lab">지금 테두리 · ${escapeHTML(info.fr)}</span>
+      </div>`;
+    }
+    if (kind === 'fr') {
+      return `<div class="cv-stage cv-stage-one">
+        <span class="cv-av ${it.id}">${info.emoji}</span>
+        <span class="cv-stage-lab">지금 아바타에 두른 모습</span>
+      </div>`;
+    }
+    if (kind === 'ti') {
+      const cls = `${it.id ? 'ti-' + it.id : ''}${it.shine ? ' shine' : ''}`.trim();
+      return `<div class="cv-stage cv-stage-one">
+        <b class="cv-title ${cls}">${escapeHTML(it.name)}</b>
+        <span class="cv-stage-lab">이름 아래에 이렇게 붙습니다</span>
+      </div>`;
+    }
+    if (kind === 'nt') {
+      const cls = it.id && it.id !== 'nt0' ? 'nm-plate nt-' + it.id : '';
+      return `<div class="cv-stage cv-stage-one">
+        <b class="cv-plate ${cls}">${nick}</b>
+        <span class="cv-stage-lab">순위표 · 좌석 · 내 통계에 이 모습으로</span>
+      </div>`;
+    }
+    if (kind === 'bd') {
+      const cls = it.id === 'b0' ? '' : ' bd-' + it.id;
+      return `<div class="cv-stage cv-stage-bd">
+        <span class="cv-bd bd-surface${cls}">
+          <b class="cv-bd-me">${nick}</b>
+          <i class="cv-bd-cap">배경 · ${escapeHTML(it.name)}</i>
+        </span>
+        <span class="cv-stage-lab">홈·프로필·방 안 내 자리에 깔립니다</span>
+      </div>`;
+    }
+    /* em — 게임 중 내 자리 위에 뜨는 말풍선 모양 */
+    return `<div class="cv-stage cv-stage-one">
+      <span class="cv-em tone-${it.tone || 'gold'}">${emoteFaceHTML(it, 'big')}<b>${escapeHTML(it.text || '')}</b></span>
+      <span class="cv-stage-lab">게임 중 내 자리 위에 뜹니다</span>
+    </div>`;
+  }
+  /** 상세 창의 가격 · 보유 상태 줄 */
+  function cosViewPriceHTML(kind, it) {
+    const owned = cosOwned(it.id);
+    if (owned) {
+      const v = sellableItem(it) ? sellValueOf(it) : null;
+      return `<p class="cv-price own">✔ 보유 중${v ? ` · 되팔면 ${v.gems ? '💎' + fmt(v.gems) : fmt(v.chips) + '쩐'} (기준가 50%)` : ''}</p>`;
+    }
+    /* v2.25.0 — 무료·업적으로 열리는 장식은 가격 대신 열림 조건을 보여 준다 */
+    if (it.free) return '<p class="cv-price own">무료 · 기본 제공</p>';
+    if (it.req || it.ch || it.chain || it.attend) {
+      return `<p class="cv-price">🔒 ${escapeHTML(cosLockText(it))}${it.attend ? ' 완주' : ''} 시 열리는 장식입니다</p>`;
+    }
+    if (kind === 'em' && (it.tier === 'secret' || it.secret)) return '<p class="cv-price">🤫 비밀 임티 · 상자 뽑기 또는 관리자 지급으로만</p>';
+    if (!shopSells(it) || !buyable(it)) {
+      return `<p class="cv-price">${it.gacha || it.box ? '🎁 상자 뽑기에서만 나오는 꾸미기입니다' : '판매하지 않는 장식입니다'}</p>`;
+    }
+    const off = shopOffOf(it);
+    const list = listPriceOf(it);
+    const gemP = shopGemPriceOf(it);
+    const gemList = gemPriceOf(it);
+    if (gemP > 0) {
+      const have = gemsVal();
+      return `<p class="cv-price">${gemList > gemP ? `<s>💎${fmt(gemList)}</s> → ` : ''}<b>💎 ${fmt(gemP)}</b> · 보유 💎${fmt(have)}${have < gemP ? ` <em class="cv-short">${fmt(gemP - have)}개 부족</em>` : ''}</p>`;
+    }
+    const price = shopPriceOf(it);
+    const hand = Math.max(0, Math.round(Number(W.chips) || 0));
+    const bank = bankVal();
+    const enough = hand + bank >= price;
+    return `<p class="cv-price">${off ? `<s>${fmt(list)}쩐</s> → ` : ''}<b>${fmt(price)}쩐</b>${off ? ` <em class="cv-off">${off}% OFF</em>` : ''}
+      <i class="cv-mix">${enough ? `손 ${fmt(Math.min(hand, price))}${price > hand ? ` + 통장 ${fmt(price - hand)}` : ''}로 결제` : `쩐이 모자랍니다 · ${fmt(price - hand - bank)}쩐 부족`}</i></p>`;
+  }
+  /** 상세 창 버튼 — 장착/해제 · 구매 · 되팔기 · 이펙트 미리보기 */
+  function cosViewActionsHTML(kind, it) {
+    const cur = cosOf();
+    const owned = kind === 'em' ? emoteOwned(it) : cosOwned(it.id);
+    /* 무료·업적 해금 장식은 「보유」는 아니어도 바로 장착할 수 있다 */
+    const usable = kind === 'em' ? owned : cosUnlocked(it);
+    const on = kind !== 'em' && cur[kind] === it.id;
+    const out = [];
+    if (usable) {
+      if (kind !== 'em') {
+        out.push(on
+          ? '<button class="btn ghost sm" type="button" data-cvdone="unequip">장착 해제</button>'
+          : '<button class="btn primary sm" type="button" data-cvdone="equip">장착하기</button>');
+      }
+      if (sellableItem(it)) out.push('<button class="btn ghost sm" type="button" data-cvdone="sellask">♻️ 되팔기</button>');
+    } else if (shopSells(it) && buyable(it) && !shopLockedNow()) {
+      const gemP = shopGemPriceOf(it);
+      out.push(`<button class="btn primary sm" type="button" data-cvdone="buy">${gemP ? `💎 ${fmt(gemP)} 보석으로 구매` : `${fmt(shopPriceOf(it))}쩐에 구매`}</button>`);
+    } else if (shopLockedNow()) {
+      out.push(`<span class="cv-owned">🔒 ${escapeHTML(shopLockReason() || '지금은 상점을 이용할 수 없습니다')}</span>`);
+    }
+    if (kind === 'cs' && cardSkinHasWinFx(it)) {
+      out.push('<button class="btn fx sm" type="button" data-cvdone="fx">✨ 이펙트 미리보기</button>');
+    }
+    if (kind === 'tb') {
+      out.push('<button class="btn fx sm" type="button" data-cvdone="tbfx">✨ 판 연출 미리보기</button>');
+    }
+    if (kind === 'cs' && cardSkinHasCounter(it)) {
+      out.push('<button class="btn fx counter sm" type="button" data-cvdone="counter">🩸 카운터 컷인</button>');
+    }
+    return out.join('');
+  }
+  function cosViewHintHTML(kind, it) {
+    if (kind === 'cs') {
+      const fx = cardSkinHasWinFx(it);
+      return `🃏 게임 테이블에서 <b>내 카드 앞·뒷면에만</b> 적용됩니다 · 상대 화면에서도 내 자리 카드만 이 스킨으로 보입니다.
+        ${fx ? '<br>✨ <b>이펙트 미리보기</b>는 실제 승리 순간과 같은 연출을 이 창 위에서 그대로 재생합니다(소리 포함 · 음소거 중이면 소리만 꺼집니다).' : ''}
+        ${cardSkinHasCounter(it) ? '<br>🩸 <b>카운터 컷인</b>은 암행어사·땡잡이·구사·무승부·끗으로 역전했을 때 나오는 각성 연출입니다.' : ''}`;
+    }
+    if (kind === 'tb') return '🎴 카드가 놓이는 <b>중앙 테이블 펠트</b>입니다 — 사면 AI·보스·온라인 모든 화면에 바로 깔립니다.';
+    if (kind === 'nt') return '🏷️ 순위표·좌석·내 통계의 닉네임 명패가 이 디자인으로 바뀝니다.';
+    if (kind === 'ti') return '🏷️ 업적·챕터·상점으로 여는 칭호입니다 — 장착하면 닉네임 아래에 표시됩니다.';
+    if (kind === 'bd') return '🖼️ 홈 배경·프로필 카드·방 안 내 자리에 함께 적용됩니다.';
+    if (kind === 'fr') return '💫 아바타 둘레에 두르는 테두리입니다 — 순위표·좌석·내 통계에 함께 보입니다.';
+    if (kind === 'av') return '🙂 순위표·좌석·내 통계에 보이는 내 얼굴입니다.';
+    return '😀 게임 중 😀 버튼(팔레트)에서 골라 내 자리 위에 띄웁니다.';
+  }
+  function renderCosView() {
+    const body = $('#cosViewBody');
+    if (!body || !COS_VIEW) return;
+    const kind = COS_VIEW.kind;
+    const it = cosViewItem();
+    if (!it) { closeCosView(); return; }
+    const cur = cosOf();
+    const owned = kind === 'em' ? emoteOwned(it) : cosOwned(it.id);
+    const on = kind !== 'em' && cur[kind] === it.id;
+    const grade = kind === 'cs' ? cardSkinGradeOf(it) : (kind === 'tb' ? tableSkinGradeOf(it) : '');
+    const desc = kind === 'cs' ? (it.note || '') : (kind === 'tb' ? tableSkinDescOf(it) : (it.note || ''));
+    const title = $('#cosViewTitle');
+    if (title) title.textContent = `🔍 ${COS_KIND_LABEL[kind] || '상품'} 상세보기`;
+    const sellAsk = COS_VIEW.sellAsk && sellableItem(it) ? (() => {
+      const v = sellValueOf(it);
+      const onNow = kind !== 'em' && cur[kind] === it.id;
+      return `<div class="cv-sellask">
+        <b>♻️ ${escapeHTML(it.name || it.text || '')} 되팔기</b>
+        <span>${v.gems ? `💎 ${fmt(v.gems)} 보석으로 환급` : `${fmt(v.chips)}쩐 환급`} · 기준가의 50%${onNow ? ' · 장착이 해제됩니다' : ''}</span>
+        <span class="cv-sellbtns">
+          <button class="btn danger sm" type="button" data-cvdone="sellok">되팔기</button>
+          <button class="btn ghost sm" type="button" data-cvdone="sellno">취소</button>
+        </span>
+      </div>`;
+    })() : '';
+    body.innerHTML = `
+      <div class="cv-wrap">
+        <div class="cv-top">
+          ${cosViewStageHTML(kind, it)}
+          <div class="cv-info">
+            <div class="cv-badges">
+              ${grade ? `<span class="cs-grade g-${grade}">${CARD_SKIN_GRADE[grade] || ''}</span>` : ''}
+              ${xmasBadgeHTML(it)}
+              ${on ? '<span class="cv-on">장착 중</span>' : owned ? '<span class="cv-own">보유</span>' : ''}
+              ${kind === 'cs' && cardSkinHasWinFx(it) ? `<span class="cv-fxnote">✨ 승리${cardSkinHasCounter(it) ? ' & 카운터 ' : ' '}이펙트</span>` : ''}
+            </div>
+            <h3 class="cv-nm">${escapeHTML(it.name || it.text || '')}</h3>
+            ${desc ? `<p class="cv-desc">${escapeHTML(desc)}</p>` : ''}
+            ${cosViewPriceHTML(kind, it)}
+          </div>
+        </div>
+        ${sellAsk}
+        <div class="cv-btns">${cosViewActionsHTML(kind, it)}</div>
+        <p class="cos-hint cv-hint">${cosViewHintHTML(kind, it)}</p>
+        <div class="rowbtns"><button class="btn ghost" type="button" data-cvdone="close">닫기</button></div>
+      </div>`;
+    body.querySelectorAll('[data-cvdone]').forEach((b) => {
+      b.onclick = () => cosViewAct(b.dataset.cvdone);
+    });
+    const xb = document.querySelector('#modalCosView .xbtn');
+    if (xb) xb.onclick = () => closeCosView();
+  }
+  /** 이펙트 재생 — 게임과 같은 함수를 미리보기 무대로 돌린다 */
+  function cosViewPlayFx(which) {
+    if (!COS_VIEW) return false;
+    const it = cosViewItem();
+    if (!it) return false;
+    try { unlockAudio(); } catch (e) { /* ignore */ }
+    /* v2.25.0 — 게임 판: 실제 판 위를 빛이 훑고 지나가는 연출(펠트 애니메이션과 함께) */
+    if (which === 'tbfx') {
+      if (COS_VIEW.kind !== 'tb') return false;
+      const el = document.querySelector('#cosViewBody .cv-tb');
+      if (!el) return false;
+      el.classList.remove('cv-tb-fx');
+      void el.offsetWidth;
+      el.classList.add('cv-tb-fx');
+      if (!W.muted) { try { sfx.shine(); } catch (e) { /* ignore */ } }
+      setTimeout(() => { try { el.classList.remove('cv-tb-fx'); } catch (e) { /* ignore */ } }, 1150);
+      return true;
+    }
+    if (COS_VIEW.kind !== 'cs') return false;
+    if (which === 'counter') {
+      if (!cardSkinHasCounter(it)) return false;
+      try { sharinganPreload(); } catch (e) { /* ignore */ }
+      const meta = COUNTER_KIND.amhaeng;
+      return counterCutPlay({
+        pid: '', nick: W.nick || '나', type: 'amhaeng', hand: '',
+        label: meta.tag, sub: meta.sub, line: meta.tag,
+        ms: 3200, at: Date.now(),
+      }, 3200);
+    }
+    if (!cardSkinHasWinFx(it)) return false;
+    const layer = $('#cvStage') || document.querySelector('#cosViewBody .cv-stage');
+    const anchor = $('#cvFxAnchor');
+    return skinWinFx('win', { skin: it.id, layer, anchor });
+  }
+  function cosViewAct(what) {
+    if (!COS_VIEW) return;
+    const kind = COS_VIEW.kind;
+    const it = cosViewItem();
+    if (!it) { closeCosView(); return; }
+    if (what === 'close') { closeCosView(); return; }
+    if (what === 'fx') { cosViewPlayFx('win'); return; }
+    if (what === 'counter') { cosViewPlayFx('counter'); return; }
+    if (what === 'tbfx') { cosViewPlayFx('tbfx'); return; }
+    if (what === 'sellask') { COS_VIEW.sellAsk = true; renderCosView(); return; }
+    if (what === 'sellno') { COS_VIEW.sellAsk = false; renderCosView(); return; }
+    if (what === 'sellok') {
+      const r = sellCos(kind, it.id);
+      if (r && r.err) { toast(r.err, true); return; }
+      COS_VIEW.sellAsk = false;
+      renderCosView();
+      return;
+    }
+    if (what === 'equip') {
+      equipCos(kind, it.id);
+      clearNewCos(it.id);
+      renderCosView();
+      return;
+    }
+    if (what === 'unequip') {
+      equipCos(kind, COS_DEFAULT[kind]);
+      renderCosView();
+      return;
+    }
+    if (what === 'buy') {
+      const r = buyCos(kind, it.id);
+      if (r && r.err) { toast(r.err, true); return; }
+      if (r && r.ok) {
+        /* 구매하면 바로 장착된다 — 상세 창도 장착 상태로 새로 그린다 */
+        renderCosView();
+        if ($('#modalShop') && !$('#modalShop').hidden) renderShop();
+        if ($('#modalCos') && !$('#modalCos').hidden) renderCos();
+      }
+    }
   }
 
   /** v2.22.0 — 꾸미기 › 😀 이모티콘 — 가진 임티 카드에서 ⭐ 즐겨찾기를 바로 켜고 끈다
@@ -9450,6 +9800,15 @@
       }).join('')}</div>`;
   }
 
+  /** v2.25.0 — 꾸미기 카드 아래 「⚡ 바로 장착」 칩 — 카드를 누르면 상세보기가 열리므로,
+     예전처럼 한 번에 장착하던 길을 칩으로 남긴다(장착 중이면 누를 것 없이 표시만) */
+  function cosQuickChipHTML(kind, it, cur) {
+    if (!it || kind === 'em') return '';
+    if (!cosUnlocked(it)) return '<span class="sellchip off">🔒 잠김</span>';
+    if ((cur || cosOf())[kind] === it.id) return '<span class="equipchip on">✔ 장착 중</span>';
+    return `<button class="equipchip" type="button" data-quick="${kind}:${it.id}">⚡ 바로 장착</button>`;
+  }
+
   function renderCos() {
     const body = $('#cosBody');
     if (!body) return;
@@ -9465,7 +9824,7 @@
     const isEm = tab === 'em';
     const kindName = (COS_EQUIP_TABS.find((x) => x.k === tab) || {}).name || '배경';
     const list = isEm ? [] : cosEquipList(tab);
-    const cells = isEm ? emoteFavGridHTML() : list.map((it) => cosEquipCellHTML(tab, it, cur, info)).join('');
+    const cells = isEm ? emoteFavGridHTML() : list.map((it) => `<div class="cos-cell">${cosEquipCellHTML(tab, it, cur, info)}${cosQuickChipHTML(tab, it, cur)}</div>`).join('');
     const equippedId = isEm ? '' : cur[tab];
     const canUnequip = !isEm && tab !== 'av' && !!equippedId && equippedId !== COS_DEFAULT[tab];
     const emoteN = myEmotes().length;
@@ -9496,7 +9855,7 @@
         <span class="cw-owned">산 꾸미기 <b>${ownedN}</b>개</span>
       </div>
       <div class="cos-sec" id="cosSecEquip">
-        <h3>${isEm ? '😀' : ((COS_EQUIP_TABS.find((x) => x.k === tab) || {}).ic || '')} ${kindName} <span>${isEm ? `${emoteN}종 보유` : `${list.length}종 보유 · 눌러서 바로 장착`}</span></h3>
+        <h3>${isEm ? '😀' : ((COS_EQUIP_TABS.find((x) => x.k === tab) || {}).ic || '')} ${kindName} <span>${isEm ? `${emoteN}종 보유` : `${list.length}종 보유 · 눌러서 미리보기`}</span></h3>
         ${canUnequip ? '<div class="rowbtns narrow"><button class="btn ghost sm" id="cosUnequip" type="button">장착 해제</button></div>' : ''}
         ${isEm
         ? cells
@@ -9543,9 +9902,19 @@
         const it = cosItemOf(kind, id);
         if (!it) return;
         if (!cosUnlocked(it)) { toast('아직 열리지 않은 장식입니다 — 상점에서 사거나 업적을 깨 주세요', true); return; }
-        const on = cur[kind] === it.id;
+        /* v2.25.0 — 카드를 누르면 상세보기(크게 미리보기) */
+        openCosView(kind, id, 'cos');
+      };
+    });
+    /* v2.25.0 — 카드 아래 「⚡ 바로 장착」 칩 — 예전처럼 한 번에 장착 */
+    body.querySelectorAll('[data-quick]').forEach((b) => {
+      b.onclick = (ev) => {
+        ev.stopPropagation();
+        const [kind, id] = String(b.dataset.quick || '').split(':');
+        const it = cosItemOf(kind, id);
+        if (!it) return;
+        if (!cosUnlocked(it)) { toast('아직 열리지 않은 장식입니다 — 상점에서 사거나 업적을 깨 주세요', true); return; }
         clearNewCos(it.id);
-        if (on && kind !== 'av') { equipCos(kind, COS_DEFAULT[kind]); return; }
         equipCos(kind, id);
       };
     });
@@ -9646,7 +10015,16 @@
           : `<span class="sellchip off">${sellBlockText(it)}</span>`}
       </div>`;
     }
-    return `<div class="cos-cell">${shopItemHTML(kind, it, on ? it.id : '', inner, cosInfo(Object.assign({}, cosOf(), { admin: adminActive() })))}</div>`;
+    return `<div class="cos-cell">${shopItemHTML(kind, it, on ? it.id : '', inner, cosInfo(Object.assign({}, cosOf(), { admin: adminActive() })))}${shopQuickChipHTML(kind, it)}</div>`;
+  }
+  /** v2.25.0 — 상점 카드 아래 「구매」 칩 — 예전처럼 결제 확인줄을 바로 연다 */
+  function shopQuickChipHTML(kind, it) {
+    if (!it || cosOwned(it.id)) return '';
+    if (!shopSells(it) || !buyable(it) || (xmasItem(it) && xmasOver()) || shopLockedNow()) return '';
+    const gemP = shopGemPriceOf(it);
+    /* 칸이 좁아도 잘리지 않게 — 가격은 카드 안에 이미 있으니 칩은 결제 방식만 */
+    const label = gemP ? '💎 구매' : '🪙 구매';
+    return `<button class="buyquick" type="button" data-buyquick="${kind}:${it.id}">${label}</button>`;
   }
   function renderShop() {
     const body = $('#shopBody');
@@ -9781,7 +10159,7 @@
     body.querySelectorAll('[data-shoptab]').forEach((b) => {
       b.onclick = () => setShopTab(b.dataset.shoptab);
     });
-    /* 사기 — 카드/이모티콘을 누르면 구매 확인이 위에 뜬다 */
+    /* 사기 — 카드를 누르면 상세보기(미리보기)가 열린다. v2.25.0 */
     body.querySelectorAll('[data-cos]').forEach((b) => {
       b.onclick = () => {
         const kind = b.dataset.cos;
@@ -9794,15 +10172,23 @@
             : '비밀 임티는 🤫 비밀 임티 전용 상자 뽑기 또는 관리자 지급으로만 획득할 수 있습니다', true);
           return;
         }
-        if (cosOwned(it.id)) { toast('이미 보유한 상품입니다 — 🎨 꾸미기에서 장착하세요'); return; }
-        if (!buyable(it)) { toast('상자에서만 나오는 꾸미기입니다 — 🎁 상자 뽑기에서 도전해 보세요', true); return; }
+        openCosView(kind, id, 'shop');
+      };
+    });
+    /* v2.25.0 — 카드 아래 「구매」 칩 — 예전처럼 결제 확인줄을 바로 */
+    body.querySelectorAll('[data-buyquick]').forEach((b) => {
+      b.onclick = (ev) => {
+        ev.stopPropagation();
+        const [kind, id] = String(b.dataset.buyquick || '').split(':');
+        const it = cosItemOf(kind, id);
+        if (!it || cosOwned(it.id)) return;
+        if (!shopSells(it) || !buyable(it)) { toast('상자에서만 나오는 꾸미기입니다 — 🎁 상자 뽑기에서 도전해 보세요', true); return; }
         if (shopLockedNow()) { toast(shopLockReason() || '지금은 상점을 이용할 수 없습니다', true); return; }
-        const same = COS_BUY && COS_BUY.kind === kind && COS_BUY.id === id;
-        COS_BUY = same ? null : { kind, id };
+        COS_BUY = { kind, id: it.id };
         SHOP_SELL = null;
         renderShop();
         const buyEl = $('#cosBuy');
-        if (buyEl && !same) { try { buyEl.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) { /* ignore */ } }
+        if (buyEl) { try { buyEl.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) { /* ignore */ } }
       };
     });
     /* 되팔기 — 확인 줄을 연다 */
@@ -12690,17 +13076,20 @@
      내 카드 스킨이 cs8~cs11 일 때 「섯다!」·승리 순간 내 자리 중심으로 1회 재생.
      --------------------------------------------------------- */
   const SKINFXL = { last: null, seq: 0 };
-  function skinWinFx(kind) {
+  /* v2.25.0 — opts 로 재생 무대를 바꿔 끼울 수 있다(상품 상세보기의 이펙트 미리보기)
+     opts = { skin: 카드 스킨 id, layer: 이펙트를 그릴 컨테이너, anchor: 중심을 잡을 요소 } */
+  function skinWinFx(kind, opts) {
     try {
-      const skin = myCardSkin();
+      const o = opts || {};
+      const skin = normCardSkin(o.skin || myCardSkin());
       const theme = cardSkinFxKind(skin);
       if (!theme) return false;
-      const felt = $('#felt');
+      const felt = o.layer || $('#felt');
       if (!felt) return false;
       const k = kind === 'seotda' ? 'seotda' : 'win';
       /* v2.23.0 — 화면 전체로 번지는 연출(오로라·불꽃놀이)은 화면 단위 레이어를 따로 띄운다 */
       const full = (theme === 'snowaurora' || theme === 'fireworks');
-      const host = $('#meZone');
+      const host = o.anchor || (o.layer ? null : $('#meZone'));
       const fr = felt.getBoundingClientRect();
       let cx = fr.width / 2;
       let cy = fr.height * 0.6;
@@ -14283,6 +14672,12 @@
     } else {
       T.carry = true;
       T.carryNo++;
+      /* v2.25.0 — 3차 재경기가 성사된 순간에 전설 「삼연재경」 (내가 그 재경기에 남아 있을 때만)
+         1·2차도 최다 기록에 남겨 업적 진행도(2/3)가 보인다 */
+      if (T.carryNo >= 1) {
+        const mp = myPlayer();
+        if (mp && !mp.folded) noteRematchStreak(T.carryNo);
+      }
     }
     T.handNo++;
     T.result = null;
@@ -14661,6 +15056,12 @@
     })));
     if (s.phase === 'deal' && !s.carry) clearSpecialPending();
     const mine = T.players.find((p) => p.id === VIEW.myId);
+    /* v2.25.0 — 온라인 참가자도 재경기 3연속을 자기 기록으로 남긴다(방장이 보낸 carryNo) */
+    try {
+      if (s.carry && Number(s.carryNo) >= 1 && (VIEW.role === 'guest' || VIEW.role === 'host') && mine && !mine.folded) {
+        noteRematchStreak(s.carryNo);
+      }
+    } catch (e) { /* ignore */ }
     if (mine && !mine.finalMode) {
       const want = mine.cards.length;
       if (want && MY.handNo === s.handNo && MY.cards.length === want) {
@@ -19464,6 +19865,62 @@
     shopTab: (k) => setShopTab(k),
     openShop, renderShop, openCos, renderCos,
     cosEquipIds: (kind) => cosEquipList(kind || COS_TAB).map((it) => it.id),
+    /* v2.25.0 — 🔍 상품 상세보기·미리보기 · ♻️ 삼연재경 · 📜 상점 소비 검증 훅 */
+    cosViewOpen: (kind, id, from) => openCosView(kind, id, from),
+    cosViewClose: () => { closeCosView(); return true; },
+    cosViewAct: (what) => { cosViewAct(what); return true; },
+    cosViewFx: (which) => cosViewPlayFx(which || 'win'),
+    cosViewState: () => {
+      const st = COS_VIEW;
+      const stage = document.querySelector('#cosViewBody .cv-stage');
+      const b = $('#cosViewBody');
+      return {
+        open: !!($('#modalCosView') && !$('#modalCosView').hidden),
+        kind: st ? st.kind : '', id: st ? st.id : '', from: st ? st.from : '',
+        title: (($('#cosViewTitle') || {}).textContent || '').trim(),
+        name: (document.querySelector('#cosViewBody .cv-nm') || {}).textContent || '',
+        desc: (document.querySelector('#cosViewBody .cv-desc') || {}).textContent || '',
+        price: (document.querySelector('#cosViewBody .cv-price') || {}).textContent || '',
+        stageCls: stage ? String(stage.className) : '',
+        stageBox: stage ? (() => { const r = stage.getBoundingClientRect(); return { w: Math.round(r.width), h: Math.round(r.height) }; })() : null,
+        cards: b ? b.querySelectorAll('.cv-stage .card').length : 0,
+        cardW: (() => { const c = b && b.querySelector('.cv-stage .card'); return c ? Math.round(c.getBoundingClientRect().width) : 0; })(),
+        winNote: (document.querySelector('#cosViewBody .cv-fxnote') || {}).textContent || '',
+        btns: b ? [...b.querySelectorAll('[data-cvdone]')].map((x) => x.dataset.cvdone) : [],
+        btnText: b ? [...b.querySelectorAll('[data-cvdone]')].map((x) => String(x.textContent || '').trim()) : [],
+        equipped: st ? (st.kind !== 'em' && cosOf()[st.kind] === st.id) : false,
+        owned: st ? (st.kind === 'em' ? emoteOwned(cosItemOf(st.kind, st.id)) : cosOwned(st.id)) : false,
+        sellAsk: !!(b && b.querySelector('.cv-sellask')),
+        fxDom: document.querySelectorAll('#cosViewBody .skinfx').length,
+        fxTheme: (() => { const el = document.querySelector('#cosViewBody .skinfx'); return el ? el.dataset.theme || '' : ''; })(),
+        fxParts: (() => { const el = document.querySelector('#cosViewBody .skinfx'); return el ? el.children.length : 0; })(),
+        tbFx: !!document.querySelector('#cosViewBody .cv-tb-fx'),
+        bodyOverflow: b ? Math.max(0, b.scrollWidth - b.clientWidth) : 0,
+        docOverflow: Math.max(0, document.documentElement.scrollWidth - window.innerWidth),
+        cut: CUTIN.on ? Object.assign({}, CUTIN.last) : null,
+      };
+    },
+    rematchBest: () => Math.max(0, Math.round(Number(W.rematchBest) || 0)),
+    rematchNote: (n) => noteRematchStreak(n),
+    spent: () => Math.max(0, Math.round(Number(W.spentMoney) || 0)),
+    /* 순위표 가독성 — 오프라인 시간 칩이 없고 닉네임이 잘리지 않는지 */
+    rankDom: () => [...document.querySelectorAll('#rkList .rk-row')].map((li) => {
+      const nm = li.querySelector('.rk-nm b');
+      const ti = li.querySelector('.rk-ti');
+      const val = li.querySelector('.rk-val b');
+      return {
+        nick: nm ? String(nm.textContent || '') : '',
+        nickW: nm ? Math.round(nm.getBoundingClientRect().width) : 0,
+        nickClipped: nm ? (nm.scrollWidth > nm.clientWidth + 1) : false,
+        title: ti ? String(ti.textContent || '') : '',
+        titleClipped: ti ? (ti.scrollWidth > ti.clientWidth + 1) : false,
+        val: val ? String(val.textContent || '') : '',
+        dot: !!li.querySelector('.rk-dot'),
+        chip: !!li.querySelector('.live-chip'),
+        text: String(li.textContent || '').replace(/\s+/g, ' ').trim(),
+        rowOverflow: Math.max(0, li.scrollWidth - li.clientWidth),
+      };
+    }),
     sellCos: (kind, id) => sellCos(kind, id),
     sellable: (kind, id) => sellableItem(cosItemOf(kind, id)),
     sellValue: (kind, id) => sellValueOf(cosItemOf(kind, id)),
