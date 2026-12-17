@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="200" height="200">
+  <defs>
+    <radialGradient id="glow" cx="50%" cy="50%" r="50%">
+      <stop offset="55%" stop-color="#e01b2c" stop-opacity="0"/>
+      <stop offset="82%" stop-color="#e01b2c" stop-opacity=".35"/>
+      <stop offset="100%" stop-color="#7a0413" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="ring" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ff5a6b"/>
+      <stop offset="55%" stop-color="#d1122a"/>
+      <stop offset="100%" stop-color="#7d0616"/>
+    </linearGradient>
+    <linearGradient id="blade" x1="20%" y1="0%" x2="80%" y2="100%">
+      <stop offset="0%" stop-color="#ff6a78"/>
+      <stop offset="60%" stop-color="#d3142c"/>
+      <stop offset="100%" stop-color="#89051a"/>
+    </linearGradient>
+  </defs>
+  <!-- 바깥 붉은 빛 -->
+  <circle cx="100" cy="100" r="96" fill="url(#glow)"/>
+  <!-- 어두운 바탕 원판 — 붉은 링과 토모에가 또렷하게 서도록 -->
+  <circle cx="100" cy="100" r="86" fill="#160106" opacity=".55"/>
+  <!-- 안구 링 -->
+  <circle cx="100" cy="100" r="78" fill="none" stroke="url(#ring)" stroke-width="7" opacity=".95"/>
+  <circle cx="100" cy="100" r="70" fill="none" stroke="#1b0206" stroke-width="3" opacity=".85"/>
+  <!-- 동공 -->
+  <circle cx="100" cy="100" r="24" fill="#0a0103"/>
+  <circle cx="100" cy="100" r="24" fill="none" stroke="#c8102a" stroke-width="2.4" opacity=".9"/>
+  <!-- 세 개의 토모에(곡옥) -->
+  <g>
+    <g transform="rotate(0 100 100)">
+      <circle cx="100" cy="45" r="13" fill="url(#blade)"/>
+      <path d="M100 32 C 118 40 122 62 116 74 C 112 58 106 44 100 32 Z" fill="url(#blade)"/>
+    </g>
+    <g transform="rotate(120 100 100)">
+      <circle cx="100" cy="45" r="13" fill="url(#blade)"/>
+      <path d="M100 32 C 118 40 122 62 116 74 C 112 58 106 44 100 32 Z" fill="url(#blade)"/>
+    </g>
+    <g transform="rotate(240 100 100)">
+      <circle cx="100" cy="45" r="13" fill="url(#blade)"/>
+      <path d="M100 32 C 118 40 122 62 116 74 C 112 58 106 44 100 32 Z" fill="url(#blade)"/>
+    </g>
+  </g>
+</svg>

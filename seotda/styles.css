@@ -6856,3 +6856,313 @@ button,.btn,.ghostbtn,.iconbtn,.backbtn,.xbtn,.emotefab,.chatfab,.seg button{-we
 .style-tag.ai-bluff{color:#ecdcff;background:linear-gradient(150deg,rgba(180,140,255,.28),rgba(110,70,200,.2));border-color:rgba(180,150,255,.55)}
 .style-tag.ai-calc{color:#d9ecff;background:linear-gradient(150deg,rgba(120,180,255,.28),rgba(60,110,200,.2));border-color:rgba(140,190,255,.55)}
 .style-tag.ai-read{color:#d6f7f1;background:linear-gradient(150deg,rgba(110,220,210,.26),rgba(40,140,140,.18));border-color:rgba(130,230,225,.55)}
+
+/* =========================================================
+   v2.24.0 — 🌈 크로마(CHROMA) 등급 · 👁️ 「우치하 사륜안」(cs22)
+   · 전설 위 최상위 등급 배지(오색 무지개/크림슨 홀로그램) · 카드 테두리 시머
+   · 앞면: 다크 오닉스/크림슨 + 사륜안 토모에 링 · 뒷면: 우치하 부채 문양
+   · 전용 승리 이펙트(.sk-sharingan) · 역전 카운터 컷인(.cutin)
+   ========================================================= */
+
+/* ---------- 크로마 등급 배지 · 상점/꾸미기 카드 테두리 ---------- */
+@keyframes cs-chroma-flow{0%{background-position:0% 50%}100%{background-position:200% 50%}}
+@keyframes cs-chroma-sweep{0%{transform:translateX(-130%) rotate(14deg)}55%{transform:translateX(140%) rotate(14deg)}100%{transform:translateX(140%) rotate(14deg)}}
+@keyframes cs-chroma-pulse{0%,100%{box-shadow:0 0 12px rgba(255,120,170,.32),0 0 22px rgba(120,180,255,.2)}50%{box-shadow:0 0 18px rgba(255,120,170,.5),0 0 30px rgba(120,180,255,.34),0 0 40px rgba(200,120,255,.24)}}
+
+.cs-grade.g-chroma{
+  position:relative;color:#fff6fa;letter-spacing:.06em;
+  border:1px solid transparent;
+  background:
+    linear-gradient(120deg,rgba(60,6,18,.92),rgba(40,6,30,.92)) padding-box,
+    linear-gradient(120deg,#ff5470,#ffd27a,#6bffd0,#6ba8ff,#d478ff,#ff5470) border-box;
+  background-size:200% 100%,200% 100%;
+  animation:cs-chroma-flow 5s linear infinite;
+  box-shadow:0 0 10px rgba(255,120,170,.42),0 0 20px rgba(120,180,255,.26);
+  text-shadow:0 0 8px rgba(255,180,210,.8);
+}
+.cos-item.cs-rar-chroma{
+  border-color:rgba(255,150,190,.55);
+  background:linear-gradient(158deg,rgba(255,90,130,.13),rgba(255,200,120,.08) 38%,rgba(120,180,255,.11) 66%,rgba(180,120,255,.13));
+  animation:cs-chroma-pulse 4.2s ease-in-out infinite;
+  overflow:hidden;
+}
+.cos-item.cs-rar-chroma::before{
+  content:"";position:absolute;top:-30%;bottom:-30%;left:0;width:44%;
+  background:linear-gradient(90deg,transparent,rgba(255,255,255,.34),rgba(255,190,220,.22),transparent);
+  mix-blend-mode:screen;pointer-events:none;
+  animation:cs-chroma-sweep 3.8s ease-in-out infinite;
+}
+.cs-item.cs-rar-chroma .cs-win{color:#ffe3f0;text-shadow:0 0 8px rgba(255,140,190,.5)}
+.cs-item.cs-rar-chroma .cs-grade{margin-top:-1px}
+
+/* ---------- cs22 앞면 — 다크 오닉스 + 크림슨 사륜안 ---------- */
+.cskin-cs22 .card-face{
+  background:
+    radial-gradient(circle at 50% 44%,rgba(214,26,44,.42) 0 14%,rgba(120,8,22,.3) 30%,transparent 62%),
+    radial-gradient(135% 105% at 50% -12%,#20100f 0%,#120507 42%,#060203 100%);
+  color:#fff2f4;
+  box-shadow:inset 0 0 0 1px rgba(255,110,130,.5),inset 0 0 0 3px rgba(10,2,4,.85),
+             inset 0 0 calc(var(--cw)*.3) rgba(0,0,0,.6);
+}
+/* 사륜안 토모에(곡옥) 링 — 천천히 회전 */
+.cskin-cs22 .cs-fx.a{
+  display:block;inset:0;opacity:.95;
+  background:url("assets/skins/sharingan_ring.svg") no-repeat center 45%/76% auto;
+  filter:drop-shadow(0 0 calc(var(--cw)*.05) rgba(255,40,70,.85)) drop-shadow(0 0 calc(var(--cw)*.22) rgba(150,6,26,.6));
+  animation:cs-eye-spin 16s linear infinite;
+}
+@keyframes cs-eye-spin{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}
+/* 크로마 프리즘 시머 — 부드럽게 지나간다 */
+.cskin-cs22 .cs-fx.b{
+  display:block;inset:0;mix-blend-mode:screen;opacity:.26;filter:blur(2px);
+  background:linear-gradient(116deg,transparent 30%,rgba(255,120,160,.42) 46%,rgba(140,200,255,.36) 52%,rgba(120,255,210,.3) 57%,rgba(255,240,190,.34) 62%,transparent 78%);
+  animation:cs-xmas-sheen 6.4s ease-in-out infinite;
+}
+.cskin-cs22 .cf-num{
+  color:#fff;letter-spacing:-.03em;
+  text-shadow:0 2px 10px rgba(20,0,4,.85),0 0 calc(var(--cw)*.18) rgba(255,60,80,.85),0 0 calc(var(--cw)*.32) rgba(160,10,40,.6);
+}
+.cskin-cs22 .cf-name{color:#ffd9de;opacity:.95;letter-spacing:.2em;text-shadow:0 0 calc(var(--cw)*.1) rgba(255,80,100,.55)}
+.cskin-cs22 .card-face.gwang{
+  box-shadow:inset 0 0 0 calc(var(--cw)*.038) #ffd9b0,inset 0 0 0 calc(var(--cw)*.062) rgba(24,2,6,.9),
+             inset 0 0 0 calc(var(--cw)*.072) rgba(255,80,100,.6),inset 0 0 calc(var(--cw)*.3) rgba(255,60,90,.4);
+}
+.cskin-cs22 .cf-gwang{background:radial-gradient(circle at 35% 30%,#ff5a6e,#5c0512 74%);box-shadow:0 0 0 calc(var(--cw)*.014) #ffd9b0,0 0 calc(var(--cw)*.12) rgba(255,60,90,.8)}
+.cskin-cs22 .cf-gwang b{color:#fff3f5;text-shadow:0 0 6px rgba(255,140,160,.95)}
+.cskin-cs22 .cf-tti{background:rgba(60,4,14,.85);color:#ffd9de;box-shadow:inset 0 0 0 1px rgba(255,110,130,.5)}
+.cskin-cs22 .cf-sheen{opacity:.5}
+
+/* ---------- cs22 뒷면 — 우치하 부채 문양 + 크로마 홀로그램 테두리 ---------- */
+.cskin-cs22 .face.back,.cskin-cs22 .jg-back{
+  background:
+    radial-gradient(circle at 50% 42%,rgba(190,20,40,.24) 0 18%,transparent 52%),
+    repeating-linear-gradient(45deg,rgba(255,255,255,.024) 0 5px,transparent 5px 11px),
+    linear-gradient(160deg,#1a0509 0%,#0d0205 58%,#050102 100%);
+  border:1px solid rgba(255,90,120,.55);
+  box-shadow:inset 0 0 0 2px rgba(6,0,2,.9),inset 0 0 0 3px rgba(255,90,120,.22),
+             inset 0 0 26px rgba(0,0,0,.6),0 6px 16px rgba(0,0,0,.45);
+}
+/* 우치하 일족 부채 — 카드를 가운데에 크게 */
+.cskin-cs22 .cs-bk.a{
+  display:block;inset:0;
+  background:url("assets/skins/uchiha_fan.png") no-repeat center 44%/62% auto;
+  filter:drop-shadow(0 0 calc(var(--cw)*.1) rgba(255,40,70,.55)) drop-shadow(0 0 calc(var(--cw)*.26) rgba(150,10,40,.5));
+  animation:cs-fan-breathe 4.6s ease-in-out infinite alternate;
+}
+@keyframes cs-fan-breathe{from{opacity:.88;transform:scale(.985)}to{opacity:1;transform:scale(1.015)}}
+/* 홀로그램 테두리 시머 — 무지개 광택이 카드 테두리를 돈다 */
+.cskin-cs22 .cs-bk.b{
+  display:block;inset:0;mix-blend-mode:screen;opacity:.3;filter:blur(3px);
+  background:linear-gradient(116deg,transparent 28%,rgba(255,120,160,.4) 44%,rgba(140,200,255,.34) 50%,rgba(120,255,210,.28) 55%,rgba(255,240,190,.32) 60%,transparent 76%);
+  animation:cs-xmas-sheen 6s ease-in-out infinite;
+}
+/* 크로마 홀로그램 테두리 — 무지개 광택이 카드 테두리를 돈다 */
+@keyframes cs-chroma-ring{
+  0%,100%{box-shadow:inset 0 0 0 2px rgba(6,0,2,.9),inset 0 0 0 3px rgba(255,84,112,.6),inset 0 0 26px rgba(0,0,0,.6),0 0 13px rgba(255,84,112,.45),0 6px 16px rgba(0,0,0,.45)}
+  25%{box-shadow:inset 0 0 0 2px rgba(6,0,2,.9),inset 0 0 0 3px rgba(255,210,122,.6),inset 0 0 26px rgba(0,0,0,.6),0 0 13px rgba(255,210,122,.4),0 6px 16px rgba(0,0,0,.45)}
+  50%{box-shadow:inset 0 0 0 2px rgba(6,0,2,.9),inset 0 0 0 3px rgba(107,255,208,.6),inset 0 0 26px rgba(0,0,0,.6),0 0 13px rgba(107,255,208,.4),0 6px 16px rgba(0,0,0,.45)}
+  75%{box-shadow:inset 0 0 0 2px rgba(6,0,2,.9),inset 0 0 0 3px rgba(212,120,255,.6),inset 0 0 26px rgba(0,0,0,.6),0 0 13px rgba(212,120,255,.4),0 6px 16px rgba(0,0,0,.45)}
+}
+.cskin-cs22 .face.back,.cskin-cs22 .jg-back{animation:cs-chroma-ring 5.6s linear infinite}
+.cskin-cs22 .face.back::after,.cskin-cs22 .jg-back::after{border:1px solid rgba(255,120,150,.26);border-radius:4px;inset:8%}
+/* '섯' — 부채 아래쪽에 작게 */
+.cskin-cs22 .face.back span,.cskin-cs22 .jg-back span{
+  position:absolute;left:0;right:0;bottom:6%;top:auto;text-align:center;
+  font-size:calc(var(--cw)*.17);color:#ffd9c6;opacity:.85;letter-spacing:.3em;
+  text-shadow:0 0 10px rgba(255,70,90,.7),0 1px 3px rgba(0,0,0,.8);
+}
+
+/* 족보 패널 미니 카드 */
+.mini-face.cskin-cs22{
+  background:radial-gradient(circle at 50% 42%,rgba(220,26,48,.55),rgba(60,4,10,.9) 58%,#0a0103 100%);
+  color:#ffe3e6;box-shadow:0 4px 10px rgba(0,0,0,.34),inset 0 0 0 1px rgba(255,110,130,.75),0 0 10px rgba(255,60,90,.42);
+}
+
+/* ---------- 사륜안 승리 이펙트 ---------- */
+.skinfx.sk-sharingan{--sp:#ff7b8c}
+.sk-sharingan .sk-flash{background:radial-gradient(circle at var(--sx) var(--sy),rgba(255,70,90,.6),rgba(170,10,32,.42) 24%,rgba(60,0,12,.3) 48%,transparent 74%)}
+.sk-sharingan .sk-core{background:radial-gradient(circle,#140205 0%,#5e0711 34%,rgba(226,32,54,.6) 62%,transparent 78%);filter:blur(7px);animation:skcorevoid 1.3s ease-out forwards}
+.sk-sharingan .sk-ring{border-color:rgba(255,84,104,.95);box-shadow:0 0 22px rgba(255,50,80,.8),0 0 52px rgba(150,10,40,.55),inset 0 0 18px rgba(255,90,110,.42)}
+.sk-sharingan .sk-ring.b{border-color:rgba(255,196,128,.9);box-shadow:0 0 22px rgba(255,180,110,.7),0 0 48px rgba(200,30,60,.5)}
+.sk-sharingan .sk-rays{
+  background:conic-gradient(from 0deg,transparent 0 3%,rgba(255,70,90,.7) 5% 6%,transparent 8% 14%,rgba(150,200,255,.55) 16% 17%,transparent 19% 26%,rgba(255,120,170,.65) 28% 29%,transparent 31% 40%,rgba(120,255,210,.5) 42% 43%,transparent 45% 54%,rgba(255,80,100,.7) 56% 57%,transparent 59% 70%,rgba(200,140,255,.55) 72% 73%,transparent 75% 86%,rgba(255,220,150,.6) 88% 89%,transparent 91% 100%);
+  filter:blur(2.5px)}
+.sk-sharingan .sk-wave.a{background:linear-gradient(90deg,transparent,rgba(255,40,64,.78),rgba(120,0,20,.6),transparent)}
+.sk-sharingan .sk-wave.b{background:radial-gradient(ellipse,rgba(255,60,80,.5),rgba(60,0,14,.4) 55%,transparent 76%)}
+.sk-sharingan .sk-p{background:#ffd2d8;box-shadow:0 0 10px #ff5a6e,0 0 22px #a00a24}
+.sk-sharingan .sk-p:nth-child(3n){background:#ffc890;box-shadow:0 0 10px #ffb066,0 0 22px #b3222a}
+/* 회전하는 사륜안 링 */
+.sk-sharingan .sk-eye{width:190px;height:190px;margin:-95px 0 0 -95px;
+  background:url("assets/skins/sharingan_ring.svg") center/contain no-repeat;
+  filter:drop-shadow(0 0 16px rgba(255,44,66,.9)) drop-shadow(0 0 34px rgba(150,6,26,.6));
+  animation:skeye-in 1.5s cubic-bezier(.15,.72,.25,1) forwards,skeye-rot 3.4s linear infinite}
+.sk-sharingan .sk-eye.b{width:300px;height:300px;margin:-150px 0 0 -150px;opacity:.55;
+  animation:skeye-in 1.5s cubic-bezier(.15,.72,.25,1) .08s forwards,skeye-rot 6.4s linear infinite reverse}
+.sk-sharingan .sk-eye.c{width:118px;height:118px;margin:-59px 0 0 -59px;opacity:.95;filter:drop-shadow(0 0 12px rgba(255,70,90,.9));
+  animation:skeye-in 1.5s cubic-bezier(.15,.72,.25,1) .04s forwards,skeye-rot 2.2s linear infinite}
+@keyframes skeye-in{0%{opacity:0;transform:scale(.35)}60%{opacity:1}100%{opacity:.85;transform:scale(1)}}
+@keyframes skeye-rot{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}
+/* 크로마 프리즘 — 무지개가 도는 고리(가운데를 비워 링을 가리지 않는다) */
+.sk-sharingan .sk-prism{width:250px;height:250px;margin:-125px 0 0 -125px;border-radius:50%;
+  mix-blend-mode:screen;opacity:.3;filter:blur(7px);
+  background:conic-gradient(from 40deg,rgba(255,70,90,.9),rgba(255,200,110,.8),rgba(110,255,210,.7),rgba(120,180,255,.8),rgba(210,120,255,.85),rgba(255,70,90,.9));
+  -webkit-mask-image:radial-gradient(circle,transparent 0 34%,#000 58%,transparent 92%);
+  mask-image:radial-gradient(circle,transparent 0 34%,#000 58%,transparent 92%);
+  animation:skeye-in 1.6s ease-out forwards,skeye-rot 7s linear infinite}
+/* 까마귀 깃털 / 불꽃 파티클 — 바깥으로 흩날린다 */
+.sk-sharingan .sk-feather{width:13px;height:5px;margin:-2.5px 0 0 -6.5px;
+  border-radius:62% 38% 58% 42%;
+  background:linear-gradient(90deg,#12020a,#4a0712 55%,#c1182a);
+  box-shadow:0 0 8px rgba(255,50,80,.6);
+  opacity:0;transform-origin:50% 50%;
+  animation:skfeather 1.5s cubic-bezier(.2,.6,.3,1) var(--fdl,0ms) forwards}
+.sk-sharingan .sk-feather.ember{background:linear-gradient(90deg,#2a0406,#b8171f 50%,#ffb46a);height:7px;width:9px;border-radius:50% 50% 50% 50%/60% 60% 40% 40%;
+  box-shadow:0 0 12px rgba(255,140,80,.85);animation-name:skember}
+@keyframes skfeather{
+  0%{opacity:0;transform:rotate(var(--fax,0deg)) translateX(10px) rotate(0deg) scale(.4)}
+  18%{opacity:.95}
+  100%{opacity:0;transform:rotate(var(--fax,0deg)) translateX(var(--fdist,110px)) rotate(var(--frot,90deg)) scale(var(--fsc,1))}
+}
+@keyframes skember{
+  0%{opacity:0;transform:rotate(var(--fax,0deg)) translateX(8px) scale(.5)}
+  22%{opacity:1}
+  100%{opacity:0;transform:rotate(var(--fax,0deg)) translateX(var(--fdist,120px)) translateY(-42px) scale(.2)}
+}
+.sk-sharingan .sk-crimson{left:0;top:0;inset:0;width:auto;height:auto;mix-blend-mode:screen;opacity:0;
+  background:radial-gradient(circle at var(--sx,50%) var(--sy,50%),rgba(255,40,64,.42),rgba(90,0,16,.38) 32%,transparent 66%);
+  animation:skcrimson 1.7s ease-out forwards}
+.sk-sharingan .sk-crimson.b{animation-delay:.18s;background:radial-gradient(circle at var(--sx,50%) var(--sy,50%),transparent 22%,rgba(255,60,90,.3) 46%,transparent 70%)}
+@keyframes skcrimson{0%{opacity:0}18%{opacity:.9}100%{opacity:0}}
+
+/* =========================================================
+   👁️ 역전(카운터) 컷인 — 사륜안 각성 (스킵 불가 · 강제 구경)
+   ========================================================= */
+.cutin{position:fixed;inset:0;z-index:9000;pointer-events:auto;overflow:hidden;
+  display:flex;align-items:center;justify-content:center;isolation:isolate;
+  background:transparent;animation:ctFade .26s ease-out both;
+  touch-action:none;-webkit-user-select:none;user-select:none}
+.cutin i,.cutin span{font-style:normal;pointer-events:none}
+.cutin.out{animation:ctOut .38s ease-in forwards}
+@keyframes ctFade{from{opacity:0}to{opacity:1}}
+@keyframes ctOut{to{opacity:0;transform:scale(1.03)}}
+
+/* 어두운 시네마틱 막 + 상하 레터박스 바 */
+.cutin .ct-veil{position:absolute;inset:0;
+  background:radial-gradient(circle at 50% 50%,rgba(6,0,2,.72) 0 34%,rgba(6,0,2,.92) 64%,#040002 100%);
+  animation:ctVeil .5s ease-out both}
+@keyframes ctVeil{from{opacity:0;transform:scale(1.1)}to{opacity:1;transform:scale(1)}}
+.cutin .ct-bar{position:absolute;left:0;right:0;height:0;background:#000;z-index:3;
+  box-shadow:0 0 30px rgba(0,0,0,.9)}
+.cutin .ct-bar.t{top:0;transform-origin:top;animation:ctBar .5s cubic-bezier(.2,.8,.2,1) both}
+.cutin .ct-bar.b{bottom:0;transform-origin:bottom;animation:ctBar .5s cubic-bezier(.2,.8,.2,1) both}
+@keyframes ctBar{from{height:0}to{height:7.5vh}}
+
+/* 16:9 와이드 프레임 */
+.cutin .ct-stage{position:relative;z-index:4;width:100%;display:flex;align-items:center;justify-content:center}
+.cutin .ct-frame{
+  position:relative;width:min(94vw,760px);aspect-ratio:16/9;overflow:hidden;
+  border-radius:10px;background:#000;
+  border:2px solid rgba(255,80,104,.9);
+  box-shadow:
+    0 0 0 1px rgba(255,255,255,.18),
+    0 0 18px rgba(255,44,66,.75),
+    0 0 46px rgba(220,20,60,.5),
+    0 0 90px rgba(120,0,30,.45),
+    0 0 130px rgba(80,120,255,.18),
+    0 24px 60px rgba(0,0,0,.7);
+  transform:scale(.9);opacity:0;
+  animation:ctFrame .62s cubic-bezier(.16,.9,.22,1) .06s both;
+}
+@keyframes ctFrame{
+  0%{transform:scale(.88);opacity:0;filter:brightness(.4) saturate(.6)}
+  55%{opacity:1}
+  100%{transform:scale(1);opacity:1;filter:brightness(1) saturate(1)}
+}
+.cutin .ct-gif{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;
+  display:block;background:#000;filter:saturate(1.08) contrast(1.06)}
+.cutin .ct-vig{position:absolute;inset:0;pointer-events:none;
+  background:
+    linear-gradient(180deg,rgba(0,0,0,.86) 0 8%,transparent 26%,transparent 52%,rgba(0,0,0,.5) 70%,rgba(0,0,0,.9) 100%),
+    radial-gradient(ellipse at 50% 50%,transparent 40%,rgba(0,0,0,.72) 100%)}
+/* 양옆 속도선 */
+.cutin .ct-speed{position:absolute;top:-12%;bottom:-12%;width:22%;mix-blend-mode:screen;opacity:0;
+  background:repeating-linear-gradient(78deg,rgba(255,255,255,0) 0 5px,rgba(255,120,150,.5) 5px 6px,rgba(255,255,255,0) 6px 15px);
+  -webkit-mask-image:linear-gradient(90deg,#000,transparent);mask-image:linear-gradient(90deg,#000,transparent);
+  animation:ctSpeed .9s ease-out both}
+.cutin .ct-speed.l{left:0;transform:skewX(-14deg)}
+.cutin .ct-speed.r{right:0;transform:skewX(14deg) scaleX(-1)}
+@keyframes ctSpeed{0%{opacity:0;transform:translateX(-40%) skewX(-14deg)}45%{opacity:.85}100%{opacity:.28}}
+/* 눈을 뜨는 순간 — 충격파 링 · 크림슨 플래시 */
+.cutin .ct-shock{position:absolute;left:50%;top:46%;width:26%;aspect-ratio:1;margin:-13% 0 0 -13%;
+  border-radius:50%;border:3px solid rgba(255,90,110,.95);opacity:0;
+  box-shadow:0 0 20px rgba(255,44,66,.9),inset 0 0 18px rgba(255,90,120,.6)}
+.cutin .ct-shock.b{border-color:rgba(255,220,180,.9)}
+.cutin.open .ct-shock.a{animation:ctShockA 1.1s cubic-bezier(.15,.7,.2,1) both}
+.cutin.open .ct-shock.b{animation:ctShockA 1.4s cubic-bezier(.15,.7,.2,1) .14s both}
+@keyframes ctShockA{0%{opacity:.95;transform:scale(.25)}100%{opacity:0;transform:scale(3.1)}}
+.cutin .ct-ring{position:absolute;left:50%;top:46%;width:34%;aspect-ratio:1;margin:-17% 0 0 -17%;
+  border-radius:50%;mix-blend-mode:screen;opacity:0;
+  background:conic-gradient(from 0deg,rgba(255,50,70,0) 0 5%,rgba(255,80,100,.95) 9% 14%,rgba(140,0,20,0) 18% 36%,rgba(255,80,100,.95) 41% 46%,rgba(140,0,20,0) 50% 68%,rgba(255,80,100,.95) 73% 78%,rgba(140,0,20,0) 82% 100%);
+  -webkit-mask-image:radial-gradient(circle,transparent 0 44%,#000 49% 84%,transparent 90%);
+  mask-image:radial-gradient(circle,transparent 0 44%,#000 49% 84%,transparent 90%);
+  filter:drop-shadow(0 0 14px rgba(255,44,66,.9))}
+.cutin.open .ct-ring{animation:ctRing .9s ease-out .1s both,ctSpin 2.6s linear .1s infinite}
+@keyframes ctRing{0%{opacity:0;transform:scale(.4)}45%{opacity:.95}100%{opacity:.55}}
+@keyframes ctSpin{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}
+
+/* 타이포 — COUNTER! · 역전 개안 */
+.cutin .ct-name{position:absolute;left:3.2%;top:8%;z-index:5;
+  font-size:clamp(9px,1.55vw,13px);font-weight:800;letter-spacing:.14em;color:#ffdfe3;
+  padding:3px 10px;border-radius:999px;background:rgba(10,0,4,.62);
+  border:1px solid rgba(255,90,110,.55);box-shadow:0 0 12px rgba(255,44,66,.4);
+  opacity:0;animation:ctNameIn .5s ease-out .35s both;text-shadow:0 1px 3px rgba(0,0,0,.8)}
+@keyframes ctNameIn{from{opacity:0;transform:translateX(-8px)}to{opacity:1;transform:none}}
+.cutin .ct-typo{position:absolute;left:0;right:0;bottom:1%;z-index:6;display:flex;flex-direction:column;
+  align-items:center;gap:2px;text-align:center;opacity:0;transform-origin:50% 80%;
+  padding:10px 16px 12px;
+  background:radial-gradient(ellipse at 50% 100%,rgba(8,0,3,.78) 0 42%,rgba(8,0,3,.42) 68%,transparent 88%)}
+.cutin.open .ct-typo{animation:ctTypo .72s cubic-bezier(.14,1.2,.3,1) .04s both}
+@keyframes ctTypo{
+  0%{opacity:0;transform:translateY(18px) scale(.82);filter:blur(8px)}
+  55%{opacity:1;transform:translateY(0) scale(1.07);filter:blur(0)}
+  100%{opacity:1;transform:translateY(0) scale(1)}
+}
+.cutin .ct-typo b{
+  font-family:"Impact","Arial Black","Noto Sans KR",sans-serif;font-style:italic;
+  font-size:clamp(26px,6.6vw,62px);line-height:.92;letter-spacing:.02em;
+  color:#fff;
+  text-shadow:
+    0 0 2px #fff,0 2px 0 #7a0016,0 0 14px rgba(255,44,66,.95),
+    0 0 34px rgba(255,20,50,.8),0 0 60px rgba(150,0,30,.7);
+  -webkit-text-stroke:1.5px rgba(255,60,90,.55);
+}
+.cutin .ct-typo em{
+  font-family:"Noto Serif KR","Nanum Myeongjo",Batang,serif;font-style:normal;font-weight:900;
+  font-size:clamp(13px,3.4vw,27px);letter-spacing:.34em;color:#ffe9ec;
+  text-shadow:0 0 10px rgba(255,60,84,.9),0 2px 8px rgba(0,0,0,.9);
+}
+.cutin .ct-typo small{
+  font-size:clamp(9px,1.9vw,13px);font-weight:800;letter-spacing:.08em;color:#ffc9d1;
+  text-shadow:0 1px 6px rgba(0,0,0,.9)
+}
+/* 흩날리는 까마귀 깃털 */
+.cutin .ct-feather{position:absolute;top:-6%;left:var(--cx,50%);width:3.4vh;height:1.25vh;
+  border-radius:62% 38% 58% 42%;
+  background:linear-gradient(100deg,#0a0103,#2a0208 60%,#7a0a16);
+  box-shadow:0 0 10px rgba(255,50,80,.45);
+  opacity:0;animation:ctFeather 2.6s cubic-bezier(.35,.1,.6,1) var(--cd,0ms) forwards;z-index:2}
+@keyframes ctFeather{
+  0%{opacity:0;transform:translateY(-10px) rotate(0deg) scale(var(--cs,1))}
+  12%{opacity:.85}
+  100%{opacity:0;transform:translateY(112vh) rotate(var(--cr,90deg)) translateX(6vw) scale(var(--cs,1))}
+}
+@media (max-width:520px){
+  .cutin .ct-frame{width:96vw;border-radius:8px}
+  .cutin .ct-bar.t,.cutin .ct-bar.b{height:5vh}
+  .cutin .ct-name{font-size:9px;padding:2px 8px}
+}
+@media (prefers-reduced-motion:reduce){
+  .cutin .ct-speed,.cutin .ct-feather,.cutin .ct-ring,.cutin .ct-shock{animation:none!important}
+  .cutin .ct-ring{opacity:.5}
+  .cutin .ct-typo{opacity:1}
+}
