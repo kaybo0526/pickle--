@@ -1,6 +1,6 @@
 /* ==========================================================================
    update.js — 섯다 · 새 버전 알림 + 화면 내 「업데이트」 버튼 + 📋 패치 노트
-   v2.20.1 (2026-12-17)
+   v2.20.2 (2026-12-17)
 
    · 50초마다 + 탭 복귀(visibilitychange · focus · online) 시 version.json 을
      캐시 없이(no-store) 확인한다.
@@ -16,8 +16,8 @@
   /* ---------- 지금 이 화면의 버전 (index.html 의 meta 로 주입) ---------- */
   const metaV = document.querySelector('meta[name="app-version"]');
   const metaB = document.querySelector('meta[name="app-build"]');
-  const APP_VERSION = (metaV && metaV.content ? metaV.content : '2.20.1').trim();
-  const APP_BUILD = (metaB && metaB.content ? metaB.content : '20261217a8').trim();
+  const APP_VERSION = (metaV && metaV.content ? metaV.content : '2.20.2').trim();
+  const APP_BUILD = (metaB && metaB.content ? metaB.content : '20261217a9').trim();
 
   const VERSION_URL = 'version.json';
   const POLL_MS = 50000;          // 50초마다
@@ -27,7 +27,17 @@
   /* ---------- 패치 노트 (최신이 맨 위) ---------- */
   const NOTES = [
     {
-      v: '2.20.1', latest: true,
+      v: '2.20.2', latest: true,
+      items: [
+        "💰 통장 이자 기본 이율을 보스전 최고 클리어 단계에 연동했습니다 — 보스전을 안 깨면 2%, 1단계(2만) 3% · 2단계(5만) 4% · 3단계(15만) 5% · 4단계(40만) 7% · 5단계(70만) 8.5% · 6단계 올클리어(100만) 10%",
+        "💳 신용 1·2등급 우대는 그대로 기본 이율 위에 더해집니다 — 1등급 +2%p · 2등급 +1%p (보스전을 안 깬 상태에서 1등급 4% · 2등급 3%, 6단계 올클리어면 1등급 12% · 2등급 11%)",
+        "🚫 6등급(신용불량·연체)은 보스전 단계와 상관없이 통장 이자가 멈춥니다(0%)",
+        "🏦 통장 창에 지금 적용 이율의 구성을 「기본 X% (보스전 N단계) + 신용 우대 +Y%p」로 적고, 다음 보스전 단계를 깨면 기본 이율이 몇 %로 오르는지 함께 안내합니다",
+        "📖 신용 등급 안내(1·2·3·6등급)의 통장 이자 문구를 새 공식에 맞게 고쳤습니다"
+      ]
+    },
+    {
+      v: '2.20.1', latest: false,
       items: [
         '📱 휴대폰에서 「준비」를 누르기 힘들던 문제를 고쳤습니다 — 대기실 좌석 카드가 발판 위로 흘러넘쳐 준비 버튼을 덮고, 채팅·임티 단추까지 버튼에 겹쳐 있었습니다. 이제 좌석 목록은 자기 칸 안에서만 스크롤되고 버튼 줄은 항상 맨 아래에 고정됩니다',
         '🟢 「준비 / 준비 완료 / 시작」을 한 줄 전체를 쓰는 큰 버튼(높이 56px)으로 키우고, 「친구 초대 · 방 관리」는 그 위 줄에 넓게 두어 엄지로 한 번에 누릅니다 — 390×844·360×640·가로 844×390 모두에서 가려지지 않습니다',

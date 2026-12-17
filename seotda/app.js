@@ -18,32 +18,72 @@
   /* =========================================================
      v2.13.0 — 💳 신용 · 대출 기본값 (W 를 읽기 전에 있어야 한다)
      · 대출은 10만 쩐 단위 · 이자 50% · 기한 24시간
-     v2.14.0 — 등급별 우대(대출 이자 · 통장 이자) · 💰 통장 일 이자 10%
+     v2.14.0 — 등급별 우대(대출 이자 · 통장 이자) · 💰 통장 일 이자
+     v2.20.2 — 💰 통장 기본 이율은 보스전 최고 클리어 단계가 정한다
+                (0단계 2% · 1단계 3% · 2단계 4% · 3단계 5% · 4단계 7% · 5단계 8.5% · 6단계 올클리어 10%)
+                신용 1·2등급 우대는 그 위에 %p 로 더한다(1등급 +2%p · 2등급 +1%p · 6등급은 이자 정지)
      ========================================================= */
   const CREDIT_UNIT = 100000;
   const LOAN_RATE = 0.5;
   const LOAN_TERM_MS = 24 * 60 * 60 * 1000;
-  /* 💰 통장 예금 이자 — 24시간(하루)마다 잔액의 10%. 등급이 높으면 우대가 붙는다 */
-  const BANK_INT_RATE = 0.10;
+  /* 💰 통장 예금 이자 — 24시간(하루)마다 잔액의 일정 비율
+     BANK_INT_BASE[보스전 최고 클리어 단계] 가 기본 이율이다 */
+  const BANK_INT_BASE = [0.02, 0.03, 0.04, 0.05, 0.07, 0.085, 0.10];
   const BANK_INT_MS = 24 * 60 * 60 * 1000;
   const BANK_INT_CAP = 1e15;
-  /* 등급별 실제 혜택 — rate = 대출 이자율, bankRate = 통장 일 이자율 */
+  /* 등급별 실제 혜택 — rate = 대출 이자율, bankBonus = 통장 이자 가산(%p) */
   const CREDIT_GRADES = [
-    { g: 1, name: '최우량', min: 800, limit: 1000000, desc: '신용 최상위', rate: 0.30, bankRate: 0.12 },
-    { g: 2, name: '우량', min: 700, limit: 800000, desc: '우량 신용', rate: 0.40, bankRate: 0.11 },
-    { g: 3, name: '양호', min: 600, limit: 600000, desc: '양호한 신용', rate: 0.50, bankRate: 0.10 },
-    { g: 4, name: '보통', min: 480, limit: 400000, desc: '보통 신용', rate: 0.50, bankRate: 0.10 },
-    { g: 5, name: '주의', min: 360, limit: 200000, desc: '주의 단계', rate: 0.60, bankRate: 0.10 },
-    { g: 6, name: '신용불량', min: -1, limit: 0, desc: '신용불량 · 연체', rate: 0, bankRate: 0.10 },
+    { g: 1, name: '최우량', min: 800, limit: 1000000, desc: '신용 최상위', rate: 0.30, bankBonus: 0.02 },
+    { g: 2, name: '우량', min: 700, limit: 800000, desc: '우량 신용', rate: 0.40, bankBonus: 0.01 },
+    { g: 3, name: '양호', min: 600, limit: 600000, desc: '양호한 신용', rate: 0.50, bankBonus: 0 },
+    { g: 4, name: '보통', min: 480, limit: 400000, desc: '보통 신용', rate: 0.50, bankBonus: 0 },
+    { g: 5, name: '주의', min: 360, limit: 200000, desc: '주의 단계', rate: 0.60, bankBonus: 0 },
+    { g: 6, name: '신용불량', min: -1, limit: 0, desc: '신용불량 · 연체', rate: 0, bankBonus: 0 },
   ];
   /** 등급 정보 — 번호로 찾기 */
   function gradeMetaOf(g) {
     const n = Math.max(1, Math.min(6, Math.round(Number(g) || 4)));
     return CREDIT_GRADES.find((x) => x.g === n) || CREDIT_GRADES[3];
   }
-  /** 그 등급의 대출 이자율 · 통장 일 이자율 */
+  /** 그 등급의 대출 이자율 */
   function loanRateOfGrade(g) { const m = gradeMetaOf(g); return Number(m.rate) || 0; }
-  function bankRateOfGrade(g) { const m = gradeMetaOf(g); return Number(m.bankRate) || BANK_INT_RATE; }
+  /** 보스전 최고 클리어 단계(0~6) — 통장 기본 이율의 기준 */
+  function bankBossStage() {
+    let best = 0;
+    try { const b = bossCleared(); if (b.length) best = Math.max(...b.map((n) => Number(n) || 0)); } catch (e) { best = 0; }
+    return Math.max(0, Math.min(BANK_INT_BASE.length - 1, Math.round(best)));
+  }
+  /** 그 단계의 통장 기본 이율 */
+  function bankBaseRateOf(stage) {
+    const st = Math.max(0, Math.min(BANK_INT_BASE.length - 1, Math.round(Number(stage) || 0)));
+    return BANK_INT_BASE[st];
+  }
+  /** 그 등급의 통장 이자 우대(%p) — 1등급 +2%p · 2등급 +1%p · 나머지 0 */
+  function bankBonusOfGrade(g) {
+    const m = gradeMetaOf(g);
+    const b = Number(m.bankBonus);
+    return Number.isFinite(b) && b > 0 ? b : 0;
+  }
+  /** 등급·보스 단계로 정해지는 실제 통장 일 이율 — 6등급(신용불량·연체)은 이자 정지(0) */
+  function bankRateOf(g, stage) {
+    if (gradeMetaOf(g).g >= 6) return 0;
+    const st = stage == null ? bankBossStage() : stage;
+    return Math.round((bankBaseRateOf(st) + bankBonusOfGrade(g)) * 1000) / 1000;
+  }
+  /** 지금 내 통장 일 이율 — 지금 신용 등급 + 지금 보스전 최고 단계 */
+  function bankRateNow() { return bankRateOf(myCreditGrade(), bankBossStage()); }
+  /** 보스전 다음 단계 이율 안내 — { stage, max, next, nextBase, base, cleared, nextLabel } */
+  function bankBossGuide() {
+    const stage = bankBossStage();
+    const max = BANK_INT_BASE.length - 1;
+    const next = stage < max ? stage + 1 : 0;
+    let nextLabel = '';
+    if (next) {
+      const st = BOSS_STAGES.find((s) => s.lv === next);
+      nextLabel = st ? `${next}단계(${fmtShort(st.fee)} 쩐) ` : `${next}단계 `;
+    }
+    return { stage, max, next, base: bankBaseRateOf(stage), nextBase: next ? bankBaseRateOf(next) : 0, cleared: stage >= max, nextLabel };
+  }
   /** 이자율 표기 — 0.1 → 10% */
   const fmtRate = (r) => (Math.round(Number(r) * 1000) / 10) + '%';
   /** 저장된 대출을 안전한 모양으로 정리 — 없으면 null */
@@ -3874,15 +3914,17 @@
     const now = Date.now();
     const last = Math.max(0, Math.round(Number(W.bankInterestAt) || 0));
     const grade = myCreditGrade();
-    const rate = bankRateOfGrade(grade);
+    const guide = bankBossGuide();
+    const rate = bankRateOf(grade, guide.stage);
+    const baseRate = bankBaseRateOf(guide.stage);
+    const bonus = bankBonusOfGrade(grade);
     const bal = bankVal();
     const base = last || now;
     const nextAt = base + BANK_INT_MS;
     const left = Math.max(0, nextAt - now);
     const elapsed = clamp(now - base, 0, BANK_INT_MS);
     return {
-      rate, grade, bankRate: Number(gradeMetaOf(grade).bankRate) || BANK_INT_RATE,
-      bonus: Math.round((rate - BANK_INT_RATE) * 1000) / 1000,
+      rate, grade, bankRate: rate, baseRate, bonus, guide, stage: guide.stage,
       bal, last, nextAt, left, pct: Math.round((elapsed / BANK_INT_MS) * 100),
       expect: Math.floor(bal * rate),
       total: Math.max(0, Math.round(Number(W.bankInterestTotal) || 0)),
@@ -3910,7 +3952,7 @@
       if (!silent) toast('⚠️ 연체 중 — 통장 이자가 멈춰 있습니다(대출을 갚으면 다시 시작)', true);
       return { days: 0, paid: 0, paused: true };
     }
-    const rate = bankRateOfGrade(myCreditGrade());
+    const rate = bankRateNow();
     let bal = bankVal();
     let paid = 0;
     let done = 0;
@@ -3959,19 +4001,31 @@
     set('#bankIntExpect', bi.bal > 0 ? '+' + fmt(bi.expect) + '쩐' : '0쩐');
     set('#bankIntTotal', fmt(bi.total) + '쩐');
     set('#bankIntCount', fmt(bi.count) + '회');
+    /* v2.20.2 — 현재 적용 이자율의 구성: 보스전 기본 X% + 신용 우대 Y%p (6등급은 정지) */
+    set('#bankIntBreak', bi.grade >= 6
+      ? `기본 ${fmtRate(bi.baseRate)} (보스전 ${bi.stage}단계) · 6등급 이자 정지 0%`
+      : `기본 ${fmtRate(bi.baseRate)} (보스전 ${bi.stage}단계)`
+        + ` + 신용 우대 ${bi.bonus > 0 ? '+' + fmtRate(bi.bonus) + 'p' : '0%p'}`);
+    const bossEl = $('#bankIntBoss');
+    if (bossEl) {
+      if (bi.frozen) bossEl.innerHTML = '🏦 보스전 단계와 상관없이 <b>연체 중에는 이자가 멈춥니다.</b>';
+      else if (bi.guide.cleared) bossEl.innerHTML = `🏆 보스전 <b>${bi.guide.max}단계 올클리어</b> — 기본 이율이 최고치 <b>${fmtRate(bi.guide.base)}</b>입니다.`;
+      else bossEl.innerHTML = `🏆 보스전 <b>${bi.guide.nextLabel}</b>를 깨면 기본 이율이 <b>${fmtRate(bi.guide.nextBase)}</b>로 오릅니다(지금 ${fmtRate(bi.guide.base)}).`;
+    }
     const fill = $('#bankIntFill');
     if (fill) fill.style.width = Math.max(0, Math.min(100, bi.frozen ? 0 : bi.pct)) + '%';
     el.classList.toggle('frozen', !!bi.frozen);
     const perk = $('#bankIntPerk');
     if (perk) {
       if (bi.bonus > 0) { perk.textContent = `${bi.grade}등급 우대 +${Math.round(bi.bonus * 1000) / 10}%p`; perk.hidden = false; }
+      else if (bi.grade >= 6) { perk.textContent = '6등급 · 이자 정지'; perk.hidden = false; }
       else { perk.hidden = true; }
     }
     const note = $('#bankIntNote');
     if (note) {
       note.innerHTML = bi.frozen
         ? '⚠️ <b>연체 중에는 이자가 멈춥니다.</b> 대출을 갚으면 그때부터 다시 24시간마다 이자가 쌓입니다.'
-        : `통장에 넣어 둔 쩐에 <b>24시간마다 통장 잔액의 ${fmtRate(bi.rate)}</b>가 이자로 더해집니다(복리). 여러 날 만에 들어와도 지난 날수만큼 한 번에 정산되고, 손에 든 쩐·판돈과는 따로 움직입니다.`;
+        : `통장에 넣어 둔 쩐에 <b>24시간마다 통장 잔액의 ${fmtRate(bi.rate)}</b>가 이자로 더해집니다(복리). 이율은 <b>보스전 최고 클리어 단계</b>가 정하는 기본 이율(${fmtRate(bi.baseRate)})에 신용 1·2등급 우대(${bi.bonus > 0 ? '+' + fmtRate(bi.bonus) + 'p' : '없음'})를 더해 정해집니다. 여러 날 만에 들어와도 지난 날수만큼 한 번에 정산되고, 손에 든 쩐·판돈과는 따로 움직입니다.`;
     }
   }
 
@@ -4103,7 +4157,8 @@
     const meta = gradeMetaOf(gd.g);
     return {
       score: sc.score, grade: gd.g, gradeName: gd.name, gradeDesc: gd.desc, limit: gd.limit,
-      rate: loanRateOfGrade(gd.g), bankRate: bankRateOfGrade(gd.g), best: Math.max(0, Math.round(Number(W.creditBest) || 0)),
+      rate: loanRateOfGrade(gd.g), bankRate: bankRateOf(gd.g), bankBase: bankBaseRateOf(bankBossStage()),
+      bankBonus: bankBonusOfGrade(gd.g), bossStage: bankBossStage(), best: Math.max(0, Math.round(Number(W.creditBest) || 0)),
       overdue: sc.overdue, loan: ln, debt: loanDebt(), paidTotal: ln ? ln.paid : 0,
       creditPenalty: W.creditPenalty | 0, repaidCount: W.repaidCount | 0, spentMoney: W.spentMoney | 0,
       loanTakenCount: W.loanTakenCount | 0, bigLoanClean: W.bigLoanClean | 0,
@@ -4347,14 +4402,20 @@
   /** 📖 신용 등급 안내 — 1~6등급 이점·단점 (실제 우대와 연결) */
   function creditGradeGuide() {
     const won = (n) => fmt(n) + '쩐';
+    /* v2.20.2 — 통장 이자는 보스전 기본 + 등급 우대(%p)로 적는다(지금 내 보스전 단계 기준) */
+    const bBase = bankBaseRateOf(bankBossStage());
+    const bankTxt = (bonus) => (bonus > 0
+      ? `통장 이자 +${fmtRate(bonus)}p 우대 (보스전 기본 ${fmtRate(bBase)} → ${fmtRate(Math.round((bBase + bonus) * 1000) / 1000)})`
+      : `통장 이자 우대 없음 (보스전 기본 ${fmtRate(bBase)} 그대로)`);
     return [
-      { g: 1, min: 800, pros: ['대출 한도 100만 쩐', '대출 이자 30% (기본 50%에서 40% 우대)', '통장 이자 12% (+2%p 보너스)'], cons: ['점수 800 이상을 계속 유지해야 함 — 한 번 연체하면 바로 6등급'] },
-      { g: 2, min: 700, pros: ['대출 한도 80만 쩐', '대출 이자 40% (20% 우대)', '통장 이자 11% (+1%p 보너스)'], cons: ['최고 우대(1등급)는 못 받음 — 한도·이자가 한 단계 아래'] },
-      { g: 3, min: 600, pros: ['대출 한도 60만 쩐', '대출 이자 50% · 통장 이자 10% (표준)'], cons: ['이자·한도 우대 없음 — 신용을 더 쌓으면 2등급'] },
+      { g: 1, min: 800, pros: ['대출 한도 100만 쩐', '대출 이자 30% (기본 50%에서 40% 우대)', bankTxt(bankBonusOfGrade(1))], cons: ['점수 800 이상을 계속 유지해야 함 — 한 번 연체하면 바로 6등급'] },
+      { g: 2, min: 700, pros: ['대출 한도 80만 쩐', '대출 이자 40% (20% 우대)', bankTxt(bankBonusOfGrade(2))], cons: ['최고 우대(1등급)는 못 받음 — 한도·이자가 한 단계 아래'] },
+      { g: 3, min: 600, pros: ['대출 한도 60만 쩐', '대출 이자 50% (표준)', bankTxt(0)], cons: ['대출 이자·한도 우대 없음 — 신용을 더 쌓으면 2등급'] },
       { g: 4, min: 480, pros: ['대출 한도 40만 쩐', '10만 쩐 단위로 대출 가능'], cons: ['한도 40만 쩐 · 표준 이자 50%', '연체하면 바로 6등급으로 떨어짐'] },
       { g: 5, min: 360, pros: ['대출 한도 20만 쩐 (10만 단위만)'], cons: ['대출 이자 60% (표준보다 불리)', '한도 20만 쩐 — 한 번만 연체해도 6등급'] },
-      { g: 6, min: 0, pros: ['이점 없음 — 연체를 갚으면 신용 회복이 시작됩니다'], cons: ['상점·이벤트 이용 정지', '신규 대출 불가 · 한도 0', '보유 쩐(손+통장)이 10만 쩐을 넘을 때마다 10만 쩐 단위 자동 추심', '플레이 성향 태그에 「연체주의 · 신용불량」 표시'] },
-    ].map((r) => Object.assign({}, gradeMetaOf(r.g), { min: r.min, pros: r.pros, cons: r.cons, won }));
+      { g: 6, min: 0, pros: ['이점 없음 — 연체를 갚으면 신용 회복이 시작됩니다'], cons: ['상점·이벤트 이용 정지', '신규 대출 불가 · 한도 0', '통장 이자 정지 (보스전 단계와 상관없이 0%)', '보유 쩐(손+통장)이 10만 쩐을 넘을 때마다 10만 쩐 단위 자동 추심', '플레이 성향 태그에 「연체주의 · 신용불량」 표시'] },
+    ].map((r) => Object.assign({}, gradeMetaOf(r.g), { min: r.min, pros: r.pros, cons: r.cons, won,
+      bankRate: bankRateOf(r.g), bankBonus: bankBonusOfGrade(r.g), bankBase: bBase }));
   }
 
   function renderCredit() {
@@ -4433,7 +4494,7 @@
           <b class="cr-grade">${ci.grade}등급 · ${escapeHTML(ci.gradeName)}</b>
           <span class="cr-score">신용 점수 <b>${fmt(ci.score)}</b> / 1000</span>
           <span class="cr-limit">대출 한도 <b>${ci.limit >= CREDIT_UNIT ? fmt(ci.limit) + '쩐' : '대출 불가'}</b> · 이자 <b>${ci.rate > 0 ? fmtRate(ci.rate) : '—'}</b></span>
-          <span class="cr-limit">통장 이자 <b>${fmtRate(ci.bankRate)}</b>${ci.bankRate > BANK_INT_RATE ? ` <i class="gold">+${Math.round((ci.bankRate - BANK_INT_RATE) * 1000) / 10}%p</i>` : ''}</span>
+          <span class="cr-limit">통장 이자 <b>${ci.bankRate > 0 ? fmtRate(ci.bankRate) : '정지'}</b>${ci.bankBonus > 0 ? ` <i class="gold">기본 ${fmtRate(ci.bankBase)} +${fmtRate(ci.bankBonus)}p</i>` : `<i>기본 ${fmtRate(ci.bankBase)}</i>`}</span>
         </span>
       </div>
       <div class="cr-bar"><i style="width:${clamp(ci.score / 10, 0, 100)}%"></i></div>
@@ -4442,7 +4503,7 @@
       <div class="cr-card" id="creditCheckCard"><h3>📈 신용 등급 올리는 방법</h3><div class="cr-checks">${checkHTML}</div>
         <p class="cr-note">위 항목이 실제 점수에 그대로 들어갑니다 — 초록 숫자가 지금 내가 받고 있는 점수입니다. 연체 1회는 <b class="warn">-110점</b>, 연체 중이면 <b class="warn">-120점</b>이 더 빠집니다.</p></div>
       <div class="cr-card" id="creditGuideCard"><h3>📖 신용 등급 안내 — 이점과 단점</h3><div class="cg-list">${guideHTML}</div>
-        <p class="cr-note">등급은 신용 점수로 정해지고, 이자·한도·통장 이자는 <b>지금 등급 그대로</b> 적용됩니다. 6등급(연체·신용불량)은 상점과 이벤트까지 모두 잠기니 기한을 꼭 지켜 주세요.</p></div>
+        <p class="cr-note">등급은 신용 점수로 정해지고, 이자·한도는 <b>지금 등급 그대로</b> 적용됩니다. 통장 이자는 <b>보스전 최고 클리어 단계가 정하는 기본 이율</b>에 1·2등급 우대(+2%p · +1%p)를 더해 정해지고, 6등급(연체·신용불량)은 상점과 이벤트까지 모두 잠기며 통장 이자도 멈춥니다. 기한을 꼭 지켜 주세요.</p></div>
       <div class="cr-card"><h3>신용 산정 내역</h3><div class="cr-parts">${partsHTML}</div></div>
       <p class="cr-note">신용 점수는 승률 · 최고/최저 손익 · 역대 최고 자금 · 업적 달성 수 vs 남은 업적 · 상점 소비 누계(잃은 돈 제외) · 정상 상환 · 통장 이자 · 통장 잔액 · 출석 · 성실 플레이 · 친구 활동 · 연체 횟수를 합쳐 500점에서 가감합니다. 대출금은 순자산·순위에서 부채로 빼므로 빌린 돈으로 순위가 부풀지 않습니다.</p>`;
     pane.querySelectorAll('[data-loanpick]').forEach((b) => {
@@ -17447,7 +17508,22 @@
       return settleBankInterest({ silent: true });
     },
     bankSet: (n) => { W.bank = Math.max(0, Math.round(Number(n) || 0)); saveWallet(); renderBank(); return bankVal(); },
-    bankRateFor: (g) => bankRateOfGrade(g),
+    bankRateFor: (g, stage) => bankRateOf(g, stage),
+    /* v2.20.2 — 보스전 단계 연동 통장 이자 검증 훅 */
+    bankRateTable: () => BANK_INT_BASE.slice(),
+    bankRateNow: () => bankRateNow(),
+    bankBaseRate: (stage) => bankBaseRateOf(stage == null ? bankBossStage() : stage),
+    bankBonus: (g) => bankBonusOfGrade(g == null ? myCreditGrade() : g),
+    bankBossStage: () => bankBossStage(),
+    bankBossGuide: () => bankBossGuide(),
+    progSetBoss: (arr) => {
+      const p = progOf();
+      const list = (Array.isArray(arr) ? arr : []).map((n) => Math.round(Number(n))).filter((n) => n >= 1 && n <= BOSS_MAX_LV);
+      p.boss = [...new Set(list)].sort((a, b) => a - b);
+      try { saveWallet(); } catch (e) { /* ignore */ }
+      try { renderBank(); } catch (e) { /* ignore */ }
+      return p.boss.slice();
+    },
     loanRateFor: (g) => loanRateOfGrade(g),
     creditGuide: () => creditGradeGuide().map((r) => ({ g: r.g, name: r.name, min: r.min, limit: r.limit, rate: r.rate, bankRate: r.bankRate, pros: r.pros, cons: r.cons })),
     creditCheck: () => creditInfo().earn.map((e) => ({ k: e.k, d: e.d, max: e.max, hint: e.hint })),
