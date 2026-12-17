@@ -7200,6 +7200,10 @@ button,.btn,.ghostbtn,.iconbtn,.backbtn,.xbtn,.emotefab,.chatfab,.seg button{-we
    · 움짤을 디코딩하는 4초 동안 카드 레이어까지 같이 움직이면 모바일에서 가장 버벅인다.
    · 컷인이 뜨는 동안 body 에 .cutin-on 을 걸고, 사륜안 카드 장식은 잠시 멈춘다(되감기 없이 이어짐).
    ========================================================= */
+/* 어떤 카드 스킨이든 컷인 동안에는 카드 안 장식이 멈춘다 */
+body.cutin-on .card *,
+body.cutin-on .card *::before,
+body.cutin-on .card *::after{animation-play-state:paused!important}
 body.cutin-on .cskin-cs22 .cs-fx.a,
 body.cutin-on .cskin-cs22 .cs-fx.b,
 body.cutin-on .cskin-cs22 .cs-bk.a,
