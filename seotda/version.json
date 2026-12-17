@@ -2,7 +2,7 @@
   "app": "seotda",
   "name": "섯다 · 멀티 대전",
   "version": "2.24.1",
-  "build": "20261217f0",
+  "build": "20261217f1",
   "summary": "👁️ 우치하 사륜안(cs22) 렉 최적화 — box-shadow·filter·blend 애니메이션 제거(transform·opacity 만) · 각성 움짤 2.4MB→670KB 경량 리마스터 + 가벼운 프리페치 · 🚫 테스트 계정 순위표(lb) 원천 차단(테스트 플래그·닉네임 패턴·서버에서 지워진 계정은 로컬에서도 안 뜸)",
   "releasedAt": "2026-12-17T23:10:00+09:00"
 }
