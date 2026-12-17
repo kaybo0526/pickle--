@@ -5087,6 +5087,8 @@
       onPresence: (list) => {
         MP.presence = list;
         checkOpponentPresence(list);
+        try { pruneMpGhosts(); } catch (e) { /* ignore */ }
+        try { pruneMaGhosts(); } catch (e) { /* ignore */ }
       },
       onRooms: () => { if (screen === 'scLobby') renderLobby(); if (screen === 'scMLobby') renderMLobby(); },
       onRoomEvent: onRoomEvent,
@@ -5151,6 +5153,110 @@
     }
     renderNetPills(Net.status);
     updateSoundBtn();
+  }
+
+  /* ---------------------------------------------------------
+     v2.3.2 — 👻 유령 플레이어 정리 (방장)
+     · 나갔거나 브라우저를 닫아 연결이 끊긴 참가자가 좌석에그대로 남아
+       「방이 가득 찼습니다」로 재입장을 막고 방을 잡아먹는 문제를 잡는다.
+     · presence 에서 사라진 사람을 유예(9초) 기다렸다가 좌석·관전석에서 내린다.
+     · 나간 사람이 다시 들어오면 새 SID 로 빈자리에 앉는다(재입장 허용).
+     --------------------------------------------------------- */
+  const MP_GHOST_MS = 9000;
+  let mpP2LostAt = 0;
+  const mpSpecLost = new Map();
+
+  function presenceAlive() {
+    const list = MP.presence || [];
+    if (!Net.connected) return null;                 /* 연결이 끊긴 동안은 판단하지 않는다 */
+    const set = new Set(list.map((p) => p.sid));
+    if (!set.has(Net.SID)) return null;              /* 내 접속 표시가 아직 안 올라왔다 */
+    return set;
+  }
+
+  function pruneMpGhosts() {
+    if (MP.role !== 'host' || !MP.room || !MP.auth) return false;
+    const alive = presenceAlive();
+    if (!alive) return false;
+    const a = MP.auth;
+    const now = Date.now();
+    let changed = false;
+
+    /* 도전자(p2) */
+    if (a.seats.p2 && a.seats.p2.sid && !alive.has(a.seats.p2.sid)) {
+      if (!mpP2LostAt) { mpP2LostAt = now; }
+      else if (now - mpP2LostAt > MP_GHOST_MS) {
+        const nick = a.seats.p2.nick;
+        a.seats.p2 = null; a.ready.p2 = false; MP.names.p2 = '';
+        mpP2LostAt = 0;
+        chatSys(nick + '님 연결이 끊겨 자리를 비웠습니다.');
+        if (a.status === 'playing') { a.status = 'over'; a.deadline = 0; }
+        changed = true;
+        hostBroadcast(); publishRegistry();
+        if (a.status === 'over') {
+          closeModal('modalResult'); closeModal('modalTgResult'); closeModal('modalDpResult');
+          if (screen === 'scGame') { go('scWait'); renderWait(); }
+        }
+      }
+    } else {
+      mpP2LostAt = 0;
+    }
+
+    /* 관전자 */
+    for (const sid of Array.from(a.specs.keys())) {
+      if (alive.has(sid)) { mpSpecLost.delete(sid); continue; }
+      const since = mpSpecLost.get(sid) || now;
+      mpSpecLost.set(sid, since);
+      if (now - since > MP_GHOST_MS) {
+        a.specs.delete(sid); mpSpecLost.delete(sid); changed = true;
+      }
+    }
+
+    if (changed) { hostBroadcast(); publishRegistry(); if (screen === 'scWait') renderWait(); }
+    return changed;
+  }
+
+  /* 방장이면 4초마다 유령을 본다 (아니면 즉시 빠져나온다) */
+  const mpGhostTimer = setInterval(() => {
+    try { pruneMpGhosts(); } catch (e) { /* ignore */ }
+    try { pruneMaGhosts(); } catch (e) { /* ignore */ }
+  }, 4000);
+
+  /* 다인전 방의 유령 좌석 — 경기 중이 아닐 때만 정리한다(진행 중인 판을 깨지 않게) */
+  const maSeatLost = new Map();
+  function pruneMaGhosts() {
+    if (!MAR.room || !MAR.host || !MAR.auth) return false;
+    const alive = presenceAlive();
+    if (!alive) return false;
+    const a = MAR.auth;
+    if (a.status === 'playing') return false;
+    const now = Date.now();
+    let changed = false;
+    (a.seats || []).forEach((s, i) => {
+      if (!s || !s.sid || s.sid === Net.SID) return;
+      if (alive.has(s.sid)) { maSeatLost.delete(s.sid); return; }
+      const since = maSeatLost.get(s.sid) || now;
+      maSeatLost.set(s.sid, since);
+      if (now - since > MP_GHOST_MS) {
+        a.seats[i] = null;
+        a.ready[s.seat] = false;
+        maSeatLost.delete(s.sid);
+        chatSys((s.nick || '참가자') + '님 연결이 끊겨 자리를 비웠습니다.');
+        changed = true;
+      }
+    });
+    for (const sid of Array.from(a.specs.keys())) {
+      if (alive.has(sid)) { maSeatLost.delete('s:' + sid); continue; }
+      const k = 's:' + sid;
+      const since = maSeatLost.get(k) || now;
+      maSeatLost.set(k, since);
+      if (now - since > MP_GHOST_MS) { a.specs.delete(sid); maSeatLost.delete(k); changed = true; }
+    }
+    if (changed) {
+      mBroadcast(); mPublishRegistry();
+      if (screen === 'scMWait') renderMWait();
+    }
+    return changed;
   }
 
   function checkOpponentPresence(list) {
@@ -10218,6 +10324,23 @@
   }
 
   /* 종합 서바이벌 — 테스트 · 디버그용 최소 노출 (mDebug 와 같은 목적) */
+  /* v2.3.2 — 대기실 상태·유령 정리 검증 훅 */
+  window.__mp = {
+    state() {
+      return {
+        role: MP.role, status: MP.status, room: MP.room ? { id: MP.room.id, name: MP.room.name } : null,
+        seat: MP.seat, p2: (MP.auth && MP.auth.seats && MP.auth.seats.p2) || null,
+        ready: (MP.auth && MP.auth.ready) || null,
+        specs: MP.auth ? Array.from(MP.auth.specs.keys()) : [],
+        presence: (MP.presence || []).map((p) => ({ sid: p.sid, nick: p.nick, online: p.online !== false })),
+        me: Net.SID, acc: Net.accountId, connected: Net.connected,
+        ghostTimer: !!mpGhostTimer,
+      };
+    },
+    prune: () => ({ mp: pruneMpGhosts(), ma: pruneMaGhosts() }),
+    presenceAlive: () => (presenceAlive() ? Array.from(presenceAlive()) : null),
+  };
+
   window.__tour = {
     T: TOUR,
     open: tourOpen, start: tourStart, main: tourStartMain, duelNow: tourStartDuel, render: tourRender,

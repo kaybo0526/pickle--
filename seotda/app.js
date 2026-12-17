@@ -8686,7 +8686,7 @@
       content = `<div class="cos-sec" id="shopSecGacha">
         <h3>🎁 상자 뽑기 <span>일반·고급·전설 + 종류별 전용 상자 + 💎 🪙 쩐 상자</span></h3>
         <div class="shop-gzgrid">${boxes}</div>
-        <p class="cos-hint">🪙 <b>쩐 상자</b>는 💎 보석으로 사서 1,000쩐~잭팟 쩐을 뽑습니다 · 1회/5연차.<br>
+        <p class="cos-hint">🪙 <b>쩐 상자</b>는 💎 보석으로 사서 3,000쩐~잭팟 쩐을 뽑습니다(잭팟 70만 · 고급 150만) · 1회/5연차.<br>
           🎯 <b>전용 상자</b> — ${catBoxes.filter((b) => !b.secret).map((b) => escapeHTML(b.name)).join(' · ') || '준비 중'}은 그 종류 1종이 확정으로 나옵니다.
           ${catBoxes.some((b) => b.secret) ? '🤫 <b>비밀 임티 전용 상자</b>는 시크릿 코드를 넣은 계정에만 보입니다.' : ''}</p>
         <p class="cos-hint">상자에서만 나오는 꾸미기는 <b>되팔 수 없습니다</b>. 같은 꾸미기를 또 뽑으면 등급에 따라 💎 보석으로 자동 환급됩니다.</p>
@@ -9505,24 +9505,24 @@
          · 쩐 상자 5💎 → 25💎 · 고급 쩐 상자 15💎 → 80💎 */
     {
       id: 'chipsmall', ic: '🪙', name: '쩐 상자', lv: '보석으로 사는 쩐 상자', tone: 'gold', gems: 25,
-      head: '1,000 ~ 250,000 쩐 잭팟!',
+      head: '3,000 ~ 700,000 쩐 잭팟!',
       drops: [
-        { chips: [1000, 3000], w: 82, rarity: 'common', label: '🪙 일반 1,000~3,000 쩐' },
-        { chips: [5000, 10000], w: 13, rarity: 'advanced', label: '💵 고급 5,000~10,000 쩐' },
-        { chips: [15000, 30000], w: 4, rarity: 'rare', label: '💰 희귀 15,000~30,000 쩐' },
-        { chips: [50000, 90000], w: 0.9, rarity: 'legend', label: '🌟 초희귀 50,000~90,000 쩐' },
-        { chips: [250000, 250000], w: 0.1, jack: true, rarity: 'legend', label: '👑 잭팟 250,000 쩐!' },
+        { chips: [3000, 8000], w: 82, rarity: 'common', label: '🪙 일반 3,000~8,000 쩐' },
+        { chips: [15000, 28000], w: 13, rarity: 'advanced', label: '💵 고급 15,000~28,000 쩐' },
+        { chips: [40000, 80000], w: 4, rarity: 'rare', label: '💰 희귀 40,000~80,000 쩐' },
+        { chips: [150000, 250000], w: 0.9, rarity: 'legend', label: '🌟 초희귀 150,000~250,000 쩐' },
+        { chips: [700000, 700000], w: 0.1, jack: true, rarity: 'legend', label: '👑 잭팟 700,000 쩐!' },
       ],
     },
     {
       id: 'chipbig', ic: '💰', name: '고급 쩐 상자', lv: '더 큰 쩐 상자', tone: 'gold', gems: 80,
-      head: '4,000 ~ 700,000 쩐 잭팟!',
+      head: '10,000 ~ 1,500,000 쩐 잭팟!',
       drops: [
-        { chips: [4000, 10000], w: 80, rarity: 'common', label: '🪙 일반 4,000~10,000 쩐' },
-        { chips: [15000, 30000], w: 14, rarity: 'advanced', label: '💵 고급 15,000~30,000 쩐' },
-        { chips: [40000, 80000], w: 4.9, rarity: 'rare', label: '💰 희귀 40,000~80,000 쩐' },
-        { chips: [120000, 250000], w: 1.0, rarity: 'legend', label: '🌟 초희귀 120,000~250,000 쩐' },
-        { chips: [700000, 700000], w: 0.1, jack: true, rarity: 'legend', label: '👑 잭팟 700,000 쩐!' },
+        { chips: [10000, 20000], w: 80, rarity: 'common', label: '🪙 일반 10,000~20,000 쩐' },
+        { chips: [30000, 65000], w: 14, rarity: 'advanced', label: '💵 고급 30,000~65,000 쩐' },
+        { chips: [90000, 170000], w: 4.9, rarity: 'rare', label: '💰 희귀 90,000~170,000 쩐' },
+        { chips: [300000, 500000], w: 1.0, rarity: 'legend', label: '🌟 초희귀 300,000~500,000 쩐' },
+        { chips: [1500000, 1500000], w: 0.1, jack: true, rarity: 'legend', label: '👑 잭팟 1,500,000 쩐!' },
       ],
     },
     /* a48b — 카테고리 전용 상자 — 그 종류 1종 확정(등급 추첨) · 중복은 보석 환급 */
@@ -10008,7 +10008,7 @@
         <span>통장 <b>${fmt(bankVal())}</b></span>
       </div>
       ${shopLockedNow() ? `<p class="cos-locknote">🔒 ${escapeHTML(shopLockReason())}</p>` : ''}
-      <p class="gz-lead">상자를 열면 <b>💎 보석</b>과 <b>🎁 상자 한정 꾸미기</b>가 나옵니다. 같은 꾸미기가 또 나오면 등급에 따라 <b>💎 보석으로 환급</b>됩니다.<br>🪙 <b>쩐 상자</b> — 💎 보석으로 사서 <b>쩐</b>을 뽑는 상자! 1,000 쩐부터 <b>잭팟 25만·70만 쩐</b>까지.</p>
+      <p class="gz-lead">상자를 열면 <b>💎 보석</b>과 <b>🎁 상자 한정 꾸미기</b>가 나옵니다. 같은 꾸미기가 또 나오면 등급에 따라 <b>💎 보석으로 환급</b>됩니다.<br>🪙 <b>쩐 상자</b> — 💎 보석으로 사서 <b>쩐</b>을 뽑는 상자! 3,000 쩐부터 <b>잭팟 70만·150만 쩐</b>까지.</p>
       <p class="gz-free-lead">🎁 <b>무료 열기</b> — 일반 상자 3시간 · 고급 상자 하루 · 전설 상자 5일마다 쩐 없이 1회!<br>
         🎯 <b>전용 상자</b> — 테두리 · 이모티콘 · 이름표 · 배경은 그 종류 1종이 확정으로 나옵니다.${ticketCount('secretbox') > 0 ? '<br>🤫 <b>비밀 임티 무료권</b> — 이벤트에서 받은 무료권으로 비밀 임티 상자를 쩐 없이 1회 열 수 있습니다.' : ''}</p>
       ${visibleGachas().map(gachaBoxHTML).join('')}
@@ -13561,9 +13561,12 @@
         pruneSpecs();
       }
     }, ROOM_HB_MS);
+    /* v2.20.1 — 유령 플레이어는 하트비트(15초)보다 자주 본다 */
+    if (isHost() && ROOM.id) startGhostWatch();
   }
   function stopRoomHeartbeat() {
     if (roomHbTimer) { clearInterval(roomHbTimer); roomHbTimer = null; }
+    stopGhostWatch();
     Net.setHostRoom(null);
   }
 
@@ -13572,7 +13575,7 @@
     if (!isHost() || !ROOM.specs.length) return;
     const now = Date.now();
     const before = ROOM.specs.length;
-    ROOM.specs = ROOM.specs.filter((s) => s.connected !== false || !s.lostAt || now - s.lostAt < 60000);
+    ROOM.specs = ROOM.specs.filter((s) => s.connected !== false || !s.lostAt || now - s.lostAt < SPEC_GRACE_MS);
     if (ROOM.specs.length !== before) syncRoom();
   }
 
@@ -13665,17 +13668,17 @@
     $('#rlEmpty').hidden = list.length > 0;
   }
 
-  /* ---- 추방된 방 기억 — 같은 방에는 다시 들어가지 못한다 ---- */
-  function banList() {
-    try { return JSON.parse(sessionStorage.getItem('seotda.banned') || '[]'); } catch (e) { return []; }
-  }
-  function isBanned(roomId) { return !!roomId && banList().indexOf(roomId) >= 0; }
+  /* ---- 추방된 방 기억 ----
+     v2.20.1 — 방장이 내보냈거나 스스로 나간 방에도 **다시 들어올 수 있다**.
+     예전에는 추방당한 방을 sessionStorage 에 적어 두고 재입장을 막았는데,
+     그 때문에 한 번 내보내진 사람이 방이 살아 있어도 영영 못 들어왔다. 이제 막지 않는다. */
+  function banList() { return []; }
+  function isBanned() { return false; }
   function banRoom(roomId) {
-    if (!roomId) return;
-    const l = banList();
-    if (l.indexOf(roomId) < 0) l.push(roomId);
-    try { sessionStorage.setItem('seotda.banned', JSON.stringify(l.slice(-20))); } catch (e) { /* ignore */ }
+    /* 남아 있던 옛 차단 기록만 지운다 — 새로 막지 않는다 */
+    try { sessionStorage.removeItem('seotda.banned'); } catch (e) { /* ignore */ }
   }
+  try { sessionStorage.removeItem('seotda.banned'); } catch (e) { /* ignore */ }
 
   $('#roomList').addEventListener('click', (e) => {
     const row = e.target.closest('.roomrow');
@@ -13738,7 +13741,19 @@
     Net.enterRoom(room.id);
     pendingJoin = { id: room.id, at: Date.now() };
     /* 진행 중인 방이면 방장이 '다음 판 대기'로 받아 준다 — 이번 판은 관전, 다음 판부터 참가 */
-    Net.sendRoom({ t: 'join', from: Net.SID, nick: W.nick, chips: W.chips, pw: pw || '', inv: inv || '', queue: true, isAdmin: adminActive(), cardSkin: myCardSkin() });
+    const joinMsg = { t: 'join', from: Net.SID, nick: W.nick, chips: W.chips, pw: pw || '', inv: inv || '', queue: true, isAdmin: adminActive(), cardSkin: myCardSkin() };
+    Net.sendRoom(joinMsg);
+    /* v2.20.1 — 방에서 막 나왔거나 추방당한 직후에는 방 구독이 갓 붙은 순간이라
+       방장의 「joined」 답이 유실될 수 있다. 대기실에 들어올 때까지 몇 번 다시 청한다
+       (방장은 중복 참가 요청을 같은 자리 갱신으로 처리하므로 안전하다) */
+    let tries = 1;
+    const joinRetry = setInterval(() => {
+      if (!pendingJoin || pendingJoin.id !== room.id) { clearInterval(joinRetry); return; }
+      if (screen === 'scWait' || screen === 'scGame') { clearInterval(joinRetry); return; }
+      if (tries >= 5) { clearInterval(joinRetry); return; }
+      tries += 1;
+      Net.sendRoom(joinMsg);
+    }, 1200);
     toast(room.status === 'playing' ? '진행 중인 방 — 이번 판을 관전하고 다음 판부터 참가합니다…' : '방에 참가하는 중…');
     setTimeout(() => {
       if (pendingJoin && pendingJoin.id === room.id && screen !== 'scWait') {
@@ -13881,6 +13896,8 @@
       btnReady.textContent = me && me.ready ? '준비 완료' : '준비';
       $('#waitTip').textContent = '모두 준비하면 방장이 시작합니다.';
     }
+    /* v2.20.1 — 발판 높이가 바뀌면 채팅·임티 단추를 그 위로 다시 앉힌다(버튼을 덮지 않게) */
+    placeChatDock();
   }
 
   /* 대기실 카드의 추방 버튼 / 관전자 칩의 추방 버튼 */
@@ -13979,19 +13996,28 @@
      방장 권한 — 추방 · 방 관리 · 위임 · 방 파괴
      ========================================================= */
 
-  /** 참가자 추방 — 대기실·게임 중 모두. 게임 중이면 다이 처리하고 판은 계속된다. */
+  /** 참가자 내보내기 — 대기실·게임 중 모두. 게임 중이면 다이 처리하고 판은 계속된다.
+      v2.20.1 — 방장 추방(host)과 유령 정리(ghost)가 같은 길을 쓴다. */
   function kickPlayer(pid, reason) {
+    return evictPlayer(pid, reason || 'host');
+  }
+
+  function evictPlayer(pid, reason) {
     if (!isHost() || !pid) return;
     const p = ROOM.players.find((q) => q.id === pid);
     if (!p || pid === ROOM.hostId) return;
-    if (reason !== 'bankrupt') ROOM.banned.push(pid);
-    const why = reason === 'bankrupt' ? '파산 — 방에서 나감' : '방장이 내보냄';
-    Net.sendDirect(pid, {
-      t: 'kick', kind: 'player', reason: reason || 'host',
-      roomId: ROOM.id, by: ROOM.host,
-    });
+    const ghost = reason === 'ghost';
+    /* v2.20.1 — 추방해도 같은 방에 다시 들어올 수 있게 차단 목록에 넣지 않는다 */
+    const why = reason === 'bankrupt' ? '파산 — 방에서 나감' : ghost ? '연결 끊김 — 자리 비움' : '방장이 내보냄';
+    if (!ghost) {
+      Net.sendDirect(pid, {
+        t: 'kick', kind: 'player', reason: reason || 'host',
+        roomId: ROOM.id, by: ROOM.host,
+      });
+    }
     ROOM.players = ROOM.players.filter((q) => q.id !== pid);
-    chatSys(reason === 'bankrupt' ? `${p.nick}님 파산 — 나감` : `${p.nick}님을 내보냈습니다`, true);
+    chatSys(ghost ? `${p.nick}님 연결이 끊겨 자리를 비웠습니다`
+      : reason === 'bankrupt' ? `${p.nick}님 파산 — 나감` : `${p.nick}님을 내보냈습니다`, true);
     const live = !!(T && T.phase !== 'result' && T.phase !== 'idle');
     if (T) {
       const tp = T.players.find((q) => q.id === pid);
@@ -14030,7 +14056,7 @@
     if (!isHost() || !sid) return;
     const s = ROOM.specs.find((q) => q.id === sid);
     if (!s) return;
-    ROOM.banned.push(sid);
+    /* v2.20.1 — 관전에서 내보내도 다시 들어올 수 있다 */
     Net.sendDirect(sid, { t: 'kick', kind: 'spec', reason: 'host', roomId: ROOM.id, by: ROOM.host });
     ROOM.specs = ROOM.specs.filter((q) => q.id !== sid);
     logSys(`${s.nick} 관전 내보냄`);
@@ -15065,11 +15091,10 @@
             : msg.reason === 'specfull' ? `관전은 최대 ${SPEC_MAX}명까지입니다.`
               : msg.reason === 'nospec' ? '이 방은 관전을 받지 않습니다.'
                 : msg.reason === 'expired' ? '초대가 만료되었습니다 — 방장에게 다시 초대를 부탁해 주세요.'
-                  : msg.reason === 'kicked' ? '방장이 내보낸 방입니다.'
+                  : msg.reason === 'kicked' ? '방장이 내보낸 방입니다. 다시 들어오세요.'
                   : (wasSpec ? '관전할 수 없습니다.' : '참가할 수 없습니다.');
       if (msg.reason === 'kicked') banRoom(msg.roomId || ROOM.id);
-      toast(why, true);
-      if (screen === 'scLobby') renderRoomList();
+      toast(why, true);      if (screen === 'scLobby') renderRoomList();
       return;
     }
     if (msg.t === 'start') {
@@ -15172,11 +15197,16 @@
         Net.sendRoom({ t: 'reject', to: from, reason: msg.inv ? 'expired' : 'pw', roomId: ROOM.id });
         return;
       }
-      if (!already && ROOM.players.length >= ROOM.max) {
+      /* v2.20.1 — 끊긴 채로 남아 있는 같은 닉네임 자리는 새 접속이 그대로 넘겨받는다.
+         (예전에는 그 유령 자리 때문에 「방이 가득 찼습니다」로 재입장이 막혔다) */
+      const nick = String(msg.nick || '익명').slice(0, 10);
+      const ghostSeat = already ? null : ROOM.players.find((p) => p.id !== ROOM.hostId
+        && p.connected === false && p.nick === nick);
+      if (!already && !ghostSeat && ROOM.players.length >= ROOM.max) {
         Net.sendRoom({ t: 'reject', to: from, reason: 'full', roomId: ROOM.id });
         return;
       }
-      if (!already && ROOM.status === 'playing') {
+      if (!already && !ghostSeat && ROOM.status === 'playing') {
         /* 진행 중 — 빈자리가 있으면 '다음 판 대기'로 받아 관전시킨다 */
         if (!msg.queue) {
           Net.sendRoom({ t: 'reject', to: from, reason: 'playing', roomId: ROOM.id });
@@ -15190,12 +15220,22 @@
         ROOM.queue = ROOM.queue.filter((q) => q.id !== from);
         ROOM.specs = ROOM.specs.filter((s) => s.id !== from);
       }
-      const nick = String(msg.nick || '익명').slice(0, 10);
       if (already) {
         already.connected = true;
+        already.lostAt = 0;
         already.nick = nick;
         already.isAdmin = !!msg.isAdmin;
         if (msg.cardSkin) already.cardSkin = normCardSkin(msg.cardSkin);
+      } else if (ghostSeat) {
+        /* 유령 자리 회수 — 좌석을 새 접속의 것으로 바꾼다 */
+        ghostSeat.id = from;
+        ghostSeat.connected = true;
+        ghostSeat.lostAt = 0;
+        ghostSeat.nick = nick;
+        ghostSeat.ready = false;
+        ghostSeat.isAdmin = !!msg.isAdmin;
+        ghostSeat.cardSkin = normCardSkin(msg.cardSkin);
+        if (T) logSys(nick + ' 재입장');
       } else {
         ROOM.players.push({
           id: from, nick, chips: Math.max(100, Number(msg.chips) || 20000),
@@ -15381,9 +15421,9 @@
     resetRoomState();
     openLobby(mode);
     notice(reason === 'bankrupt' ? '파산하여 방에서 추방되었습니다.'
-      : kind === 'spec' ? '방장이 관전에서 내보냈습니다. 이 방에는 다시 들어갈 수 없습니다.'
+      : kind === 'spec' ? '방장이 관전에서 내보냈습니다. 같은 방에 다시 들어올 수 있습니다.'
         : reason === 'removed' ? '방에서 나가게 되었습니다.'
-          : '방장이 방에서 내보냈습니다. 이 방에는 다시 들어갈 수 없습니다.');
+          : '방장이 방에서 내보냈습니다. 같은 방에 다시 들어올 수 있습니다.');
   }
 
   /* ---- 관전 모드 화면 표시 ---- */
@@ -16722,7 +16762,11 @@
     for (const p of ROOM.players) {
       if (p.id === VIEW.myId) continue;
       const on = ids.has(p.id);
-      if (p.connected !== on) { p.connected = on; changed = true; }
+      if (p.connected !== on) {
+        p.connected = on;
+        p.lostAt = on ? 0 : Date.now();     /* 끊긴 시각 — 유령 정리 기준 */
+        changed = true;
+      }
     }
     for (const s of ROOM.specs) {
       const on = ids.has(s.id);
@@ -16737,6 +16781,52 @@
       if (T && ROOM.status === 'playing') sync();
       renderWait();
     }
+    /* v2.20.1 — 끊긴 사람은 유예가 지나면 좌석에서 내린다 */
+    if (pruneGhosts()) return;
+  }
+
+  /* =========================================================
+     v2.20.1 — 👻 유령 플레이어 정리
+     ---------------------------------------------------------
+     브라우저를 닫거나 연결이 끊긴 사람이 방 명단에 그대로 남아
+     자리만 차지하고 「준비」를 막는 문제를 잡는다.
+     방장이 presence 로 확인해 유예(GHOST_GRACE_MS)가 지나면 좌석에서 내린다.
+     게임 중이면 그 판은 다이·관전 처리해 판이 멈추지 않게 한 뒤 명단에서 뺀다.
+     ========================================================= */
+  const GHOST_GRACE_MS = 9000;      /* 연결이 끊긴 참가자를 기다려 주는 시간 */
+  const SPEC_GRACE_MS = 20000;      /* 관전자는 조금 더 여유 */
+  function pruneGhosts() {
+    if (!isHost() || !ROOM.id) return false;
+    const now = Date.now();
+    let changed = false;
+    const gone = ROOM.players.filter((p) => p.id !== ROOM.hostId && p.id !== VIEW.myId
+      && p.connected === false && p.lostAt && now - p.lostAt > GHOST_GRACE_MS);
+    for (const p of gone) {
+      evictPlayer(p.id, 'ghost');
+      changed = true;
+    }
+    const before = ROOM.specs.length;
+    ROOM.specs = ROOM.specs.filter((s) => s.id === VIEW.myId || s.connected !== false
+      || !s.lostAt || now - s.lostAt < SPEC_GRACE_MS);
+    if (ROOM.specs.length !== before) {
+      changed = true;
+      syncRoom();
+      renderWait();
+    }
+    return changed;
+  }
+
+  /** 유령 정리 타이머 — 방장만, 방이 열려 있는 동안 4초마다 */
+  let ghostTimer = null;
+  function startGhostWatch() {
+    stopGhostWatch();
+    ghostTimer = setInterval(() => {
+      if (!isHost() || !ROOM.id) { stopGhostWatch(); return; }
+      try { pruneGhosts(); } catch (e) { /* ignore */ }
+    }, 4000);
+  }
+  function stopGhostWatch() {
+    if (ghostTimer) { clearInterval(ghostTimer); ghostTimer = null; }
   }
 
   /* =========================================================
@@ -17702,6 +17792,12 @@
     profileNew: () => { const el = $('#profileNew'); return el ? { hidden: el.hidden, text: el.textContent } : null; },
     catPool: (id) => { const b = GACHAS.find((x) => x.id === id); return b ? catPool(b).map((it) => ({ id: it.id, name: it.name, rarity: it.rarity, kind: it.kind })) : null; },
     visibleBoxes: () => visibleGachas().map((b) => ({ id: b.id, name: b.name, cat: b.cat || '', secret: !!b.secret, price: gachaPrice(b), base: b.price })),
+    /* v2.20.1 — 🪙 쩐 상자 보상 테이블 검증 훅 */
+    chipBoxes: () => GACHAS.filter((b) => b.id === 'chipsmall' || b.id === 'chipbig').map((b) => ({
+      id: b.id, name: b.name, gem: b.gems || gachaPrice(b), head: b.head,
+      drops: b.drops.map((d) => ({ w: d.w, jack: !!d.jack, min: d.chips[0], max: d.chips[1], label: d.label })),
+      weightSum: b.drops.reduce((n, d) => n + d.w, 0),
+    })),
     boxDom: () => [...document.querySelectorAll('#gachaBody .gzcard')].map((c) => ({ name: (c.querySelector('.gz-nm b') || {}).textContent || '', free: !!c.querySelector('[data-gzfree]'), left: (c.querySelector('[data-freebox]') || {}).textContent || '' })),
     walletPatch: (patch) => { Object.assign(W, patch || {}); saveWallet(); try { renderHome(); } catch (e) { /* ignore */ } return true; },
     walletBits: () => JSON.parse(JSON.stringify({ att: W.att, bx: W.bx, deal: W.deal, fav: W.favEmotes, newCos: W.newCos, gems: W.gems })),

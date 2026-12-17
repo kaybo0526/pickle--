@@ -5772,3 +5772,139 @@ body[data-screen="scGame"] .emotefab{display:inline-flex}
   .skinfx i{animation:none!important;opacity:.6}
   .skinfx .sk-p{display:none}
 }
+
+/* =========================================================
+   v2.20.1 — 📱 모바일 터치 최적화
+   ---------------------------------------------------------
+   · 대기실 좌석 카드가 발판 위로 흘러넘쳐 「준비」 버튼을 덮던 문제
+     (좌석 목록을 스크롤 영역으로 가두고, 발판을 항상 맨 아래 고정)
+   · 「준비 / 시작」을 엄지가 닿는 자리에 큰 버튼으로
+   · 상단바·방 목록·모달 ✕ 등 작은 버튼의 터치 영역 확대 (>= 44px)
+   · touch-action: manipulation — 더블탭 확대·탭 지연 제거
+   ========================================================= */
+
+/* 더블탭 확대·300ms 탭 지연 없애기 */
+button,.btn,.ghostbtn,.iconbtn,.backbtn,.xbtn,.emotefab,.chatfab,.chatdock button,
+.roomrow button,.waitseat,.tab,.mtab,.seg button,.trpick,.linkbtn{
+  touch-action:manipulation;
+  -webkit-tap-highlight-color:transparent;
+}
+button,.btn,.ghostbtn,.iconbtn,.backbtn,.xbtn,.emotefab,.chatfab,.seg button{-webkit-user-select:none;user-select:none}
+
+/* 모달 닫기 ✕ — 보이는 크기는 그대로, 누르는 영역만 48px 로 넓힌다 */
+.xbtn{position:relative}
+.xbtn::after{content:"";position:absolute;inset:-8px;border-radius:14px}
+
+/* ---------- 대기실 (세로 폰·태블릿 세로) ---------- */
+@media (max-width:820px){
+  .sc-wait{padding-bottom:calc(6px + env(safe-area-inset-bottom,0px))}
+  .wait-body{gap:10px;padding:10px 12px 0}
+
+  /* 좌석은 여기 안에서만 스크롤 — 발판을 절대 덮지 않는다 */
+  .wait-seats{
+    overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;
+    align-content:start;padding-right:2px;
+  }
+  .waitseat{min-height:0;padding:11px 13px;gap:3px;border-radius:13px}
+  .waitseat .ws-nm{font-size:14.5px}
+  .waitseat .ws-ch{font-size:11.5px}
+  .waitseat .ws-ready{margin-top:5px;font-size:11px;padding:3px 10px}
+  .waitseat .ws-kick{width:34px;height:34px;font-size:13px}
+
+  /* 관전자 줄 */
+  .wait-specs{padding:10px 12px;border-radius:12px}
+  .wsp-chip{padding:5px 10px;font-size:12px}
+  .wsp-chip button{width:24px;height:24px;font-size:12px}
+
+  /* 발판 — 맨 아래 고정. 준비/시작은 한 줄 전체를 쓰는 큰 버튼 */
+  .wait-foot{
+    position:relative;z-index:25;display:flex;flex-wrap:wrap;align-items:stretch;
+    gap:8px;padding:8px 0 calc(6px + env(safe-area-inset-bottom,0px));
+    background:linear-gradient(180deg,rgba(5,15,11,0),rgba(5,15,11,.95) 28%);
+  }
+  .wait-foot .wait-tip{order:0;flex:1 1 100%;min-width:0;font-size:11.5px;line-height:1.35}
+  .wait-foot .queuebar{order:1;flex:1 1 100%}
+  .wait-foot .btn.ghost,
+  .wait-foot .hostpanelbtn{
+    order:2;flex:1 1 0;min-width:0;min-height:46px;height:46px;
+    font-size:14px;border-radius:12px;margin-left:0;
+  }
+  #btnStart,#btnReady{
+    order:3;flex:1 1 100%;min-width:0;height:56px;min-height:56px;
+    font-size:18px;font-weight:900;border-radius:15px;letter-spacing:.01em;
+  }
+  #btnStart:disabled{opacity:.45}
+  /* 대기실 상단 나가기 */
+  #waitLeave{height:44px;padding:0 15px;font-size:13.5px}
+  /* 연결 배지 — 눌러서 재연결하는 버튼이라 터치 영역을 넓힌다 */
+  .bar .netpill{min-height:34px;padding:8px 12px}
+}
+
+/* ---------- 대기실 (가로 폰 · 낮은 화면) ----------
+   왼쪽: 좌석 목록(스크롤) · 오른쪽: 관전자 + 발판 — 준비 버튼은 오른쪽 아래 고정 */
+@media (max-height:560px) and (orientation:landscape){
+  .wait-body{
+    display:grid;grid-template-columns:minmax(0,1fr) minmax(190px,230px);
+    grid-template-rows:minmax(0,1fr) auto;gap:8px;padding:8px 14px 0;align-items:stretch;
+  }
+  .wait-seats{grid-column:1;grid-row:1 / span 2;overflow-y:auto;overflow-x:hidden;align-content:start;
+    grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;padding-right:2px}
+  .waitseat{min-height:74px;padding:9px 11px;gap:6px}
+  .wait-specs{grid-column:2;grid-row:1;overflow-y:auto;min-height:0}
+  .chatslot{display:none}
+  .wait-foot{
+    grid-column:2;grid-row:2;position:relative;z-index:25;display:flex;flex-wrap:wrap;
+    align-content:flex-start;gap:8px;padding:0 0 calc(4px + env(safe-area-inset-bottom,0px));
+  }
+  .wait-foot .wait-tip{flex:1 1 100%;font-size:11px}
+  #btnStart,#btnReady{flex:1 1 100%;height:52px;min-height:52px;font-size:16px}
+  .wait-foot .btn.ghost{flex:1 1 100%;min-height:46px;height:46px}
+  #waitLeave{height:44px}
+}
+
+/* ---------- 게임 상단바 (폰) ---------- */
+@media (max-width:640px){
+  .gbar{min-height:56px;gap:6px;padding:6px clamp(8px,2vw,14px);}
+  .gbar .ghostbtn{height:44px;min-width:44px;padding:0 9px;font-size:12px;border-radius:11px}
+  .gbar .iconbtn{width:44px;height:44px;font-size:18px;border-radius:12px}
+  .gbar .leavebtn{min-width:58px}
+  #gInvite{min-width:44px}
+  #gNet{min-width:24px;min-height:24px}
+}
+
+/* ---------- 방 목록 입장 버튼 ---------- */
+@media (max-width:640px){
+  .roomrow .rbtns{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .roomrow button{min-height:46px;padding:10px 14px;font-size:13.5px;border-radius:12px}
+  .rl-head .seg button{min-height:36px;padding:0 12px}
+}
+
+/* ---------- 베팅 버튼 · 모달 공용 버튼 ---------- */
+@media (max-width:640px){
+  .btn-act{height:56px;min-width:82px}
+  .rowbtns .btn{min-height:48px;padding:12px 18px}
+  .modal .xbtn{width:38px;height:38px;font-size:16px}
+  /* 토스트가 하단 버튼을 가리지 않게 위로 */
+  .toast{bottom:calc(88px + env(safe-area-inset-bottom,0px))}
+}
+
+/* 이모티콘 판 — 손가락으로 누르기 좋게 */
+@media (max-width:640px){
+  .em-cell,.em-item{min-height:64px}
+}
+
+/* v2.20.1 — 가로 대기실 관전자 줄 머리글 정리 */
+@media (max-height:560px) and (orientation:landscape){
+  .wait-specs .wsp-note{display:none}
+  .wsp-head{flex-wrap:wrap;gap:6px}
+}
+/* v2.20.1 — 대기실 토스트는 발판 위로 (준비·친구 초대를 가리지 않게) */
+@media (max-width:820px){
+  body[data-screen="scWait"] .toast{bottom:calc(164px + env(safe-area-inset-bottom,0px))}
+}
+
+/* v2.20.1 — 낮은 화면(가로 폰)에서도 베팅 버튼은 44px 이상 */
+@media (max-height:560px){
+  .btn-act{height:46px;min-width:56px}
+  .actionbar{padding:6px 10px calc(8px + env(safe-area-inset-bottom,0px))}
+}

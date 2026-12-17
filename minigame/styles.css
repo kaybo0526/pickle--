@@ -3167,3 +3167,103 @@ body.tour-spec[data-screen="scDp"] .dpmain{padding-bottom:66px}
   .tr-panel .tr-main-copy { grid-column: 2; min-width: 0; }
   .tr-panel .tr-main-tag { grid-column: 2; margin-left: 0; justify-self: start; }
 }
+
+/* =========================================================
+   v2.3.2 — 📱 모바일 터치 최적화
+   ---------------------------------------------------------
+   · 온라인 대기실 「준비 / 시작」이 스크롤에 묻히거나 작아 누르기 어렵던 문제
+   · 종합 서바이벌 매 라운드 「✅ 준비」가 화면 아래로 밀려 안 보이던 문제
+   · 상단바·방 목록·모달 ✕ 터치 영역 확대 (>= 44px)
+   · touch-action: manipulation — 더블탭 확대·탭 지연 제거
+   ========================================================= */
+
+button,.btn,.ghostbtn,.iconbtn,.backbtn,.xbtn,.tr-pickbtn,.roomrow button,
+.seat,.tabbtns button,.seg button,.linkbtn{
+  touch-action:manipulation;
+  -webkit-tap-highlight-color:transparent;
+}
+button,.btn,.ghostbtn,.iconbtn,.backbtn,.xbtn,.tr-pickbtn,.seg button{-webkit-user-select:none;user-select:none}
+
+/* 모달 닫기 ✕ — 보이는 크기는 그대로, 누르는 영역만 넓힌다 */
+.xbtn{position:relative}
+.xbtn::after{content:"";position:absolute;inset:-8px;border-radius:14px}
+
+@media (max-width:820px){
+  /* ---------- 온라인 대기실 ---------- */
+  .wait-body{padding:14px 13px calc(14px + env(safe-area-inset-bottom,0px));gap:11px;overflow:auto}
+  .wait-foot{
+    position:sticky;bottom:-1px;z-index:8;display:flex;flex-wrap:wrap;gap:8px;
+    justify-content:stretch;padding:10px 0 calc(8px + env(safe-area-inset-bottom,0px));
+    background:linear-gradient(180deg,rgba(8,11,15,0),rgba(8,11,15,.96) 38%);
+  }
+  #btnReady,#mBtnReady,#btnStart,#mBtnStart{
+    order:1;flex:1 1 100%;width:100%;min-width:0;min-height:56px;height:56px;
+    font-size:17px;font-weight:900;border-radius:14px;
+  }
+  #btnStart:disabled,#mBtnStart:disabled{opacity:.5}
+  .wait-foot .btn.ghost{order:2;flex:1 1 100%;min-height:46px;height:46px;font-size:14px;border-radius:12px}
+  #waitLeave,#mwaitLeave{height:44px;padding:0 15px;font-size:13px}
+  .wait-tip{font-size:11.5px}
+  .seat{padding:16px 12px}
+
+  /* ---------- 종합 서바이벌 매 라운드 준비 ---------- */
+  .tour-body{padding:12px 12px calc(14px + env(safe-area-inset-bottom,0px));gap:10px}
+  .tr-panel{padding:14px;gap:11px}
+  .tr-act{
+    position:sticky;bottom:-2px;z-index:7;padding:10px 0 2px;margin-top:2px;
+    background:linear-gradient(180deg,rgba(11,14,19,0),rgba(11,14,19,.97) 42%);
+  }
+  .tr-act .btn{min-height:56px;font-size:16.5px;font-weight:900;border-radius:14px}
+  .tr-act-row .btn{flex:1 1 0;min-width:0;min-height:48px}
+  #tourBack{height:44px;padding:0 15px;font-size:13px}
+
+  /* ---------- 로비 방 목록 ---------- */
+  .roomrow{flex-wrap:wrap;gap:9px}
+  .roomrow .rr-btns{width:100%;display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .roomrow button{height:46px;padding:0 14px;font-size:13.5px;border-radius:12px}
+  #btnCreate{min-height:52px}
+  .ghostbtn{height:40px;padding:0 12px;font-size:12.5px}
+  .backbtn{height:42px}
+  .iconbtn{width:40px;height:40px;font-size:16px}
+  .modal .xbtn{width:38px;height:38px;font-size:15px}
+}
+
+/* 가로 폰(낮은 화면) — 발판은 늘 화면 아래에 붙어 있고, 좌석·규칙만 스크롤한다 */
+@media (max-height:560px){
+  .wait-body{padding:8px 14px calc(8px + env(safe-area-inset-bottom,0px));gap:8px}
+  .wait-foot{
+    position:sticky;bottom:0;z-index:8;padding:8px 0 calc(4px + env(safe-area-inset-bottom,0px));gap:8px;
+    flex-wrap:nowrap;background:#080b0f;border-top:1px solid rgba(255,255,255,.08);
+  }
+  #btnReady,#mBtnReady,#btnStart,#mBtnStart{min-height:50px;height:50px;font-size:16px;flex:1 1 auto;width:auto}
+  .wait-foot .btn.ghost{min-height:50px;height:50px;flex:0 0 auto}
+  /* 준비는 발판에서 가장 눈에 띄는 버튼 */
+  #btnReady,#mBtnReady{border-color:rgba(110,199,155,.5);color:#d6f7e6;background:rgba(110,199,155,.12);font-weight:800}
+  #btnReady.on,#mBtnReady.on{background:linear-gradient(180deg,#e2c187,#c39c56);color:#241a08;border-color:rgba(255,255,255,.2)}
+  .wait-rules{display:none}
+  .wait-seats{align-items:start}
+  .verlabel{display:none}
+  #waitLeave,#mwaitLeave{height:44px}
+  .backbtn{height:42px}
+  .ghostbtn{height:40px}
+  .iconbtn{width:40px;height:40px}
+  .wait-rules{padding:10px 12px;font-size:11px}
+  .chatbox{min-height:110px}
+  .chb-list{max-height:120px}
+  .tr-act .btn{min-height:50px}
+  .tour-body{padding:10px 14px}
+  /* 종합 서바이벌 — 낮은 화면에서 준비 버튼이 화면 밖으로 밀리지 않게
+     본문은 화면 높이에 맞춰 스크롤하고, 준비 줄은 아래에 붙인다 */
+  #scTour{height:100%;max-height:100%}
+  #scTour .tour-body{flex:1 1 0;min-height:0;overflow-y:auto}
+  .tr-act{position:sticky;bottom:0}
+  .tr-panel{padding:10px 12px;gap:8px}
+  .tr-panel-head h3{font-size:13.5px}
+  .tr-panel p{font-size:11.5px;line-height:1.4}
+  .tr-main{padding:9px 11px;gap:10px}
+  .tr-main-art{width:34px;height:34px;font-size:16px}
+  .tr-main-copy b{font-size:13.5px}
+  .tr-main-copy span{font-size:10.5px}
+  .tr-rdy{font-size:10px;padding:3px 8px}
+  .tr-act .btn{min-height:50px;font-size:15px}
+}
