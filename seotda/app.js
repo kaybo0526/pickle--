@@ -406,6 +406,8 @@
       nt: typeof c.nt === 'string' ? c.nt.slice(0, 10) : 'nt0',
       /* v2.17.0 — 🃏 카드 스킨 */
       cs: typeof c.cs === 'string' ? c.cs.slice(0, 8) : 'cs0',
+      /* v2.22.0 — 🎴 게임 판 스킨 */
+      tb: typeof c.tb === 'string' ? c.tb.slice(0, 8) : 'tb0',
     };
   }
   /** a48 — 📅 출석 상태 정리 — { 마친 일차(0~7), 마지막 수령일(KST), 사이클 번호 } */
@@ -1481,7 +1483,7 @@
         <p class="adm-now" id="admShopNow"></p>
         <div class="adm-row">
           <select id="admPriceKind" class="adm-in">
-            <option value="bd">배경</option><option value="fr">테두리</option><option value="ti">칭호</option><option value="nt">이름표</option><option value="cs">카드 스킨</option><option value="em">이모티콘</option>
+            <option value="bd">배경</option><option value="fr">테두리</option><option value="ti">칭호</option><option value="nt">이름표</option><option value="av">아바타</option><option value="cs">카드 스킨</option><option value="tb">🎴 게임 판</option><option value="em">이모티콘</option>
           </select>
           <select id="admPriceItem" class="adm-in grow"></select>
           <select id="admPriceCur" class="adm-in" title="가격을 매길 재화">
@@ -1609,7 +1611,7 @@
   /** 콘솔에서 가격을 다루는 상품 목록 — 유료 꾸미기와 상점 이모티콘 */
   function shopCatalog() {
     const out = [];
-    ['bd', 'fr', 'ti', 'nt', 'av', 'cs'].forEach((k) => {
+    ['bd', 'fr', 'ti', 'nt', 'av', 'cs', 'tb'].forEach((k) => {
       (COS_LISTS[k] || []).forEach((it) => {
         if (listPriceOf(it)) out.push({ kind: k, id: it.id, name: it.name, price: listPriceOf(it) });
       });
@@ -1731,7 +1733,7 @@
   }
 
   /* a210 — 관리자 콘솔의 꾸미기 선택칸(종류 → 상품) — 배경·테두리·칭호·이름표·아바타·이모티콘·비밀 임티 */
-  const ADM_COS_KINDS = [['bd', '🌌 배경'], ['fr', '🖼️ 테두리'], ['ti', '🏷️ 칭호'], ['nt', '🔖 이름표'], ['av', '🙂 아바타'], ['cs', '🃏 카드 스킨'], ['em', '😀 이모티콘'], ['se', '🤫 비밀 임티']];
+  const ADM_COS_KINDS = [['bd', '🌌 배경'], ['fr', '🖼️ 테두리'], ['ti', '🏷️ 칭호'], ['nt', '🔖 이름표'], ['av', '🙂 아바타'], ['cs', '🃏 카드 스킨'], ['tb', '🎴 게임 판'], ['em', '😀 이모티콘'], ['se', '🤫 비밀 임티']];
   function admKindOptions(sel) {
     return ADM_COS_KINDS.map(([k, n]) => `<option value="${k}"${k === sel ? ' selected' : ''}>${n}</option>`).join('');
   }
@@ -4221,6 +4223,15 @@
     if (STYLE_TAGS.indexOf(t) < 0) return '';
     return `<span class="style-tag ${styleTagClass(t)}${cls ? ' ' + cls : ''}">${escapeHTML(t)}</span>`;
   }
+  /* v2.22.0 — AI 캐릭터 성향(대범형·안전형·블러퍼·계산형·눈치형)은 사람 성향 태그와 다른 이름이라
+     따로 같은 모양의 배지로 그린다 — 좌석에서 닉네임 밑 「유형」 줄에 나란히 선다 */
+  const AI_STYLE_CLASS = { '대범형': 'ai-bold', '안전형': 'ai-safe', '블러퍼': 'ai-bluff', '계산형': 'ai-calc', '눈치형': 'ai-read' };
+  function aiStyleTagHTML(name, cls) {
+    const t = String(name || '');
+    const k = AI_STYLE_CLASS[t];
+    if (!k) return '';
+    return `<span class="style-tag ${k}${cls ? ' ' + cls : ''}">${escapeHTML(t)}</span>`;
+  }
   function tagOfRecord(r) {
     if (!r) return '';
     if (STYLE_TAGS.indexOf(String(r.tag || '')) >= 0) return String(r.tag);
@@ -4766,7 +4777,8 @@
     if (narrow) {
       /* 휴대폰 — 자리가 늘면 두 줄로 나눠 겹치지 않게 (좌석 카드는 CSS .crowded 로 좁힌다) */
       if (n === 2) return [{ x: 26, y: tall ? 12 : 18 }, { x: 74, y: tall ? 12 : 18 }];
-      if (n === 3) return [{ x: 17, y: tall ? 15 : 24 }, { x: 50, y: 5 }, { x: 83, y: tall ? 15 : 24 }];
+      /* v2.22.0 — 좌석 머리가 세 줄이 되어 조금 더 아래로 — 가운데 자리 카드와 겹치지 않게 */
+      if (n === 3) return [{ x: 17, y: tall ? 20 : 28 }, { x: 50, y: 4 }, { x: 83, y: tall ? 20 : 28 }];
       if (n === 4) return [{ x: 26, y: 4 }, { x: 74, y: 4 }, { x: 19, y: 33 }, { x: 81, y: 33 }];
       return [{ x: 20, y: 3 }, { x: 50, y: 3 }, { x: 80, y: 3 }, { x: 30, y: 30 }, { x: 70, y: 30 }].slice(0, n);
     }
@@ -4829,12 +4841,10 @@
           <div class="seat-top">
             <div class="seat-av">${p.isBot ? (p.prof ? p.prof.face : '🤖') : '🙂'}</div>
             <div class="seat-id">
-              <span class="nm"><b class="nm-name">${escapeHTML(p.nick)}</b></span>
-              <i class="seat-ti" hidden></i>
-              <span class="ch">${fmt(p.chips)}쩐${p.isBot && p.prof ? `<i class="sttag">${escapeHTML(SD.styleNameOf(p.prof))}</i>` : ''}</span>
+              <div class="nm"><b class="nm-name">${escapeHTML(p.nick)}</b><span class="seat-dealer" hidden>선</span></div>
+              <div class="seat-tags"></div>
+              <div class="seat-bot"><span class="ch">${fmt(p.chips)}쩐</span><i class="seat-ti" hidden></i></div>
             </div>
-            <span class="seat-dealer" hidden>선</span>
-            <div class="seat-badge" hidden></div>
           </div>
           <span class="seat-grade" hidden></span>
           <div class="seat-cards"></div>
@@ -4855,19 +4865,34 @@
       const pt = pos[i] || { x: 50, y: 20 };
       el.style.left = pt.x + '%';
       el.style.top = Math.max(1, pt.y - (short ? 15 : 0)) + '%';
-      el.querySelector('.ch').innerHTML = fmt(p.chips) + '쩐'
-        + (p.isBot && p.prof ? `<i class="sttag">${escapeHTML(SD.styleNameOf(p.prof))}</i>` : '');
+      el.querySelector('.ch').textContent = fmt(p.chips) + '쩐';
       const ci = p.isBot ? null : cosOfNick(p.nick);
-      el.querySelector('.nm').innerHTML = `<b class="nm-name${ci && ci.plateCls ? ' ' + ci.plateCls : ''}">${escapeHTML(p.nick)}</b>`
-        + styleTagHTML(p.isBot ? '' : tagOfSeat(p), 'sm')
-        + streakBadgeHTML(streakOfSeat(p), 'sm')
-        + adminBadgeHTML(!p.isBot && (!!p.isAdmin || adminOfNick(p.nick)), 'sm');
-      /* v2.16.0 — 좌석에도 칭호 표시(반짝이는 칭호는 게임 좌석에서도 반짝임) */
-      const tiEl = el.querySelector('.seat-ti');
-      if (tiEl) {
-        if (ci && ci.title) { tiEl.textContent = ci.title; tiEl.className = 'seat-ti ' + (ci.tiCls || ''); tiEl.hidden = false; }
-        else { tiEl.textContent = ''; tiEl.className = 'seat-ti'; tiEl.hidden = true; }
+      /* v2.22.0 — 닉네임 줄 · 유형/배지 줄 · 칩/칭호 줄을 한 줄씩 또렷하게 나눈다
+         (전에는 연승 배지가 좌석 위로 절대배치되어 이름·유형과 어긋났다) */
+      const nmEl = el.querySelector('.nm');
+      let nameEl = nmEl.querySelector('.nm-name');
+      if (!nameEl) { nmEl.insertAdjacentHTML('afterbegin', '<b class="nm-name"></b>'); nameEl = nmEl.querySelector('.nm-name'); }
+      const plateCls = ci && ci.plateCls ? ' ' + ci.plateCls : '';
+      if (nameEl.textContent !== p.nick) nameEl.textContent = p.nick;
+      if (nameEl.className !== 'nm-name' + plateCls) nameEl.className = 'nm-name' + plateCls;
+      const sitOut = p.folded && p.sitOut;   // 재경기 관전(동점 무승부 제외자 포함)
+      const st = sitOut ? '관전' : p.folded ? '다이' : p.allIn ? '올인' : '';
+      const tagsEl = el.querySelector('.seat-tags');
+      if (tagsEl) {
+        const styleName = p.isBot && p.prof ? SD.styleNameOf(p.prof) : tagOfSeat(p);
+        /* 칭호가 있으면 유형 다음에 칭호를, 연승은 칭호가 없을 때만 — 한 줄에 셋이 넘치지 않게 */
+        const titleHTML = ci && ci.title
+          ? `<i class="seat-ti ${ci.tiCls || ''}" title="${escapeHTML(ci.title)}">${escapeHTML(ci.title)}</i>` : '';
+        const room = !titleHTML && !st;
+        tagsEl.innerHTML = (p.isBot ? aiStyleTagHTML(styleName, 'sm') : styleTagHTML(styleName, 'sm'))
+          + titleHTML
+          + (room ? streakBadgeHTML(streakOfSeat(p), 'sm') : '')
+          + (room ? adminBadgeHTML(!p.isBot && (!!p.isAdmin || adminOfNick(p.nick)), 'sm') : '')
+          + `<span class="seat-badge${!p.folded && p.allIn ? ' allin' : ''}${sitOut ? ' sitout' : ''}"${st ? '' : ' hidden'}>${st}</span>`;
       }
+      /* v2.16.0 — 좌석 칭호는 유형 줄에 함께 — 아래 줄은 쩐만 두어 모든 좌석이 같은 높이로 맞는다 */
+      const tiEl = el.querySelector('.seat-bot .seat-ti');
+      if (tiEl) { tiEl.textContent = ''; tiEl.className = 'seat-ti'; tiEl.hidden = true; }
       const avEl = el.querySelector('.seat-av');
       if (avEl) {
         if (p.isBot) {
@@ -4896,13 +4921,13 @@
       const narrow = $('#felt') && $('#felt').clientWidth > 0 && $('#felt').clientWidth < 470;
       const sz = p.cards.length >= 3 ? 'xs' : (narrow ? 'xs' : short ? 'sm' : 'md');
       syncCards(el.querySelector('.seat-cards'), vc, sz, ups, p.finalMode ? -1 : p.open, cardSkinOfPlayer(p));
-      const badge = el.querySelector('.seat-badge');
-      const sitOut = p.folded && p.sitOut;   // 재경기 관전(동점 무승부 제외자 포함)
-      const st = sitOut ? '관전' : p.folded ? '다이' : p.allIn ? '올인' : '';
-      badge.textContent = st;
-      badge.hidden = !st;
-      badge.classList.toggle('allin', !p.folded && p.allIn);
-      badge.classList.toggle('sitout', !!sitOut);
+      const badgeEl = el.querySelector('.seat-badge');
+      if (badgeEl) {
+        badgeEl.textContent = st;
+        badgeEl.hidden = !st;
+        badgeEl.classList.toggle('allin', !p.folded && p.allIn);
+        badgeEl.classList.toggle('sitout', !!sitOut);
+      }
       el.querySelector('.hn').textContent = p.showHand || '';
       const showBet = p.roundCommitted > 0 && !p.folded && T.phase === 'betting';
       el.querySelector('.bet').textContent = showBet ? '+' + fmt(p.roundCommitted) : '';
@@ -4949,7 +4974,8 @@
       + streakBadgeHTML(streakOfSeat(me))
       + adminBadgeHTML(!!me.isAdmin || adminActive(), 'sm')
       + (ci.title ? `<i class="me-ti ${ci.tiCls}">${escapeHTML(ci.title)}</i>` : '')
-      + (iAmFirst ? ' · 선' : '') + (VIEW.role === 'host' ? ' (방장)' : '');
+      + (iAmFirst ? '<span class="seat-dealer me-dealer">선</span>' : '')
+      + (VIEW.role === 'host' ? '<span class="me-role">방장</span>' : '');
     const myAv = $('#meAv');
     if (myAv) {
       myAv.textContent = ci.emoji;
@@ -5234,6 +5260,7 @@
 
   function renderGame() {
     if (!T) return;
+    applyTableSkin();
     renderCenter();
     renderSeats();
     renderMe();
@@ -5783,7 +5810,7 @@
         <div class="st-hero-sub">총 <b>${fmt(st.played)}</b>판${since ? ` · ${since}부터` : ''}</div>
       </div>
 
-      ${cardSkinLabelHTML(myCardSkin(), { cls: 'psk-stats' })}
+      ${skinPairHTML(myCardSkin(), myTableSkin(), { cls: 'psk-stats' })}
 
       ${adminActive() ? '<p class="ad-note"><b>관리자 계정</b><span>오늘 순위·전체 순위 경쟁에서 제외됩니다. 전적·업적은 그대로 쌓입니다.</span></p>' : ''}
 
@@ -6145,6 +6172,29 @@
     { id: 'cs11', name: '암흑 에너지 보이드', price: 40000000, rarity: 'legend', winFx: true, note: '맥동하는 다크 퍼플 보이드 코어' },
   ];
   const CARD_SKIN_GRADE = { basic: '기본', common: '일반', advanced: '고급', rare: '희귀', legend: '전설' };
+
+  /* v2.22.0 — 🎴 게임 판(테이블 매트) 스킨 — 카드가 놓이는 중앙 판의 펠트를 통째로 바꾼다
+     등급: 일반 4 · 고급 3 · 희귀 2 · 전설 2 (+ 기본 클래식 1)
+     · price = 쩐 · gem = 💎 보석 · rarity = 상점 등급
+     · tb1~tb4 는 카드 스킨(cs1~cs4)과 같은 결이라 깔맞춤이 된다 */
+  const TABLE_SKINS = [
+    { id: 'tb0', name: '클래식 딥그린', free: true, grade: 'basic', note: '섯다 기본 초록 펠트' },
+    /* 일반 — 카드 스킨과 깔맞춤하는 단색·결 */
+    { id: 'tb1', name: '에메랄드 펠트', price: 250000, rarity: 'common', note: '짜임 결이 살아있는 초록 펠트 · 카드 스킨 「에메랄드 펠트」와 깔맞춤' },
+    { id: 'tb2', name: '로열 네이비', price: 400000, rarity: 'common', note: '금실 핀스트라이프 네이비 · 카드 스킨 「로열 네이비」와 깔맞춤' },
+    { id: 'tb3', name: '버건디 벨벳', price: 650000, rarity: 'common', note: '벨벳 광택의 와인빛 판 · 카드 스킨 「버건디 벨벳」과 깔맞춤' },
+    { id: 'tb4', name: '모던 슬레이트', price: 1100000, rarity: 'common', note: '그래파이트 기하 격자 · 카드 스킨 「모던 슬레이트」와 깔맞춤' },
+    /* 고급 — 문양·질감 */
+    { id: 'tb5', name: '레트로 화투 담요', price: 2500000, rarity: 'advanced', note: '한지 담요 위에 붉은 화투 무늬를 수놓은 판' },
+    { id: 'tb6', name: '자개 옻칠', gem: 360, rarity: 'advanced', note: '나전 자개가 흩뿌려진 흑칠 판' },
+    { id: 'tb7', name: '금박 로열 다마스크', price: 7000000, rarity: 'advanced', note: '흑자 칠 위에 금박 다마스크를 입힌 판' },
+    /* 희귀 — 광택·홀로그램 */
+    { id: 'tb8', name: '미드나잇 벨벳', gem: 620, rarity: 'rare', note: '한밤빛 벨벳에 별가루가 흐르는 판' },
+    { id: 'tb9', name: '프리즘 샤인 매트', price: 19000000, rarity: 'rare', note: '각도 따라 무지갯빛이 흐르는 홀로그램 판' },
+    /* 전설 — 움직이는 비주얼 */
+    { id: 'tb10', name: '천상 무지개 성운', gem: 1150, rarity: 'legend', note: '무지개 성운이 천천히 흐르는 천상의 판' },
+    { id: 'tb11', name: '암흑 보이드 진영', price: 42000000, rarity: 'legend', note: '맥동하는 보랏빛 보이드가 깔린 판' },
+  ];
 
   /* a45 — 🎁 상자 등급별 정보 — 등급 이름 · 색 · 중복 환급 보석 */
   const RARITY = {
@@ -7079,7 +7129,9 @@
     const nt = ok(NAMEPLATES, c.nt) ? c.nt : 'nt0';
     /* v2.17.0 — 🃏 카드 스킨 (기본 cs0 · 유료는 보유한 계정만) */
     const cs = ok(CARD_SKINS, c.cs) ? c.cs : 'cs0';
-    return { av, fr, ti, bd, nt, cs };
+    /* v2.22.0 — 🎴 게임 판 스킨 (기본 tb0 · 유료는 보유한 계정만) */
+    const tb = ok(TABLE_SKINS, c.tb) ? c.tb : 'tb0';
+    return { av, fr, ti, bd, nt, cs, tb };
   }
   /** 장식 정보 — c.admin 이 있으면 그 계정의 관리자 여부, 없으면 내 상태를 쓴다 */
   function cosInfo(c) {
@@ -7095,8 +7147,11 @@
     const bd = pick(BACKDROPS, c && c.bd, BACKDROPS[0]);
     const nt = pick(NAMEPLATES, c && c.nt, NAMEPLATES[0]);
     const cs = pick(CARD_SKINS, c && c.cs, CARD_SKINS[0]);
+    /* v2.22.0 — 🎴 게임 판 스킨 */
+    const tb = pick(TABLE_SKINS, c && c.tb, TABLE_SKINS[0]);
     return {
-      av: av.id, fr: fr.id, ti: ti.id, bd: bd.id, bdName: bd.name, nt: nt.id, cs: cs.id,
+      av: av.id, fr: fr.id, ti: ti.id, bd: bd.id, bdName: bd.name, nt: nt.id, cs: cs.id, tb: tb.id,
+      tbName: tb.name,
       emoji: av.e, frameCls: fr.id, title: ti.id ? ti.name : '',
       /* v2.16.0 — 반짝이는 칭호 클래스 */
       tiCls: ti.id ? 'ti-' + ti.id : '', shine: !!ti.shine,
@@ -7116,13 +7171,13 @@
     if (W.nick && n === String(W.nick).trim().toLowerCase()) return cosInfo(Object.assign(cosOf(), { admin: adminActive() }));
     const board = Net.boardList ? Net.boardList() : [];
     const rec = board.find((r) => r && String(r.nick || '').trim().toLowerCase() === n);
-    if (rec) return cosInfo({ av: rec.av, fr: rec.fr, ti: rec.ti, bd: rec.bd, nt: rec.nt, cs: rec.cs, admin: !!rec.admin });
+    if (rec) return cosInfo({ av: rec.av, fr: rec.fr, ti: rec.ti, bd: rec.bd, nt: rec.nt, cs: rec.cs, tb: rec.tb, admin: !!rec.admin });
     /* 이 기기의 다른 계정이면 그 계정 지갑의 꾸미기를 그대로 보여 준다 */
     const loc = Store.list().find((a) => a && String(a.nick || '').trim().toLowerCase() === n);
     if (loc) {
       const w = readRaw(WKEY_OF(loc.id));
       const c = w && w.cos && typeof w.cos === 'object' ? w.cos : {};
-      return cosInfo({ av: c.av, fr: c.fr, ti: c.ti, bd: c.bd, nt: c.nt, cs: c.cs, admin: !!loc.isAdmin });
+      return cosInfo({ av: c.av, fr: c.fr, ti: c.ti, bd: c.bd, nt: c.nt, cs: c.cs, tb: c.tb, admin: !!loc.isAdmin });
     }
     return cosInfo({ admin: adminOfNick(n) });
   }
@@ -7164,6 +7219,44 @@
   }
   function cardSkinWinNoteHTML(it) {
     return cardSkinHasWinFx(it) ? '<span class="cs-win">- 승리 이펙트 포함</span>' : '';
+  }
+
+  /* ---- v2.22.0 — 🎴 게임 판 스킨 도우미 ---- */
+  /** 게임 판 스킨 id — 모르는 값이면 기본 tb0 */
+  function normTableSkin(id) {
+    const s = String(id || '');
+    return TABLE_SKINS.some((x) => x.id === s) ? s : 'tb0';
+  }
+  /** 내가 지금 장착한 게임 판 스킨 id */
+  function myTableSkin() {
+    try { return normTableSkin(cosOf().tb); } catch (e) { return 'tb0'; }
+  }
+  /** 스킨 루트(#felt · 미리보기)에 붙일 클래스 — 기본은 빈 문자열 */
+  function tableSkinClass(id) {
+    const s = normTableSkin(id);
+    return s === 'tb0' ? '' : 'tskin-' + s;
+  }
+  function tableSkinGradeOf(it) {
+    const g = it && (it.grade || it.rarity) ? (it.grade || it.rarity) : 'basic';
+    return CARD_SKIN_GRADE[g] ? g : 'basic';
+  }
+  /** 게임 판 스킨 설명 */
+  function tableSkinDescOf(it) { return it ? String(it.note || '') : ''; }
+  function tableSkinWinNoteHTML() { return ''; }
+  /** 장착한 게임 판 스킨을 실제 게임 판(#felt)에 바로 입힌다 */
+  let TB_APPLIED = null;
+  function applyTableSkin() {
+    const el = $('#felt');
+    if (!el) return '';
+    const id = myTableSkin();
+    if (TB_APPLIED !== id) {
+      TABLE_SKINS.forEach((s) => { if (s.id !== 'tb0') el.classList.remove('tskin-' + s.id); });
+      const cls = tableSkinClass(id);
+      if (cls) el.classList.add(cls);
+      TB_APPLIED = id;
+    }
+    el.dataset.tskin = id;
+    return id;
   }
 
   /* ---- 리더보드(랭킹) ----
@@ -7238,6 +7331,7 @@
       dpct: base > 0 && sameDay ? (((chips + spent - debt) - base) / base) * 100 : null,
       dmult: base > 0 && sameDay ? (chips + spent - debt) / base : null,
       av: cos.av || 'a0', fr: cos.fr || 'f0', ti: cos.ti || '', nt: cos.nt || 'nt0', cs: cos.cs || 'cs0',
+      tb: cos.tb || 'tb0',
       title: titleName(cos.ti || ''),
       gems: Math.max(0, Math.round(Number(w && w.gems) || 0)),
       admin: !!adm,
@@ -7332,7 +7426,7 @@
       creditBest: W.creditBest | 0, loanTakenCount: W.loanTakenCount | 0, attendTotal: W.attendTotal | 0,
       giftSentTotal: W.giftSentTotal | 0, bigLoanClean: W.bigLoanClean | 0,
       bankInterestTotal: W.bankInterestTotal | 0, bankInterestCount: W.bankInterestCount | 0,
-      av: c.av, fr: c.fr, ti: c.ti, bd: c.bd, nt: c.nt, cs: c.cs, title: titleName(c.ti),
+      av: c.av, fr: c.fr, ti: c.ti, bd: c.bd, nt: c.nt, cs: c.cs, tb: c.tb, title: titleName(c.ti),
       played: st.played, wins: st.wins, losses: st.losses, draws: st.draws,
       playSec: Math.max(0, Math.round(Number(W.playSec) || 0)),
       bestStreak: st.bestStreak, maxWin: st.maxWin,
@@ -7714,7 +7808,7 @@
           <span>${seenText} · ${r.bossBest ? `최고 ${r.bossBest}단계` : '보스전 기록 없음'}</span>
         </span>
       </div>
-      ${cardSkinLabelHTML(r.cs || (mine ? myCardSkin() : 'cs0'), { cls: 'psk-user' })}
+      ${skinPairHTML(r.cs || (mine ? myCardSkin() : 'cs0'), r.tb || (mine ? myTableSkin() : 'tb0'), { cls: 'psk-user' })}
       ${isAdm ? '<p class="ad-note"><b>관리자 계정</b><span>오늘 순위·전체 순위 경쟁에서 제외됩니다.</span></p>' : ''}
       ${viewerAdm ? adminDetailHTML(r, mine) : standard}`;
   }
@@ -8628,8 +8722,8 @@
      · 손에 든 쩐을 먼저 쓰고, 모자라면 통장에서 꺼내 결제한다
      · 지출은 소비이므로 오늘 순위 기준금(day.a)도 함께 낮춰
        쇼핑이 「오늘 손익 폭락」으로 보이지 않게 한다(전체 배율은 실제 자산 감소만큼 내려간다) */
-  const COS_LISTS = { av: AVATARS, fr: FRAMES, ti: TITLES, bd: BACKDROPS, nt: NAMEPLATES, cs: CARD_SKINS };
-  const COS_KIND_LABEL = { av: '아바타', fr: '테두리', ti: '칭호', bd: '배경', em: '이모티콘', nt: '이름표', cs: '카드 스킨' };
+  const COS_LISTS = { av: AVATARS, fr: FRAMES, ti: TITLES, bd: BACKDROPS, nt: NAMEPLATES, cs: CARD_SKINS, tb: TABLE_SKINS };
+  const COS_KIND_LABEL = { av: '아바타', fr: '테두리', ti: '칭호', bd: '배경', em: '이모티콘', nt: '이름표', cs: '카드 스킨', tb: '게임 판' };
   let COS_BUY = null;                    /* 구매 확인 중인 상품 { kind, id } */
   function cosItemOf(kind, id) {
     if (kind === 'em') return EMOTE_BY_ID[id] || null;
@@ -8642,7 +8736,7 @@
   function newCosList() { if (!Array.isArray(W.newCos)) W.newCos = []; return W.newCos; }
   function kindOfCos(id) {
     if (!id) return '';
-    const kinds = ['bd', 'fr', 'ti', 'nt', 'av', 'em', 'cs'];
+    const kinds = ['bd', 'fr', 'ti', 'nt', 'av', 'em', 'cs', 'tb'];
     for (let i = 0; i < kinds.length; i++) { if (cosItemOf(kinds[i], id)) return kinds[i]; }
     return '';
   }
@@ -8876,9 +8970,11 @@
     { k: 'nt', ic: '🏷️', name: '이름표' },
     { k: 'av', ic: '🙂', name: '아바타' },
     { k: 'cs', ic: '🃏', name: '카드 스킨' },
+    { k: 'tb', ic: '🎴', name: '게임 판' },
+    { k: 'em', ic: '😀', name: '이모티콘' },
   ];
-  const COS_DEFAULT = { bd: 'b0', fr: 'f0', ti: '', av: 'a0', nt: 'nt0', cs: 'cs0' };
-  let COS_TAB = 'bd';                    /* 꾸미기 탭 — bd | fr | ti | nt | av | cs */
+  const COS_DEFAULT = { bd: 'b0', fr: 'f0', ti: '', av: 'a0', nt: 'nt0', cs: 'cs0', tb: 'tb0' };
+  let COS_TAB = 'bd';                    /* 꾸미기 탭 — bd | fr | ti | nt | av | cs | tb | em */
   let SHOP_TAB = 'deal';                 /* 상점 탭 — deal | bd | fr | ti | nt | av | em | gacha | cs */
   let SHOP_SELL = null;                  /* 되팔기 확인 중인 상품 { kind, id } */
   const SHOP_TABS = [
@@ -8889,6 +8985,7 @@
     { k: 'nt', ic: '🏷️', name: '이름표' },
     { k: 'av', ic: '🙂', name: '아바타' },
     { k: 'cs', ic: '🃏', name: '카드 스킨' },
+    { k: 'tb', ic: '🎴', name: '게임 판' },
     { k: 'em', ic: '😀', name: '이모티콘' },
     { k: 'gacha', ic: '🎁', name: '상자' },
   ];
@@ -8955,6 +9052,15 @@
     const g = it && (it.grade || it.rarity) ? (it.grade || it.rarity) : 'basic';
     return CARD_SKIN_GRADE[g] ? g : 'basic';
   }
+  /* v2.22.0 — 🎴 게임 판 스킨 미리보기 — 꾸미기·상점·특가·프로필 공통 */
+  function tableSkinPreviewHTML(skinId, opts) {
+    const o = opts || {};
+    const id = normTableSkin(skinId);
+    const cls = tableSkinClass(id);
+    return `<span class="tb-prev${o.cls ? ' ' + o.cls : ''}${cls ? ' ' + cls : ''}" aria-hidden="true">
+      <i class="tb-prev-in"></i><i class="tb-prev-pot"></i>
+    </span>`;
+  }
   function cardSkinPreviewHTML(skinId, opts) {
     const o = opts || {};
     const sk = cardSkinClass(skinId);
@@ -8981,10 +9087,43 @@
       </span>
     </div>`;
   }
+  /** v2.22.0 — 프로필에 장착 중인 게임 판 스킨 표시 */
+  function tableSkinLabelHTML(skinId, opts) {
+    const o = opts || {};
+    const id = normTableSkin(skinId);
+    const it = TABLE_SKINS.find((x) => x.id === id) || TABLE_SKINS[0];
+    const g = tableSkinGradeOf(it);
+    const isDef = id === 'tb0';
+    return `<div class="psk psk-tb${o.cls ? ' ' + o.cls : ''}" data-tskin="${id}">
+      ${tableSkinPreviewHTML(id, { cls: 'psk-tprev' })}
+      <span class="psk-tx">
+        <span class="psk-lab">🎴 장착 중인 게임 판</span>
+        <b class="psk-nm">${escapeHTML(it.name)}</b>
+        <span class="psk-meta"><span class="cs-grade g-${g}">${CARD_SKIN_GRADE[g] || ''}</span>${isDef ? '<span class="psk-def">기본 판</span>' : ''}</span>
+      </span>
+    </div>`;
+  }
+  /** 카드 스킨 + 게임 판 — 프로필에서 나란히(좁은 화면은 위아래) */
+  function skinPairHTML(csId, tbId, opts) {
+    const o = opts || {};
+    return `<div class="psk-pair${o.cls ? ' ' + o.cls : ''}">${cardSkinLabelHTML(csId, { cls: 'psk-half' })}${tableSkinLabelHTML(tbId, { cls: 'psk-half' })}</div>`;
+  }
 
   function cosEquipCellHTML(kind, it, cur, info) {
     const on = cur[kind] === it.id;
     let inner;
+    if (kind === 'tb') {
+      /* v2.22.0 — 🎴 게임 판 스킨 */
+      const g = tableSkinGradeOf(it);
+      return `<button type="button" class="cos-item tb-item tb-rar-${g} owned${on ? ' on' : ''}${isNewCos(it.id) ? ' has-new' : ''}" data-cos="${kind}" data-id="${it.id}" title="${escapeHTML(it.name)}${tableSkinDescOf(it) ? ' — ' + escapeHTML(tableSkinDescOf(it)) : ''}">
+        ${tableSkinPreviewHTML(it.id)}
+        ${isNewCos(it.id) ? '<em class="cos-new">NEW</em>' : ''}
+        <span class="cos-nm">${escapeHTML(it.name)}</span>
+        <span class="cs-grade g-${g}">${CARD_SKIN_GRADE[g] || ''}</span>
+        <span class="cos-equip-tag${on ? ' on' : ''}">${on ? '장착 중' : '장착'}</span>
+        ${isGrantedItem(it.id) ? '<span class="cos-granted">지급템 (되팔기 불가)</span>' : ''}
+      </button>`;
+    }
     if (kind === 'cs') {
       const g = cardSkinGradeOf(it);
       return `<button type="button" class="cos-item cs-item cs-rar-${g} owned${on ? ' on' : ''}${isNewCos(it.id) ? ' has-new' : ''}" data-cos="${kind}" data-id="${it.id}" title="${escapeHTML(it.name)}${cardSkinDescOf(it) ? ' — ' + escapeHTML(cardSkinDescOf(it)) : ''}">
@@ -9011,9 +9150,42 @@
     </button>`;
   }
 
+  /** v2.22.0 — 꾸미기 › 😀 이모티콘 — 가진 임티 카드에서 ⭐ 즐겨찾기를 바로 켜고 끈다
+     (게임 중 팔레트와 같은 저장값 W.favEmotes 를 그대로 쓴다) */
+  function emoteFavGridHTML() {
+    const all = myEmotes().slice();
+    const favs = favEmoteIds();
+    const base = all.map((e) => e.id);
+    all.sort((a, b) => {
+      const ia = favs.indexOf(a.id);
+      const ib = favs.indexOf(b.id);
+      const ka = ia < 0 ? 900 + base.indexOf(a.id) : ia;
+      const kb = ib < 0 ? 900 + base.indexOf(b.id) : ib;
+      return ka - kb;
+    });
+    const favN = favEmotes().length;
+    const news = newCosOfKind('em');
+    return `
+      <div class="em-fav-bar">
+        <span class="em-fav-count">⭐ 즐겨찾기 <b>${favN}</b>개</span>
+        <span class="em-fav-note">카드를 누르면 바로 담기고 빠집니다 · 게임 중 😀 팔레트의 <b>⭐ 탭</b>에 이 순서로 먼저 뜨니다</span>
+      </div>
+      <div class="cos-grid em-fav-grid">${all.map((e) => {
+        const on = isFavEmote(e.id);
+        return `<button type="button" class="cos-item em-fav-item tone-${e.tone || 'gold'}${on ? ' on fav' : ''}${e.tier === 'secret' ? ' secret' : ''}" data-favem="${e.id}" aria-pressed="${on ? 'true' : 'false'}" title="${escapeHTML(e.text || '')} — ${on ? '즐겨찾기 해제' : '즐겨찾기 추가'}">
+          <span class="em-fav-star" aria-hidden="true">${on ? '★' : '☆'}</span>
+          ${news.indexOf(e.id) >= 0 ? '<em class="cos-new">NEW</em>' : ''}
+          ${emoteFaceHTML(e)}
+          <b class="em-fav-nm">${escapeHTML(e.text || '')}</b>
+          <span class="em-fav-tier">${e.tier === 'basic' ? '기본' : e.tier === 'secret' ? '비밀' : '상점'}</span>
+        </button>`;
+      }).join('')}</div>`;
+  }
+
   function renderCos() {
     const body = $('#cosBody');
     if (!body) return;
+    const keepScroll = body.scrollTop;
     const cur = cosOf();
     const info = cosInfo(Object.assign({}, cur, { admin: adminActive() }));
     const sub = $('#cosSub');
@@ -9022,12 +9194,14 @@
     const bank = bankVal();
     const ownedN = Array.isArray(W.cosOwned) ? W.cosOwned.length : 0;
     const tab = COS_TAB;
+    const isEm = tab === 'em';
     const kindName = (COS_EQUIP_TABS.find((x) => x.k === tab) || {}).name || '배경';
-    const list = cosEquipList(tab);
-    const cells = list.map((it) => cosEquipCellHTML(tab, it, cur, info)).join('');
-    const equippedId = cur[tab];
-    const canUnequip = tab !== 'av' && !!equippedId && equippedId !== COS_DEFAULT[tab];
+    const list = isEm ? [] : cosEquipList(tab);
+    const cells = isEm ? emoteFavGridHTML() : list.map((it) => cosEquipCellHTML(tab, it, cur, info)).join('');
+    const equippedId = isEm ? '' : cur[tab];
+    const canUnequip = !isEm && tab !== 'av' && !!equippedId && equippedId !== COS_DEFAULT[tab];
     const emoteN = myEmotes().length;
+    const emFavN = favEmotes().length;
 
     body.innerHTML = `
       <div class="cos-tabs equip" id="cosTabs">
@@ -9043,6 +9217,7 @@
           <i class="${cur.ti ? 'ti-' + cur.ti : ''}">${info.title ? escapeHTML(info.title) : '칭호 없음'}</i>
           <span class="dim">배경 · ${escapeHTML(info.bdName)}</span>
           <span class="dim">🃏 카드 스킨 · ${escapeHTML((CARD_SKINS.find((x) => x.id === cur.cs) || CARD_SKINS[0]).name)}</span>
+          <span class="dim">🎴 게임 판 · ${escapeHTML((TABLE_SKINS.find((x) => x.id === cur.tb) || TABLE_SKINS[0]).name)}</span>
           <span class="dim">랭킹표 · 좌석 · 남의 통계에 이 모습으로 보입니다</span>
         </span>
       </div>
@@ -9053,16 +9228,23 @@
         <span class="cw-owned">산 꾸미기 <b>${ownedN}</b>개</span>
       </div>
       <div class="cos-sec" id="cosSecEquip">
-        <h3>${(COS_EQUIP_TABS.find((x) => x.k === tab) || {}).ic || ''} ${kindName} <span>${list.length}종 보유 · 눌러서 바로 장착</span></h3>
+        <h3>${isEm ? '😀' : ((COS_EQUIP_TABS.find((x) => x.k === tab) || {}).ic || '')} ${kindName} <span>${isEm ? `${emoteN}종 보유` : `${list.length}종 보유 · 눌러서 바로 장착`}</span></h3>
         ${canUnequip ? '<div class="rowbtns narrow"><button class="btn ghost sm" id="cosUnequip" type="button">장착 해제</button></div>' : ''}
-        ${cells ? `<div class="cos-grid ${tab === 'cs' ? 'cs-grid' : 'bd-grid'}">${cells}</div>` : '<p class="cos-hint">아직 이 종류로 가진 것이 없습니다 — 🛒 상점에서 사거나 업적을 깨면 열립니다.</p>'}
-        <p class="cos-hint">${tab === 'cs'
+        ${isEm
+        ? cells
+        : (cells ? `<div class="cos-grid ${tab === 'cs' ? 'cs-grid' : tab === 'tb' ? 'tb-grid' : 'bd-grid'}">${cells}</div>` : '<p class="cos-hint">아직 이 종류로 가진 것이 없습니다 — 🛒 상점에서 사거나 업적을 깨면 열립니다.</p>')}
+        <p class="cos-hint">${isEm
+          ? '⭐ 는 게임 중 이모티콘 팔레트와 <b>같은 저장값</b>입니다 — 여기서 담으면 게임에서도 바로 ⭐ 탭 맨 앞에 뜨고, 24개까지 담깁니다.'
+          : tab === 'cs'
           ? '🃏 카드 스킨은 게임 테이블에서 <b>내 카드 앞·뒷면에만</b> 적용됩니다. 온라인 대전에서는 상대 화면에서도 <b>내 자리 카드만</b> 이 스킨으로 보입니다.'
-          : '🔒 업적·챕터 보상으로 열리는 장식도 여기에 함께 나옵니다. 안 산 유료 상품은 <b>🛒 상점</b>에 있습니다.'}</p>
+          : tab === 'tb'
+            ? '🎴 게임 판은 카드가 놓이는 <b>중앙 테이블 펠트</b>입니다 — 고른 판이 AI·보스·온라인 모든 게임 화면에 바로 깔립니다. 카드 스킨(tb1~4)과 같은 결로 맞추면 한 세트처럼 보입니다.'
+            : '🔒 업적·챕터 보상으로 열리는 장식도 여기에 함께 나옵니다. 안 산 유료 상품은 <b>🛒 상점</b>에 있습니다.'}</p>
       </div>
       <div class="cos-sec">
         <h3>😀 내 이모티콘 <span>게임 중 😀 버튼에서 사용</span>${newCosOfKind('em').length ? `<em class="cos-tab-new inline">새 임티 ${newCosOfKind('em').length}</em>` : ''}</h3>
-        <p class="cos-hint">지금 쓸 수 있는 이모티콘 <b>${emoteN}</b>종(기본 포함) · 더 사려면 <b>🛒 상점 › 이모티콘</b>.</p>
+        <p class="cos-hint">지금 쓸 수 있는 이모티콘 <b>${emoteN}</b>종(기본 포함) · ⭐ 즐겨찾기 <b>${emFavN}</b>개 · 더 사려면 <b>🛒 상점 › 이모티콘</b>.</p>
+        <div class="rowbtns narrow"><button class="btn ghost sm" id="cosToEmFav" type="button">⭐ 이모티콘 즐겨찾기 설정</button></div>
       </div>
       <div class="rowbtns">
         <button class="btn primary" id="cosToShop" type="button">🛒 상점에서 더 사기</button>
@@ -9075,6 +9257,17 @@
     body.querySelectorAll('[data-costab]').forEach((b) => {
       b.onclick = () => setCosTab(b.dataset.costab);
     });
+    /* v2.22.0 — 꾸미기 › 😀 이모티콘 ⭐ 토글 (게임 팔레트와 같은 저장값) */
+    body.querySelectorAll('[data-favem]').forEach((b) => {
+      b.onclick = () => {
+        const r = toggleFavEmote(b.dataset.favem);
+        if (r.err) { toast(r.err, true); return; }
+        renderCos();
+        try { renderHomeCos(); } catch (e) { /* ignore */ }
+      };
+    });
+    const emGo = $('#cosToEmFav');
+    if (emGo) emGo.onclick = () => setCosTab('em');
     body.querySelectorAll('[data-cos]').forEach((b) => {
       b.onclick = () => {
         const kind = b.dataset.cos;
@@ -9094,6 +9287,7 @@
     if (toShop) toShop.onclick = () => { closeModal('modalCos'); openShop(); };
     const toAch = $('#cosToAch');
     if (toAch) toAch.onclick = () => { closeModal('modalCos'); openAch(); };
+    body.scrollTop = keepScroll;
   }
 
   /* ---------------- 🛒 상점 ---------------- */
@@ -9174,7 +9368,7 @@
       const sellable = sellableItem(it);
       const v = sellValueOf(it);
       return `<div class="cos-cell">
-        <div class="cos-item${kind === 'cs' ? ' cs-item cs-rar-' + cardSkinGradeOf(it) : ''} shop owned${on ? ' on' : ''}">
+        <div class="cos-item${kind === 'cs' ? ' cs-item cs-rar-' + cardSkinGradeOf(it) : kind === 'tb' ? ' tb-item tb-rar-' + tableSkinGradeOf(it) : ''} shop owned${on ? ' on' : ''}">
           ${inner}
           <span class="cos-nm">${escapeHTML(it.name || it.text || '')}</span>
           <span class="cos-price mine">${on ? '장착 중' : '보유'}</span>
@@ -9238,16 +9432,19 @@
         else if (tab === 'ti') inner = `<span class="cos-av">🏷️</span>`;
         else if (tab === 'nt') inner = `<span class="cos-av nt-prev"><b class="nm-plate nt-${it.id}">닉네임</b></span>`;
         else if (tab === 'cs') inner = `${cardSkinPreviewHTML(it.id)}<span class="cs-grade g-${cardSkinGradeOf(it)}">${CARD_SKIN_GRADE[cardSkinGradeOf(it)] || ''}</span>${cardSkinWinNoteHTML(it)}`;
+        else if (tab === 'tb') inner = `${tableSkinPreviewHTML(it.id)}<span class="cs-grade g-${tableSkinGradeOf(it)}">${CARD_SKIN_GRADE[tableSkinGradeOf(it)] || ''}</span>`;
         else inner = `<span class="cos-bd-prev bd-surface ${it.id === 'b0' ? 'b0' : 'bd-' + it.id}"></span>`;
         return shopCellHTML(tab, it, inner);
       }).join('');
       const kindName = (SHOP_TABS.find((x) => x.k === tab) || {}).name || '';
       content = `<div class="cos-sec" id="shopSecKind">
-        <h3>${(SHOP_TABS.find((x) => x.k === tab) || {}).ic || ''} ${kindName} <span>${tab === 'cs' ? '내 카드 앞·뒷면에만 적용 · 상대 화면에도 내 카드만' : '쩐·💎으로 사고, 안 쓰는 건 되팔기'}</span>${sale}</h3>
-        <div class="cos-grid ${tab === 'cs' ? 'cs-grid' : 'bd-grid'}">${cells}</div>
+        <h3>${(SHOP_TABS.find((x) => x.k === tab) || {}).ic || ''} ${kindName} <span>${tab === 'cs' ? '내 카드 앞·뒷면에만 적용 · 상대 화면에도 내 카드만' : tab === 'tb' ? '내 게임 화면 중앙 판에 바로 적용' : '쩐·💎으로 사고, 안 쓰는 건 되팔기'}</span>${sale}</h3>
+        <div class="cos-grid ${tab === 'cs' ? 'cs-grid' : tab === 'tb' ? 'tb-grid' : 'bd-grid'}">${cells}</div>
         <p class="cos-hint">${tab === 'cs'
           ? '🃏 카드 스킨은 게임 테이블에서 <b>내 카드 앞·뒷면에만</b> 적용됩니다 — 상대와 AI 카드는 그대로입니다. 온라인 대전에서는 상대 화면에서도 <b>내 자리 카드만</b> 이 스킨으로 보입니다. 되팔면 기준가의 50%가 돌아옵니다.'
-          : '🎁 상자 한정은 상자에서만 나오고 팔지 않습니다. 되팔면 <b>기준가의 50%</b>가 돌아오고, 장착 중이었다면 자동으로 기본으로 돌아갑니다.'}</p>
+          : tab === 'tb'
+            ? '🎴 게임 판은 카드가 놓이는 <b>중앙 테이블 펠트</b>입니다 — 사면 바로 장착되어 AI·보스·온라인 모든 게임 화면에 깔립니다. tb1~4는 카드 스킨과 같은 결이라 깔맞춤이 됩니다. 되팔면 기준가의 50%가 돌아옵니다.'
+            : '🎁 상자 한정은 상자에서만 나오고 팔지 않습니다. 되팔면 <b>기준가의 50%</b>가 돌아오고, 장착 중이었다면 자동으로 기본으로 돌아갑니다.'}</p>
       </div>`;
     }
 
@@ -9407,6 +9604,9 @@
     }
     if (v.gems) W.gems = Math.max(0, gemsVal() + v.gems);
     saveWallet();
+    /* v2.22.0 — 판 스킨을 팔아 장착이 풀렸으면 게임 판도 기본으로 */
+    TB_APPLIED = null;
+    try { applyTableSkin(); } catch (e) { /* ignore */ }
     SHOP_SELL = null;
     if (!W.muted) { try { sfx.chips(); } catch (e) { /* ignore */ } }
     toast(`${it.name || it.text} 되팔기 완료 · ${v.gems ? `+💎${fmt(v.gems)}` : `+${fmt(v.chips)}쩐`}${unequipped ? ' · 장착 해제' : ''}`);
@@ -9971,6 +10171,11 @@
       const it = CARD_SKINS.find((a) => a.id === id);
       if (!it || !cosUnlocked(it)) return;
       c.cs = id;
+    } else if (kind === 'tb') {
+      /* v2.22.0 — 🎴 게임 판 스킨 */
+      const it = TABLE_SKINS.find((a) => a.id === id);
+      if (!it || !cosUnlocked(it)) return;
+      c.tb = id;
     }
     W.cos = c;
     saveWallet();
@@ -9979,6 +10184,9 @@
     renderHome();
     /* 홈 모드 카드 · 게임 테이블 · 쪼기 카드에 바로 반영 */
     try { fillModeCards(); } catch (e) { /* ignore */ }
+    /* v2.22.0 — 🎴 게임 판 스킨도 바로 입힌다 */
+    TB_APPLIED = null;
+    try { applyTableSkin(); } catch (e) { /* ignore */ }
     if (screen === 'scGame' && T) { try { renderGame(); } catch (e) { /* ignore */ } }
     publishLb(true);
     /* 꾸미기 장착 업적은 장착한 순간 바로 알린다 */
@@ -10740,7 +10948,7 @@
   /** 특가 후보 — 보유하지 않은 상점 상품(쩐·💎 모두) */
   function dealPool() {
     const out = [];
-    ['bd', 'fr', 'ti', 'nt', 'av', 'cs'].forEach((k) => {
+    ['bd', 'fr', 'ti', 'nt', 'av', 'cs', 'tb'].forEach((k) => {
       (COS_LISTS[k] || []).forEach((it) => {
         if (!it || !it.id || it.admin || it.gacha || it.attend || it.ch) return;
         if (cosOwned(it.id)) return;
@@ -10879,6 +11087,7 @@
     if (kind === 'nt') return `<span class="cos-av nt-prev"><b class="nm-plate nt-${it.id}">닉네임</b></span>`;
     if (kind === 'em') return emoteFaceHTML(it, 'shop');
     if (kind === 'cs') return `${cardSkinPreviewHTML(it.id)}<span class="cs-grade g-${cardSkinGradeOf(it)}">${CARD_SKIN_GRADE[cardSkinGradeOf(it)] || ''}</span>${cardSkinWinNoteHTML(it)}`;
+    if (kind === 'tb') return `${tableSkinPreviewHTML(it.id)}<span class="cs-grade g-${tableSkinGradeOf(it)}">${CARD_SKIN_GRADE[tableSkinGradeOf(it)] || ''}</span>`;
     return `<span class="cos-bd-prev bd-surface ${it.id === 'b0' ? 'b0' : 'bd-' + it.id}"></span>`;
   }
 
@@ -18344,6 +18553,8 @@
       equipped: cosOf().cs === x.id,
     })),
     cardSkin: () => myCardSkin(),
+    /* v2.22.0 — 순위 기록(lb)에 실리는 꾸미기 — 남의 프로필·좌석이 읽는 값 */
+    lb: () => lbRecord(),
     cardSkinOf: (pid) => { const p = T ? T.players.find((x) => x.id === pid) : null; return p ? cardSkinOfPlayer(p) : ''; },
     /* v2.18.0 — 희귀·전설 스킨 이펙트 검증 훅 */
     skinFx: (kind) => skinWinFx(kind || 'win'),
@@ -18354,12 +18565,32 @@
       anim: [...el.querySelectorAll('i')].filter((x) => { const s = getComputedStyle(x); return s.animationName && s.animationName !== 'none'; }).length,
     })),
     cardSkinLabel: (skinId) => cardSkinLabelHTML(skinId == null ? myCardSkin() : skinId),
+    /* v2.22.0 — 🎴 게임 판 스킨 검증 훅 */
+    tableSkins: () => TABLE_SKINS.map((x) => ({
+      id: x.id, name: x.name, grade: tableSkinGradeOf(x), price: x.price || 0, gem: x.gem || 0,
+      owned: x.free ? true : cosOwned(x.id), unlocked: cosUnlocked(x), note: x.note || '',
+      desc: tableSkinDescOf(x), equipped: cosOf().tb === x.id,
+    })),
+    tableSkin: () => myTableSkin(),
+    tableSkinLabel: (id) => tableSkinLabelHTML(id == null ? myTableSkin() : id),
+    feltSkin: () => {
+      const f = $('#felt');
+      if (!f) return null;
+      return { id: f.dataset.tskin || '', cls: String(f.className), bg: String(getComputedStyle(f).backgroundImage).slice(0, 220), pot: f.querySelectorAll('.seat').length };
+    },
+    feltBox: () => {
+      const f = $('#felt');
+      if (!f) return null;
+      const r = f.getBoundingClientRect();
+      return { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height) };
+    },
     plate: () => cosInfo(Object.assign(cosOf(), { admin: adminActive() })).plateCls,
     plateEl: (sel) => { const el = document.querySelector(sel); return el ? { cls: String(el.className), text: el.textContent.trim() } : null; },
     /* a48b — ⭐ 즐겨찾기 · NEW 배지 · 전용 상자 검증 훅 */
     favToggle: (id) => { const r = toggleFavEmote(id); renderEmotePal(); return r; },
     favs: () => favEmoteIds().slice(),
-    newCos: () => ({ list: newCosList().slice(), count: newCosCount(), kinds: ['bd', 'fr', 'ti', 'nt', 'av', 'em', 'cs'].map((k) => ({ kind: k, n: newCosOfKind(k).length })) }),
+    sys: 'sys',
+    newCos: () => ({ list: newCosList().slice(), count: newCosCount(), kinds: ['bd', 'fr', 'ti', 'nt', 'av', 'em', 'cs', 'tb'].map((k) => ({ kind: k, n: newCosOfKind(k).length })) }),
     newCosMark: (ids) => { markNewCos(ids); renderHomeCos(); if ($('#modalCos') && !$('#modalCos').hidden) renderCos(); return newCosList().slice(); },
     newCosClear: (id) => { const r = clearNewCos(id); renderHomeCos(); if ($('#modalCos') && !$('#modalCos').hidden) renderCos(); return r; },
     profileNew: () => { const el = $('#profileNew'); return el ? { hidden: el.hidden, text: el.textContent } : null; },

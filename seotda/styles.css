@@ -523,14 +523,24 @@ b,strong{font-weight:800}
 .seat.turn{border-color:rgba(242,214,139,.75);box-shadow:0 0 0 1px rgba(242,214,139,.4), 0 0 30px rgba(242,214,139,.28)}
 .seat.folded{opacity:.42}
 .seat.winner{border-color:rgba(120,240,180,.7);box-shadow:0 0 30px rgba(90,230,160,.3)}
-.seat-top{display:flex;align-items:center;gap:8px}
+.seat-top{display:flex;align-items:flex-start;gap:8px}
 .seat-av{
   width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-size:15px;
-  background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.14);flex:0 0 auto;
+  background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.14);flex:0 0 auto;margin-top:1px;
 }
-.seat-id{min-width:0;display:flex;flex-direction:column;line-height:1.15}
-.seat-id .nm{font-size:13px;font-weight:900;display:flex;align-items:center;gap:4px;min-width:0;max-width:100%}
-.seat-id .nm .nm-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* v2.22.0 — 좌석 머리: 닉네임 줄 · 유형/배지 줄 · 칩/칭호 줄을 고정 높이로 쌓아
+   사람·AI·배지 유무와 상관없이 모든 좌석이 같은 높이에서 또렷하게 정렬된다 */
+.seat-id{min-width:0;flex:1 1 auto;display:flex;flex-direction:column;line-height:1.15;gap:2px}
+.seat-id .nm{font-size:13px;font-weight:900;display:flex;align-items:center;gap:4px;min-width:0;max-width:100%;height:15px}
+.seat-id .nm .nm-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:15px}
+.seat-tags{display:flex;align-items:center;gap:3px;height:14px;min-width:0;overflow:hidden;flex-wrap:nowrap}
+.seat-tags > *{flex:0 0 auto}
+.seat-tags .style-tag{line-height:1;padding:2px 5px}
+/* v2.22.0 — 좌석 칭호는 「유형」 줄에 작은 칩으로 (줄마다 높이가 같도록) */
+.seat-tags .seat-ti{display:inline-block;flex:1 1 auto;min-width:0;max-width:none;font-size:8px;font-weight:900;line-height:1;letter-spacing:-.02em;padding:2px 4px;border-radius:6px;background:rgba(242,214,139,.12);border:1px solid rgba(242,214,139,.3)}
+.seat-tags .streak-badge{line-height:1}
+.seat-tags .ad-badge{margin-left:0}
+.seat-bot{display:flex;align-items:center;gap:4px;min-width:0;height:14px}
 /* a47 — 연승 불꽃 배지 (좌석 닉네임 · 내 자리 · 대기실 옆) */
 .streak-badge{
   display:inline-flex;align-items:center;gap:2px;flex:0 0 auto;white-space:nowrap;
@@ -548,15 +558,15 @@ b,strong{font-weight:800}
   50%{box-shadow:0 0 16px rgba(255,140,60,.85),inset 0 1px 0 rgba(255,255,255,.34)}
 }
 @media (prefers-reduced-motion:reduce){.streak-badge{animation:none}}
-.seat-id .ch{font-size:11px;color:#ffe0a0;font-weight:800;white-space:nowrap}
-/* 캐릭터 성향 배지 — 대범형·안전형·블러퍼·계산형·눈치형 */
+.seat-id .ch{font-size:11px;color:#ffe0a0;font-weight:800;white-space:nowrap;flex:0 0 auto;line-height:14px}
+/* 캐릭터 성향 배지 — 대범형·안전형·블러퍼·계산형·눈치형 (좌석 유형 줄) */
 .seat-id .ch i.sttag{
   font-style:normal;margin-left:5px;font-size:9px;font-weight:700;color:#a9cbbb;
   opacity:.92;letter-spacing:-.02em;
 }
-@media (max-width:600px){ .seat-id .ch i.sttag{display:none} }
+/* v2.22.0 — 유형을 숨기지 않고 배지로 보여 준다 */
 .seat-dealer{
-  align-self:flex-start;font-size:9px;font-weight:900;color:#2a1c02;line-height:1;
+  display:inline-block;align-self:center;font-size:9px;font-weight:900;color:#2a1c02;line-height:1;
   background:linear-gradient(160deg,#f7e3ab,#d8b463);padding:3px 6px;border-radius:999px;
   box-shadow:0 2px 8px rgba(201,162,74,.35);flex:0 0 auto;
 }
@@ -586,11 +596,11 @@ b,strong{font-weight:800}
 .seat.boss{border-color:rgba(255,160,110,.55)}
 .seat.hermit{border-color:rgba(150,235,210,.45)}
 .seat-badge{
-  margin-left:auto;font-size:10px;font-weight:900;padding:2px 7px;border-radius:999px;
-  background:rgba(224,83,63,.22);color:#ffb7a8;
+  font-size:9px;font-weight:900;line-height:1;padding:2px 6px;border-radius:999px;
+  background:rgba(224,83,63,.22);color:#ffb7a8;border:1px solid rgba(224,83,63,.45);
 }
 .seat-badge.allin{background:rgba(242,214,139,.2);color:#ffe9b8}
-.seat-cards{display:flex;gap:4px;margin-top:8px;min-height:0;justify-content:center}
+.seat-cards{display:flex;gap:4px;margin-top:6px;min-height:0;justify-content:center}
 .seat-foot{display:flex;align-items:center;justify-content:space-between;margin-top:6px;min-height:16px}
 .seat-foot .hn{font-size:11px;font-weight:900;color:#ffe9b8}
 .seat-foot .bet{font-size:11px;font-weight:800;color:#9fe8c4}
@@ -632,10 +642,17 @@ b,strong{font-weight:800}
 .mezone.turn{border-color:rgba(242,214,139,.75);box-shadow:0 0 0 1px rgba(242,214,139,.35),0 0 34px rgba(242,214,139,.25)}
 .mezone.folded{opacity:.55}
 .mezone.winner{border-color:rgba(120,240,180,.7);box-shadow:0 0 32px rgba(90,230,160,.3)}
-.me-head{display:flex;align-items:center;gap:10px;margin-bottom:8px}
-.me-nm{font-size:14px;font-weight:900}
+.me-head{display:flex;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap;row-gap:4px;min-width:0}
+.me-nm{font-size:14px;font-weight:900;min-width:0;display:inline-flex;align-items:center;gap:5px;flex-wrap:wrap}
 .me-ch{font-size:12px;font-weight:800;color:#ffe0a0}
 .me-bet{margin-left:auto;font-size:12px;font-weight:800;color:#9fe8c4}
+/* v2.22.0 — 선 · 방장도 좌석과 같은 배지로 */
+.me-dealer{align-self:center;font-size:9px}
+.me-role{
+  display:inline-block;font-size:9px;font-weight:900;line-height:1;color:#cfe6f7;
+  background:rgba(140,200,255,.16);border:1px solid rgba(140,200,255,.42);
+  padding:3px 6px;border-radius:999px;white-space:nowrap;
+}
 .me-row{display:flex;align-items:center;gap:16px}
 .me-cards{display:flex;gap:8px;min-height:calc(92px * 1.36)}
 .me-side{min-width:0;flex:1}
@@ -2598,12 +2615,12 @@ body[data-screen="scWait"] .chatdock{display:flex}
    ========================================================= */
 /* 자리가 많아지면 좌석 카드를 조금 줄여 겹치지 않게 한다 */
 .seats.crowded .seat{width:clamp(132px,13.6vw,186px);padding:8px 9px 7px}
-.seats.crowded .seat .nm{max-width:78px}
+.seats.crowded .seat .nm{max-width:100%}
 .seats.crowded5 .seat{width:clamp(118px,12vw,168px)}
 @media (max-width:470px){
   .seats.crowded .seat{width:122px;padding:7px 8px 6px;border-radius:12px}
   .seats.crowded5 .seat{width:104px;padding:6px 6px 5px}
-  .seats.crowded .seat .nm{max-width:64px;font-size:11px}
+  .seats.crowded .seat .nm{max-width:100%;font-size:11px}
   .seats.crowded .seat .ch{font-size:10px}
   .seats.crowded .seat-top{gap:5px}
   .seats.crowded .seat-av{width:22px;height:22px;font-size:13px}
@@ -4508,9 +4525,7 @@ body[data-screen="scGame"] .verchip{display:none}
 .cos-equip-tag.on{color:#8ff0b6;background:rgba(80,220,150,.14);border-color:rgba(110,235,170,.4)}
 .cos-granted{font-size:7.5px;font-weight:900;color:#ffdca0;letter-spacing:-.01em;white-space:nowrap;padding:1px 5px;border-radius:999px;background:rgba(255,200,90,.12);border:1px solid rgba(255,210,120,.35);max-width:100%;overflow:hidden;text-overflow:ellipsis}
 .cossheet .rowbtns .btn{white-space:nowrap;min-width:0}
-/* 좌석 연승 배지는 카드 위로 띄운다 — 닉네임·선 표시를 가리지 않게 */
-.seat .nm .streak-badge{position:absolute;top:-9px;left:50%;transform:translateX(-50%);z-index:6;font-size:9px;padding:2px 6px;pointer-events:none}
-.seat .nm .streak-badge.sm{font-size:9px}
+/* v2.22.0 — 연승 배지는 닉네임 밑 「유형」 줄(.seat-tags)에 다른 배지와 나란히 선다 */
 /* 관리자 유저 관리 — 좁은 화면에서도 한 줄씩 또렷하게 */
 .adm-row.u2{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:6px}
 .adm-row.u3{display:grid;grid-template-columns:minmax(0,1fr) auto auto auto;align-items:center;gap:6px}
@@ -5271,8 +5286,8 @@ body[data-screen="scGame"] .emotefab{display:inline-flex}
   white-space:nowrap;
 }
 .seat-ti[hidden]{display:none}
-.seats.crowded .seat-ti{max-width:88px;font-size:8.5px}
-@media (max-width:600px){ .seat-ti{max-width:96px;font-size:8.5px} }
+.seats.crowded .seat-tags .seat-ti{font-size:7.5px;padding:1px 3px}
+@media (max-width:600px){ .seat-tags .seat-ti{font-size:7.5px;padding:1px 3px} }
 .me-ti{
   font-style:normal;
   font-size:11px;
@@ -5978,3 +5993,179 @@ button,.btn,.ghostbtn,.iconbtn,.backbtn,.xbtn,.emotefab,.chatfab,.seg button{-we
   .btn-act{height:46px;min-width:56px}
   .actionbar{padding:6px 10px calc(8px + env(safe-area-inset-bottom,0px))}
 }
+
+/* =========================================================
+   v2.22.0 — 🎴 게임 판(테이블 매트) 스킨
+   #felt 와 미리보기(.tb-prev)가 같은 배경을 함께 쓴다
+   ========================================================= */
+/* 좌석 머리 — 이름표(명패)가 15px 이름 줄을 넘지 않게 */
+.seat-id .nm .nm-plate{font-size:11.5px;line-height:15px;padding:0 6px;border-radius:7px;max-width:calc(100% - 22px)}
+/* 닉네임 줄 오른쪽 끝 — 선 · 다이/올인 배지 */
+.seat-id .nm .seat-dealer{margin-left:1px}
+.seat-tags .seat-badge{margin-left:auto;flex:0 0 auto;font-size:8.5px;padding:2px 5px;line-height:1}
+/* 좌석이 4~5개로 좁아질 때 — 유형·연승 배지는 한 단계 작게, 아주 좁으면 연승은 뺀다 */
+.seats.crowded .seat-tags{gap:2px}
+.seats.crowded .seat-tags .style-tag.sm{font-size:7px;padding:2px 4px}
+.seats.crowded .seat-tags .streak-badge.sm{font-size:8px;padding:1px 4px;gap:1px}
+@media (max-width:470px){
+  .seats.crowded .seat-tags .style-tag.sm{font-size:6.5px;padding:1px 3px}
+  .seats.crowded .seat-tags .streak-badge.sm{font-size:7.5px;padding:1px 3px}
+  /* 좁은 좌석: 유형·상태가 먼저 — 연승 배지는 접는다 */
+  .seats.crowded .seat .seat-tags .streak-badge{display:none}
+}
+/* 좁은 좌석에서는 관리자 배지를 접는다(이름·유형·연승·상태가 먼저다) */
+.seats.crowded .seat-tags .ad-badge{display:none}
+@media (max-width:470px){ .seat-tags .ad-badge{display:none} }
+
+/* 게임 판 미리보기 */
+.tb-prev{
+  position:relative;display:block;width:100%;height:46px;border-radius:10px;overflow:hidden;
+  background:radial-gradient(90% 75% at 50% 42%,#1a4531 0%,#103024 42%,#081a12 78%,#05110c 100%);
+  border:1px solid rgba(242,214,139,.18);
+  box-shadow:inset 0 0 18px rgba(0,0,0,.5);
+}
+.tb-prev .tb-prev-in{
+  position:absolute;inset:4px;border-radius:7px;border:1px solid rgba(255,255,255,.16);
+  box-shadow:inset 0 0 10px rgba(0,0,0,.35);pointer-events:none;
+}
+.tb-prev .tb-prev-pot{
+  position:absolute;left:50%;top:50%;width:6px;height:6px;border-radius:50%;
+  transform:translate(-50%,-50%);
+  background:radial-gradient(circle at 35% 30%,#ffe9a8,#c9a24a);
+  box-shadow:0 0 8px rgba(242,214,139,.85);
+}
+.tb-item{width:86px}
+.tb-item .tb-prev{height:48px}
+.tb-item .cos-nm{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;font-size:8.5px;line-height:1.2;min-height:2.4em}
+.tb-grid > .cos-cell{width:86px}
+@media (max-width:640px){
+  .tb-item{width:72px}
+  .tb-item .tb-prev{height:42px}
+  .tb-grid > .cos-cell{width:72px}
+}
+
+/* ---- 판 스킨별 배경 (게임 판 · 미리보기 공통) ---- */
+.felt.tskin-tb1,.tb-prev.tskin-tb1{
+  background:
+    repeating-linear-gradient(45deg,rgba(255,255,255,.045) 0 2px,transparent 2px 6px),
+    radial-gradient(90% 75% at 50% 42%,#1d5a3e 0%,#12402d 45%,#0a261a 80%,#06170f 100%);
+}
+.felt.tskin-tb2,.tb-prev.tskin-tb2{
+  background:
+    repeating-linear-gradient(90deg,rgba(242,214,139,.10) 0 1px,transparent 1px 9px),
+    radial-gradient(90% 75% at 50% 42%,#20325a 0%,#152444 45%,#0b1328 80%,#060a16 100%);
+}
+.felt.tskin-tb3,.tb-prev.tskin-tb3{
+  background:
+    radial-gradient(60% 45% at 50% 28%,rgba(255,190,170,.13),transparent 70%),
+    repeating-linear-gradient(115deg,rgba(255,255,255,.035) 0 3px,transparent 3px 8px),
+    radial-gradient(95% 80% at 50% 45%,#5c1a26 0%,#3d1019 45%,#240208 80%,#16000a 100%);
+}
+.felt.tskin-tb4,.tb-prev.tskin-tb4{
+  background:
+    linear-gradient(180deg,rgba(255,255,255,.055) 1px,transparent 1px) 0 0/100% 30px,
+    linear-gradient(90deg,rgba(255,255,255,.055) 1px,transparent 1px) 0 0/30px 100%,
+    radial-gradient(90% 75% at 50% 40%,#3a4249 0%,#262d33 45%,#161b20 80%,#0d1114 100%);
+}
+.felt.tskin-tb5,.tb-prev.tskin-tb5{
+  background:
+    radial-gradient(circle at 18% 26%,rgba(255,220,170,.13) 0 6px,transparent 7px),
+    radial-gradient(circle at 74% 72%,rgba(255,220,170,.11) 0 8px,transparent 9px),
+    repeating-linear-gradient(45deg,rgba(255,210,150,.07) 0 3px,transparent 3px 11px),
+    radial-gradient(95% 80% at 50% 45%,#6b2a22 0%,#4b1a16 45%,#2a0d0b 85%,#180605 100%);
+}
+.felt.tskin-tb6,.tb-prev.tskin-tb6{
+  background:
+    radial-gradient(circle at 16% 28%,rgba(150,230,255,.22) 0 4px,transparent 5px),
+    radial-gradient(circle at 78% 20%,rgba(255,190,240,.20) 0 3px,transparent 4px),
+    radial-gradient(circle at 62% 76%,rgba(180,255,220,.18) 0 5px,transparent 6px),
+    radial-gradient(circle at 34% 68%,rgba(255,235,170,.16) 0 3px,transparent 4px),
+    radial-gradient(circle at 50% 46%,rgba(255,255,255,.06),transparent 60%),
+    radial-gradient(95% 80% at 50% 45%,#1c1c22 0%,#0f0f13 55%,#050507 100%);
+}
+.felt.tskin-tb7,.tb-prev.tskin-tb7{
+  background:
+    repeating-linear-gradient(45deg,rgba(255,214,120,.13) 0 2px,transparent 2px 18px),
+    repeating-linear-gradient(-45deg,rgba(255,214,120,.13) 0 2px,transparent 2px 18px),
+    radial-gradient(95% 80% at 50% 45%,#2a1e07 0%,#16110a 60%,#070603 100%);
+}
+.felt.tskin-tb8,.tb-prev.tskin-tb8{
+  background:
+    radial-gradient(circle at 20% 30%,rgba(255,255,255,.30) 0 1px,transparent 2px),
+    radial-gradient(circle at 64% 18%,rgba(255,255,255,.24) 0 1px,transparent 2px),
+    radial-gradient(circle at 40% 74%,rgba(255,255,255,.22) 0 1px,transparent 2px),
+    radial-gradient(circle at 86% 62%,rgba(255,255,255,.26) 0 1px,transparent 2px),
+    radial-gradient(circle at 12% 84%,rgba(200,190,255,.24) 0 1px,transparent 2px),
+    radial-gradient(95% 80% at 50% 40%,#2f2758 0%,#1a1533 50%,#0a0720 100%);
+}
+.felt.tskin-tb9,.tb-prev.tskin-tb9{
+  background:
+    radial-gradient(70% 60% at 28% 20%,rgba(255,180,255,.16),transparent 70%),
+    radial-gradient(70% 60% at 76% 76%,rgba(150,230,255,.16),transparent 70%),
+    conic-gradient(from 220deg at 50% 50%,#241f38,#1b3350,#1d4a45,#3f3a20,#3a2340,#241f38);
+}
+.felt.tskin-tb10,.tb-prev.tskin-tb10{
+  background:
+    radial-gradient(60% 50% at 30% 35%,rgba(255,120,220,.24),transparent 70%),
+    radial-gradient(55% 45% at 70% 65%,rgba(120,220,255,.24),transparent 70%),
+    radial-gradient(50% 40% at 55% 18%,rgba(255,230,140,.18),transparent 70%),
+    radial-gradient(95% 80% at 50% 45%,#241a3f 0%,#140e26 55%,#07050f 100%);
+}
+.felt.tskin-tb11,.tb-prev.tskin-tb11{
+  background:
+    radial-gradient(40% 34% at 50% 52%,rgba(190,120,255,.55),rgba(90,20,150,.38) 46%,transparent 76%),
+    radial-gradient(70% 60% at 50% 45%,rgba(60,10,90,.55),transparent 78%),
+    radial-gradient(95% 80% at 50% 45%,#150c24 0%,#08040f 60%,#000000 100%);
+}
+/* 전설 판은 아주 천천히 흐른다 */
+.felt.tskin-tb10{background-size:180% 180%,170% 170%,150% 150%,100% 100%;animation:tbDrift 26s ease-in-out infinite alternate}
+.felt.tskin-tb11{background-size:130% 130%,100% 100%;animation:tbPulse 9s ease-in-out infinite}
+@keyframes tbDrift{
+  from{background-position:30% 60%,72% 40%,54% 16%,50% 50%}
+  to{background-position:40% 40%,60% 62%,48% 26%,50% 50%}
+}
+@keyframes tbPulse{
+  0%,100%{filter:brightness(1)}
+  50%{filter:brightness(1.18)}
+}
+@media (prefers-reduced-motion:reduce){
+  .felt.tskin-tb10,.felt.tskin-tb11{animation:none}
+}
+
+/* ---- 프로필: 카드 스킨 + 게임 판 나란히 ---- */
+.psk-pair{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:10px 0 0}
+.psk-pair .psk{margin:0;padding:8px 10px;gap:8px}
+.psk-pair .psk .psk-nm{font-size:12.5px}
+.psk-tprev{width:54px;height:34px;border-radius:8px;flex:0 0 auto}
+.psk-tprev .tb-prev-in{inset:3px;border-radius:5px}
+.psk-tprev .tb-prev-pot{width:5px;height:5px}
+@media (max-width:560px){
+  .psk-pair{grid-template-columns:1fr}
+  .psk-tprev{width:64px;height:38px}
+}
+
+/* ---- 꾸미기 › 😀 이모티콘 즐겨찾기 ---- */
+.em-fav-bar{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 8px;margin:2px 0 8px}
+.em-fav-count{font-size:11.5px;font-weight:900;color:#ffe9b8}
+.em-fav-count b{color:#ffd86b}
+.em-fav-note{flex:1 1 160px;min-width:0;font-size:9.5px;font-weight:700;line-height:1.45;color:#8aa79b;word-break:keep-all}
+.em-fav-note b{color:#e5c98a}
+.em-fav-grid .cos-item{width:72px}
+.em-fav-item{position:relative;padding-top:9px}
+.em-fav-item.fav{border-color:rgba(242,214,139,.6);background:linear-gradient(160deg,rgba(242,214,139,.15),rgba(255,255,255,.04))}
+.em-fav-item.secret{border-color:rgba(150,120,255,.5)}
+.em-fav-star{position:absolute;top:2px;right:4px;font-size:11px;line-height:1;color:#7f948b}
+.em-fav-item.fav .em-fav-star{color:#ffcf5c;text-shadow:0 0 8px rgba(255,200,90,.75)}
+.em-fav-nm{font-size:8.5px;font-weight:800;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.em-fav-tier{font-size:7px;font-weight:900;letter-spacing:.02em;color:#7f948b}
+.em-fav-item.fav .em-fav-tier{color:#e5c98a}
+@media (max-width:640px){
+  .em-fav-grid .cos-item{width:66px}
+}
+
+/* ---- 좌석 유형 배지 — AI 성향 5종 ---- */
+.style-tag.ai-bold{color:#ffeed2;background:linear-gradient(150deg,rgba(255,170,90,.3),rgba(180,90,40,.2));border-color:rgba(255,180,110,.6)}
+.style-tag.ai-safe{color:#d6f5e2;background:linear-gradient(150deg,rgba(110,220,160,.26),rgba(60,150,100,.18));border-color:rgba(130,230,170,.55)}
+.style-tag.ai-bluff{color:#ecdcff;background:linear-gradient(150deg,rgba(180,140,255,.28),rgba(110,70,200,.2));border-color:rgba(180,150,255,.55)}
+.style-tag.ai-calc{color:#d9ecff;background:linear-gradient(150deg,rgba(120,180,255,.28),rgba(60,110,200,.2));border-color:rgba(140,190,255,.55)}
+.style-tag.ai-read{color:#d6f7f1;background:linear-gradient(150deg,rgba(110,220,210,.26),rgba(40,140,140,.18));border-color:rgba(130,230,225,.55)}
