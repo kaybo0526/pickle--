@@ -16,8 +16,8 @@
   /* ---------- 지금 이 화면의 버전 (index.html 의 meta 로 주입) ---------- */
   const metaV = document.querySelector('meta[name="app-version"]');
   const metaB = document.querySelector('meta[name="app-build"]');
-  const APP_VERSION = (metaV && metaV.content ? metaV.content : '2.19.1').trim();
-  const APP_BUILD = (metaB && metaB.content ? metaB.content : '20261217a5').trim();
+  const APP_VERSION = (metaV && metaV.content ? metaV.content : '2.19.2').trim();
+  const APP_BUILD = (metaB && metaB.content ? metaB.content : '20261217a6').trim();
 
   const VERSION_URL = 'version.json';
   const POLL_MS = 50000;          // 50초마다
@@ -27,7 +27,16 @@
   /* ---------- 패치 노트 (최신이 맨 위) ---------- */
   const NOTES = [
     {
-      v: '2.19.1', latest: true,
+      v: '2.19.2', latest: true,
+      items: [
+        '👥 순위표·친구창·친구 찾기에서 오프라인 전 접속자도 그대로 보이고, 「● 온라인」 / 「○ 오프라인 · 3분 전」처럼 마지막 접속 시간까지 함께 나옵니다 — 나간 사람이 순위에서 사라지지 않습니다',
+        '🕒 앱을 그냥 닫고 나간 사람이 1분 동안 「온라인」으로 보이던 문제를 고쳤습니다 — 이제 접속 표시로만 판단합니다(나간 직후 「방금 전」)',
+        '🏅 순위표에서도 같은 칩으로 보여 줍니다 — 접속 중이면 초록 ●, 오프라인이면 흐린 ○ + 마지막 접속',
+        '📱 휴대폰 390px 화면에서도 칩이 줄바꿈·넘침 없이 깔끔하게 들어 갑니다'
+      ]
+    },
+    {
+      v: '2.19.1', latest: false,
       items: [
         '🃏 온라인 대전에서 카드를 받아도 내 패가 안 보이던 문제를 고쳤습니다 — Firebase 가 「덮인 카드(빈칸)」를 저장하지 않아 카드 장수가 2장→1장→0장으로 줄어들던 것이 원인이었고, 이제 장수를 따로 보내 그대로 되살립니다',
         '🂠 같은 이유로 상대 좌석의 카드 뒷면까지 사라져 상대 패가 몇 장인지 안 보이던 문제도 함께 고쳤습니다',

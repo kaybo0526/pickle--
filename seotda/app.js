@@ -6982,6 +6982,7 @@
     if (sub) sub.textContent = rows.length ? `${rows.length}명 · 손 쩐 + 통장 순` : '집계 중…';
     ul.innerHTML = rows.slice(0, 40).map((r, i) => {
       const info = cosInfo({ av: r.av, fr: r.fr, ti: r.ti, nt: r.nt, admin: !!r.admin });
+      const seen = seenOf(r);
       const total = Math.max(0, Math.round(Number(r.total) || 0));
       const hand = Math.max(0, Math.round(Number(r.chips) || 0));
       const debt = Math.max(0, Math.round(Number(r.debt) || 0));
@@ -6992,7 +6993,7 @@
         <span class="rk-who">
           <span class="rk-av ${info.frameCls}">${info.emoji}</span>
           <span class="rk-nm"><span class="rk-nrow"><b class="${info.plateCls}">${escapeHTML(r.nick)}</b>${styleTagHTML(tag, 'sm')}${adminBadgeHTML(r.admin, 'sm')}</span>${info.title ? `<i class="rk-ti ${info.tiCls}">${escapeHTML(info.title)}</i>` : ''}</span>
-          ${r.online ? '<span class="rk-dot" title="접속 중"></span>' : ''}
+          ${liveChipHTML(seen, 'rk')}
           ${(!r.mine && r.id && ACC && !isFriend(r.id, r.nick)) ? `<button class="rk-addfr" type="button" data-addfr="${escapeHTML(String(r.id))}" data-nick="${escapeHTML(r.nick)}" title="${escapeHTML(r.nick)}님 친구 추가" aria-label="${escapeHTML(r.nick)}님 친구 추가">＋</button>` : ''}
         </span>
         <span class="rk-val"><b class="rk-money">${fmt(total)}쩐</b><small>손 ${fmt(hand)} · 통장 ${fmt(bank)}${debt ? ` · 💳 부채 ${fmt(debt)}` : ''}</small></span>
@@ -7028,6 +7029,25 @@
     openUserStats(rec || { nick, id });
   }
 
+  /** v2.19.2 — 접속 상태 칩: 접속 중이면 「● 온라인」, 아니면 「○ 오프라인 · N분 전」
+     (순위표·친구창·친구찾기에서 오프라인 전 접속자도 누가 언제 왔는지 보이게) */
+  function liveChipHTML(seen, cls) {
+    const s = seen || { online: false, text: '' };
+    if (s.online) return `<span class="live-chip on ${cls || ''}" title="지금 접속 중"><b>●</b> 온라인</span>`;
+    const when = s.text && s.text !== '접속 기록 없음' ? s.text : '';
+    return `<span class="live-chip off ${cls || ''}" title="${when ? '마지막 접속 ' + escapeHTML(when) : '접속 기록 없음'}"><b>○</b> 오프라인${when ? ' · ' + escapeHTML(when) : ''}</span>`;
+  }
+  /** 친구·계정 하나의 접속 상태 — 순위 기록(lb) + 접속 표시를 함께 본다 */
+  function seenOfPerson(rec) {
+    if (!rec) return { online: false, ms: 0, text: '접속 기록 없음' };
+    const id = String(rec.id || '');
+    const nk = String(rec.nick || '').trim().toLowerCase();
+    const r = (Net.boardList ? Net.boardList() : []).find((x) => (id && String(x.id) === id) || (!id && x.nick && String(x.nick).trim().toLowerCase() === nk))
+      || (id ? null : localRecords().find((x) => String(x.nick || '').trim().toLowerCase() === nk));
+    const base = Object.assign({}, r || {}, { id: id || (r && r.id) || '', nick: rec.nick || (r && r.nick) || '' });
+    return seenOf(base);
+  }
+
   /* ---- 남의(또는 내) 계정 통계 ---- */
   /* a43 — 최근 접속 표시: 접속 중이면 「● 온라인 중」, 아니면 「방금 전 / N분 전 / N시간 전 / N일 전」 */
   function fmtSeen(ms, online) {
@@ -7047,11 +7067,15 @@
   function onlineTTL() { return Math.max(15000, Number(Net.presenceTTL) || 60000); }
   function seenOf(r) {
     const ms = Math.max(0, Number(r && r.lastSeen) || 0, Number(r && r.at) || 0);
-    const fresh = ms > 0 && Date.now() - ms < onlineTTL();
-    /* v2.18.1 — 순위 기록의 lastSeen 은 기록을 올린 때(판이 끝날 때)일 뿐이다.
-       지금 접속 중인지는 18초마다 오는 presence 로 판단한다(기록을 36초마다 통째로 다시 올리지 않게) */
-    const live = !!(r && r.id) && (presenceCache || []).some((p) => p && String(p.accId || '') === String(r.id));
-    const online = live || (!!(r && r.online) && fresh);
+    /* v2.19.2 — 순위 기록(lb)의 online 표시는 앱을 그냥 닫으면 true 로 남는다.
+       그래서 「기록이 최근이면 온라인」으로 보면 이미 나간 사람이 1분씩 온라인으로 보였다.
+       이제 접속 중인지는 접속 표시(presence)로만 정하고, 없으면 오프라인 + 마지막 접속 시각으로 보여 준다. */
+    const id = String((r && r.id) || '');
+    const nk = frNickKey(r && r.nick);
+    const live = (presenceCache || []).some((p) => p && p.nick
+      && ((id && String(p.accId || '') === id) || (nk && frNickKey(p.nick) === nk)));
+    const me = !!(r && r.mine) || !!(ACC && id && String(ACC.id) === id);
+    const online = live || me;
     return { online, ms: live ? Date.now() : ms, text: fmtSeen(live ? Date.now() : ms, online) };
   }
   function seenStamp(ms) {
@@ -7155,9 +7179,12 @@
     /* a43 — 관리자 모드에서는 최근 접속을 정확히 보여 준다 */
     const viewerAdm = adminActive();
     const seen = seenOf(r);
+    /* v2.19.2 — 관리자가 아니어도 오프라인 계정의 마지막 접속을 보여 준다 */
     const seenText = viewerAdm
       ? (seen.online ? '● 온라인 중' : (seen.ms ? '최근 접속 ' + seen.text : '○ 접속 기록 없음'))
-      : (r.online ? '● 접속 중' : '○ 오프라인');
+      : (seen.online
+        ? '● 온라인'
+        : (seen.ms ? '○ 오프라인 · ' + seen.text : '○ 오프라인'));
     const maxTotal = Math.max(0, Math.round(Number(r.maxTotal) || 0));
     const cell = (label, value, sub, cls) => `<div class="ucell"><span>${escapeHTML(label)}</span><b class="${cls || ''}">${value}</b>${sub ? `<i>${escapeHTML(sub)}</i>` : ''}</div>`;
     /* 자금은 이제 순위표·통계 모두에서 금액 그대로 보여 준다(관리자 계정은 순위에서만 제외) */
@@ -7522,10 +7549,11 @@
         <button data-fr="room" data-id="${escapeHTML(rec.id)}" data-nick="${escapeHTML(rec.nick)}" title="같은 방으로">같은 방</button>
         <button data-fr="remove" data-id="${escapeHTML(rec.id)}" data-nick="${escapeHTML(rec.nick)}" title="친구에서 빼기">삭제</button>`;
     }
+    /* v2.19.2 — 오프라인 친구도 「○ 오프라인 · N분 전」처럼 마지막 접속을 함께 보여 준다 */
     const status = kind === 'in' ? '친구 요청'
       : kind === 'out' ? '요청 보냄'
-        : kind === 'find' ? '친구 추가'
-          : `${online ? '● 접속 중' : '○ 오프라인'}${sent ? (acked ? ' · 💎 받음 ✓' : ' \u00b7 \ud83d\udc8e \ubcf4\ub0c8') : ''}`;
+        : kind === 'find' ? liveChipHTML(seenOfPerson(rec), 'fr')
+          : liveChipHTML(seenOfPerson(rec), 'fr') + (sent ? (acked ? ' · 💎 받음 ✓' : ' \u00b7 \ud83d\udc8e \ubcf4\ub0c8') : '');
     return `<div class="fr-row">
       <span class="rk-av ${info.frameCls}">${info.emoji}</span>
       <span class="fr-who"><b>${escapeHTML(rec.nick)}</b><i class="${online ? 'on' : ''}">${status}</i></span>
