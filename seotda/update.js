@@ -16,8 +16,8 @@
   /* ---------- 지금 이 화면의 버전 (index.html 의 meta 로 주입) ---------- */
   const metaV = document.querySelector('meta[name="app-version"]');
   const metaB = document.querySelector('meta[name="app-build"]');
-  const APP_VERSION = (metaV && metaV.content ? metaV.content : '2.19.2').trim();
-  const APP_BUILD = (metaB && metaB.content ? metaB.content : '20261217a6').trim();
+  const APP_VERSION = (metaV && metaV.content ? metaV.content : '2.20.0').trim();
+  const APP_BUILD = (metaB && metaB.content ? metaB.content : '20261217a7').trim();
 
   const VERSION_URL = 'version.json';
   const POLL_MS = 50000;          // 50초마다
@@ -27,7 +27,17 @@
   /* ---------- 패치 노트 (최신이 맨 위) ---------- */
   const NOTES = [
     {
-      v: '2.19.2', latest: true,
+      v: '2.20.0', latest: true,
+      items: [
+        '📺 온라인 대전에서도 베팅(체크·콜·삥·따당·하프·맥스·올인·다이)할 때마다 액션 배지·칩 날아가는 연출·효과음이 방장과 참가자 화면 양쪽에 똑같이 나옵니다',
+        '🂠 온라인에서 카드가 배분되고 쇼다운에서 한 장씩 뒤집힐 때도 딜·뒤집기 효과음이 재생되고, 「패 공개」 배너·역대급 올인 연출·승패 효과음까지 방장 화면과 같아졌습니다',
+        '🎁 관리자가 지급하거나 전체 뿌리기로 받은 아이템은 상점에서 「지급템 (되팔기 불가)」로 표시되고 되팔 수 없습니다 (저장 코드 SD1 에도 함께 기록)',
+        '🔒 비밀 임티는 개별 구매를 없앴습니다 — 🤫 비밀 임티 전용 상자 뽑기 또는 관리자 지급으로만 획득하고, 어떤 경로로 얻었든 되팔기 불가입니다',
+        '🎁 일반 구매 아이템·상자 한정 아이템의 되팔기 규칙은 그대로입니다 (일반 구매 아이템은 50% 되팔기 가능)'
+      ]
+    },
+    {
+      v: '2.19.2', latest: false,
       items: [
         '👥 순위표·친구창·친구 찾기에서 오프라인 전 접속자도 그대로 보이고, 「● 온라인」 / 「○ 오프라인 · 3분 전」처럼 마지막 접속 시간까지 함께 나옵니다 — 나간 사람이 순위에서 사라지지 않습니다',
         '🕒 앱을 그냥 닫고 나간 사람이 1분 동안 「온라인」으로 보이던 문제를 고쳤습니다 — 이제 접속 표시로만 판단합니다(나간 직후 「방금 전」)',

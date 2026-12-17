@@ -105,6 +105,8 @@
     gems: 0, gemRw: {}, chGemRw: {}, gachaAt: {},
     /* a43 — 쩐으로 산 유료 꾸미기(영구 소장) · 마지막 활동 시각 */
     cosOwned: [], lastSeen: 0,
+    /* v2.20.0 — 관리자 지급·전체 뿌리기로 받은 아이템(되팔기 불가) */
+    granted: [],
     /* a48 — 📅 7일 출석(한국 시간 1일 1회) · ⚡ 오늘의 특가 · 🎁 무료 상자 수령 시각 */
     att: { day: 0, last: '', cyc: 1 }, bx: {}, deal: null,
     /* a44 — 비밀 코드로 해금한 이모티콘(해금 전에는 어디에도 드러나지 않는다) */
@@ -169,6 +171,7 @@
     if (!W.cos || typeof W.cos !== 'object') W.cos = normCos(null);
     if (!Array.isArray(W.favEmotes)) W.favEmotes = [];
     if (!Array.isArray(W.newCos)) W.newCos = [];
+    if (!Array.isArray(W.granted)) W.granted = [];
     if (!W.gemRw || typeof W.gemRw !== 'object') W.gemRw = {};
     if (!W.chGemRw || typeof W.chGemRw !== 'object') W.chGemRw = {};
     /* a210 — 무료 뽑기권 · 이벤트 진행도 · 전체 뿌리기 기록은 항상 쓸 수 있는 모양으로 */
@@ -527,6 +530,7 @@
       chatOpen: (s.chatOpen === true || s.chatOpen === false) ? s.chatOpen : null,
       cos: normCos(s.cos),
       cosOwned: normCosOwned(s.cosOwned),
+      granted: normCosOwned(s.granted),
       att: normAtt(s.att),
       bx: normStampMap(s.bx),
       deal: normDeal(s.deal),
@@ -983,8 +987,21 @@
     }
   }
 
-  /* a210 — 꾸미기 한 종류를 지갑에 넣는다(관리자 지급 · 이벤트 보상 · 전체 뿌리기 공통) */
-  function grantCosItem(kind, id) {
+  /* v2.20.0 — 관리자 지급·전체 뿌리기로 받은 아이템 목록(되팔기 불가) */
+  function grantedList() { if (!Array.isArray(W.granted)) W.granted = []; return W.granted; }
+  function isGrantedItem(id) { return !!id && grantedList().indexOf(id) >= 0; }
+  function markGrantedItem(id) {
+    if (!id) return;
+    const list = grantedList();
+    if (list.indexOf(id) < 0) {
+      list.push(id);
+      if (list.length > 200) W.granted = list.slice(-200);
+    }
+  }
+
+  /* a210 — 꾸미기 한 종류를 지갑에 넣는다(관리자 지급 · 이벤트 보상 · 전체 뿌리기 공통)
+     v2.20.0 — opts.granted 면 「지급템」으로 표시해 상점에서 되팔 수 없게 한다 */
+  function grantCosItem(kind, id, opts) {
     const k = String(kind || '').slice(0, 4);
     const iid = String(id || '').slice(0, 16);
     if (!k || !iid) return { err: '상품을 고르지 못했습니다' };
@@ -996,9 +1013,11 @@
     if (it.tier === 'secret' && W.secretEmotes.indexOf(it.id) < 0) W.secretEmotes.push(it.id);
     const dup = W.cosOwned.indexOf(it.id) >= 0;
     if (!dup) W.cosOwned.push(it.id);
+    /* 관리자 지급 · 전체 뿌리기로 받은 것은 되팔기 불가로 기록 */
+    if (opts && opts.granted) markGrantedItem(it.id);
     markNewCos([it.id]);
     saveWallet();
-    return { ok: true, dup, name: it.name || it.text || it.id, kind: k, id: it.id };
+    return { ok: true, dup, granted: isGrantedItem(it.id), name: it.name || it.text || it.id, kind: k, id: it.id };
   }
   /** 무료 뽑기권 지급 · 사용 */
   function ticketCount(boxId) { return Math.max(0, Math.round(Number((W.tickets || {})[boxId]) || 0)); }
@@ -1174,7 +1193,7 @@
     }
     /* a210 — 관리자 · 이벤트가 특정 계정에 꾸미기 한 종류를 직접 지급 */
     if (cmd.act === 'giveItem') {
-      const r = grantCosItem(cmd.kind, cmd.id);
+      const r = grantCosItem(cmd.kind, cmd.id, { granted: true });
       if (r.err) { toast(r.err, true); return; }
       renderHome();
       renderHomeCos();
@@ -3712,8 +3731,8 @@
       if (em && em.ok) {
         if (inp) inp.value = '';
         const fresh = em.fresh || 0;
-        show(fresh ? `코드 확인 · 비밀 상점이 열렸습니다 · 🛒 상점 › 이모티콘에서 구매` : '이미 열린 코드입니다 · 🛒 상점 › 이모티콘에서 확인하세요', false);
-        toast(fresh ? `🔒 비밀 상점 개방 — 사진 임티 ${fresh}종이 드러났습니다` : '이미 해금된 코드입니다');
+        show(fresh ? `코드 확인 · 비밀 임티가 열렸습니다 · 🤫 비밀 임티 전용 상자 뽑기 또는 관리자 지급으로 획득` : '이미 열린 코드입니다 · 🛒 상점 › 이모티콘에서 확인하세요', false);
+        toast(fresh ? `🔒 비밀 임티 ${fresh}종 공개 — 전용 상자 뽑기로 획득하세요` : '이미 해금된 코드입니다');
         couponFlash();
         if (!W.muted && fresh) sfx.win();
         return;
@@ -8153,6 +8172,8 @@
   function buyCos(kind, id) {
     const it = cosItemOf(kind, id);
     if (!it) return { err: '없는 상품입니다' };
+    /* v2.20.0 — 비밀 임티는 개별 구매 불가: 상자 뽑기 또는 관리자 지급으로만 */
+    if (it.tier === 'secret' || it.secret) return { err: '비밀 임티는 상자 뽑기 또는 관리자 지급으로만 획득할 수 있습니다' };
     if (cosOwned(it.id)) return { err: '이미 보유한 상품입니다', already: true };
     if (shopLockedNow()) return { err: shopLockReason() || '지금은 상점을 이용할 수 없습니다' };
     const chipP = shopPriceOf(it);
@@ -8223,8 +8244,21 @@
       ${tail}
     </button>`;
   }
-  /** 이모티콘 탭 — 사는 임티(쩐·💎) + 상자 한정 임티 + (해금한 계정에만) 비밀 임티 */
+  /** 이모티콘 탭 — 사는 임티(쩐·💎) + 상자 한정 임티 + (해금한 계정에만) 비밀 임티
+     v2.20.0 — 비밀 임티는 개별 구매를 없앴다: 상자 뽑기 또는 관리자 지급으로만 획득, 어떤 경로로 얻었든 되팔기 불가 */
   function emoteShopCellHTML(it, owned) {
+    if (it.tier === 'secret' || it.secret) {
+      const tail = owned
+        ? '<span class="cos-price mine">보유</span>'
+        : '<span class="cos-lock gz-lock">🎁 상자 뽑기 전용</span>';
+      const cls = `cos-item em-item tone-${it.tone || 'gold'} secret${owned ? ' owned' : ' lock gacha-only'}`;
+      const card = `<button type="button" class="${cls}" data-cos="em" data-id="${it.id}" data-secret="1" ${owned ? '' : 'disabled '}title="${escapeHTML(it.text || '')} — 상자 뽑기 또는 관리자 지급으로만 획득">
+        ${emoteFaceHTML(it, 'shop')}
+        <span class="cos-nm">${escapeHTML(it.text || '')}</span>
+        ${tail}
+      </button>`;
+      return `<div class="cos-cell">${card}<span class="sellchip off">${owned ? (isGrantedItem(it.id) ? '지급템 (되팔기 불가)' : '비밀 임티 (되팔기 불가)') : '상자 뽑기 · 관리자 지급'}</span></div>`;
+    }
     const list = listPriceOf(it);
     const price = shopPriceOf(it);
     const off = shopOffOf(it);
@@ -8239,7 +8273,7 @@
     else if (price) tail = `<span class="cos-price">${off ? `<s>${fmtShort(list)}</s>` : ''}🪙 ${fmtShort(price)}쩐${off ? `<em class="cos-off">${off}% OFF</em>` : ''}</span>`;
     else if (boxOnly) tail = `<span class="cos-lock gz-lock">🎁 ${RARITY[it.rarity] ? RARITY[it.rarity].name : '상자'} 한정</span>`;
     else tail = '';
-    const cls = `cos-item em-item tone-${it.tone || 'gold'}${owned ? ' owned' : (boxOnly ? ' lock gacha-only rar-' + (it.rarity || 'common') : (gemP ? ' gemshop' : ' shop'))}${off ? ' on-sale' : ''}${on ? ' on' : ''}${it.tier === 'secret' ? ' secret' : ''}`;
+    const cls = `cos-item em-item tone-${it.tone || 'gold'}${owned ? ' owned' : (boxOnly ? ' lock gacha-only rar-' + (it.rarity || 'common') : (gemP ? ' gemshop' : ' shop'))}${off ? ' on-sale' : ''}${on ? ' on' : ''}`;
     const card = `<button type="button" class="${cls}" data-cos="em" data-id="${it.id}" title="${escapeHTML(it.text || '')}${owned ? '' : gemP ? ` · 💎${gemP}` : price ? ` · ${fmt(price)}쩐` : ' · 🎁 상자 한정'}">
       ${emoteFaceHTML(it, 'shop')}
       <span class="cos-nm">${escapeHTML(it.text || '')}</span>
@@ -8250,7 +8284,7 @@
     const v = sellValueOf(it);
     return `<div class="cos-cell">${card}${sellable
       ? `<button class="sellchip" type="button" data-sell="em:${it.id}">♻️ 되팔기 ${v.gems ? '💎' + fmt(v.gems) : fmtShort(v.chips) + '쩐'}</button>`
-      : '<span class="sellchip off">상자 한정 · 되팔기 불가</span>'}</div>`;
+      : `<span class="sellchip off">${sellBlockText(it)}</span>`}</div>`;
   }
   function emoteShopHTML() {
     const paid = EMOTES.filter((e) => e.tier === 'paid' && !e.box && e.price);
@@ -8282,10 +8316,11 @@
         <p class="cos-hint">상자 한정 <b>${ownedBox}</b>/${boxList.length} 모음 · <b>🎁 상자 뽑기</b>에서 낮은 확률로 나옵니다</p>
       </div>
       ${secret.length ? `<div class="cos-sec secret-sec" id="cosSecEmSecret">
-        <h3>🔒 비밀 상점 <span>코드로만 열리는 ${secret.length}종 · 아주 비쌉니다</span>${sale}</h3>
+        <h3>🔒 비밀 임티 <span>코드로만 열리는 ${secret.length}종 · 판매하지 않습니다</span></h3>
         <div class="cos-grid em-grid">${secret.map((it) => emoteShopCellHTML(it, cosOwned(it.id))).join('')}</div>
-        <p class="cos-hint">코드로 드러난 사진 임티는 <b>여기서 값을 치러야</b> 내가 쓸 수 있습니다 · 보유 <b>${ownedSecret}</b>/${secret.length}${secretLeft ? ` · 남은 ${secretLeft}종` : ' · 전종 수집!'}</p>
-        <p class="cos-hint">가격·할인은 관리자 콘솔 <b>🛒 상점 · 이벤트</b>에서 조종합니다.</p>
+        <p class="cos-hint">비밀 임티는 <b>개별 구매가 없습니다</b> — 🤫 <b>비밀 임티 전용 상자 뽑기</b> 또는 <b>관리자 지급</b>으로만 획득할 수 있습니다 · 보유 <b>${ownedSecret}</b>/${secret.length}${secretLeft ? ` · 남은 ${secretLeft}종` : ' · 전종 수집!'}</p>
+        <p class="cos-hint">비밀 임티는 어떤 경로로 얻었든 <b>되팔기 불가</b>입니다.</p>
+        <div class="rowbtns narrow"><button class="btn primary sm" id="secretToBox" type="button">🤫 비밀 임티 전용 상자 뽑기</button></div>
       </div>` : ''}`;
   }
 
@@ -8320,9 +8355,10 @@
     { k: 'em', ic: '😀', name: '이모티콘' },
     { k: 'gacha', ic: '🎁', name: '상자' },
   ];
-  /** 상점에서 파는 상품인가 — 쩐·💎 가격이 있거나 상자 한정 */
+  /** 상점에서 파는 상품인가 — 쩐·💎 가격이 있거나 상자 한정 (비밀 임티는 개별 판매하지 않는다) */
   function shopSells(it) {
-    return !!it && (listPriceOf(it) > 0 || gemPriceOf(it) > 0 || shopGemPriceOf(it) > 0 || !!it.gacha);
+    if (!it || it.tier === 'secret' || it.secret) return false;
+    return listPriceOf(it) > 0 || gemPriceOf(it) > 0 || shopGemPriceOf(it) > 0 || !!it.gacha;
   }
   /** 꾸미기 목록 — 내가 실제로 쓸 수 있는 것만 (관리자 전용은 관리자만) */
   function cosEquipList(kind) {
@@ -8345,8 +8381,20 @@
   function sellableItem(it) {
     if (!it || !cosOwned(it.id)) return false;
     if (it.gacha) return false;
+    /* v2.20.0 — 비밀 임티는 어떤 경로로 얻었든 되팔기 불가 */
+    if (it.tier === 'secret' || it.secret) return false;
+    /* v2.20.0 — 관리자 지급·전체 뿌리기 아이템은 되팔기 불가 */
+    if (isGrantedItem(it.id)) return false;
     const v = sellValueOf(it);
     return !!(v.chips || v.gems);
+  }
+  /** 되팔기 불가 사유 (버튼 대신 보여 줄 문구) — 팔 수 있으면 '' */
+  function sellBlockText(it) {
+    if (!it) return '되팔기 불가';
+    if (it.tier === 'secret' || it.secret) return '비밀 임티 (되팔기 불가)';
+    if (isGrantedItem(it.id)) return '지급템 (되팔기 불가)';
+    if (it.gacha) return '상자 한정 · 되팔기 불가';
+    return '되팔기 불가';
   }
   function setCosTab(t) {
     const next = COS_EQUIP_TABS.some((x) => x.k === t) ? t : 'bd';
@@ -8409,6 +8457,7 @@
         <span class="cs-grade g-${g}">${CARD_SKIN_GRADE[g] || ''}</span>
         ${cardSkinWinNoteHTML(it)}
         <span class="cos-equip-tag${on ? ' on' : ''}">${on ? '장착 중' : '장착'}</span>
+        ${isGrantedItem(it.id) ? '<span class="cos-granted">지급템 (되팔기 불가)</span>' : ''}
       </button>`;
     }
     if (kind === 'av') inner = `<span class="cos-av ${on ? info.frameCls : ''}">${it.e}</span>`;
@@ -8421,6 +8470,7 @@
       ${isNewCos(it.id) ? '<em class="cos-new">NEW</em>' : ''}
       <span class="cos-nm">${escapeHTML(it.name)}</span>
       <span class="cos-equip-tag${on ? ' on' : ''}">${on ? '장착 중' : '장착'}</span>
+      ${isGrantedItem(it.id) ? '<span class="cos-granted">지급템 (되팔기 불가)</span>' : ''}
     </button>`;
   }
 
@@ -8593,7 +8643,7 @@
           <span class="cos-price mine">${on ? '장착 중' : '보유'}</span>
         </div>
         ${sellable ? `<button class="sellchip" type="button" data-sell="${kind}:${it.id}">♻️ 되팔기 ${v.gems ? '💎' + fmt(v.gems) : fmtShort(v.chips) + '쩐'}</button>`
-          : '<span class="sellchip off">상자 한정 · 되팔기 불가</span>'}
+          : `<span class="sellchip off">${sellBlockText(it)}</span>`}
       </div>`;
     }
     return `<div class="cos-cell">${shopItemHTML(kind, it, on ? it.id : '', inner, cosInfo(Object.assign({}, cosOf(), { admin: adminActive() })))}</div>`;
@@ -8708,6 +8758,12 @@
         const id = b.dataset.id;
         const it = cosItemOf(kind, id);
         if (!it) return;
+        if (it.tier === 'secret' || it.secret) {
+          toast(cosOwned(it.id)
+            ? '이미 보유한 비밀 임티입니다 — 😀 이모티콘에서 바로 씁니다'
+            : '비밀 임티는 🤫 비밀 임티 전용 상자 뽑기 또는 관리자 지급으로만 획득할 수 있습니다', true);
+          return;
+        }
         if (cosOwned(it.id)) { toast('이미 보유한 상품입니다 — 🎨 꾸미기에서 장착하세요'); return; }
         if (!buyable(it)) { toast('상자에서만 나오는 꾸미기입니다 — 🎁 상자 뽑기에서 도전해 보세요', true); return; }
         if (shopLockedNow()) { toast(shopLockReason() || '지금은 상점을 이용할 수 없습니다', true); return; }
@@ -8750,6 +8806,8 @@
     };
     const sellNo = body.querySelector('[data-cossell="no"]');
     if (sellNo) sellNo.onclick = () => { SHOP_SELL = null; renderShop(); };
+    const sbox = $('#secretToBox');
+    if (sbox) sbox.onclick = () => { closeModal('modalShop'); openGacha(); setTimeout(() => { try { const b = document.querySelector('#gachaBody [data-box="secretbox"]'); const card = b && b.closest('.gzcard'); if (card && card.scrollIntoView) card.scrollIntoView({ block: 'center' }); } catch (e) { /* ignore */ } }, 120); };
     const gz = $('#shopToGacha');
     if (gz) gz.onclick = () => { closeModal('modalShop'); openGacha(); };
     body.querySelectorAll('[data-gz]').forEach((b) => {
@@ -8793,6 +8851,8 @@
     const it = cosItemOf(kind, id);
     if (!it) return { err: '없는 상품입니다' };
     if (!cosOwned(it.id)) return { err: '보유하지 않은 상품입니다' };
+    if (it.tier === 'secret' || it.secret) return { err: '비밀 임티는 되팔 수 없습니다' };
+    if (isGrantedItem(it.id)) return { err: '관리자 지급 아이템은 되팔 수 없습니다' };
     if (!sellableItem(it)) return { err: '이 상품은 되팔 수 없습니다' };
     const v = sellValueOf(it);
     if (!Array.isArray(W.cosOwned)) W.cosOwned = [];
@@ -8948,8 +9008,8 @@
     if (dOff > 0) p = Math.max(1, Math.min(p, Math.round((base * (100 - dOff)) / 100)));
     return p;
   }
-  /** 상점에서 살 수 있는 상품인가 — 쩐이나 보석 중 하나라도 값이 있으면 */
-  function buyable(it) { return !!it && (listPriceOf(it) > 0 || gemPriceOf(it) > 0 || shopGemPriceOf(it) > 0); }
+  /** 상점에서 살 수 있는 상품인가 — 쩐이나 보석 중 하나라도 값이 있으면 (비밀 임티는 판매하지 않는다) */
+  function buyable(it) { return !!it && it.tier !== 'secret' && !it.secret && (listPriceOf(it) > 0 || gemPriceOf(it) > 0 || shopGemPriceOf(it) > 0); }
   /** 지금 실제로 결제되는 가격 — 개별 지정가 → 특가 → 전체 할인 순서 */
   function shopPriceOf(it) {
     const base = listPriceOf(it);
@@ -9227,7 +9287,7 @@
   function sendEmote(id) {
     const it = EMOTE_BY_ID[id];
     if (!it) return { err: '없는 이모티콘입니다' };
-    if (!emoteOwned(it)) return { err: it.tier === 'secret' ? '🔒 비밀 상점에서 먼저 사야 합니다' : it.tier === 'paid' ? '먼저 🛒 상점 › 이모티콘에서 사야 합니다' : '아직 열리지 않은 이모티콘입니다' };
+    if (!emoteOwned(it)) return { err: it.tier === 'secret' ? '🔒 비밀 임티는 상자 뽑기 또는 관리자 지급으로만 얻을 수 있습니다' : it.tier === 'paid' ? '먼저 🛒 상점 › 이모티콘에서 사야 합니다' : '아직 열리지 않은 이모티콘입니다' };
     const now = Date.now();
     if (now - (sendEmote.last || 0) < 900) return { err: '조금 천천히 보내 주세요' };
     sendEmote.last = now;
@@ -9315,7 +9375,7 @@
         : emoteTab === 'paid'
         ? `상점 이모티콘 <b>${ownedN}</b>/${paidN} 보유 · <b>🛒 상점 › 이모티콘</b>에서 쩐으로 삽니다`
         : emoteTab === 'secret'
-          ? `비밀 사진 임티 <b>${secretOwnedCount()}</b>/${secretUnlockedCount()} 구매 · 내 자리 위에 <b>크게</b> 떠서 방 안 모두에게 보입니다`
+          ? `비밀 사진 임티 <b>${secretOwnedCount()}</b>/${secretUnlockedCount()} 보유 · 상자 뽑기·관리자 지급으로만 얻고 되팔기 불가 · 내 자리 위에 <b>크게</b> 떠서 방 안 모두에게 보입니다`
           : '내 자리 위에 2.8초 떠서 방 안 모두에게 함께 보입니다'}</span>
         <button class="btn ghost xs" type="button" id="epShop">상점</button>`;
       const go = foot.querySelector('#epShop');
@@ -9637,6 +9697,11 @@
     if (res.dup) { res.gainGems = payGems(res.refund); return res; }
     if (!Array.isArray(W.cosOwned)) W.cosOwned = [];
     W.cosOwned.push(res.item.id);
+    /* v2.20.0 — 상자에서 나온 비밀 임티도 바로 드러나 쓸 수 있게 */
+    if (res.item.secret || res.item.tier === 'secret') {
+      if (!Array.isArray(W.secretEmotes)) W.secretEmotes = [];
+      if (W.secretEmotes.indexOf(res.item.id) < 0) W.secretEmotes.push(res.item.id);
+    }
     try { markNewCos(res.item.id); } catch (e) { /* ignore */ }
     return res;
   }
@@ -11771,6 +11836,9 @@
     if (p.folded) o.folded = true;
     if (p.allIn) o.allIn = true;
     if (p.acted) o.acted = true;
+    /* v2.20.0 — 이번 판에 한 액션 횟수·마지막 액션 — 참가자 화면의 온라인 액션 연출 감지용 */
+    const haN = Array.isArray(p.handActs) ? p.handActs.length : 0;
+    if (haN) { o.ha = haN; o.hk = p.handActs[haN - 1]; }
     if (p.sel != null) o.sel = p.sel;
     if (p.winner) o.winner = true;
     if (p.showHand) o.showHand = p.showHand;
@@ -11872,10 +11940,13 @@
     return i < 0 ? 99 : i + 1;
   }
 
-  /* ---- 손익 1·2위의 올인 — '매우 큰 판'보다 한 단계 더 큰 초특급 연출 ---- */
-  function megaAllIn(p, rank, amt) {
-    T.mega = { handNo: T.handNo, pid: p.id, nick: p.nick, amt, rank, at: Date.now() };
-    bigBanner('역대급 올인!', `${p.nick} · 손익 ${rank}위 · ${fmt(amt)}쩐 전부`, 'mega');
+  /* v2.20.0 — 역대급 올인 연출을 방장·참가자 공용으로 분리 */
+  function megaAllInFx(p, info) {
+    const o = info || {};
+    const nick = o.nick || (p && p.nick) || '';
+    const rank = Number(o.rank) || 1;
+    const amt = Number(o.amt) || 0;
+    bigBanner('역대급 올인!', `${nick} · 손익 ${rank}위 · ${fmt(amt)}쩐 전부`, 'mega');
     flashBoard('rainbow');
     sfx.megaAllIn();
     shakeFelt('strong');
@@ -11887,6 +11958,11 @@
       setTimeout(() => potEl.classList.remove('megaburst'), 1100);
       for (let i = 0; i < 18; i++) sparkAt(potEl, i);
     }
+  }
+  /* ---- 손익 1·2위의 올인 — '매우 큰 판'보다 한 단계 더 큰 초특급 연출 ---- */
+  function megaAllIn(p, rank, amt) {
+    T.mega = { handNo: T.handNo, pid: p.id, nick: p.nick, amt, rank, at: Date.now() };
+    megaAllInFx(p, T.mega);
     logSys(`${p.nick} 올인 — 손익 ${rank}위 · 초특급 판`);
   }
 
@@ -12993,17 +13069,199 @@
   let lastPeekHand = -1;
   const SHOWFX = { handNo: -1, ids: new Set(), hitsNo: -1 };
   let showBest = -1;
+
+  /* ---------------------------------------------------------
+     v2.20.0 — 온라인(참가자·관전자) 액션 연출·효과음
+     방장은 엔진을 직접 돌리므로 applyAction·runHand 가 칩 비행·액션 배지·효과음을 부른다.
+     참가자는 applyState 로 스냅샷만 받으므로, 직전 스냅샷과 비교해
+     새로 붙은 로그(누가 얼마를 냈는지)·카드 장수·뒤집기·메가 올인을 찾아
+     방장 화면과 같은 연출을 재생한다.
+     --------------------------------------------------------- */
+  const OLN = { megaKey: '' };
+
+  function logRowKey(r) {
+    if (!r || typeof r !== 'object') return '';
+    if (r.sys) return 's:' + String(r.sys);
+    return 'a:' + String(r.who || '') + '|' + String(r.what || '') + '|' + String(r.amt || '') + '|' + String(r.cls || '');
+  }
+  /** 직전 로그 꼬리와 새 로그의 겹치는 부분을 찾아, 새로 붙은 줄만 돌려준다 */
+  function newLogRows(prevLog, nextLog) {
+    const a = Array.isArray(prevLog) ? prevLog : [];
+    const b = Array.isArray(nextLog) ? nextLog : [];
+    if (!b.length || !a.length) return [];
+    const ak = a.map(logRowKey), bk = b.map(logRowKey);
+    let overlap = Math.min(ak.length, bk.length);
+    while (overlap > 0) {
+      let ok = true;
+      for (let i = 0; i < overlap; i++) if (ak[ak.length - overlap + i] !== bk[i]) { ok = false; break; }
+      if (ok) break;
+      overlap--;
+    }
+    if (overlap <= 0) return [];
+    return b.slice(overlap);
+  }
+  /** 로그 한 줄(누가 · 무엇을 · 얼마)을 액션으로 읽는다 — 클래스가 me 인 내 액션도 포함 */
+  function actFromLogRow(r) {
+    if (!r || r.sys || !r.who) return null;
+    const what = String(r.what || '').trim();
+    const table = [['체크', 'check'], ['콜', 'call'], ['삥', 'bing'], ['따당', 'ddadang'], ['하프', 'half'], ['맥스', 'max'], ['올인', 'allin'], ['다이', 'die']];
+    let key = '';
+    for (const pair of table) { if (what.indexOf(pair[0]) === 0) { key = pair[1]; break; } }
+    if (!key) return null;
+    /* '콜 올인' · '하프 올인' 처럼 올인으로 끝난 베팅은 방장 화면처럼 「올인」으로 표시 */
+    if (what.indexOf('올인') >= 0 && key !== 'allin') key = 'allin';
+    const pay = Number(String(r.amt || '').replace(/[^\d]/g, '')) || 0;
+    return { who: String(r.who || ''), key, pay };
+  }
+  function actPowerOf(key, pay) {
+    if (key === 'allin' || key === 'max') return 3;
+    if (key === 'ddadang' || key === 'half') return 2;
+    const ratio = pay / Math.max(1, (T && T.base) || 1000);
+    return ratio >= 3 ? 2 : ratio >= 1.4 ? 1 : 0;
+  }
+  /** 직전 스냅샷의 비교용 요약 */
+  function onlineSnapshotMeta(t) {
+    if (!t || !Array.isArray(t.players)) return null;
+    return {
+      handNo: t.handNo, phase: t.phase, round: t.round,
+      log: Array.isArray(t.log) ? t.log.map((r) => Object.assign({}, r)) : [],
+      mega: t.mega ? Object.assign({}, t.mega) : null,
+      players: t.players.map((p) => ({
+        id: p.id, nick: p.nick, committed: Number(p.committed) || 0, roundCommitted: Number(p.roundCommitted) || 0,
+        folded: !!p.folded, sitOut: !!p.sitOut, allIn: !!p.allIn, acted: !!p.acted,
+        n: Array.isArray(p.cards) ? p.cards.length : 0,
+        revN: Number(p.revN) || 0, finalMode: !!p.finalMode,
+        ha: Number(p.ha) || 0, hk: String(p.hk || ''),
+      })),
+    };
+  }
+  /** 방장 applyAction 연출과 같은 한 줄기 — 액션 배지 · 칩 비행 · 효과음 */
+  function onlineActFx(p, key, pay, opts) {
+    if (!T || !p) return;
+    const o = opts || {};
+    const power = actPowerOf(key, pay);
+    const mega = !!o.mega;
+    if (key === 'die') {
+      callout(p, 'die');
+      sfx.fold();
+    } else if (key === 'check') {
+      callout(p, 'check', '', 0);
+      sfx.chip();
+    } else {
+      callout(p, key, '+' + fmt(pay), power);
+      flyChips(p, pay, mega ? 4 : power);
+      if (mega) {
+        const mKey = T.handNo + '|' + p.id + '|' + (o.megaAt || '');
+        if (OLN.megaKey !== mKey) {
+          OLN.megaKey = mKey;
+          megaAllInFx(p, o.mega || T.mega || {});
+        }
+      } else if (power >= 3) { sfx.big(); sfx.boom(); shakeFelt('soft'); }
+      else if (power === 2) sfx.big();
+      else if (power === 1) sfx.chips();
+      else sfx.chip();
+    }
+  }
+  /** 참가자 스냅샷을 직전 것과 비교해 새 연출을 재생한다 */
+  function onlineStateFx(prev, s) {
+    if (!prev || !T) return;
+    const prevP = new Map(prev.players.map((x) => [x.id, x]));
+
+    /* 새 판(또는 재경기) — 방장 runHand 의 첫 카드 배분 효과음 */
+    if (prev.handNo !== s.handNo) {
+      if (T.phase === 'deal' || T.players.some((p) => (p.cards || []).length >= 2)) {
+        sfx.deal();
+        setTimeout(() => sfx.deal(), 120);
+      }
+      return;
+    }
+
+    /* ① 카드 배분 — 카드 장수가 늘어난 사람이 있으면 딜 효과음 (3장째 쪼기 등) */
+    let dealt = 0;
+    T.players.forEach((p) => {
+      const pp = prevP.get(p.id);
+      if (!pp) return;
+      if (p.cards.length > pp.n) dealt = Math.max(dealt, p.cards.length - pp.n);
+    });
+    if (dealt > 0) sfx.deal();
+
+    /* ② 쇼다운 카드 뒤집기 — 한 장씩 까질 때마다 뒤집는 소리 */
+    T.players.forEach((p) => {
+      const pp = prevP.get(p.id);
+      if (!pp || !p.finalMode) return;
+      const rv = Number(p.revN) || 0;
+      const pv = pp.finalMode ? pp.revN : 0;
+      if (rv > pv) sfx.flip();
+    });
+
+    /* ③ 베팅 액션 — 새로 붙은 로그에서 액션을 읽고, 상태 변화로 빠진 것을 채운다 */
+    const rows = newLogRows(prev.log, T.log);
+    const actions = [];
+    const seenWho = new Set();
+    rows.forEach((r) => {
+      const a = actFromLogRow(r);
+      if (!a) return;
+      const p = T.players.find((q) => q.nick === a.who);
+      if (!p) return;
+      actions.push({ p, key: a.key, pay: a.pay });
+      seenWho.add(p.id);
+    });
+    const sameRound = prev.round === T.round;
+    T.players.forEach((p) => {
+      if (seenWho.has(p.id)) return;
+      const pp = prevP.get(p.id);
+      if (!pp) return;
+      const dRound = sameRound ? ((Number(p.roundCommitted) || 0) - pp.roundCommitted) : 0;
+      const foldedNow = !pp.folded && !!p.folded && !p.sitOut;
+      const haNow = Number(p.ha) || 0;
+      const haGrew = haNow > pp.ha;
+      const hk = String(p.hk || '');
+      const knownKey = ['check', 'call', 'bing', 'ddadang', 'half', 'max', 'allin', 'die'].indexOf(hk) >= 0 ? hk : '';
+      if (foldedNow) {
+        actions.push({ p, key: 'die', pay: 0 });
+      } else if (dRound > 0) {
+        let key = (haGrew && knownKey && knownKey !== 'die' && knownKey !== 'check') ? knownKey : 'call';
+        if (key === 'call' && !haGrew) {
+          const ratio = dRound / Math.max(1, T.base);
+          const high = T.highestBet || 0;
+          /* 로그가 안 왔을 때의 보조 추정 — 직전 최고액과 비교해 이름을 고른다 */
+          if (p.allIn && p.chips <= 0) key = 'allin';
+          else if (high > 0 && dRound > high - pp.roundCommitted && ratio >= 2.5) key = 'max';
+          else if (high > 0 && dRound > high - pp.roundCommitted && ratio >= 1.2) key = 'half';
+        }
+        actions.push({ p, key, pay: dRound });
+      } else if (haGrew && knownKey) {
+        actions.push({ p, key: (knownKey === 'die' ? 'check' : knownKey), pay: 0 });
+      } else if (sameRound && p.acted && !pp.acted && !p.allIn && dRound === 0) {
+        actions.push({ p, key: 'check', pay: 0 });
+      }
+    });
+    actions.forEach((a) => {
+      const mg = T.mega && T.mega.handNo === T.handNo ? T.mega : null;
+      const isMega = a.key === 'allin' && !!mg && mg.pid === a.p.id && (!prev.mega || prev.mega.at !== mg.at);
+      onlineActFx(a.p, a.key, a.pay, { mega: isMega ? mg : null, megaAt: mg ? mg.at : '' });
+    });
+
+    /* ④ 판 공개 시작 — 방장의 「패 공개」 배너·드럼 */
+    if (T.phase === 'showdown' && prev.phase !== 'showdown' && !T.concealWin) {
+      if (!W.muted) sfx.drum();
+      bigBanner('패 공개', T.carry ? '재경기 — 이월된 판돈 ' + fmt(potTotal()) + '쩐' : '선부터 한 장씩 공개합니다');
+    }
+  }
   function applyState(s) {
     if (!s || !Array.isArray(s.players)) return;
     /* 오래된 스냅샷이 새 상태를 덮지 않게 — 재연결·중복 수신 방어 */
     const sKey = (ROOM.id || '') + '|' + (ROOM.hostId || '');
-    if (stateRevRoom !== sKey) { stateRevRoom = sKey; stateRevSeen = 0; }
+    const roomChanged = stateRevRoom !== sKey;
+    if (roomChanged) { stateRevRoom = sKey; stateRevSeen = 0; }
     if (s.rev) {
       if (s.rev <= stateRevSeen) return;
       stateRevSeen = s.rev;
     }
     lastStateAt = Date.now();
     const prev = T;
+    /* v2.20.0 — 직전 스냅샷과 비교해 새 액션·카드 배분을 찾을 재료 (다른 방으로 바뀌면 비교하지 않는다) */
+    const prevMeta = roomChanged ? null : onlineSnapshotMeta(prev);
     T = {
       mode: s.mode, phase: s.phase, handNo: s.handNo, base: s.base, round: s.round,
       highestBet: s.highestBet, raises: s.raises, turnId: s.turnId,
@@ -13035,6 +13293,8 @@
       }
     }
     renderGame();
+    /* v2.20.0 — 방장 화면처럼 참가자·관전자도 액션 배지·칩 비행·효과음을 똑같이 본다 */
+    try { onlineStateFx(prevMeta, s); } catch (e) { errors.push('onlinefx: ' + (e && e.message)); }
     /* 게스트도 내 두 장이 처음 온 순간 섯다/반짝임 연출을 본다 */
     if (VIEW.role === 'guest' && s.phase === 'open' && mine && mine.cards.length >= 2 && lastPeekHand !== s.handNo) {
       lastPeekHand = s.handNo;
@@ -13089,6 +13349,7 @@
         lastResultHand = s.handNo;
         const guestRes = {
           winInfo: s.result.winInfo || [], pot: s.result.pot || 0, byFold: s.result.byFold,
+          voidHand: !!s.result.voidHand,
           startChips: s.result.startChips || {}, winnerNick: s.result.winnerNick || '',
           conceal: !!s.result.conceal, showHands: s.result.showHands || [],
           deltas: s.result.deltas || null,
@@ -13096,6 +13357,10 @@
         };
         const epic = epicWinCheck(guestRes);
         if (epic) setTimeout(() => epicWinFx(epic), 80);
+        const myWinRes = (guestRes.winInfo || []).some((w) => w.pid === VIEW.myId);
+        const specResMe = VIEW.role === 'spec' || !T.players.some((p) => p.id === VIEW.myId);
+        /* v2.20.0 — 방장 finishHand 와 같은 승패 효과음 (초특급 승리는 자체 음을 내므로 건너뛴다) */
+        if (myWinRes) { if (!epic) sfx.win(); } else if (!guestRes.voidHand && !specResMe) sfx.lose();
         if (!guestRes.voidHand && (guestRes.winInfo || []).some((w) => w.pid === VIEW.myId && !w.tied && (w.amt || 0) > 0)) {
           setTimeout(() => skinWinFx('win'), 120);
         }
@@ -14325,6 +14590,8 @@
       grw: normStampMap(W.gemRw), cgrw: normStampMap(W.chGemRw),
       /* a43 — 산 유료 꾸미기와 고른 배경·테두리·칭호 */
       co: Array.isArray(W.cosOwned) ? W.cosOwned.slice(0, 200) : [], cs: cosOf(),
+      /* v2.20.0 — 관리자 지급·전체 뿌리기 아이템(되팔기 불가)도 저장 코드에 함께 옮긴다 */
+      gd: Array.isArray(W.granted) ? W.granted.slice(0, 200) : [],
       /* a48 — 📅 출석 진행 · 🎁 무료 상자 수령 시각 · ⚡ 오늘의 특가 */
       at: normAtt(W.att), bx: normStampMap(W.bx), dl: normDeal(W.deal),
       se: Array.isArray(W.secretEmotes) ? W.secretEmotes.slice(0, 60) : [],
@@ -14391,7 +14658,7 @@
         achRw: normStampMap(obj.arw), chRw: normStampMap(obj.crw),
         gems: Math.min(1e9, Math.max(0, num(obj.gm, 0))),
         gemRw: normStampMap(obj.grw), chGemRw: normStampMap(obj.cgrw),
-        cosOwned: normCosOwned(obj.co), cos: normCos(obj.cs),
+        cosOwned: normCosOwned(obj.co), granted: normCosOwned(obj.gd), cos: normCos(obj.cs),
         att: normAtt(obj.at), bx: normStampMap(obj.bx), deal: normDeal(obj.dl),
         secretEmotes: Array.isArray(obj.se) ? obj.se.filter((x) => typeof x === 'string').slice(0, 60) : [],
         favEmotes: Array.isArray(obj.fe) ? obj.fe.filter((x) => typeof x === 'string' && x.length <= 10).slice(0, 40) : [],
@@ -14474,7 +14741,7 @@
       usedCoupons: d.usedCoupons, stats: d.stats,
       playSec: d.playSec || 0, achRw: d.achRw || {}, chRw: d.chRw || {},
       gems: d.gems || 0, gemRw: d.gemRw || {}, chGemRw: d.chGemRw || {},
-      cosOwned: d.cosOwned || [], cos: normCos(d.cos), secretEmotes: d.secretEmotes || [],
+      cosOwned: d.cosOwned || [], granted: d.granted || [], cos: normCos(d.cos), secretEmotes: d.secretEmotes || [],
       favEmotes: d.favEmotes || [], newCos: d.newCos || [],
       att: normAtt(d.att), bx: d.bx || {}, deal: normDeal(d.deal),
       aiSent: d.aiSent, aiRating: d.aiRating,
@@ -16913,7 +17180,7 @@
         <span class="ev-tt"><b>🤫 시크릿 코드 감사 이벤트</b><i>비밀 임티 전용 상자 1회 무료 뽑기권</i></span>
         ${claimed ? '<span class="ev-tag gray">수령 완료</span>' : '<span class="ev-tag">받을 수 있어요</span>'}
       </div>
-      <p class="ev-body">시크릿 코드를 넣어 <b>🔒 비밀 상점</b>을 연 계정에게 드리는 감사 선물입니다.<br>
+      <p class="ev-body">시크릿 코드를 넣어 <b>🔒 비밀 임티</b>를 연 계정에게 드리는 감사 선물입니다.<br>
         아래 버튼을 누르면 <b>🤫 비밀 임티 전용 상자 1회 무료 뽑기권</b>을 받습니다. 상자 값(3,000만 쩐) 없이 바로 1회 열 수 있습니다.</p>
       <div class="ev-reward"><span>🤫 비밀 임티 1종 확정</span><span>3,000만 쩐 없이 무료</span></div>
       <div class="ev-foot">
@@ -17026,7 +17293,7 @@
     const got = [];
     if (Number(b.chips) > 0) { const n = payRewardChips(Number(b.chips)); if (n) got.push(`+${fmt(n)}쩐`); }
     if (Number(b.gems) > 0) { const n = payGems(Number(b.gems)); if (n) got.push(`+💎${fmt(n)}`); }
-    if (b.cosKind && b.cosId) { const r = grantCosItem(b.cosKind, b.cosId); if (r.ok) got.push(`‘${r.name}’`); }
+    if (b.cosKind && b.cosId) { const r = grantCosItem(b.cosKind, b.cosId, { granted: true }); if (r.ok) got.push(`‘${r.name}’`); }
     if (Number(b.ticket) > 0) { addTicket(String(b.ticketBox || 'secretbox'), Number(b.ticket)); got.push(`🎁 무료권 ${Number(b.ticket)}장`); }
     saveWallet();
     renderHome();
