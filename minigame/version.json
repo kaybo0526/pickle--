@@ -1,8 +1,8 @@
 {
   "app": "survival",
   "name": "서바이벌",
-  "version": "2.3.0",
-  "build": "20261217f1",
-  "summary": "실시간 서버를 Firebase Realtime Database 로 전환 · 접속자·방 자동 정리",
-  "releasedAt": "2026-12-17T02:40:00+09:00"
+  "version": "2.3.1",
+  "build": "20261217f2",
+  "summary": "실시간 메시지 구독 유실 구간 수정(방 상태·내 패가 늦게 붙던 문제)",
+  "releasedAt": "2026-12-17T10:25:00+09:00"
 }

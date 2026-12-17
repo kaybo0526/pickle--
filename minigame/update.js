@@ -1,6 +1,6 @@
 /* ==========================================================================
    update.js — 서바이벌 · 새 버전 알림 + 화면 내 「업데이트」 버튼
-   v2.3.0 (2026-12-17)
+   v2.3.1 (2026-12-17)
 
    · 50초마다 + 탭 복귀(visibilitychange · focus · online) 시 version.json 을
      캐시 없이(no-store) 확인한다.
@@ -16,8 +16,8 @@
   /* ---------- 지금 이 화면의 버전 (index.html 의 meta 로 주입) ---------- */
   const metaV = document.querySelector('meta[name="app-version"]');
   const metaB = document.querySelector('meta[name="app-build"]');
-  const APP_VERSION = (metaV && metaV.content ? metaV.content : '2.3.0').trim();
-  const APP_BUILD = (metaB && metaB.content ? metaB.content : '20261217f1').trim();
+  const APP_VERSION = (metaV && metaV.content ? metaV.content : '2.3.1').trim();
+  const APP_BUILD = (metaB && metaB.content ? metaB.content : '20261217f2').trim();
 
   const VERSION_URL = 'version.json';
   const POLL_MS = 50000;          // 50초마다

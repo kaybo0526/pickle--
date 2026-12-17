@@ -66,7 +66,10 @@
     return {
       board: s.board.map((c) => (c ? { o: c.o, p: c.p } : null)),
       turn: s.turn,
-      captured: { p1: s.captured.p1.slice(), p2: s.captured.p2.slice() },
+      captured: {
+        p1: (s.captured && Array.isArray(s.captured.p1)) ? s.captured.p1.slice() : [],
+        p2: (s.captured && Array.isArray(s.captured.p2)) ? s.captured.p2.slice() : [],
+      },
       over: s.over ? { winner: s.over.winner, reason: s.over.reason } : null,
       trySeat: s.trySeat || null,
       ply: s.ply,
@@ -110,7 +113,9 @@
       out.push(...movesOfPiece(s, i));
     }
     const goal = GOAL_ROW[who];
-    for (const p of s.captured[who]) {
+    /* v2.3.1 — Firebase 는 빈 배열을 저장하지 않아 상대 화면에서 captured 가 비어 올 수 있다 */
+    const pool = (s.captured && Array.isArray(s.captured[who])) ? s.captured[who] : [];
+    for (const p of pool) {
       for (let to = 0; to < N; to++) {
         if (s.board[to]) continue;
         if (rowOf(to) === goal) continue;         /* 상대 본진 3칸에는 바로 못 놓는다 */
@@ -242,8 +247,10 @@
       if (!c) continue;
       sc += (c.o === me ? 1 : -1) * VALUE[c.p];
     }
-    for (const p of s.captured[me]) sc += VALUE[p] * 0.55;
-    for (const p of s.captured[other(me)]) sc -= VALUE[p] * 0.55;
+    const capMe = (s.captured && Array.isArray(s.captured[me])) ? s.captured[me] : [];
+    const capOpp = (s.captured && Array.isArray(s.captured[other(me)])) ? s.captured[other(me)] : [];
+    for (const p of capMe) sc += VALUE[p] * 0.55;
+    for (const p of capOpp) sc -= VALUE[p] * 0.55;
     return sc;
   }
 

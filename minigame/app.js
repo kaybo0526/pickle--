@@ -4248,14 +4248,23 @@
     const tg = st.tg || {};
     return {
       mode: 'mp', seat: MP.seat || 'p1', board: tg.board || null, turn: tg.turn || 'p1',
-      over: tg.over || null, trySeat: tg.trySeat || null, captured: tg.captured || { p1: [], p2: [] },
+      over: tg.over || null, trySeat: tg.trySeat || null,
+      /* v2.3.1 — 빈 배열은 Firebase 에 저장되지 않는다(포로 없음 → captured 가 빈 값) */
+      captured: {
+        p1: (tg.captured && Array.isArray(tg.captured.p1)) ? tg.captured.p1 : [],
+        p2: (tg.captured && Array.isArray(tg.captured.p2)) ? tg.captured.p2 : [],
+      },
       ply: tg.ply || 0, last: tg.last || null, log: tg.log || [],
       names: st.names || {}, status: st.status || 'wait', specs: st.specs | 0, remain: st.remain | 0,
     };
   }
   function tgStateFor(v) {
     return {
-      board: v.board, turn: v.turn, captured: v.captured || { p1: [], p2: [] },
+      board: v.board, turn: v.turn,
+      captured: {
+        p1: (v.captured && Array.isArray(v.captured.p1)) ? v.captured.p1 : [],
+        p2: (v.captured && Array.isArray(v.captured.p2)) ? v.captured.p2 : [],
+      },
       over: v.over, trySeat: v.trySeat, ply: v.ply || 0, log: [],
     };
   }
@@ -4751,7 +4760,10 @@
       status: a.status,
       tg: g ? {
         board: g.board, turn: g.turn, over: g.over, trySeat: g.trySeat, ply: g.ply,
-        captured: { p1: g.captured.p1.slice(), p2: g.captured.p2.slice() },
+        captured: {
+          p1: (g.captured && Array.isArray(g.captured.p1)) ? g.captured.p1.slice() : [],
+          p2: (g.captured && Array.isArray(g.captured.p2)) ? g.captured.p2.slice() : [],
+        },
         last: g.log.length ? g.log[g.log.length - 1] : null,
         log: g.log.map((e) => ({
           n: e.n, seat: e.seat, type: e.type, piece: e.piece, from: e.from, to: e.to,
