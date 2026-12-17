@@ -18,6 +18,10 @@
   </defs>
   <!-- 바깥 붉은 빛 -->
   <circle cx="100" cy="100" r="96" fill="url(#glow)"/>
+  <!-- v2.24.1 — CSS drop-shadow 대신 그림 안에 미리 굽는 발광(회전해도 다시 칠하지 않는다) -->
+  <circle cx="100" cy="100" r="78" fill="none" stroke="#ff2a44" stroke-width="20" opacity=".14"/>
+  <circle cx="100" cy="100" r="78" fill="none" stroke="#ff5a6b" stroke-width="13" opacity=".2"/>
+  <circle cx="100" cy="100" r="78" fill="none" stroke="#ff8898" stroke-width="8" opacity=".16"/>
   <!-- 어두운 바탕 원판 — 붉은 링과 토모에가 또렷하게 서도록 -->
   <circle cx="100" cy="100" r="86" fill="#160106" opacity=".55"/>
   <!-- 안구 링 -->
