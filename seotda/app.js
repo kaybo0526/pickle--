@@ -2893,6 +2893,73 @@
       noiseFx({ dur: 1.1, vol: 0.018, f: 6200, q: 0.8, delay: 0.2, type: 'highpass' });
     },
 
+    /* =========================================================
+       v2.24.0 — 👁️ 크로마 「우치하 사륜안」 전용 효과음
+       · sharinganWin : 승리·섯다 순간 — 북·저음 오라·금속 잔향
+       · sharinganOpen: 카운터 컷인 — 조여 오는 긴장 → 눈을 뜨는 칼날 + 충격
+       ========================================================= */
+    /* 승리 — 묵직한 북 한 방 + 불길한 저음 오라 + 붉은 금속울림 + 까마귀 날개 소리 */
+    sharinganWin: (kind) => {
+      if (W.muted) return;
+      const seotda = kind === 'seotda';
+      /* ① 북 — 배를 치는 묵직한 타격 */
+      voice({ f: 76, to: 42, dur: 0.55, type: 'sine', vol: 0.2 });
+      voice({ f: 52, to: 30, dur: 0.8, type: 'sine', vol: 0.13, delay: 0.012 });
+      noiseFx({ dur: 0.2, vol: 0.1, f: 620, q: 0.6 });
+      /* ② 저음 오라 — 낮게 깔리는 불협화 드론 */
+      [98.0, 103.8, 146.8].forEach((f, i) => voice({ f, dur: 1.5, type: 'sawtooth', vol: 0.02 + i * 0.004, lp: 420, lpTo: 180, attack: 0.06, delay: 0.02 + i * 0.015 }));
+      /* ③ 붉은 금속울림 — 징의 배음을 크림슨 쪽으로 */
+      gong(146.83, 2.0, 0.062, 0.01);
+      gong(196.0, 1.6, 0.03, 0.03);
+      /* ④ 까마귀 날개 — 좌우로 스치는 잡음 */
+      noiseFx({ dur: 0.42, vol: 0.05, f: 520, to: 2600, q: 0.7, curve: 1.5, delay: 0.04 });
+      noiseFx({ dur: 0.34, vol: 0.035, f: 2800, to: 700, q: 0.9, curve: 1.6, delay: 0.12 });
+      /* ⑤ 사륜안 고음 — 금속이 회전하는 듯한 비대칭 차임 */
+      [1046.5, 1244.5, 1568.0].forEach((f, i) => bell(f, 0.9, 0.016, 0.07 + i * 0.05, 1.41, 1.5));
+      /* ⑥ 타오르는 불꽃 */
+      for (let i = 0; i < 5; i++) noiseFx({ dur: 0.05, vol: 0.022, f: 2400 + Math.random() * 3200, q: 2.4, delay: 0.12 + Math.random() * 0.5, curve: 3 });
+      if (seotda) {
+        /* 「섯다!」 판 — 한 겹 더 강하게 */
+        voice({ f: 44, to: 28, dur: 0.9, type: 'sine', vol: 0.12, delay: 0.06 });
+        [1568.0, 1864.7, 2093.0].forEach((f, i) => bell(f, 1.1, 0.017, 0.16 + i * 0.08, 2.01, 1.4));
+        coinCascade(10, 0.018, 0.22, 0.7, 1500, 3600);
+      }
+    },
+    /* 카운터 컷인 — 조여 오는 라이저 → 눈을 뜨는 칼날 → 대형 충격 → 불길한 두 음 */
+    sharinganOpen: () => {
+      if (W.muted) return;
+      /* ① 긴장 라이저 (눈을 뜨기 전 2초 동안 깔린다) */
+      noiseFx({ dur: 1.9, vol: 0.038, f: 220, to: 5200, q: 2.2, curve: 1.3 });
+      voice({ f: 60, to: 180, dur: 1.9, type: 'sawtooth', vol: 0.02, lp: 500, lpTo: 2600, attack: 0.4 });
+      rumble(1.9, 0.05, 44, 38, 0);
+      /* ② 심장 박동 — 점점 빨라지는 두 번의 북 */
+      [0, 0.42, 0.78, 1.06, 1.28, 1.44].forEach((d, i) => {
+        voice({ f: 64 - i * 2, to: 40, dur: 0.16, type: 'sine', vol: 0.09 + i * 0.012, delay: d });
+        noiseFx({ dur: 0.07, vol: 0.03, f: 480, q: 0.7, delay: d });
+      });
+      /* ③ 눈을 뜨는 순간 — 칼날이 스치는 소리 + 유리 갈라지는 고음 */
+      const t = SHARINGAN_OPEN_MS / 1000;
+      noiseFx({ dur: 0.16, vol: 0.13, f: 7200, to: 900, q: 1.4, delay: t - 0.02, curve: 1.2 });
+      voice({ f: 2600, to: 320, dur: 0.18, type: 'square', vol: 0.014, delay: t - 0.01, attack: 0.002 });
+      /* ④ 대형 충격 — 눈이 열리는 자리의 낮은 폭음 */
+      voice({ f: 52, to: 26, dur: 0.75, type: 'sine', vol: 0.22, delay: t + 0.03 });
+      noiseFx({ dur: 0.34, vol: 0.14, f: 900, q: 0.5, delay: t + 0.03 });
+      gong(73.42, 2.4, 0.07, t + 0.04);
+      /* ⑤ 사륜안의 두 음 — 단조 불협화(라·도♯·미)로 불길하게 */
+      [220, 277.2, 329.6].forEach((f, i) => {
+        voice({ f, dur: 1.5, type: 'sawtooth', vol: 0.024, lp: 1600, lpTo: 600, delay: t + 0.06 + i * 0.02, attack: 0.02 });
+        bell(f * 4, 1.3, 0.012, t + 0.08 + i * 0.05, 1.41, 1.3);
+      });
+      /* ⑥ 까마귀 떼 — 화면을 가로지르는 날갯짓 */
+      for (let i = 0; i < 7; i++) {
+        noiseFx({ dur: 0.1, vol: 0.03, f: 1200 + Math.random() * 2600, q: 1.1, delay: t + 0.12 + Math.random() * 0.9, curve: 2.4 });
+      }
+      /* ⑦ 여운 — 낮게 사라지는 붉은 잔향 */
+      bell(146.83, 2.2, 0.02, t + 0.3, 2.01, 1.2);
+      noiseFx({ dur: 1.2, vol: 0.014, f: 6800, q: 0.8, delay: t + 0.3, type: 'highpass' });
+    },
+
+
     /* 특수패 등장 · 구사 이월 등에 쓰는 짧은 상승 라이저 */
     special: () => {
       if (W.muted) return;
@@ -6211,8 +6278,14 @@
     { id: 'cs19', name: '오로라 설원', price: 18000000, rarity: 'rare', winFx: true, xmas: true, note: '설원 위 일렁이는 극광' },
     { id: 'cs20', name: '제야의 종', gem: 1040, rarity: 'legend', winFx: true, xmas: true, note: '자정에 울리는 금빛 타종' },
     { id: 'cs21', name: '자정 불꽃놀이', price: 40000000, rarity: 'legend', winFx: true, xmas: true, note: '새해를 여는 축포의 밤' },
+    /* ===== v2.24.0 — 🌈 크로마(CHROMA) — 전설 위 최상위 등급 =====
+       · 앞면: 다크 오닉스/크림슨 + 사륜안 토모에(곡옥) 링 · 뒷면: 우치하 부채 문양(assets/skins/uchiha_fan.png)
+       · 크로마 홀로그램 테두리 · 전용 승리 이펙트 + 역전(카운터) 컷인 이펙트
+       · counter: true → 설명 문구가 「승리 & 카운터 이펙트 포함」이 된다 */
+    { id: 'cs22', name: '우치하 사륜안', price: 80000000, rarity: 'chroma', winFx: true, counter: true,
+      note: '우치하 부채 문양 · 사륜안 토모에 · 크로마 홀로그램' },
   ];
-  const CARD_SKIN_GRADE = { basic: '기본', common: '일반', advanced: '고급', rare: '희귀', legend: '전설' };
+  const CARD_SKIN_GRADE = { basic: '기본', common: '일반', advanced: '고급', rare: '희귀', legend: '전설', chroma: '크로마' };
 
   /* v2.22.0 — 🎴 게임 판(테이블 매트) 스킨 — 카드가 놓이는 중앙 판의 펠트를 통째로 바꾼다
      등급: 일반 4 · 고급 3 · 희귀 2 · 전설 2 (+ 기본 클래식 1)
@@ -6243,8 +6316,10 @@
     advanced: { name: '고급', ic: '🟢', tone: 'advanced', refund: 40 },
     rare: { name: '희귀', ic: '🟣', tone: 'rare', refund: 100 },
     legend: { name: '전설', ic: '🟡', tone: 'legend', refund: 250 },
+    /* v2.24.0 — 🌈 크로마(CHROMA) — 전설 위 최상위 등급 (오색 무지개/크림슨 홀로그램) */
+    chroma: { name: '크로마', ic: '🌈', tone: 'chroma', refund: 600 },
   };
-  const RARITY_ORDER = ['common', 'advanced', 'rare', 'legend'];
+  const RARITY_ORDER = ['common', 'advanced', 'rare', 'legend', 'chroma'];
 
   /* 중간 특수 족보 — 알리·독사·구붥·장붥·장사·세륙 */
   const MID_HANDS = ['알리', '독사', '구붥', '장붥', '장사', '세륙'];
@@ -7248,22 +7323,34 @@
     return s === 'cs0' ? '' : 'cskin-' + s;
   }
   /* v2.18.0 — 희귀 이상(cs8~cs11) 카드 스킨 전용 섯다·승리 이펙트
-     v2.23.0 — 연말 한정 희귀·전설(cs18~cs21) 4종 전용 이펙트 */
+     v2.23.0 — 연말 한정 희귀·전설(cs18~cs21) 4종 전용 이펙트
+     v2.24.0 — 크로마 「우치하 사륜안」(cs22) 사륜안 전용 이펙트 + 역전(카운터) 컷인 */
   const CARD_SKIN_FX = {
     cs8: 'chrome', cs9: 'aurora', cs10: 'rainbow', cs11: 'void',
     cs18: 'champagne', cs19: 'snowaurora', cs20: 'bell', cs21: 'fireworks',
+    cs22: 'sharingan',
   };
+  /* v2.24.0 — 👁️ 크로마 「우치하 사륜안」 — 카드 스킨 id 와 컷인 타이밍 */
+  const SHARINGAN_SKIN = 'cs22';
+  /* 각성 GIF 는 39프레임 · 재생 100ms/프레임(3.9초) → 여운까지 약 4.15초 강제 구경 */
+  const SHARINGAN_CUT_MS = 4150;
+  /* 움짤이 눈을 뜨는 프레임(20번째)의 시점 — 타이포·충격음이 여기서 터진다 */
+  const SHARINGAN_OPEN_MS = 2050;
+
   function cardSkinFxKind(id) { return CARD_SKIN_FX[normCardSkin(id)] || ''; }
   function cardSkinHasWinFx(it) { return !!(it && (it.winFx || CARD_SKIN_FX[it.id])); }
+  /** v2.24.0 — 역전(카운터) 컷인 이펙트를 가진 스킨인가 */
+  function cardSkinHasCounter(it) { return !!(it && (it.counter || normCardSkin(it.id) === SHARINGAN_SKIN)); }
   /** 카드 스킨 설명 — 희귀 이상은 「- 승리 이펙트 포함」 문구를 붙인다 */
   function cardSkinDescOf(it) {
     if (!it) return '';
     const base = String(it.note || '');
     if (!cardSkinHasWinFx(it)) return base;
-    return (base ? base + ' ' : '') + '- 승리 이펙트 포함';
+    return (base ? base + ' ' : '') + (cardSkinHasCounter(it) ? '- 승리 & 카운터 이펙트 포함' : '- 승리 이펙트 포함');
   }
   function cardSkinWinNoteHTML(it) {
-    return cardSkinHasWinFx(it) ? '<span class="cs-win">- 승리 이펙트 포함</span>' : '';
+    if (!cardSkinHasWinFx(it)) return '';
+    return `<span class="cs-win">- 승리 ${cardSkinHasCounter(it) ? '& 카운터 ' : ''}이펙트 포함</span>`;
   }
 
   /* ---- v2.23.0 — 🎄 연말 한정 (판매 기한 · 배지) ----
@@ -9151,7 +9238,7 @@
       <span class="psk-tx">
         <span class="psk-lab">🃏 장착 중인 카드 스킨</span>
         <b class="psk-nm">${escapeHTML(it.name)}</b>
-        <span class="psk-meta"><span class="cs-grade g-${g}">${CARD_SKIN_GRADE[g] || ''}</span>${isDef ? '<span class="psk-def">기본 스킨</span>' : (cardSkinHasWinFx(it) ? '<span class="psk-win">- 승리 이펙트 포함</span>' : '')}</span>
+        <span class="psk-meta"><span class="cs-grade g-${g}">${CARD_SKIN_GRADE[g] || ''}</span>${isDef ? '<span class="psk-def">기본 스킨</span>' : (cardSkinHasWinFx(it) ? `<span class="psk-win">- 승리 ${cardSkinHasCounter(it) ? '& 카운터 ' : ''}이펙트 포함</span>` : '')}</span>
       </span>
     </div>`;
   }
@@ -12558,6 +12645,16 @@
       } else if (theme === 'fireworks') {
         /* 화면 전체에 축포가 터짐 (조각은 화면 레이어에서 그린다) */
         parts.push('<i class="sk-boom"></i>');
+      } else if (theme === 'sharingan') {
+        /* v2.24.0 — 사륜안: 크로마 프리즘 위로 회전하는 토모에 링 + 다크크림슨 파동 + 까마귀 깃털/불꽃 */
+        parts.push('<i class="sk-prism"></i>');
+        parts.push('<i class="sk-crimson a"></i><i class="sk-crimson b"></i>');
+        parts.push('<i class="sk-eye b"></i><i class="sk-eye a"></i><i class="sk-eye c"></i>');
+        const FN = k === 'win' ? 15 : 11;
+        for (let i = 0; i < FN; i++) {
+          const ang2 = Math.round((360 / FN) * i + (i % 3) * 11);
+          parts.push(`<i class="sk-feather${i % 4 === 0 ? ' ember' : ''}" style="--fax:${ang2}deg;--fdist:${88 + (i % 5) * 26}px;--frot:${(i * 47) % 360}deg;--fdl:${(i * 63) % 520}ms;--fsc:${(0.7 + (i % 4) * 0.16).toFixed(2)}"></i>`);
+        }
       }
       el.innerHTML = parts.join('');
       felt.appendChild(el);
@@ -12578,11 +12675,163 @@
         try {
           if (theme === 'bell') sfx.xmasBell();
           else if (theme === 'fireworks') sfx.xmasFire();
+          else if (theme === 'sharingan') sfx.sharinganWin(k);
         } catch (e) { /* ignore */ }
       }
       SKINFXL.last = { skin, theme, kind: k, at: Date.now(), seq: ++SKINFXL.seq };
-      const life = k === 'win' ? 2100 : 1700;
+      const life = theme === 'sharingan' ? (k === 'win' ? 2900 : 2350) : (k === 'win' ? 2100 : 1700);
       setTimeout(() => { if (el.parentNode) el.parentNode.removeChild(el); }, life);
+      return true;
+    } catch (e) { return false; }
+  }
+
+  /* ---------------------------------------------------------
+     v2.24.0 — 👁️ 크로마 「우치하 사륜안」(cs22) 역전(카운터) 컷인
+     · 이 스킨을 장착한 사람이 아래 다섯 조건 중 하나로 쇼다운 승리하면 발동
+       ① 암행어사 역전  ② 땡잡이 역전  ③ 구사 재경기 역전
+       ④ 무승부(재경기) 판 역전  ⑤ 끗(끗사리)으로 승리
+     · 사륜안 각성 움짤을 16:9 와이드 프레임에 띄우고, 눈을 뜨는 순간
+       COUNTER! · 역전 개안 타이포와 충격음이 터진다
+     · 이 연출이 도는 동안은 결과창·다음 판 타이머를 잡아 둔다(강제 구경)
+       — 방장·참가자 모두 같은 시점에 끝나도록 T.result.cut 에 절대 시각을 실어 보낸다
+     --------------------------------------------------------- */
+  const COUNTER_KIND = {
+    amhaeng: { ko: '암행어사', tag: '암행어사 역전', sub: '상대 광땡을 뒤집었다' },
+    ttaengjabi: { ko: '땡잡이', tag: '땡잡이 역전', sub: '상대 땡을 뒤집었다' },
+    gusa: { ko: '구사', tag: '구사 역전', sub: '엎은 판을 그대로 가져왔다' },
+    tie: { ko: '무승부', tag: '무승부 판 역전', sub: '이월된 판돈을 통째로 가져왔다' },
+    kkut: { ko: '끗', tag: '끗 역전', sub: '한 끗으로 판을 뒤집었다' },
+  };
+  /** 이 판의 패가 어느 카운터 조건인가 — 아니면 '' */
+  function counterTypeOf(h, info) {
+    if (!h) return '';
+    const v = Number(h.value) || 0;
+    if (h.flag === 'amhaeng' && v >= 1920) return 'amhaeng';
+    if (h.flag === 'ttaengjabi' && v >= 1795) return 'ttaengjabi';
+    if (h.flag === 'gusa') return 'gusa';
+    const carry = info && info.carryKind;
+    if (carry === 'gusa') return 'gusa';
+    if (carry === 'tie') return 'tie';
+    if (h.kind === 'kkut') return 'kkut';
+    return '';
+  }
+  /** 이 판에서 사륜안 카운터가 발동하는가 → { pid, nick, type, hand, ms, at, label, sub } */
+  function counterCutOf(res) {
+    try {
+      if (!res || res.voidHand || res.byFold || res.conceal) return null;
+      const wins = (res.winInfo || []).filter((w) => (w.amt || 0) > 0 && !w.tied);
+      if (!wins.length) return null;
+      for (const w of wins) {
+        const p = byId(w.pid);
+        if (!p || p.isBot) continue;
+        if (cardSkinOfPlayer(p) !== SHARINGAN_SKIN) continue;
+        const h = (res.showHands || []).find((x) => x.pid === w.pid) || null;
+        const type = counterTypeOf(h, { carryKind: T && T.carryKind, carryNo: T && T.carryNo });
+        if (!type) continue;
+        const meta = COUNTER_KIND[type] || COUNTER_KIND.kkut;
+        const hand = (h && h.name) || '';
+        const line = meta.tag + (hand && hand !== meta.ko ? ' · ' + hand : '');
+        return {
+          pid: w.pid, nick: p.nick || '', type, hand,
+          label: meta.tag, sub: meta.sub, line,
+          ms: SHARINGAN_CUT_MS, at: Date.now(), mine: w.pid === VIEW.myId,
+        };
+      }
+    } catch (e) { /* ignore */ }
+    return null;
+  }
+  /** 남은 구경 시간 — 참가자 화면은 방장이 실어 보낸 절대 시각(at)으로 같은 순간에 끝난다 */
+  function counterCutRemain(cut) {
+    if (!cut) return 0;
+    const ms = Math.max(0, Math.round(Number(cut.ms) || SHARINGAN_CUT_MS));
+    const at = Math.max(0, Number(cut.at) || 0);
+    if (!at) return ms;
+    return Math.max(0, Math.min(ms, at + ms - Date.now()));
+  }
+  const CUTIN = { on: false, till: 0, timers: [], last: null, seq: 0 };
+  /* 각성 움짤 — 매번 첫 프레임부터. 같은 URL 의 <img> 를 새로 만들어도 브라우저가
+     재생 위치를 이어 가기 때문에, 한 번만 받아 둔 Blob 으로 매번 새 objectURL 을 만든다
+     (네트워크 재다운로드 없이 처음 프레임부터 재생된다) */
+  const SHAR_GIF_URL = 'assets/skins/sharingan.gif?v=2240';
+  let SHAR_BLOB = null;
+  let SHAR_BLOB_TRIED = false;
+  function sharinganPreload() {
+    if (SHAR_BLOB || SHAR_BLOB_TRIED) return;
+    SHAR_BLOB_TRIED = true;
+    try {
+      fetch(SHAR_GIF_URL, { cache: 'force-cache' })
+        .then((r) => (r && r.ok ? r.blob() : null))
+        .then((b) => { if (b && b.size) SHAR_BLOB = b; })
+        .catch(() => { /* 실패하면 그냥 URL 로 재생 */ });
+    } catch (e) { /* ignore */ }
+  }
+  function sharinganSrc() {
+    if (!SHAR_BLOB) { sharinganPreload(); return SHAR_GIF_URL; }
+    try { return URL.createObjectURL(SHAR_BLOB); } catch (e) { return SHAR_GIF_URL; }
+  }
+  function counterCutClear() {
+    CUTIN.timers.forEach((t) => clearTimeout(t));
+    CUTIN.timers = [];
+    document.querySelectorAll('.cutin .ct-gif').forEach((img) => {
+      const s = String(img.getAttribute('src') || '');
+      if (s.indexOf('blob:') === 0) { try { URL.revokeObjectURL(s); } catch (e) { /* ignore */ } }
+    });
+    document.querySelectorAll('.cutin').forEach((n) => n.remove());
+    CUTIN.on = false;
+  }
+  function counterCutPlay(cut, remainMs) {
+    try {
+      const c = cut || {};
+      const ms = Math.max(600, Math.round(Number(remainMs) || Number(c.ms) || SHARINGAN_CUT_MS));
+      counterCutClear();
+      const el = document.createElement('div');
+      el.className = 'cutin cut-sharingan';
+      el.dataset.kind = c.type || 'kkut';
+      el.dataset.pid = c.pid || '';
+      el.setAttribute('role', 'dialog');
+      el.setAttribute('aria-label', '역전 개안 — 카운터');
+      const feathers = [];
+      for (let i = 0; i < 12; i++) {
+        feathers.push(`<i class="ct-feather" style="--cx:${Math.round(6 + (i * 37) % 88)}%;--cd:${(i * 97) % 900}ms;--cr:${(i * 53) % 240 - 120}deg;--cs:${(0.6 + (i % 5) * 0.14).toFixed(2)}"></i>`);
+      }
+      el.innerHTML = `
+        <i class="ct-veil"></i>
+        <i class="ct-bar t"></i><i class="ct-bar b"></i>
+        <div class="ct-stage">
+          <div class="ct-frame">
+            <img class="ct-gif" src="${sharinganSrc()}" alt="사륜안 각성" draggable="false">
+            <i class="ct-speed l"></i><i class="ct-speed r"></i>
+            <i class="ct-vig"></i>
+            <i class="ct-shock a"></i><i class="ct-shock b"></i>
+            <i class="ct-ring"></i>
+            <span class="ct-name">${escapeHTML(c.nick || '')}</span>
+            <span class="ct-typo">
+              <b>COUNTER!</b>
+              <em>역전 개안</em>
+              <small>${escapeHTML(c.line || (COUNTER_KIND[c.type] || COUNTER_KIND.kkut).tag)}</small>
+            </span>
+          </div>
+        </div>
+        ${feathers.join('')}
+      `;
+      document.body.appendChild(el);
+      CUTIN.on = true;
+      CUTIN.till = Date.now() + ms;
+      CUTIN.last = Object.assign({}, c, { remainMs: ms, seq: ++CUTIN.seq });
+      const openAt = Math.round(SHARINGAN_OPEN_MS * (ms / SHARINGAN_CUT_MS));
+      CUTIN.timers.push(setTimeout(() => {
+        el.classList.add('open');
+        try { if (!W.muted) sfx.sharinganOpen(); } catch (e) { /* ignore */ }
+      }, openAt));
+      /* 결과창이 올라오기 전에 어두운 막부터 걷는다 */
+      CUTIN.timers.push(setTimeout(() => el.classList.add('out'), Math.max(0, ms - 340)));
+      CUTIN.timers.push(setTimeout(() => {
+        if (el.parentNode) el.parentNode.removeChild(el);
+        const im = el.querySelector('.ct-gif');
+        const src = im ? String(im.getAttribute('src') || '') : '';
+        if (src.indexOf('blob:') === 0) { try { URL.revokeObjectURL(src); } catch (e) { /* ignore */ } }
+        CUTIN.on = false;
+      }, ms + 80));
       return true;
     } catch (e) { return false; }
   }
@@ -13374,6 +13623,8 @@
         sfx.boom();
         logSys(`구사 발생 (${gusaHand.name}) — 판돈 ${fmt(potTotal())}쩐 이월`);
         await sleep(2100);
+        /* v2.24.0 — 사륜안 카운터 판정용: 이 재경기가 구사로 엎인 판인지 */
+        T.carryKind = 'gusa';
         return 'gusa';
       }
       logSys('재경기 한도 도달 — 판돈을 돌려줍니다');
@@ -13402,6 +13653,8 @@
       sfx.sigh();
       shakeFelt('strong');
       logSys(`같은 족보 무승부 (${names}) — 판돈 ${pot}쩐 이월 · 재경기 ${names}`);
+      /* v2.24.0 — 사륜안 카운터 판정용: 이 재경기가 무승부로 이월된 판인지 */
+      T.carryKind = 'tie';
       sync();
       await sleep(2100);
       return 'tie';
@@ -13523,17 +13776,26 @@
       winInfo: res.winInfo, pot: res.pot, byFold: !!res.byFold, voidHand: !!res.voidHand,
       startChips: res.startChips, winnerNick: res.winnerNick || '', conceal: !!res.conceal,
       showHands: res.showHands || [], deltas: res.deltas || null,
+      /* v2.24.0 — 사륜안 카운터 컷인 — 참가자 화면도 같은 순간에 끝나도록 절대 시각(at)을 실어 보낸다 */
+      cut: null,
     };
     const me = myPlayer();
     const myWin = res.winInfo.some((w) => w.pid === VIEW.myId);
+    /* v2.24.0 — 👁️ 크로마 「우치하 사륜안」 역전 컷인 — 이 스킨 장착자가 카운터 조건으로 이긴 판 */
+    const cut = counterCutOf(res);
+    if (cut) {
+      T.result.cut = { type: cut.type, pid: cut.pid, nick: cut.nick, hand: cut.hand, line: cut.line, label: cut.label, sub: cut.sub, ms: cut.ms, at: cut.at };
+      counterCutPlay(cut);
+    }
     /* 매우 큰 판 이상·광땡 이상을 쇼다운으로 이겼을 때만 초특급 승리 연출 (기권승 제외) */
     let epicFx = null;
     if (myWin) {
       epicFx = epicWinCheck(res);
-      if (epicFx) setTimeout(() => epicWinFx(epicFx), 80);
+      /* 컷인이 도는 동안은 승리 연출을 미뤄 둔다 — 컷인이 끝난 뒤 승리 연출로 이어진다 */
+      if (epicFx && !cut) setTimeout(() => epicWinFx(epicFx), 80);
       /* v2.18.0 — 희귀·전설 카드 스킨 승리 이펙트 (무효·무승부 제외) */
       const myTied = (res.winInfo || []).some((w) => w.pid === VIEW.myId && w.tied);
-      if (!res.voidHand && !myTied) setTimeout(() => skinWinFx('win'), 120);
+      if (!res.voidHand && !myTied && !cut) setTimeout(() => skinWinFx('win'), 120);
     }
     if (!res.voidHand) {
       const tiedMine = res.winInfo.some((w) => w.pid === VIEW.myId && w.tied);
@@ -13571,15 +13833,31 @@
     sync();
     /* 효과음도 내 기준 — 관전자는 승패 효과음을 울리지 않는다 */
     const specMe = VIEW.role === 'spec' || !(T && T.players && T.players.some((p) => p.id === VIEW.myId));
-    if (myWin) { if (!epicFx) sfx.win(); } else if (!res.voidHand && !specMe) sfx.lose();
-    /* 보스전 단두대 — 보스 쩐이 0(파산)이 되면 축하 후 홈으로, 내 쩐이 0원이면 패배 후 홈으로.
-       연출이 결과 카드에 가리지 않도록 결과 카드는 띄우지 않는다 */
-    if (!res.voidHand && T && T.boss) {
-      const duel = bossDuelState();
-      if (duel) { hideResultCard(); bossDuelFinish(duel, res); return; }
-    }
-    showResultCard(res, VIEW.role !== 'guest');
-    afterHand(res);
+    /* v2.24.0 — 컷인(강제 구경) 뒤로 미루는 마무리 — 결과창·다음 판 타이머·승리 효과음 */
+    const tail = () => {
+      if (!T) return;
+      const showNow = () => {
+        if (!T) return;
+        if (myWin) { if (!epicFx) sfx.win(); } else if (!res.voidHand && !specMe) sfx.lose();
+        /* 보스전 단두대 — 보스 쩐이 0(파산)이 되면 축하 후 홈으로, 내 쩐이 0원이면 패배 후 홈으로.
+           연출이 결과 카드에 가리지 않도록 결과 카드는 띄우지 않는다 */
+        if (!res.voidHand && T && T.boss) {
+          const duel = bossDuelState();
+          if (duel) { hideResultCard(); bossDuelFinish(duel, res); return; }
+        }
+        showResultCard(res, VIEW.role !== 'guest');
+        afterHand(res);
+      };
+      if (cut && myWin) {
+        /* 컷인 직후 — 사륜안 링·깃털이 펼쳐지는 걸 잠깐 보여 준 뒤 결과창 */
+        if (epicFx) epicWinFx(epicFx); else skinWinFx('win');
+        setTimeout(showNow, 640);
+        return;
+      }
+      showNow();
+    };
+    if (cut) setTimeout(tail, Math.max(0, counterCutRemain(cut)));
+    else tail();
   }
 
   /** 승리 순위 집계 — 판에 들어온 사람 전원 판수+1, 이긴 사람(무승부는 제외) 승수+1 */
@@ -13870,6 +14148,8 @@
 
   async function runHand(carry) {
     if (G.stop || !T) return;
+    /* v2.24.0 — 사륜안 스킨이 앉아 있으면 각성 움짤을 미리 받아 둔다(카운터 컷인 대비) */
+    try { if ((T.players || []).some((p) => cardSkinOfPlayer(p) === SHARINGAN_SKIN)) sharinganPreload(); } catch (e) { /* ignore */ }
     const tbl = T;
     const dead = () => G.stop || !T || T !== tbl;
     if (!carry) {
@@ -13930,6 +14210,8 @@
     if (!carry) {
       T.base = SD.baseStakeFor(T.players.map((p) => p.chips));
       T.dealer = nextDealerIndex();
+      /* v2.24.0 — 새 판: 재경기 원인이 된 카운터(구사·무승부) 기록도 지운다 */
+      T.carryKind = '';
       logSys(`── ${T.handNo}판 · ${T.mode}장 패방 · 기준 ${fmt(T.base)}쩐 ──`);
       T.players.forEach((p) => {
         p.committed = 0;
@@ -14333,15 +14615,46 @@
           list: T.players.map((p) => ({ p })),
         };
         const epic = epicWinCheck(guestRes);
-        if (epic) setTimeout(() => epicWinFx(epic), 80);
         const myWinRes = (guestRes.winInfo || []).some((w) => w.pid === VIEW.myId);
         const specResMe = VIEW.role === 'spec' || !T.players.some((p) => p.id === VIEW.myId);
-        /* v2.20.0 — 방장 finishHand 와 같은 승패 효과음 (초특급 승리는 자체 음을 내므로 건너뛴다) */
-        if (myWinRes) { if (!epic) sfx.win(); } else if (!guestRes.voidHand && !specResMe) sfx.lose();
-        if (!guestRes.voidHand && (guestRes.winInfo || []).some((w) => w.pid === VIEW.myId && !w.tied && (w.amt || 0) > 0)) {
-          setTimeout(() => skinWinFx('win'), 120);
+        /* v2.24.0 — 👁️ 사륜안 카운터 컷인 — 방장과 같은 시각에 같은 연출을 보고, 끝난 뒤 결과창 */
+        const gcut = s.result.cut || null;
+        const gcutMs = gcut ? counterCutRemain(gcut) : 0;
+        if (gcut && gcutMs > 0) counterCutPlay(gcut, gcutMs);
+        const resTail = () => {
+          if (!T || T.handNo !== s.handNo) return;
+          const showNow = () => {
+            if (!T || T.handNo !== s.handNo) return;
+            if (myWinRes) { if (!epic) sfx.win(); } else if (!guestRes.voidHand && !specResMe) sfx.lose();
+            showResultCard(guestRes, false);
+          };
+          if (gcutMs > 0) {
+            /* 컷인 직후 — 방장과 같은 호흡으로 0.64초 뒤 결과창 (내가 이겼으면 그 사이 사륜안 승리 연출) */
+            if (myWinRes) {
+              if (epic) epicWinFx(epic);
+              else if (!guestRes.voidHand && (guestRes.winInfo || []).some((w) => w.pid === VIEW.myId && !w.tied && (w.amt || 0) > 0)) skinWinFx('win');
+            }
+            setTimeout(showNow, 640);
+            return;
+          }
+          if (epic) epicWinFx(epic);
+          /* v2.20.0 — 방장 finishHand 와 같은 승패 효과음 (초특급 승리는 자체 음을 내므로 건너뛴다) */
+          if (myWinRes) { if (!epic) sfx.win(); } else if (!guestRes.voidHand && !specResMe) sfx.lose();
+          if (!guestRes.voidHand && (guestRes.winInfo || []).some((w) => w.pid === VIEW.myId && !w.tied && (w.amt || 0) > 0)) {
+            skinWinFx('win');
+          }
+          showResultCard(guestRes, false);
+        };
+        if (gcutMs > 0) {
+          setTimeout(resTail, gcutMs + 40);
+        } else {
+          if (epic) setTimeout(() => epicWinFx(epic), 80);
+          if (myWinRes) { if (!epic) sfx.win(); } else if (!guestRes.voidHand && !specResMe) sfx.lose();
+          if (!guestRes.voidHand && (guestRes.winInfo || []).some((w) => w.pid === VIEW.myId && !w.tied && (w.amt || 0) > 0)) {
+            setTimeout(() => skinWinFx('win'), 120);
+          }
+          showResultCard(guestRes, false);
         }
-        showResultCard(guestRes, false);
         /* 게스트만 내 전적을 남긴다 — 방장이 보낸 정산 결과로 계산 (관전자는 전적 없음) */
         if (VIEW.role === 'guest') {
           const mineP = T.players.find((q) => q.id === VIEW.myId);
@@ -18836,7 +19149,7 @@
     cardSkins: () => CARD_SKINS.map((x) => ({
       id: x.id, name: x.name, grade: cardSkinGradeOf(x), price: x.price || 0, gem: x.gem || 0,
       owned: x.free ? true : cosOwned(x.id), unlocked: cosUnlocked(x), note: x.note || '',
-      winFx: cardSkinHasWinFx(x), winNote: cardSkinHasWinFx(x) ? '- 승리 이펙트 포함' : '',
+      winFx: cardSkinHasWinFx(x), winNote: cardSkinHasWinFx(x) ? (cardSkinHasCounter(x) ? '- 승리 & 카운터 이펙트 포함' : '- 승리 이펙트 포함') : '',
       desc: cardSkinDescOf(x), fxTheme: cardSkinFxKind(x.id),
       equipped: cosOf().cs === x.id,
     })),
@@ -18853,6 +19166,74 @@
       anim: [...el.querySelectorAll('i')].filter((x) => { const s = getComputedStyle(x); return s.animationName && s.animationName !== 'none'; }).length,
     })),
     cardSkinLabel: (skinId) => cardSkinLabelHTML(skinId == null ? myCardSkin() : skinId),
+    /* v2.24.0 — 👁️ 크로마 「우치하 사륜안」·역전 컷인 검증 훅 */
+    chromaState: () => ({
+      rarity: Object.assign({}, RARITY),
+      order: RARITY_ORDER.slice(),
+      skin: CARD_SKINS.filter((x) => x.rarity === 'chroma').map((x) => ({
+        id: x.id, name: x.name, price: x.price || 0, gem: x.gem || 0, rarity: x.rarity,
+        grade: cardSkinGradeOf(x), gradeName: CARD_SKIN_GRADE[cardSkinGradeOf(x)] || '',
+        counter: cardSkinHasCounter(x), winFx: cardSkinHasWinFx(x), desc: cardSkinDescOf(x),
+        fxTheme: cardSkinFxKind(x.id), note: x.note || '', equipped: cosOf().cs === x.id, owned: cosOwned(x.id),
+        inShopCatalog: shopCatalog().some((c) => c.id === x.id),
+        inAdminGive: admCosList('cs').some((c) => c.id === x.id),
+        inDealPool: dealPool().some((d) => d.id === x.id),
+      })),
+      skinCls: C.skinCls('cs22'),
+      cut: CUTIN.on ? Object.assign({}, CUTIN.last) : null,
+      consts: { cutMs: SHARINGAN_CUT_MS, openMs: SHARINGAN_OPEN_MS },
+    }),
+    counterCheck: (res) => counterCutOf(res),
+    counterType: (h, carryKind) => counterTypeOf(h, { carryKind }),
+    counterPlay: (cut) => counterCutPlay(cut || { type: 'kkut', nick: '테스트', ms: SHARINGAN_CUT_MS, at: Date.now() }),
+    counterClear: () => { counterCutClear(); return true; },
+    counterState: () => ({
+      on: CUTIN.on, till: CUTIN.till, remain: Math.max(0, CUTIN.till - Date.now()),
+      last: CUTIN.last ? Object.assign({}, CUTIN.last) : null,
+      dom: [...document.querySelectorAll('.cutin')].map((el) => ({
+        kind: el.dataset.kind || '', cls: String(el.className), open: el.classList.contains('open'), out: el.classList.contains('out'),
+        typo: (el.querySelector('.ct-typo b') || {}).textContent || '',
+        sub: (el.querySelector('.ct-typo em') || {}).textContent || '',
+        line: (el.querySelector('.ct-typo small') || {}).textContent || '',
+        name: (el.querySelector('.ct-name') || {}).textContent || '',
+        feathers: el.querySelectorAll('.ct-feather').length,
+        gif: (() => { const img = el.querySelector('.ct-gif'); return img ? { src: img.getAttribute('src'), w: img.naturalWidth, h: img.naturalHeight, loaded: img.complete } : null; })(),
+        rect: (() => { const f = el.querySelector('.ct-frame'); if (!f) return null; const r = f.getBoundingClientRect(); return { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height) }; })(),
+      })),
+      zIndex: (() => { const el = document.querySelector('.cutin'); return el ? getComputedStyle(el).zIndex : ''; })(),
+    }),
+    resultState: () => {
+      const el = $('#resultCard');
+      return {
+        hidden: !!(el && el.hidden), title: el ? String((el.querySelector('.rc-title') || {}).textContent || '') : '',
+        nextBtn: !!(el && el.querySelector('#btnNextHand')), countdown: el ? String((el.querySelector('#rcCount') || {}).textContent || '') : '',
+        phase: T ? T.phase : '',
+        timer: (() => { const t = $('#tTimer'); return t ? String(t.textContent || '') : ''; })(),
+      };
+    },
+    /* 테스트용 — 실제 finishHand 경로로 카운터 판을 만들어 컷인·결과창 지연을 잰다(로컬 전용) */
+    tableStop: (v) => { G.stop = !!v; return !!G.stop; },
+    finishProbe: (opts) => {
+      const o = opts || {};
+      if (!T) return null;
+      const me = myPlayer();
+      if (!me) return null;
+      const others = T.players.filter((p) => p !== me);
+      const amt = Math.max(1, Math.round(Number(o.amt) || 10000));
+      const res = {
+        list: [], pot: amt * 2, payout: new Map([[me, amt]]),
+        winInfo: [{ pid: me.id, hand: o.name || '5끗', amt, tied: false }],
+        showHands: [{ pid: me.id, name: o.name || '5끗', kind: o.kind || 'kkut', flag: o.flag || null, value: Number(o.value) || 1550 }]
+          .concat(others.map((p, i) => ({ pid: p.id, name: '3끗', kind: 'kkut', flag: null, value: 1530 + i }))),
+        byFold: false, voidHand: false, startChips: T._startChips || null,
+      };
+      me.chips += amt;
+      if (o.carryKind) T.carryKind = o.carryKind;
+      else T.carryKind = '';
+      if (o.skin) equipCos('cs', o.skin);
+      finishHand(res);
+      return { cut: T.result && T.result.cut ? Object.assign({}, T.result.cut) : null, result: T.result };
+    },
     /* v2.23.0 — 🎄 연말 한정 검증 훅 */
     xmasState: () => ({
       over: xmasOver(), endMs: XMAS_END_MS, nowMs: Date.now(), endText: XMAS_END_TEXT,
@@ -19168,6 +19549,9 @@
   };
 
   boot();
+
+  /* v2.24.0 — 내가 사륜안 스킨을 쓰고 있으면 각성 움짤을 미리 받아 둔다 */
+  setTimeout(() => { try { if (myCardSkin() === SHARINGAN_SKIN) sharinganPreload(); } catch (e) { /* ignore */ } }, 2200);
 
   /* a48 — 홈 특가 배너는 7초마다 다른 특가로 돌아간다 · 무료 상자 남은 시간은 1초마다 */
   setInterval(() => {
