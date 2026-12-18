@@ -1,6 +1,6 @@
 /* ==========================================================================
    update.js — 섯다 · 새 버전 알림 + 화면 내 「업데이트」 버튼 + 📋 패치 노트
-   v2.25.0 (2026-12-18)
+   v2.25.1 (2026-12-18)
 
    · 50초마다 + 탭 복귀(visibilitychange · focus · online) 시 version.json 을
      캐시 없이(no-store) 확인한다.
@@ -16,8 +16,8 @@
   /* ---------- 지금 이 화면의 버전 (index.html 의 meta 로 주입) ---------- */
   const metaV = document.querySelector('meta[name="app-version"]');
   const metaB = document.querySelector('meta[name="app-build"]');
-  const APP_VERSION = (metaV && metaV.content ? metaV.content : '2.25.0').trim();
-  const APP_BUILD = (metaB && metaB.content ? metaB.content : '20261218a0').trim();
+  const APP_VERSION = (metaV && metaV.content ? metaV.content : '2.25.1').trim();
+  const APP_BUILD = (metaB && metaB.content ? metaB.content : '20261218b0').trim();
 
   const VERSION_URL = 'version.json';
   const POLL_MS = 50000;          // 50초마다
@@ -27,7 +27,16 @@
   /* ---------- 패치 노트 (최신이 맨 위) ---------- */
   const NOTES = [
     {
-      v: '2.25.0', latest: true,
+      v: '2.25.1', latest: true,
+      items: [
+        "🏦 통장 이자율 밸런스를 낮췄습니다 — 보스전 최고 클리어 단계별 기본 이율이 0단계 2% · 1단계 2.5% · 2단계 3% · 3단계 3.5% · 4단계 4% · 5단계 5% · 6단계 올클리어 6% 로 바뀝니다",
+        "💳 신용 등급 우대도 함께 조정했습니다 — 2등급 +0.5%p · 1등급 +1%p (3~5등급은 우대 없음 · 6등급은 이자 정지 그대로)",
+        "👑 보스전 6단계 올클리어 + 신용 1등급이면 하루 최대 7% 입니다",
+        "🏦 통장 창의 이율 구성 · 예상 이자 · 신용 등급 안내 문구가 모두 새 이율로 표시됩니다"
+      ]
+    },
+    {
+      v: '2.25.0', latest: false,
       items: [
         "🛒 꾸미기·상점에서 상품을 누르면 «상세보기» 창이 열립니다 — 작은 칸이 아니라 실제 모습 그대로 크게 보여 줍니다(카드 스킨은 앞·뒷면, 게임 판은 중앙 펠트, 테두리·배경·칭호·이름표·아바타·이모티콘도 전부)",
         "✨ 희귀·전설·크로마 카드 스킨에는 «이펙트 미리보기» 버튼이 붙었습니다 — 사기 전에 승리 이펙트를 그 자리에서 그대로 재생해 볼 수 있습니다(사운드 포함)",
