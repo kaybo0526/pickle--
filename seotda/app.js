@@ -1228,7 +1228,7 @@
       try { goOffline(); } catch (e) { /* ignore */ }
       try { Store.logout(); } catch (e) { /* ignore */ }
       ACC = null;
-      RESERVE.on = false;
+      dropReserve();
       /* 예약된 순위 기록 발행이 로그아웃 뒤에 살아나지 않게 멈춘다 */
       try { clearTimeout(lbTimer); } catch (e) { /* ignore */ }
       try { Net.clearLb(); } catch (e) { /* ignore */ }
@@ -3728,7 +3728,7 @@
 
   function goHome() {
     hideChoice();
-    RESERVE.on = false;
+    dropReserve();
     go('scHome');
     renderHome();
     if (W.nick) Net.setNick(W.nick);
@@ -4705,8 +4705,9 @@
   let G = { stop: false, nextTimer: null, nextLeft: 0 };
   const JJ = { on: false, idx: -1, p: 0, hand: null, above: false, raf: 0, auto: null, iv: null, done: null, handNo: -1, owner: null, shown: false, waiting: false };
   const TIMER = { kind: null, id: null, ms: 0, at: 0, total: 0 };
-  /* 나가기 예약 — 판 진행 중에 켜면 정산이 끝난 직후(다음 판 전) 스스로 나간다 */
-  const RESERVE = { on: false };
+  /* 나가기 예약 — 판 진행 중에 켜면 결과 화면이 뜬 뒤 1초(1000ms) 후 다음 판 전에 스스로 나간다 */
+  const RESERVE = { on: false, timer: null, token: 0 };
+  const RESERVE_LEAVE_MS = 1000;
 
   const myPlayer = () => (T && T.players ? T.players.find((p) => p.id === VIEW.myId) : null);
   const byId = (id) => (T && T.players ? T.players.find((p) => p.id === id) : null);
@@ -8618,7 +8619,7 @@
     /* 게임 중 — 지금 판을 끝내고 옮겨 간다 */
     if (inviteBusy()) {
       INVITE.accepted = inv;
-      RESERVE.on = false;
+      dropReserve();
       renderReserve();
       renderInviteBar();
       toast('초대 수락됨 · 이번 판이 끝나면 해당 방으로 이동합니다');
@@ -8667,12 +8668,16 @@
       const others = ROOM.players.filter((p) => p.id !== ROOM.hostId);
       if (id && others.length) {
         const next = others[0];
+        const oldId2 = ROOM.hostId;
         const payload = roomPayload();
         payload.hostId = next.id;
         payload.host = next.nick;
         payload.status = 'waiting';
-        payload.players = payload.players.map((p) => Object.assign({}, p, { ready: p.id === next.id }));
+        /* v2.25.2 — 나가는 방장을 새 방장의 명단에서 뺀다 */
+        payload.players = payload.players.filter((p) => p.id !== oldId2)
+          .map((p) => Object.assign({}, p, { ready: p.id === next.id }));
         ROOM.status = 'waiting';
+        ROOM.players = ROOM.players.filter((p) => p.id !== oldId2);
         ROOM.players.forEach((p) => { p.ready = p.id === next.id; });
         Net.sendRoom({ t: 'host', to: next.id, room: payload });
         Net.sendRoom({ t: 'notice', msg: `${next.nick}님이 새 방장이 되었습니다` });
@@ -14531,7 +14536,7 @@
         W.chips = 0; saveWallet();
         G.stop = true;
         T = null; VIEW.role = null; VIEW.room = null;
-        RESERVE.on = false;
+        dropReserve();
         goHome();
         notice(bankVal() > 0
           ? '손에 든 쩐을 모두 잃었습니다. 통장에 ' + fmt(bankVal()) + '쩐이 있으니 홈 통장에서 출금해 다시 시작하세요.'
@@ -14587,13 +14592,16 @@
       // 방장 쩐이 0이면 위에서 처리됨
       T.players = T.players.filter((p) => p.id === VIEW.myId || ROOM.players.some((r) => r.id === p.id));
       const remain = T.players.length;
-      if (remain < 2) {
+      /* v2.25.2 — 나가기 예약이 켜져 있으면 대기실로 돌아가지 않고 예약 퇴장으로 넘긴다 */
+      if (remain < 2 && !RESERVE.on) {
         await sleep(900);
         backToWaiting('상대가 모두 파산했습니다. 새 참가자를 기다립니다.');
         return;
       }
-      syncPlayersToRoom();
-      syncRoom();
+      if (remain >= 2) {
+        syncPlayersToRoom();
+        syncRoom();
+      }
     }
     /* 초대 수락 — 이번 판이 끝난 직후 초대받은 방으로 옮겨 간다 (나가기 예약보다 먼저) */
     if (INVITE.accepted && !G.stop && T) {
@@ -14604,13 +14612,14 @@
       if (INVITE.accepted) goToInvite(INVITE.accepted);
       return;
     }
-    /* 나가기 예약 — 승패·정산이 끝난 직후, 다음 판이 시작되기 전에 퇴장한다 */
+    /* 나가기 예약 — 결과 화면이 뜬 뒤 1초(1000ms) 후, 다음 판이 시작되기 전에 퇴장한다 */
     if (RESERVE.on && !G.stop && T) {
       if (G.nextTimer) clearTimeout(G.nextTimer);
       if (G.nextIv) clearInterval(G.nextIv);
       clearTimer('next');
-      await sleep(1500);
-      if (RESERVE.on && T && !G.stop && T.phase === 'result') autoLeaveNow();
+      const myT = T, myHand = T.handNo, token = RESERVE.token;
+      await sleep(RESERVE_LEAVE_MS);
+      if (token === RESERVE.token && RESERVE.on && T === myT && T.handNo === myHand && !G.stop && T.phase === 'result') autoLeaveNow();
       return;
     }
     if (VIEW.role === 'guest') {
@@ -14646,7 +14655,7 @@
     /* 초대를 수락해 둔 상태면 다음 판 대신 초대받은 방으로 간다 */
     if (INVITE.accepted) { goToInvite(INVITE.accepted); return; }
     /* '다음 판'을 직접 누르면 나가기 예약은 취소된다 */
-    if (RESERVE.on) { RESERVE.on = false; renderReserve(); }
+    if (RESERVE.on) { dropReserve(); renderReserve(); }
     startNextHand();
   }
 
@@ -15152,6 +15161,8 @@
             if (!T || T.handNo !== s.handNo) return;
             if (myWinRes) { if (!epic) sfx.win(); } else if (!guestRes.voidHand && !specResMe) sfx.lose();
             showResultCard(guestRes, false);
+            /* v2.25.2 — 결과 화면이 실제로 뜬 뒤 1초 후 자동 퇴장 (컷인이 있어도 결과창 기준) */
+            if (RESERVE.on) scheduleGuestReserveLeave(s.handNo);
           };
           if (gcutMs > 0) {
             /* 컷인 직후 — 방장과 같은 호흡으로 0.64초 뒤 결과창 (내가 이겼으면 그 사이 사륜안 승리 연출) */
@@ -15179,6 +15190,8 @@
             setTimeout(() => skinWinFx('win'), 120);
           }
           showResultCard(guestRes, false);
+          /* v2.25.2 — 결과 화면이 뜬 뒤 1초 후 자동 퇴장 */
+          if (RESERVE.on) scheduleGuestReserveLeave(s.handNo);
         }
         /* 게스트만 내 전적을 남긴다 — 방장이 보낸 정산 결과로 계산 (관전자는 전적 없음) */
         if (VIEW.role === 'guest') {
@@ -15190,7 +15203,6 @@
             handNo: s.handNo,
             allIn: !!(mineP && mineP.allIn),
           });
-          if (RESERVE.on) scheduleGuestReserveLeave();
           if (INVITE.accepted) scheduleGuestInviteMove();
         }
       }
@@ -16017,7 +16029,7 @@
     clearTimer();
     hideResultCard();
     hideChoice();
-    RESERVE.on = false;
+    dropReserve();
     stopRoomHeartbeat();
     ROOM.id = null; ROOM.name = ''; ROOM.status = 'waiting';
     ROOM.players = []; ROOM.specs = []; ROOM.banned = []; ROOM.queue = [];
@@ -16084,7 +16096,7 @@
   }
 
   function leaveRoom() {
-    RESERVE.on = false;
+    dropReserve();
     G.stop = true;
     if (isHost()) {
       hostLeaveRequest();
@@ -16703,19 +16715,31 @@
       b.classList.toggle('reserve', live);
       b.classList.toggle('on', live && RESERVE.on);
       b.textContent = isSpec() ? '관전 나가기' : !live ? '나가기' : (RESERVE.on ? '예약됨 ✕' : '나가기 예약');
-      b.title = !live ? '' : (RESERVE.on ? '누르면 나가기 예약을 취소합니다' : '이번 판이 끝난 뒤 자동으로 나갑니다');
+      b.title = !live ? '' : (RESERVE.on ? '누르면 나가기 예약을 취소합니다' : '이번 판이 끝나고 1초 뒤 자동으로 나갑니다');
       b.setAttribute('aria-pressed', live && RESERVE.on ? 'true' : 'false');
     }
     const bar = $('#leaveBar');
     if (bar) bar.hidden = !(live && RESERVE.on);
   }
 
+  /** 예약 타이머 정리 — 퇴장·취소·새 판에서 늦게 울리는 타이머를 끊고 세대를 올린다 */
+  function clearReserveTimer() {
+    RESERVE.token = (RESERVE.token | 0) + 1;
+    if (RESERVE.timer) { clearTimeout(RESERVE.timer); RESERVE.timer = null; }
+  }
+  /** 나가기 예약을 내린다(타이머까지 함께 정리) */
+  function dropReserve() {
+    RESERVE.on = false;
+    clearReserveTimer();
+  }
+
   function toggleLeaveReserve() {
     if (!handLive()) return false;
     RESERVE.on = !RESERVE.on;
+    if (!RESERVE.on) clearReserveTimer();
     renderReserve();
     if (RESERVE.on) {
-      toast('나가기 예약 — 이번 판이 끝나면 자동으로 나갑니다');
+      toast('나가기 예약 — 이번 판이 끝나고 1초 뒤 자동으로 나갑니다');
       if (!W.muted) sfx.ding();
     } else {
       toast('나가기 예약을 취소했습니다');
@@ -16726,7 +16750,7 @@
 
   /** 예약한 퇴장 실행 — 솔로는 홈으로, 멀티는 방에서 정상 퇴장(참가자에게도 알림) */
   function autoLeaveNow(reason) {
-    RESERVE.on = false;
+    dropReserve();
     if (!T) { renderReserve(); return; }
     if (VIEW.role === 'solo') {
       persistAiRoster();
@@ -16741,19 +16765,61 @@
       toast(reason || '예약대로 이번 판을 마치고 나갔습니다');
       return;
     }
+    if (VIEW.role === 'host') {
+      autoHostLeave();
+      toast(reason || '예약대로 이번 판을 마치고 나갔습니다');
+      return;
+    }
     leaveRoom();
     toast(reason || '예약대로 이번 판을 마치고 나갔습니다');
   }
 
-  /* 참가자는 판 결과를 방장에게서 받으므로, 정산이 도착한 뒤 스스로 나간다 */
-  let guestLeavePending = false;  function scheduleGuestReserveLeave() {
-    if (guestLeavePending) return;
-    guestLeavePending = true;
-    setTimeout(() => {
-      guestLeavePending = false;
-      if (!RESERVE.on || !T || VIEW.role !== 'guest' || T.phase !== 'result') return;
+  /** 방장 예약 퇴장 — 남은 플레이어가 있으면 방장을 넘겨 방을 유지하고, 혼자면 방을 파괴한다.
+      (초대 이동 leaveRoomForInvite 와 같은 위임 규칙 · 방 상태는 대기 중으로 내려 다음 판을 이어 가게 한다) */
+  function autoHostLeave() {
+    const id = ROOM.id;
+    const others = ROOM.players.filter((p) => p.id !== ROOM.hostId);
+    if (!id || !others.length) {
+      destroyRoom('host-left', 'home');
+      return;
+    }
+    const next = others[0];
+    const oldId = ROOM.hostId;
+    const payload = roomPayload();
+    payload.hostId = next.id;
+    payload.host = next.nick;
+    payload.status = 'waiting';
+    /* v2.25.2 — 나가는 방장을 명단에서 빼야 새 방장이 유령 자리를 들고 시작하지 않는다 */
+    payload.players = payload.players.filter((p) => p.id !== oldId)
+      .map((p) => Object.assign({}, p, { ready: p.id === next.id }));
+    ROOM.status = 'waiting';
+    ROOM.players = ROOM.players.filter((p) => p.id !== oldId);
+    ROOM.players.forEach((p) => { p.ready = p.id === next.id; });
+    Net.sendRoom({ t: 'host', to: next.id, room: payload });
+    Net.sendRoom({ t: 'notice', msg: `${next.nick}님이 새 방장이 되었습니다` });
+    Net.sendRoom({ t: 'toWait', reason: 'host-left' });
+    chatSys(`${next.nick}님이 새 방장이 되었습니다`, true);
+    Net.leaveRoom();
+    resetRoomState();
+    goHome();
+  }
+
+  /* 참가자는 판 결과를 방장에게서 받으므로, 결과 화면이 뜬 뒤 RESERVE_LEAVE_MS 만에 스스로 나간다.
+     타이머는 하나만 유지하고(중복 예약·중복 퇴장 방지) 판 번호·세대가 바뀌면 무시한다. */
+  function scheduleGuestReserveLeave(handNo) {
+    if (!RESERVE.on) return;
+    clearReserveTimer();
+    const myT = T;
+    const token = RESERVE.token;
+    RESERVE.timer = setTimeout(() => {
+      RESERVE.timer = null;
+      if (token !== RESERVE.token) return;
+      if (!RESERVE.on || !T || T !== myT || T.phase !== 'result') return;
+      if (handNo != null && T.handNo !== handNo) return;
+      if (VIEW.role !== 'guest' && VIEW.role !== 'host') return;
+      if (INVITE.accepted) return;          /* 초대 이동이 나가기 예약보다 먼저 */
       autoLeaveNow();
-    }, 1500);
+    }, RESERVE_LEAVE_MS);
   }
 
   /* 참가자: 초대를 수락했으면 정산이 도착한 뒤 초대받은 방으로 옮긴다 */
@@ -16916,7 +16982,7 @@
       if (!amIHost) {
         hideResultCard();
         G.stop = false;
-        RESERVE.on = false;
+        dropReserve();
         go('scGame');
         toast(isSpec() ? '게임이 시작됩니다 — 관전' : '게임이 시작됩니다');
       }
@@ -16934,7 +17000,13 @@
       VIEW.myId = Net.SID;
       startRoomHeartbeat();
       syncRoom();
-      if (screen !== 'scWait' && screen !== 'scGame') go('scWait');
+      /* v2.25.2 — 방장을 넘겨받으면 이전 판 결과 화면에 머물지 않고 대기실로 정리한다.
+         단 내 나가기 예약이 아직 살아 있는 결과 화면이면 그 타이머가 곧 방장을 다시 넘기고 나간다 */
+      if (ROOM.status !== 'playing' && !(RESERVE.on && T && T.phase === 'result')) {
+        T = null; G.stop = true;
+        hideResultCard();
+        if (screen !== 'scWait') go('scWait');
+      } else if (screen !== 'scWait' && screen !== 'scGame') go('scWait');
       renderWait();
       toast('방장이 되었습니다 — 방을 관리할 수 있습니다');
       return;
@@ -17714,7 +17786,7 @@
     VIEW.role = 'solo';
     VIEW.myId = 'me';
     VIEW.room = null;
-    RESERVE.on = false;
+    dropReserve();
     CHAT.msgs = []; CHAT.unread = 0; CHAT.sig = '';
     renderChatFab();
     const me = newPlayer({ id: 'me', nick: W.nick || '나', chips: start, ready: true });
@@ -17824,7 +17896,7 @@
     if (G.nextIv) clearInterval(G.nextIv);
     clearTimer();
     hideChoice();
-    RESERVE.on = false;
+    dropReserve();
     if (!W.muted) { if (win) sfx.winEpic(); else sfx.lose(); }
     try { if (navigator.vibrate) navigator.vibrate(win ? [0, 80, 60, 120, 60, 200] : 120); } catch (e) { /* ignore */ }
     const felt = $('#felt');

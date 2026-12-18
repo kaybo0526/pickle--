@@ -1,6 +1,6 @@
 /* ==========================================================================
    update.js — 섯다 · 새 버전 알림 + 화면 내 「업데이트」 버튼 + 📋 패치 노트
-   v2.25.1 (2026-12-18)
+   v2.25.2 (2026-12-19)
 
    · 50초마다 + 탭 복귀(visibilitychange · focus · online) 시 version.json 을
      캐시 없이(no-store) 확인한다.
@@ -16,8 +16,8 @@
   /* ---------- 지금 이 화면의 버전 (index.html 의 meta 로 주입) ---------- */
   const metaV = document.querySelector('meta[name="app-version"]');
   const metaB = document.querySelector('meta[name="app-build"]');
-  const APP_VERSION = (metaV && metaV.content ? metaV.content : '2.25.1').trim();
-  const APP_BUILD = (metaB && metaB.content ? metaB.content : '20261218b0').trim();
+  const APP_VERSION = (metaV && metaV.content ? metaV.content : '2.25.2').trim();
+  const APP_BUILD = (metaB && metaB.content ? metaB.content : '20261219a0').trim();
 
   const VERSION_URL = 'version.json';
   const POLL_MS = 50000;          // 50초마다
@@ -27,7 +27,17 @@
   /* ---------- 패치 노트 (최신이 맨 위) ---------- */
   const NOTES = [
     {
-      v: '2.25.1', latest: true,
+      v: '2.25.2', latest: true,
+      items: [
+        "🚪 나가기 예약이 더 빨라졌습니다 — 이번 판 결과 화면과 «다음 판» 버튼이 뜬 뒤 정확히 1초(1000ms) 만에 자동으로 나갑니다 (AI전 · 보스전 · 온라인 멀티 공통)",
+        "👑 온라인 대전에서 방장이 나가기 예약을 켜면 결과 1초 뒤 남은 참가자 중 첫 번째 사람에게 방장을 넘기고 깔끔하게 나갑니다 — 혼자 남았으면 방이 닫힙니다",
+        "🔄 결과 화면에서 «다음 판»을 누르면 예약은 취소되고, 판 진행 중 예약을 취소하면 결과가 떠도 나가지 않습니다 — 남은 타이머와 중복 퇴장도 정리했습니다",
+        "🧹 서버 정리 — 접속하지 않아 쌓여 있던 죽은 방·개인 채널 메시지와 멈춘 접속 표시를 주기적으로 청소합니다 (실제 유저와 살아 있는 방은 건드리지 않습니다)",
+        "🛡️ 실시간 연결 안정화 — 같은 접속 표시를 잇달아 다시 쓰지 않고, 재연결 요청이 겹쳐도 한 번만 연결하며, 통신 오류가 화면을 깨뜨리지 않게 보강했습니다"
+      ]
+    },
+    {
+      v: '2.25.1', latest: false,
       items: [
         "🏦 통장 이자율 밸런스를 낮췄습니다 — 보스전 최고 클리어 단계별 기본 이율이 0단계 2% · 1단계 2.5% · 2단계 3% · 3단계 3.5% · 4단계 4% · 5단계 5% · 6단계 올클리어 6% 로 바뀝니다",
         "💳 신용 등급 우대도 함께 조정했습니다 — 2등급 +0.5%p · 1등급 +1%p (3~5등급은 우대 없음 · 6등급은 이자 정지 그대로)",
