@@ -24,6 +24,11 @@
   const LIST_TTL = 30000;         /* 방·개인 채널 메시지 보관 시간 — 지나면 청소 */
   const PRUNE_MS = 12000;         /* 청소 주기 */
   const BACKOFF = [600, 1200, 2400, 4000, 6500, 9000, 12000];
+  /* v2.25.2 — 서버 찌꺼기 정리(자니터) · 재연결 안정화 */
+  const DEAD_CHANNEL_MS = 10 * 60000;  /* 살아 있는 방도 아니고 마지막 메시지가 이보다 오래된 room/dm 채널만 서버에서 제거 */
+  const PRESENCE_STALE_MS = 3 * 60000; /* 하트비트가 이보다 오래된 presence 노드 정리 */
+  const JANITOR_MS = 5 * 60000;        /* 서버 정리 주기 */
+  const PRESENCE_DEDUPE_MS = 1500;     /* 같은 내용의 presence 를 잇달아 다시 쓰지 않음 */
 
   function rid(n) {
     const abc = 'abcdefghijkmnpqrstuvwxyz23456789';
@@ -75,10 +80,16 @@
   let gen = 0;                       /* 접속 시도 세대 — 늦게 끝난 옛 시도가 새 상태를 덮지 않게 */
   let wantUp = false;                /* 사용자가 연결을 원하는 상태인가 */
   let hiddenSince = 0;
+  let lastForceAt = 0;               /* 마지막 강제 재연결 시각 — online·focus·resume 중복 방지 */
+  let lastPresSig = '';              /* presence 중복 쓰기 방지용 지문 */
+  let lastPresAt = 0;
+  let janitorTimer = null;           /* 서버 정리 타이머 */
+  let janitorBusy = false;
+  let janitorAt = 0;
 
   const DBG = {
     topics: [], subacks: [], connects: 0, closes: 0, reconnects: 0,
-    resumes: 0, failovers: 0, rx: 0, tx: 0, lastErr: '', prunes: 0,
+    resumes: 0, failovers: 0, rx: 0, tx: 0, lastErr: '', prunes: 0, janitorRemoved: 0,
   };
 
   const topic = {
@@ -196,6 +207,10 @@
 
   function runPrune() {
     if (!db || !client || !client.connected) return;
+    if (!prunePaths.size) {
+      if (pruneTimer) { clearInterval(pruneTimer); pruneTimer = null; }
+      return;
+    }
     const now = Date.now();
     const cut = cutoffKey(now - LIST_TTL);
     for (const [path, last] of prunePaths) {
@@ -212,6 +227,112 @@
         ref.update(upd).catch(() => { /* ignore */ });
       }).catch(() => { /* ignore */ });
     }
+  }
+
+  /** 방을 떠나면 그 방의 청소 대상도 치운다 — 안 보는 경로를 12초마다 계속 읽지 않게 */
+  function forgetPruneRoom(id) {
+    if (!id) return;
+    prunePaths.delete(`${ROOT}/room/${enc(id)}/m`);
+    prunePaths.delete(`${ROOT}/dm/${enc(id)}/${enc(SID)}/m`);
+    if (!prunePaths.size && pruneTimer) { clearInterval(pruneTimer); pruneTimer = null; }
+  }
+
+  /* ---------------------------------------------------------
+     v2.25.2 — 서버 찌꺼기 정리(자니터)
+     · 접속하지 않는 죽은 방의 room/{id}·dm/{id} 메시지는 runPrune 이 닿지 못해 서버에 영원히 남았다.
+     · 살아 있는 방(레지스트리 최신·내가 들어간 방)은 절대 건드리지 않고,
+       마지막 메시지가 오래된 채널만 지운다. presence 도 하트비트가 끝난 노드만 정리한다.
+     · 테스트 모드·오프라인에서는 실행하지 않고, 한 번에 하나씩만 돌린다.
+     --------------------------------------------------------- */
+  function restJson(path) {
+    if (typeof fetch !== 'function') return Promise.resolve(null);
+    return fetch(`${DB_URL}${path}`, { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  }
+  function lastKeyOf(node) {
+    if (!node || typeof node !== 'object') return '';
+    let best = '';
+    for (const k of Object.keys(node)) if (k > best) best = k;
+    return best;
+  }
+  function dmLatestTime(node) {
+    if (!node || typeof node !== 'object') return 0;
+    let best = 0;
+    for (const pv of Object.values(node)) {
+      const t = keyTime(lastKeyOf(pv && pv.m));
+      if (t > best) best = t;
+    }
+    return best;
+  }
+  function activeRoomIds() {
+    const now = Date.now();
+    const ids = new Set();
+    if (hostRoomId) ids.add(hostRoomId);
+    if (joinRoomId) ids.add(joinRoomId);
+    for (const [id, r] of rooms) {
+      if (!r || r.closed) continue;
+      const hb = r._hb || r._ts || 0;
+      if (now - hb <= ROOM_TTL) ids.add(id);
+    }
+    return ids;
+  }
+  async function janitorRun(why) {
+    if (isTestHere() || !db || !client || !client.connected) return;
+    if (janitorBusy) return;
+    if (typeof document !== 'undefined' && document.hidden) return;
+    const now = Date.now();
+    if (now - janitorAt < 30000) return;
+    janitorAt = now; janitorBusy = true;
+    try {
+      const active = activeRoomIds();
+      const [roomShallow, dmShallow] = await Promise.all([
+        restJson(`/${ROOT}/room.json?shallow=true`),
+        restJson(`/${ROOT}/dm.json?shallow=true`),
+      ]);
+      if (!client || !client.connected) return;
+      const ids = new Set();
+      for (const src of [roomShallow, dmShallow]) {
+        if (src && typeof src === 'object') for (const k of Object.keys(src)) ids.add(k);
+      }
+      for (const id of ids) {
+        if (!id || active.has(id) || id === hostRoomId || id === joinRoomId) continue;
+        const [roomM, dmNode] = await Promise.all([
+          restJson(`/${ROOT}/room/${encodeURIComponent(id)}/m.json`),
+          restJson(`/${ROOT}/dm/${encodeURIComponent(id)}.json`),
+        ]);
+        if (!client || !client.connected) return;
+        const latest = Math.max(keyTime(lastKeyOf(roomM)), dmLatestTime(dmNode));
+        if (!latest || now - latest < DEAD_CHANNEL_MS) continue;   /* 최근 있던 방 — 보존 */
+        if (activeRoomIds().has(id)) continue;                      /* 그사이 살아난 방 — 보존 */
+        let removed = 0;
+        if (roomM) { removed++; db.ref(`${ROOT}/room/${enc(id)}`).remove().catch(() => { /* ignore */ }); }
+        if (dmNode) { removed++; db.ref(`${ROOT}/dm/${enc(id)}`).remove().catch(() => { /* ignore */ }); }
+        DBG.janitorRemoved += removed;
+      }
+      const pres = await restJson(`/${ROOT}/presence.json`);
+      if (pres && typeof pres === 'object' && client && client.connected) {
+        for (const [sid, p] of Object.entries(pres)) {
+          if (sid === SID) continue;
+          const t = Number(p && p.ts) || 0;
+          if (t && now - t > PRESENCE_STALE_MS) {
+            db.ref(`${ROOT}/presence/${enc(sid)}`).remove().catch(() => { /* ignore */ });
+            DBG.janitorRemoved++;
+          }
+        }
+      }
+    } catch (e) {
+      DBG.lastErr = 'janitor: ' + String((e && e.message) || e);
+    } finally {
+      janitorBusy = false;
+    }
+    void why;
+  }
+  function startJanitor() {
+    if (janitorTimer) return;
+    janitorTimer = setInterval(() => { janitorRun('timer'); }, JANITOR_MS);
+    setTimeout(() => { janitorRun('connect'); }, 5000);
+  }
+  function stopJanitor() {
+    if (janitorTimer) { clearInterval(janitorTimer); janitorTimer = null; }
   }
 
   /* ---------------------------------------------------------
@@ -423,16 +544,17 @@
       try { val = JSON.parse(txt); } catch (e) { return false; }
     }
     const empty = !txt || txt === 'null';
+    const track = (p) => { if (p && typeof p.catch === 'function') p.catch((e) => { DBG.lastErr = String((e && e.message) || e); }); };
     try {
       if (ch.kind === 'list') {
-        if (empty) { db.ref(path).remove(); touchPrune(path + '/m'); return true; }
-        db.ref(path + '/m/' + msgKey()).set(val);
+        if (empty) { track(db.ref(path).remove()); touchPrune(path + '/m'); return true; }
+        track(db.ref(path + '/m/' + msgKey()).set(val));
         touchPrune(path + '/m');
         DBG.tx++;
         return true;
       }
-      if (empty || (typeof val === 'object' && val && !Object.keys(val).length)) db.ref(path).remove();
-      else db.ref(path).set(val);
+      if (empty || (typeof val === 'object' && val && !Object.keys(val).length)) track(db.ref(path).remove());
+      else track(db.ref(path).set(val));
       DBG.tx++;
       return true;
     } catch (e) {
@@ -670,6 +792,7 @@
       failStreak = 0; retryNo = 0;
       if (retryTimer) { clearTimeout(retryTimer); retryTimer = null; }
       lastRx = Date.now();
+      lastPresSig = '';                 /* 재연결 뒤에는 presence 를 반드시 다시 올린다 */
       setStatus('on', { broker: brokerKey() });
       subs.clear();
       for (const s of [topic.presenceAll, topic.rooms, topic.lbAll, topic.sys, topic.sysNotice, topic.sysGift, topic.sysEvents]) sub(s);
@@ -686,12 +809,14 @@
       reSubscribeRoom();
       publishPresence(true);
       startHeartbeat();
+      startJanitor();
       if (cb.onUp) { try { cb.onUp({ reconnect: DBG.connects > 1 }); } catch (e) { /* ignore */ } }
     });
     c.on('close', () => {
       if (myGen !== gen) return;
       DBG.closes++;
       stopHeartbeat();
+      stopJanitor();
       subs.clear();
       if (!wantUp) { setStatus('idle'); return; }
       setStatus('retry', { broker: brokerKey() });
@@ -724,13 +849,17 @@
     try { c.end(hard); } catch (e) { /* ignore */ }
   }
 
-  /** 지금 연결을 버리고 새로 연결한다 */
+  /** 지금 연결을 버리고 새로 연결한다 (online·focus·resume 이벤트가 겹쳐도 한 번만) */
   function forceReconnect(why) {
     if (!wantUp) return;
+    const now = Date.now();
+    if (now - lastForceAt < 1500) return;
+    lastForceAt = now;
     gen++;
     connecting = null;
     teardown(true);
     stopHeartbeat();
+    stopJanitor();
     retryNo = 0;
     DBG.reconnects++;
     setStatus('connecting', { broker: brokerKey(), why: why || '' });
@@ -754,13 +883,17 @@
   }
 
   function publishPresence(online) {
-    if (!nick) return;
+    if (!nick) return false;
     const now = Date.now();
     /* v2.18.1 — presence 는 「지금 접속 중」을 알리는 작은 신호만 싣는다. */
     const body = { sid: SID, nick, ts: now, online: !!online, admin: !!adminFlag, streak: streakN, accId: accId || '' };
     if (tagN) body.tag = tagN;
+    /* v2.25.2 — 부팅·상태 변경 때 겹쳐 부르는 같은 내용의 presence 쓰기를 합친다 (18초 하트비트는 그대로) */
+    const sig = [body.nick, body.online ? 1 : 0, body.admin ? 1 : 0, body.streak, body.accId, body.tag || ''].join('|');
+    if (sig === lastPresSig && now - lastPresAt < PRESENCE_DEDUPE_MS) return true;
+    lastPresSig = sig; lastPresAt = now;
     knowPresence(Object.assign({}, body));
-    publish(topic.presence(SID), body, { retain: true });
+    return publish(topic.presence(SID), body, { retain: true });
   }
 
   /** 접속을 내릴 때: 접속 표시와 순위 기록의 online 을 즉시 내린다.
@@ -862,7 +995,7 @@
         connects: DBG.connects, closes: DBG.closes, reconnects: DBG.reconnects,
         resumes: DBG.resumes, failovers: DBG.failovers, rx: DBG.rx, tx: DBG.tx,
         lastErr: DBG.lastErr, brokerIdx: 0, broker: brokerKey(), status,
-        db: DB_URL, root: ROOT, prunes: DBG.prunes,
+        db: DB_URL, root: ROOT, prunes: DBG.prunes, janitorRemoved: DBG.janitorRemoved,
       };
     },
     NS, APP, SID, rid,
@@ -1060,6 +1193,7 @@
         unsub(topic.room(id));
         unsub(topic.direct(id, SID));
       }
+      forgetPruneRoom(id);
     },
     get roomId() { return joinRoomId; },
     sendRoom(obj) { return joinRoomId ? publish(topic.room(joinRoomId), obj) : false; },
@@ -1155,6 +1289,7 @@
     disconnect() {
       wantUp = false;
       stopHeartbeat();
+      stopJanitor();
       if (retryTimer) { clearTimeout(retryTimer); retryTimer = null; }
       gen++;
       connecting = null;
