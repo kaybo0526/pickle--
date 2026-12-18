@@ -20,21 +20,22 @@
      · 대출은 10만 쩐 단위 · 이자 50% · 기한 24시간
      v2.14.0 — 등급별 우대(대출 이자 · 통장 이자) · 💰 통장 일 이자
      v2.20.2 — 💰 통장 기본 이율은 보스전 최고 클리어 단계가 정한다
-                (0단계 2% · 1단계 3% · 2단계 4% · 3단계 5% · 4단계 7% · 5단계 8.5% · 6단계 올클리어 10%)
-                신용 1·2등급 우대는 그 위에 %p 로 더한다(1등급 +2%p · 2등급 +1%p · 6등급은 이자 정지)
+     v2.25.1 — 통장 이자율 밸런스 하향
+                (0단계 2% · 1단계 2.5% · 2단계 3% · 3단계 3.5% · 4단계 4% · 5단계 5% · 6단계 올클리어 6%)
+                신용 1·2등급 우대는 그 위에 %p 로 더한다(1등급 +1%p · 2등급 +0.5%p · 6등급은 이자 정지 · 최대 7%)
      ========================================================= */
   const CREDIT_UNIT = 100000;
   const LOAN_RATE = 0.5;
   const LOAN_TERM_MS = 24 * 60 * 60 * 1000;
   /* 💰 통장 예금 이자 — 24시간(하루)마다 잔액의 일정 비율
      BANK_INT_BASE[보스전 최고 클리어 단계] 가 기본 이율이다 */
-  const BANK_INT_BASE = [0.02, 0.03, 0.04, 0.05, 0.07, 0.085, 0.10];
+  const BANK_INT_BASE = [0.02, 0.025, 0.03, 0.035, 0.04, 0.05, 0.06];
   const BANK_INT_MS = 24 * 60 * 60 * 1000;
   const BANK_INT_CAP = 1e15;
   /* 등급별 실제 혜택 — rate = 대출 이자율, bankBonus = 통장 이자 가산(%p) */
   const CREDIT_GRADES = [
-    { g: 1, name: '최우량', min: 800, limit: 1000000, desc: '신용 최상위', rate: 0.30, bankBonus: 0.02 },
-    { g: 2, name: '우량', min: 700, limit: 800000, desc: '우량 신용', rate: 0.40, bankBonus: 0.01 },
+    { g: 1, name: '최우량', min: 800, limit: 1000000, desc: '신용 최상위', rate: 0.30, bankBonus: 0.01 },
+    { g: 2, name: '우량', min: 700, limit: 800000, desc: '우량 신용', rate: 0.40, bankBonus: 0.005 },
     { g: 3, name: '양호', min: 600, limit: 600000, desc: '양호한 신용', rate: 0.50, bankBonus: 0 },
     { g: 4, name: '보통', min: 480, limit: 400000, desc: '보통 신용', rate: 0.50, bankBonus: 0 },
     { g: 5, name: '주의', min: 360, limit: 200000, desc: '주의 단계', rate: 0.60, bankBonus: 0 },
@@ -58,7 +59,7 @@
     const st = Math.max(0, Math.min(BANK_INT_BASE.length - 1, Math.round(Number(stage) || 0)));
     return BANK_INT_BASE[st];
   }
-  /** 그 등급의 통장 이자 우대(%p) — 1등급 +2%p · 2등급 +1%p · 나머지 0 */
+  /** 그 등급의 통장 이자 우대(%p) — 1등급 +1%p · 2등급 +0.5%p · 나머지 0 */
   function bankBonusOfGrade(g) {
     const m = gradeMetaOf(g);
     const b = Number(m.bankBonus);
@@ -3998,7 +3999,8 @@
   }
 
   /* =========================================================
-     v2.14.0 — 💰 통장 예금 이자 (하루 24시간마다 잔액의 10% · 등급 우대)
+     v2.14.0 — 💰 통장 예금 이자 (하루 24시간마다 잔액의 일정 비율 · 등급 우대)
+     v2.25.1 — 기본 이율은 보스전 최고 클리어 단계(2%~6%), 신용 우대는 1등급 +1%p · 2등급 +0.5%p
      · W.bankInterestAt 에 마지막 정산 시각을 두고, 하루가 지날 때마다
        그 시점의 통장 잔액으로 이자를 계산해 통장에 더한다(복리)
      · 연체 중에는 이자가 멈춘다(기산점만 현재로 옮긴다) — 자동 추심과 충돌 없음
@@ -4034,7 +4036,7 @@
       frozen: loanIsOverdue(W),
     };
   }
-  /** 통장 이자 정산 — 하루(24시간)마다 10%씩, 여러 날이 지났으면 그만큼 */
+  /** 통장 이자 정산 — 하루(24시간)마다 적용 이율만큼, 여러 날이 지났으면 그만큼 */
   function settleBankInterest(opts) {
     const silent = !!(opts && opts.silent);
     const now = Date.now();
@@ -4613,7 +4615,7 @@
       <div class="cr-card" id="creditCheckCard"><h3>📈 신용 등급 올리는 방법</h3><div class="cr-checks">${checkHTML}</div>
         <p class="cr-note">위 항목이 실제 점수에 그대로 들어갑니다 — 초록 숫자가 지금 내가 받고 있는 점수입니다. 연체 1회는 <b class="warn">-110점</b>, 연체 중이면 <b class="warn">-120점</b>이 더 빠집니다.</p></div>
       <div class="cr-card" id="creditGuideCard"><h3>📖 신용 등급 안내 — 이점과 단점</h3><div class="cg-list">${guideHTML}</div>
-        <p class="cr-note">등급은 신용 점수로 정해지고, 이자·한도는 <b>지금 등급 그대로</b> 적용됩니다. 통장 이자는 <b>보스전 최고 클리어 단계가 정하는 기본 이율</b>에 1·2등급 우대(+2%p · +1%p)를 더해 정해지고, 6등급(연체·신용불량)은 상점과 이벤트까지 모두 잠기며 통장 이자도 멈춥니다. 기한을 꼭 지켜 주세요.</p></div>
+        <p class="cr-note">등급은 신용 점수로 정해지고, 이자·한도는 <b>지금 등급 그대로</b> 적용됩니다. 통장 이자는 <b>보스전 최고 클리어 단계가 정하는 기본 이율</b>에 1·2등급 우대(+${fmtRate(bankBonusOfGrade(1))}p · +${fmtRate(bankBonusOfGrade(2))}p)를 더해 정해지고, 6등급(연체·신용불량)은 상점과 이벤트까지 모두 잠기며 통장 이자도 멈춥니다. 기한을 꼭 지켜 주세요.</p></div>
       <div class="cr-card"><h3>신용 산정 내역</h3><div class="cr-parts">${partsHTML}</div></div>
       <p class="cr-note">신용 점수는 승률 · 최고/최저 손익 · 역대 최고 자금 · 업적 달성 수 vs 남은 업적 · 상점 소비 누계(잃은 돈 제외) · 정상 상환 · 통장 이자 · 통장 잔액 · 출석 · 성실 플레이 · 친구 활동 · 연체 횟수를 합쳐 500점에서 가감합니다. 대출금은 순자산·순위에서 부채로 빼므로 빌린 돈으로 순위가 부풀지 않습니다.</p>`;
     pane.querySelectorAll('[data-loanpick]').forEach((b) => {
