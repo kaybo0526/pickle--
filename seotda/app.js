@@ -138,8 +138,31 @@
   let WKEY = WKEY_LEGACY;
   /* 보스전 단계 수 — normProg 가 BOSS_STAGES 보다 먼저 돌기 때문에 숫자만 먼저 둔다 */
   const BOSS_MAX_LV = 6;
+  /* v2.26.0 — 🚉 보스전 챕터2 「상경 일지」 도시 id (부산 → 서울) — normProg 보다 먼저 둔다 */
+  const CH2_IDS = ['busan', 'daegu', 'daejeon', 'cheonan', 'suwon', 'seoul'];
+  const CH2_CNT_KEYS = ['memoryWin', 'dizzyWin', 'silenceWin', 'trembleWin', 'darkWin', 'bleedWin', 'drainWin', 'flipWin', 'phase2Win', 'noCharmClear', 'bothCharmClear'];
+  /** 챕터2 진행(클리어한 도시) 정리 — 모르는 값·중복은 버리고 순서대로 */
+  function normCh2Prog(raw) {
+    const p = raw && typeof raw === 'object' ? raw : {};
+    const list = Array.isArray(p.cleared) ? p.cleared.map(String) : [];
+    return { cleared: CH2_IDS.filter((id) => list.indexOf(id) >= 0), ver: 1 };
+  }
+  /** 챕터2 지갑(보유 부적·챙길 부적·업적 카운터) 정리 — 예전 지갑에는 없으므로 기본값으로 */
+  function normCh2Wallet(raw) {
+    const c = raw && typeof raw === 'object' ? raw : {};
+    const cin = c.cnt && typeof c.cnt === 'object' ? c.cnt : {};
+    const cnt = {};
+    CH2_CNT_KEYS.forEach((k) => { cnt[k] = Math.max(0, Math.round(Number(cin[k]) || 0)); });
+    return {
+      purify: Math.min(99, Math.max(0, Math.round(Number(c.purify) || 0))),
+      foresight: Math.min(99, Math.max(0, Math.round(Number(c.foresight) || 0))),
+      loadPurify: Math.min(2, Math.max(0, Math.round(Number(c.loadPurify) || 0))),
+      loadForesight: Math.min(2, Math.max(0, Math.round(Number(c.loadForesight) || 0))),
+      cnt,
+    };
+  }
   const DEF = { nick: '', chips: 20000, bank: 0, cap0: 20000, wins: 0, losses: 0, draws: 0, muted: false, mode: 2, aiCount: 2, usedCoupons: [], aiRoster: [], aiSent: 0, aiRating: 1000, aiHist: [], recentAi: [], stats: null, tutoSeen: false, chatOpen: null,
-    cos: { av: 'a0', fr: 'f0', ti: '', bd: 'b0', nt: 'nt0', cs: 'cs0' }, achAt: {}, prog: { boss: [], rescue: false, rescueAt: 0, ver: 2 },
+    cos: { av: 'a0', fr: 'f0', ti: '', bd: 'b0', nt: 'nt0', cs: 'cs0' }, achAt: {}, prog: { boss: [], rescue: false, rescueAt: 0, ver: 2, ch2: { cleared: [], ver: 1 } },
     /* a42 — 누적 플레이 시간(초) · 업적 보상 수령 기록 · 챕터 보상 수령 기록 */
     playSec: 0, achRw: {}, chRw: {},
     /* a45 — 💎 보석(꾸미기 전용 재화) · 보석 보상 수령 기록(업적/챕터) */
@@ -172,7 +195,9 @@
     cliffLowAt: 0, cliffRevives: 0, bigDeposits: 0,
     gemSantaDays: 0, gemSantaDay: '', dailyMillionDone: false,
     /* a210 — 🎁 상자 무료 뽑기권(상자 id → 장수) · 🎉 이벤트 진행도 · 도전 횟수(하루) · 받은 전체 뿌리기 · 시크릿 감사 이벤트 수령 */
-    tickets: {}, evProg: {}, evTries: {}, claimedBroadcasts: [], secretBoxFreeUsed: false, xmasBoxFreeUsed: false };
+    tickets: {}, evProg: {}, evTries: {}, claimedBroadcasts: [], secretBoxFreeUsed: false, xmasBoxFreeUsed: false,
+    /* v2.26.0 — 🚉 보스전 챕터2 「상경 일지」: 보유 부적·챙길 부적·기믹 극복 카운터 */
+    ch2: { purify: 0, foresight: 0, loadPurify: 0, loadForesight: 0, cnt: {} } };
   /* a211 — 최근 10경기 기록 상수 (W 초기화보다 먼저 있어야 한다) */
   const RECENT_MAX = 10;
   const RECENT_KIND = ['win', 'lose', 'die', 'draw'];
@@ -208,6 +233,8 @@
     W.dailyMillionDone = !!W.dailyMillionDone;
     /* v2.25.0 — 최다 연속 재경기 */
     W.rematchBest = Math.max(0, Math.round(Number(W.rematchBest) || 0));
+    /* v2.26.0 — 챕터2 보유 부적·카운터는 항상 올바른 모양으로 */
+    W.ch2 = normCh2Wallet(W.ch2);
     /* a45 — 보석은 항상 0 이상의 정수 — 예전 지갑에는 없는 값이다 */
     W.gems = Math.max(0, Math.round(Number(W.gems) || 0));
     /* a48 — 출석·무료 상자·특가는 항상 쓸 수 있는 모양으로 맞춰 둔다 */
@@ -458,7 +485,7 @@
     levels = levels.filter((n) => n >= 1 && n <= BOSS_MAX_LV + (legacy ? 1 : 0));
     if (legacy) levels = levels.map((n) => (n === 5 ? 6 : n));
     const boss = [...new Set(levels.filter((n) => n >= 1 && n <= BOSS_MAX_LV))].sort((a, b) => a - b);
-    return { boss, rescue: !!p.rescue, rescueAt: Number(p.rescueAt) || 0, ver: 2 };
+    return { boss, rescue: !!p.rescue, rescueAt: Number(p.rescueAt) || 0, ver: 2, ch2: normCh2Prog(p.ch2) };
   }
   function normDay(raw) {
     const d = raw && typeof raw === 'object' ? raw : {};
@@ -642,6 +669,8 @@
       gemSantaDays: Math.max(0, Math.round(Number(s.gemSantaDays) || 0)),
       gemSantaDay: typeof s.gemSantaDay === 'string' ? s.gemSantaDay.slice(0, 10) : '',
       dailyMillionDone: !!s.dailyMillionDone,
+      /* v2.26.0 — 🚉 보스전 챕터2: 보유 부적 · 챙길 부적 · 극복 카운터 */
+      ch2: normCh2Wallet(s.ch2),
     };
   }
   function saveWallet() {
@@ -4135,7 +4164,9 @@
   /* =========================================================
      v2.13.0 — 💳 신용 평가 · 10만 쩐 단위 대출 (이자 50% · 24시간)
      ========================================================= */
-  const CREDIT = { tab: 'bank', pick: CREDIT_UNIT };
+  const CREDIT = { tab: 'bank', pick: CREDIT_UNIT, unit: CREDIT_UNIT };
+  /* v2.26.0 — 💳 100만 쩐 단위 대출 추가 + 한도를 역대 최고 자금(maxTotal)까지 확장 */
+  const LOAN_UNIT_BIG = 1000000;
   /* v2.14.0 — 「무슨형」 성향 태그 19종(+예전 이름 1종)
      · 위쪽에 있을수록 특색 있는 조건 — 먼저 맞는 하나를 고른다 */
   const STYLE_TAG_CLASS = {
@@ -4258,8 +4289,14 @@
       if (!best || gd.g < best) { W.creditBest = gd.g; try { saveWallet(); } catch (e) { /* ignore */ } }
     }
     const meta = gradeMetaOf(gd.g);
+    /* v2.26.0 — 대출 한도: 신용 등급 한도와 역대 최고 자금(maxTotal) 중 높은 쪽 (6등급은 불가) */
+    const mt = Math.max(0, Math.round(Number(W.stats && W.stats.maxTotal) || 0));
+    const gradeLimit = gd.g >= 6 ? 0 : Math.max(0, Math.round(Number(gd.limit) || 0));
+    const maxLimit = Math.max(gradeLimit, Math.floor(mt / CREDIT_UNIT) * CREDIT_UNIT);
+    const limit = gd.g >= 6 ? 0 : maxLimit;
     return {
-      score: sc.score, grade: gd.g, gradeName: gd.name, gradeDesc: gd.desc, limit: gd.limit,
+      score: sc.score, grade: gd.g, gradeName: gd.name, gradeDesc: gd.desc, limit,
+      limitBase: gradeLimit, maxTotal: mt,
       rate: loanRateOfGrade(gd.g), bankRate: bankRateOf(gd.g), bankBase: bankBaseRateOf(bankBossStage()),
       bankBonus: bankBonusOfGrade(gd.g), bossStage: bankBossStage(), best: Math.max(0, Math.round(Number(W.creditBest) || 0)),
       overdue: sc.overdue, loan: ln, debt: loanDebt(), paidTotal: ln ? ln.paid : 0,
@@ -4432,7 +4469,7 @@
     try { syncLoanState({ silent: true }); } catch (e) { /* ignore */ }
     const amt = Math.round(Number(amount) || 0);
     if (W.loan) return { err: '이미 갚지 않은 대출이 있습니다 — 먼저 갚아 주세요.' };
-    if (amt < CREDIT_UNIT || amt % CREDIT_UNIT !== 0) return { err: '대출은 10만 쩐 단위로만 빌릴 수 있습니다.' };
+    if (amt < CREDIT_UNIT || amt % CREDIT_UNIT !== 0) return { err: '대출은 10만 쩐(또는 100만 쩐) 단위로만 빌릴 수 있습니다.' };
     const ci = creditInfo();
     if (ci.overdue || ci.grade >= 6 || ci.limit < CREDIT_UNIT) return { err: '신용등급이 낮아 지금은 대출할 수 없습니다.' };
     if (amt > ci.limit) return { err: `신용 한도(${fmt(ci.limit)}쩐)를 넘습니다.` };
@@ -4470,6 +4507,7 @@
     const money = hand + bank;
     let pay = remaining;
     if (mode === 'unit') pay = Math.min(remaining, CREDIT_UNIT);
+    else if (mode === 'unit1m') pay = Math.min(remaining, LOAN_UNIT_BIG);
     if (pay <= 0) return { err: '갚을 금액이 없습니다.' };
     if (money < pay) return { err: `쩐이 모자랍니다 — 필요 ${fmt(pay)}쩐 · 손 ${fmt(hand)} + 통장 ${fmt(bank)} (${fmt(pay - money)}쩐 부족)` };
     const fromHand = Math.min(hand, pay);
@@ -4504,10 +4542,11 @@
     return { ok: true, paid: pay, cleared, remaining: left, chips: W.chips, bank: bankVal(), repaidCount: W.repaidCount };
   }
 
-  function loanPickOptions(limit) {
+  function loanPickOptions(limit, unit) {
     const out = [];
-    const lim = Math.max(0, Math.round(Number(limit) || 0));
-    for (let a = CREDIT_UNIT; a <= lim; a += CREDIT_UNIT) out.push(a);
+    const u = Math.max(CREDIT_UNIT, Math.round(Number(unit) || CREDIT_UNIT));
+    const lim = Math.floor(Math.max(0, Math.round(Number(limit) || 0)) / u) * u;
+    for (let a = u; a <= lim && out.length < 60; a += u) out.push(a);
     return out;
   }
 
@@ -4520,11 +4559,11 @@
       ? `통장 이자 +${fmtRate(bonus)}p 우대 (보스전 기본 ${fmtRate(bBase)} → ${fmtRate(Math.round((bBase + bonus) * 1000) / 1000)})`
       : `통장 이자 우대 없음 (보스전 기본 ${fmtRate(bBase)} 그대로)`);
     return [
-      { g: 1, min: 800, pros: ['대출 한도 100만 쩐', '대출 이자 30% (기본 50%에서 40% 우대)', bankTxt(bankBonusOfGrade(1))], cons: ['점수 800 이상을 계속 유지해야 함 — 한 번 연체하면 바로 6등급'] },
-      { g: 2, min: 700, pros: ['대출 한도 80만 쩐', '대출 이자 40% (20% 우대)', bankTxt(bankBonusOfGrade(2))], cons: ['최고 우대(1등급)는 못 받음 — 한도·이자가 한 단계 아래'] },
-      { g: 3, min: 600, pros: ['대출 한도 60만 쩐', '대출 이자 50% (표준)', bankTxt(0)], cons: ['대출 이자·한도 우대 없음 — 신용을 더 쌓으면 2등급'] },
-      { g: 4, min: 480, pros: ['대출 한도 40만 쩐', '10만 쩐 단위로 대출 가능'], cons: ['한도 40만 쩐 · 표준 이자 50%', '연체하면 바로 6등급으로 떨어짐'] },
-      { g: 5, min: 360, pros: ['대출 한도 20만 쩐 (10만 단위만)'], cons: ['대출 이자 60% (표준보다 불리)', '한도 20만 쩐 — 한 번만 연체해도 6등급'] },
+      { g: 1, min: 800, pros: ['신용 등급 한도 100만 쩐 — 역대 최고 자금이 더 크면 그만큼까지', '대출 이자 30% (기본 50%에서 40% 우대)', '10만 쩐 · 100만 쩐 단위로 대출 가능', bankTxt(bankBonusOfGrade(1))], cons: ['점수 800 이상을 계속 유지해야 함 — 한 번 연체하면 바로 6등급'] },
+      { g: 2, min: 700, pros: ['신용 등급 한도 80만 쩐 — 역대 최고 자금이 더 크면 그만큼까지', '대출 이자 40% (20% 우대)', '10만 쩐 · 100만 쩐 단위로 대출 가능', bankTxt(bankBonusOfGrade(2))], cons: ['최고 우대(1등급)는 못 받음 — 한도·이자가 한 단계 아래'] },
+      { g: 3, min: 600, pros: ['신용 등급 한도 60만 쩐 — 역대 최고 자금이 더 크면 그만큼까지', '대출 이자 50% (표준)', '10만 쩐 · 100만 쩐 단위로 대출 가능', bankTxt(0)], cons: ['대출 이자 우대 없음 — 신용을 더 쌓으면 2등급'] },
+      { g: 4, min: 480, pros: ['신용 등급 한도 40만 쩐 — 역대 최고 자금이 더 크면 그만큼까지', '10만 쩐 · 100만 쩐 단위로 대출 가능'], cons: ['표준 이자 50%', '연체하면 바로 6등급으로 떨어짐'] },
+      { g: 5, min: 360, pros: ['신용 등급 한도 20만 쩐 — 역대 최고 자금이 더 크면 그만큼까지', '10만 쩐 단위로 대출 가능'], cons: ['대출 이자 60% (표준보다 불리)', '한 번만 연체해도 6등급'] },
       { g: 6, min: 0, pros: ['이점 없음 — 연체를 갚으면 신용 회복이 시작됩니다'], cons: ['상점·이벤트 이용 정지', '신규 대출 불가 · 한도 0', '통장 이자 정지 (보스전 단계와 상관없이 0%)', '보유 쩐(손+통장)이 10만 쩐을 넘을 때마다 10만 쩐 단위 자동 추심', '플레이 성향 태그에 「연체주의 · 신용불량」 표시'] },
     ].map((r) => Object.assign({}, gradeMetaOf(r.g), { min: r.min, pros: r.pros, cons: r.cons, won,
       bankRate: bankRateOf(r.g), bankBonus: bankBonusOfGrade(r.g), bankBase: bBase }));
@@ -4535,8 +4574,14 @@
     if (!pane) return;
     const ci = creditInfo();
     const ln = ci.loan;
-    const pickOpts = loanPickOptions(ci.limit);
-    if (pickOpts.length && pickOpts.indexOf(CREDIT.pick) < 0) CREDIT.pick = pickOpts[0];
+    /* v2.26.0 — 10만 쩐 · 100만 쩐 단위 선택 + 금액 슬라이더/버튼 (한도는 역대 최고 자금까지) */
+    const unit = CREDIT.unit === LOAN_UNIT_BIG && ci.limit >= LOAN_UNIT_BIG ? LOAN_UNIT_BIG : CREDIT_UNIT;
+    CREDIT.unit = unit;
+    const maxValid = Math.floor(Math.max(0, ci.limit) / unit) * unit;
+    let pick = Math.round(Number(CREDIT.pick) || unit);
+    pick = Math.max(unit, Math.min(maxValid || unit, Math.round(pick / unit) * unit));
+    CREDIT.pick = pick;
+    const hasLimit = maxValid >= CREDIT_UNIT && ci.limit >= CREDIT_UNIT;
     const money = Math.max(0, Math.round(Number(W.chips) || 0)) + bankVal();
     const rateTxt = fmtRate(ci.rate);
     const partsHTML = ci.parts.map((p) => `<div class="cr-part"><span>${escapeHTML(p.k)}</span><b>${escapeHTML(p.v)}</b><i class="${p.d > 0 ? 'plus' : p.d < 0 ? 'minus' : ''}">${p.d > 0 ? '+' : ''}${p.d === 0 ? '0' : fmt(p.d)}</i></div>`).join('');
@@ -4553,7 +4598,7 @@
     const guideHTML = creditGradeGuide().map((r) => `<div class="cg-row cg-${r.g}${r.g === ci.grade ? ' now' : ''}">
         <div class="cg-top">
           <b><em>${r.g}</em>${escapeHTML(r.name)}</b>
-          <span>${r.min}점+ · 한도 ${r.limit >= CREDIT_UNIT ? fmt(r.limit) + '쩐' : '0쩐(불가)'} · 이자 ${r.rate > 0 ? fmtRate(r.rate) : '불가'}</span>
+          <span>${r.min}점+ · 등급 한도 ${r.limit >= CREDIT_UNIT ? fmt(r.limit) + '쩐' : '0쩐(불가)'} · 이자 ${r.rate > 0 ? fmtRate(r.rate) : '불가'}</span>
           ${r.g === ci.grade ? '<i class="cg-now">지금</i>' : ''}
         </div>
         <ul class="cg-plus">${r.pros.map((t) => `<li>${escapeHTML(t)}</li>`).join('')}</ul>
@@ -4579,22 +4624,35 @@
           <p class="cr-preview">만기 <b>${fmtDateTime(ln.due)}</b> · <b class="${od ? 'warn' : ''}">${dueTxt}</b><br>보유 쩐 손 ${fmt(W.chips)} + 통장 ${fmt(bankVal())} = <b>${fmt(money)}쩐</b></p>
           <div class="cr-btnrow">
             ${remaining > CREDIT_UNIT ? `<button class="btn ghost sm" type="button" data-loanpay="unit" ${canUnit ? '' : 'disabled'}>10만 쩐 상환</button>` : ''}
+            ${remaining > LOAN_UNIT_BIG ? `<button class="btn ghost sm" type="button" data-loanpay="unit1m" ${money >= LOAN_UNIT_BIG ? '' : 'disabled'}>100만 쩐 상환</button>` : ''}
             <button class="btn primary sm" type="button" data-loanpay="full" ${canFull ? '' : 'disabled'}>전액 상환 · ${fmt(remaining)}쩐</button>
           </div>
-          ${od ? '<p class="cr-note bad">연체 중입니다 — 빚을 모두 갚기 전까지 상점·이벤트 이용과 신규 대출이 막히고, 보유 쩐(손+통장)이 10만 쩐을 넘을 때마다 10만 쩐 단위로 자동 추심됩니다.</p>' : '<p class="cr-note">기한 안에 모두 갚으면 신용을 지키고 정상 상환 횟수가 +1 됩니다. 10만 쩐 단위 또는 전액 상환할 수 있습니다.</p>'}
+          ${od ? '<p class="cr-note bad">연체 중입니다 — 빚을 모두 갚기 전까지 상점·이벤트 이용과 신규 대출이 막히고, 보유 쩐(손+통장)이 10만 쩐을 넘을 때마다 10만 쩐 단위로 자동 추심됩니다.</p>' : '<p class="cr-note">기한 안에 모두 갚으면 신용을 지키고 정상 상환 횟수가 +1 됩니다. 10만 쩐 · 100만 쩐 단위 또는 전액 상환할 수 있습니다.</p>'}
         </div>`;
-    } else if (pickOpts.length) {
-      const amt = CREDIT.pick;
+    } else if (hasLimit) {
+      const amt = pick;
       const repay = Math.round(amt * (1 + ci.rate));
+      const presets = [1, 5, 10].map((m) => m * unit).filter((v) => v <= maxValid);
+      const origin = ci.maxTotal > ci.limitBase ? '역대 최고 자금 기준' : '신용 등급 한도 기준';
       loanHTML = `
         <div class="cr-card" id="creditApplyCard">
-          <h3>대출 신청 · 10만 쩐 단위 · 이자 ${rateTxt} · 기한 24시간</h3>
-          <div class="cr-picks">
-            ${pickOpts.map((a) => `<button type="button" class="cr-pick${a === amt ? ' on' : ''}" data-loanpick="${a}">${fmt(a / 10000)}만</button>`).join('')}
+          <h3>대출 신청 · 이자 ${rateTxt} · 기한 24시간</h3>
+          <div class="cr-units" id="loanUnits">
+            <button type="button" class="cr-unit${unit === CREDIT_UNIT ? ' on' : ''}" data-loanunit="${CREDIT_UNIT}">10만 쩐 단위</button>
+            <button type="button" class="cr-unit${unit === LOAN_UNIT_BIG ? ' on' : ''}" data-loanunit="${LOAN_UNIT_BIG}" ${ci.limit >= LOAN_UNIT_BIG ? '' : 'disabled'}>100만 쩐 단위</button>
           </div>
-          <p class="cr-preview">빌리는 돈 <b>${fmt(amt)}쩐</b> · 이자 ${rateTxt} <b>+${fmt(repay - amt)}쩐</b><br>24시간 뒤 갚을 원리금 <b>${fmt(repay)}쩐</b>${ci.rate < LOAN_RATE ? ` · <b class="gold">${ci.grade}등급 우대 적용</b>` : ''}</p>
+          <div class="cr-amount"><span class="cr-amt-lab">빌리는 돈</span><b id="loanAmtVal">${fmt(amt)}쩐</b></div>
+          <input id="loanRange" class="cr-range" type="range" min="${unit}" max="${Math.max(unit, maxValid)}" step="${unit}" value="${amt}" aria-label="대출 금액">
+          <div class="cr-btnrow cr-steps">
+            <button class="btn ghost sm" type="button" data-loanstep="-1" ${amt <= unit ? 'disabled' : ''}>− ${fmtShort(unit)}</button>
+            <button class="btn ghost sm" type="button" data-loanstep="1" ${amt >= maxValid ? 'disabled' : ''}>+ ${fmtShort(unit)}</button>
+            ${presets.map((v) => `<button type="button" class="btn ghost sm cr-preset${v === amt ? ' on' : ''}" data-loanpreset="${v}">${fmtShort(v)}</button>`).join('')}
+            <button type="button" class="btn ghost sm cr-preset${maxValid === amt ? ' on' : ''}" data-loanpreset="${maxValid}">최대 ${fmtShort(maxValid)}</button>
+          </div>
+          <p class="cr-preview"><span id="loanPrevAmt">${fmt(amt)}쩐</span> · 이자 ${rateTxt} <b>+<span id="loanPrevInt">${fmt(repay - amt)}</span>쩐</b><br>24시간 뒤 갚을 원리금 <b id="loanPrevRepay">${fmt(repay)}쩐</b>${ci.rate < LOAN_RATE ? ` · <b class="gold">${ci.grade}등급 우대 적용</b>` : ''}</p>
+          <p class="cr-limitline">한도 <b>${fmt(ci.limit)}쩐</b> — 신용 ${ci.grade}등급 한도 ${ci.limitBase ? fmt(ci.limitBase) + '쩐' : '0'} · 역대 최고 자금 ${fmt(ci.maxTotal)}쩐 중 높은 쪽 <i class="gold">(${origin})</i></p>
           <div class="cr-btnrow"><button class="btn primary" id="loanGo" type="button">💳 ${fmt(amt)}쩐 빌리기</button></div>
-          <p class="cr-note">기한 내 완납하면 정상 상환 +1 · 신용 점수 +30 (50만 쩐 이상 무연체 완납은 +30 더). 못 갚으면 신용 등급이 떨어지고 상점·이벤트 이용이 잠기며, 보유 쩐(손+통장)이 10만 쩐을 넘을 때마다 10만 쩐 단위로 은행이 자동 추심해 10만 쩐 미만만 남깁니다.</p>
+          <p class="cr-note">10만 쩐 · 100만 쩐 단위로 빌릴 수 있고, 한도는 <b>신용등급 한도와 역대 최고 자금(손+통장 최고 기록) 중 높은 쪽</b>입니다. 기한 내 완납하면 정상 상환 +1 · 신용 점수 +30 (50만 쩐 이상 무연체 완납은 +30 더). 못 갚으면 신용 등급이 떨어지고 상점·이벤트 이용이 잠기며, 보유 쩐(손+통장)이 10만 쩐을 넘을 때마다 10만 쩐 단위로 은행이 자동 추심해 10만 쩐 미만만 남깁니다.</p>
         </div>`;
     } else {
       loanHTML = `<div class="cr-card" id="creditApplyCard"><h3>대출 불가</h3><p class="cr-note bad">지금 신용등급은 ${ci.grade}등급(${escapeHTML(ci.gradeName)})입니다. 연체를 갚고 판을 이어 가며 신용을 회복하면 다시 대출할 수 있습니다.</p></div>`;
@@ -4605,7 +4663,7 @@
         <span class="cr-main">
           <b class="cr-grade">${ci.grade}등급 · ${escapeHTML(ci.gradeName)}</b>
           <span class="cr-score">신용 점수 <b>${fmt(ci.score)}</b> / 1000</span>
-          <span class="cr-limit">대출 한도 <b>${ci.limit >= CREDIT_UNIT ? fmt(ci.limit) + '쩐' : '대출 불가'}</b> · 이자 <b>${ci.rate > 0 ? fmtRate(ci.rate) : '—'}</b></span>
+          <span class="cr-limit">대출 한도 <b>${ci.limit >= CREDIT_UNIT ? fmt(ci.limit) + '쩐' : '대출 불가'}</b> · 이자 <b>${ci.rate > 0 ? fmtRate(ci.rate) : '—'}</b>${ci.limit >= CREDIT_UNIT ? ` <i>${ci.maxTotal > ci.limitBase ? '역대 최고 자금 기준' : '신용 등급 기준'}</i>` : ''}</span>
           <span class="cr-limit">통장 이자 <b>${ci.bankRate > 0 ? fmtRate(ci.bankRate) : '정지'}</b>${ci.bankBonus > 0 ? ` <i class="gold">기본 ${fmtRate(ci.bankBase)} +${fmtRate(ci.bankBonus)}p</i>` : `<i>기본 ${fmtRate(ci.bankBase)}</i>`}</span>
         </span>
       </div>
@@ -4618,9 +4676,38 @@
         <p class="cr-note">등급은 신용 점수로 정해지고, 이자·한도는 <b>지금 등급 그대로</b> 적용됩니다. 통장 이자는 <b>보스전 최고 클리어 단계가 정하는 기본 이율</b>에 1·2등급 우대(+${fmtRate(bankBonusOfGrade(1))}p · +${fmtRate(bankBonusOfGrade(2))}p)를 더해 정해지고, 6등급(연체·신용불량)은 상점과 이벤트까지 모두 잠기며 통장 이자도 멈춥니다. 기한을 꼭 지켜 주세요.</p></div>
       <div class="cr-card"><h3>신용 산정 내역</h3><div class="cr-parts">${partsHTML}</div></div>
       <p class="cr-note">신용 점수는 승률 · 최고/최저 손익 · 역대 최고 자금 · 업적 달성 수 vs 남은 업적 · 상점 소비 누계(잃은 돈 제외) · 정상 상환 · 통장 이자 · 통장 잔액 · 출석 · 성실 플레이 · 친구 활동 · 연체 횟수를 합쳐 500점에서 가감합니다. 대출금은 순자산·순위에서 부채로 빼므로 빌린 돈으로 순위가 부풀지 않습니다.</p>`;
-    pane.querySelectorAll('[data-loanpick]').forEach((b) => {
-      b.onclick = () => { CREDIT.pick = Number(b.dataset.loanpick) || CREDIT_UNIT; renderCredit(); };
+    pane.querySelectorAll('[data-loanunit]').forEach((b) => {
+      b.onclick = () => {
+        const u = Number(b.dataset.loanunit) === LOAN_UNIT_BIG ? LOAN_UNIT_BIG : CREDIT_UNIT;
+        CREDIT.unit = u; CREDIT.pick = u; renderCredit();
+      };
     });
+    pane.querySelectorAll('[data-loanstep]').forEach((b) => {
+      b.onclick = () => {
+        const d = Number(b.dataset.loanstep) || 0;
+        CREDIT.pick = clamp(CREDIT.pick + d * CREDIT.unit, CREDIT.unit, maxValid);
+        renderCredit();
+      };
+    });
+    pane.querySelectorAll('[data-loanpreset]').forEach((b) => {
+      b.onclick = () => { CREDIT.pick = clamp(Number(b.dataset.loanpreset) || CREDIT.unit, CREDIT.unit, maxValid); renderCredit(); };
+    });
+    const range = $('#loanRange');
+    if (range) {
+      const syncPreview = () => {
+        const v = clamp(Math.round((Number(range.value) || unit) / unit) * unit, unit, maxValid);
+        CREDIT.pick = v;
+        const rp = Math.round(v * (1 + ci.rate));
+        const set = (sel, txt) => { const el = $(sel); if (el) el.textContent = txt; };
+        set('#loanAmtVal', fmt(v) + '쩐');
+        set('#loanPrevAmt', fmt(v) + '쩐');
+        set('#loanPrevInt', fmt(rp - v));
+        set('#loanPrevRepay', fmt(rp) + '쩐');
+        const go0 = $('#loanGo'); if (go0) go0.textContent = `💳 ${fmt(v)}쩐 빌리기`;
+      };
+      range.oninput = syncPreview;
+      range.onchange = () => { syncPreview(); renderCredit(); };
+    }
     pane.querySelectorAll('[data-loanpay]').forEach((b) => {
       b.onclick = () => { const r = repayLoan(b.dataset.loanpay); if (r && r.err) toast(r.err, true); };
     });
@@ -5092,12 +5179,31 @@
     const cards = visibleCards(me);
     const ups = upMask(me);
     syncCards($('#meCards'), cards, 'lg', ups, me.finalMode ? -1 : me.open, myCardSkin());
+    /* v2.26.0 — 상경 챕터2: 기억상실(전체 가림) · 깜깜이(1장 가림 · 대전은 밀가루) */
+    const cm = ch2MaskInfo(me);
+    const cardsHost = $('#meCards');
+    if (cardsHost) {
+      const flour = ch2IsActive() && T.ch2.def.id === 'daejeon';
+      [...cardsHost.children].forEach((node, i) => {
+        const masked = cm.all || cm.one === i;
+        node.classList.toggle('ch2-mask', masked);
+        node.classList.toggle('ch2-dark', !cm.all && cm.one === i);
+        node.classList.toggle('ch2-flour', !cm.all && cm.one === i && flour);
+      });
+    }
 
     // 내 패 이름
     const sealed = cards.some((c) => !c);
     const h = sealed ? null : SD.handFor(me);
-    if (T.concealWin) {
-      $('#meHandName').innerHTML = '<span class="dim">모두 다이 — 패는 공개하지 않습니다</span>';
+    if (cm.all) {
+      $('#meHandName').innerHTML = '<span class="dim">🧠 기억상실 — 패를 잊었습니다</span>';
+    } else if (cm.one >= 0) {
+      const lab = ch2IsActive() && T.ch2.def.id === 'daejeon' ? '🍞 밀가루 폭탄' : '🌑 깜깜이';
+      $('#meHandName').innerHTML = `<span class="dim">${lab} — 패 1장이 가려져 있습니다</span>`;
+    } else if (T.concealWin) {
+      $('#meHandName').innerHTML = (T.result && T.result.flip)
+        ? '<span class="dim">🃏 판 엎기 — 이 판은 무효 · 베팅을 돌려받았습니다</span>'
+        : '<span class="dim">모두 다이 — 패는 공개하지 않습니다</span>';
     } else if (me.finalMode && !me.showHand) {
       $('#meHandName').innerHTML = '<span class="dim">쇼다운 · 패를 뒤집는 중…</span>';
     } else if (!me.cards.length) {
@@ -5118,13 +5224,18 @@
     const row = $('#comboRow');
     row.innerHTML = '';
     if (T.mode === 3 && me.cards.length === 3 && me.cards.every(Boolean) && !JJ.on && !me.finalMode) {
-      const opts = SD.comboOptions(me.cards);
-      const auto = SD.autoExclude(me.cards);
-      const cur = me.sel == null ? auto : me.sel;
-      row.innerHTML = opts.map((o) => `
-        <button type="button" class="combo-chip ${o.ex === cur ? 'on' : ''}" data-ex="${o.ex}">
-          ${o.ex === auto ? '<span class="star">★</span>' : ''}${o.hand.name}
-        </button>`).join('');
+      if (cm.all || cm.one >= 0) {
+        row.innerHTML = `<span class="combo-lock">${cm.all ? '🧠 기억상실' : '🌑 가려진 패'} — 조합을 읽을 수 없습니다</span>`;
+      } else {
+        const opts = SD.comboOptions(me.cards);
+        const auto = SD.autoExclude(me.cards);
+        const cur = me.sel == null ? auto : me.sel;
+        const dz = ch2IsActive() && T.ch2.dizzyNow;
+        row.innerHTML = opts.map((o) => `
+          <button type="button" class="combo-chip ${o.ex === cur ? 'on' : ''}${dz ? ' dz' : ''}" data-ex="${o.ex}">
+            ${o.ex === auto ? '<span class="star">★</span>' : ''}${dz ? '🌀 ' + o.hand.name : o.hand.name}
+          </button>`).join('');
+      }
     }
 
     const zone = $('#meZone');
@@ -5260,22 +5371,28 @@
       return;
     }
     const legal = SD.legalActions(me, ctxOf(me));
+    const silenced = ch2IsActive() && T.ch2.silenceThisHand;
+    if (silenced && legal.die) { legal.die.enabled = false; legal.die.reason = '🤫 분노 침묵 — 이번 판은 다이 금지'; }
+    const st = ch2IsActive() ? T.ch2 : null;
+    const btOrder = st && st.btnOrder ? st.btnOrder : null;
+    box.classList.toggle('ch2-trembled', !!btOrder);
     const order = ['check', 'call', 'bing', 'ddadang', 'half', 'max', 'allin', 'die'];
     for (const k of order) {
       const a = legal[k];
       if (!a) continue;
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = 'btn-act ' + k + (k === 'call' && a.cost > 0 ? ' hot' : '');
+      btn.className = 'btn-act ' + k + (k === 'call' && a.cost > 0 ? ' hot' : '') + (silenced && k === 'die' ? ' silenced' : '');
       btn.disabled = !a.enabled;
+      if (btOrder) { const oi = btOrder.indexOf(k); btn.style.order = String(oi < 0 ? 50 : oi); }
       const [label] = SD.ACTION_LABELS[k];
       const sub = (k !== 'check' && k !== 'die' && a.cost > 0) ? '+' + fmt(a.cost) : '';
-      btn.innerHTML = `${label}${sub ? `<small>${sub}</small>` : ''}`;
+      btn.innerHTML = `${label}${sub ? `<small>${sub}</small>` : ''}${silenced && k === 'die' ? '<small>🤫</small>' : ''}`;
       if (a.reason) btn.title = a.reason;
       btn.onclick = () => localAct(k);
       box.appendChild(btn);
     }
-    hint.textContent = '';
+    hint.textContent = silenced ? '🤫 분노 침묵 — 이번 판은 다이할 수 없습니다 (보스 올인 불가)' : '';
   }
 
   function renderLog() {
@@ -5338,6 +5455,28 @@
     const on = !!(T && T.boss);
     el.hidden = !on;
     if (!on) return;
+    /* v2.26.0 — 상경 챕터2: 보스 남은 자금을 '처음 자금 대비 %' 체력바로 표시 */
+    if (T.boss.ch2 && T.ch2) {
+      const bots = ch2BossPlayers();
+      const start = Math.max(1, T.boss.bossStart | 0);
+      const left = bots.reduce((s, p) => s + ch2BossLeft(p), 0);
+      const pctLeft = clamp((left / start) * 100, 0, 100);
+      const lab = el.querySelector('.bb-lab');
+      if (lab) lab.textContent = '🚉 ' + T.boss.city;
+      const nm = $('#bbName');
+      if (nm) nm.textContent = T.boss.name + (T.boss.twins && T.ch2.enrage ? ' · 분노' : '');
+      const fill = $('#bbFill');
+      if (fill) fill.style.width = pctLeft.toFixed(1) + '%';
+      const val = $('#bbVal');
+      if (val) val.textContent = `남은 자금 ${Math.round(pctLeft)}% · ${fmtShort(left)} / ${fmtShort(start)}쩐`;
+      el.classList.add('ch2bar');
+      el.classList.toggle('p2', T.boss.id === 'seoul' && T.boss.phase >= 2);
+      el.classList.toggle('dead', left <= 0);
+      return;
+    }
+    el.classList.remove('ch2bar', 'p2');
+    const lab0 = el.querySelector('.bb-lab');
+    if (lab0) lab0.textContent = '단두대';
     /* a211 — 바는 '보스 자금이 얼마나 남았나'를 보여 준다. 0이 되면 파산 = 클리어 */
     const boss = bossOpponent();
     const bossStart = Math.max(1, (T.boss.bossChips | 0) || bossChipsOf(bossStage(T.boss.stage)));
@@ -5363,6 +5502,7 @@
   function renderGame() {
     if (!T) return;
     applyTableSkin();
+    try { ch2ApplyBoard(); } catch (e) { /* ignore */ }
     renderCenter();
     renderSeats();
     renderMe();
@@ -5373,6 +5513,7 @@
     renderJjogi();
     renderHud();
     renderBossBar();
+    try { renderCh2Hud(); } catch (e) { /* ignore */ }
     renderReserve();
     $('#gRoom').textContent = VIEW.room ? VIEW.room.name : (VIEW.role === 'solo' ? '연습모드' : '섯다');
     const gs = $('#gSpec');
@@ -6096,11 +6237,179 @@
     }
     return fmt(v);
   }
-  function progOf() { if (!W.prog) W.prog = normProg(null); return W.prog; }
+  function progOf() { if (!W.prog) W.prog = normProg(null); else if (!W.prog.ch2 || !Array.isArray(W.prog.ch2.cleared)) W.prog = normProg(W.prog); return W.prog; }
   function bossCleared() { return progOf().boss; }
   function bossBestStage() { const b = bossCleared(); return b.length ? Math.max(...b) : 0; }
   function bossUnlocked(lv) { return lv <= 1 || bossCleared().indexOf(lv - 1) >= 0; }
   function bossStage(lv) { return BOSS_STAGES.find((s) => s.lv === lv) || BOSS_STAGES[0]; }
+
+  /* =========================================================
+     v2.26.0 — 🚉 보스전 챕터2 「상경 일지」
+     · 챕터1 6단계를 모두 클리어하면 열린다 (부산 → 대구 → 대전 → 천안 → 수원 → 서울)
+     · 기믹 확률 · 배율 · 차감률 · 회복률 · 부적 가격은 아래 CH2_CONFIG 한 곳에서 조절한다
+     · 카드 분배는 기존 SD.shuffle 그대로 100% 공정 — 기믹은 정보·조작·자금·선택만 방해한다
+     ========================================================= */
+  const CH2_CONFIG = {
+    maxCharms: 2,
+    charms: {
+      purify: { id: 'purify', name: '정화 부적', icon: '🧿', price: 60, desc: '판에 걸린 기믹 1개를 해제합니다 (판 엎기 · 분신은 해제 불가)' },
+      foresight: { id: 'foresight', name: '예지 부적', icon: '🔮', price: 40, desc: '이번 대결 동안 다음 판에 걸릴 기믹을 미리 보여 줍니다' },
+    },
+    gimmicks: {
+      tremble: { id: 'tremble', name: '손떨림', icon: '🫨', chance: 0.50, desc: '이번 판 베팅 버튼 위치가 무작위로 섞입니다' },
+      amnesia: { id: 'amnesia', name: '기억상실', icon: '🧠', chance: 0.25, showMs: 3000, desc: '패를 3초간 보여준 뒤 뒷면으로 뒤집습니다 — 다시 볼 수 없습니다' },
+      dark: { id: 'dark', name: '깜깜이', icon: '🌑', chance: 0.20, desc: '첫 베팅 라운드 동안 내 패 1장을 뒷면으로 표시합니다' },
+      bleed: { id: 'bleed', name: '출혈', icon: '🩸', chance: 0.70, rate: 0.02, desc: '판이 끝날 때마다 내 보유 칩(현재 판 자금)의 2%가 차감됩니다' },
+      drain: { id: 'drain', name: '흡혈', icon: '🧛', chance: 0.50, rate: 0.20, desc: '보스가 판을 이기면 판돈의 20%를 보스 자금에 추가로 회복합니다' },
+      dizzy: { id: 'dizzy', name: '어지러움', icon: '🌀', chance: 0.10, desc: '카드가 흐려지며 3개 조합 중 하나가 무작위로 선택됩니다' },
+      flip: { id: 'flip', name: '판 엎기', icon: '🃏', once: 1, potRatio: 0.30, desc: '보스가 지기 직전 판을 무효로 뒤엎습니다 — 대결당 1회' },
+      twin: { id: 'twin', name: '분신', icon: '👥', desc: '두 형제(호 · 두)와 3인 판 — 각자 자금을 가지고 둘 다 파산시켜야 클리어' },
+      silence: { id: 'silence', name: '분노 침묵', icon: '🤫', chance: 0.20, desc: '다이 버튼 비활성화 · 보스는 올인 불가 (카드를 받기 전에 미리 알림)' },
+    },
+    seoul: { pool: ['tremble', 'amnesia', 'dark', 'bleed', 'drain'], pick: 2, phase2: 0.30 },
+    /* 보스 6인 — 순서대로 이전 도시를 클리어해야 다음 도시가 열린다 */
+    bosses: [
+      {
+        id: 'busan', city: '부산', cityTag: '항구도시 갈매기', name: '항구도시 갈매기', face: '🕊️', board: 'busan',
+        mode: 2, fee: 1000000, mult: 2, skill: 0.90, styleKey: 'read', gimmicks: ['tremble'],
+        intro: '어이, 선착장에 발 들였으면 배가 출렁일 때 네 손도 같이 출렁인다는 걸 알아 둬라.',
+        defeat: '큭… 파도에 밀려난 건 이번이 처음이군. 대구 녀석은 발이 빠르니 단단히 잡아라.',
+        clear: { chips: 1500000, gems: 25 },
+      },
+      {
+        id: 'daegu', city: '대구', cityTag: '푸른피 에이스', name: '푸른피 에이스', face: '⚾', board: 'daegu',
+        mode: 2, fee: 1000000, mult: 2, skill: 0.92, styleKey: 'calc', gimmicks: ['amnesia'],
+        intro: '…자욱… 내 공을 받아 본 순간부터, 넌 네 패가 뭔지 기억하지 못할 거다.',
+        defeat: '…구자욱을 보내고도… 결국 내 공도 무너지는군. 대전의 빵집 주인은 나보다 독하다.',
+        clear: { chips: 1500000, gems: 25 },
+      },
+      {
+        id: 'daejeon', city: '대전', cityTag: '튀김소보로 대마왕', name: '튀김소보로 대마왕', face: '🥐', board: 'daejeon',
+        mode: 2, fee: 1500000, mult: 2, skill: 0.94, styleKey: 'bluff', gimmicks: ['flip', 'dark'],
+        intro: '어서 오세요~ 갓 구운 튀김소보로 하나… 밀가루 좀 날려도 놀라지 마세요.',
+        defeat: '아이고~ 이 반죽은 덜 부풀었네요… 다음은 천안, 호두 형제가 기다릴 거예요.',
+        flipLine: '이 판은 덜 익었어. 다시 굽는다!',
+        clear: { chips: 2200000, gems: 30 },
+      },
+      {
+        id: 'cheonan', city: '천안', cityTag: '호두 브라더스', name: '호두 브라더스', face: '🌰', board: 'cheonan',
+        mode: 3, fee: 2000000, mult: 2.5, skill: 0.95, styleKey: 'calc', gimmicks: ['twin', 'silence'],
+        twins: [
+          { key: 'ho', name: '호', face: '🌰', styleKey: 'calc', skill: 0.95 },
+          { key: 'du', name: '두', face: '🌰', styleKey: 'bold', skill: 0.93 },
+        ],
+        intro: '…호두 한 알을 반으로 쪼개면 우리 둘이다. 어느 쪽이 남아도 껍질에 손을 베이지 마라.',
+        defeat: '…두… 형아…',
+        rage: { ho: '…두를 건드렸군', du: '형아!! 가만 안 둬!' },
+        clear: { chips: 3000000, gems: 40 },
+      },
+      {
+        id: 'suwon', city: '수원', cityTag: '왕갈비 뱀파이어', name: '왕갈비 뱀파이어', face: '🧛', board: 'suwon',
+        mode: 3, fee: 3000000, mult: 2.5, skill: 0.96, styleKey: 'bold', gimmicks: ['bleed', 'drain'],
+        intro: '성문 앞을 지나려면 통행세는 피로 내야지… 네 쩐에서 한 방울씩 빨아 가겠다.',
+        defeat: '붉은 달이… 지네. 성문이 그대를 통과시키는군. 서울의 장회장은 나와 급이 다르다.',
+        bleedLine: '갈비 뜯기듯 빠져나가는구나!',
+        drainLine: '피가 냉큼 빨려 들어오는군!',
+        clear: { chips: 4500000, gems: 55 },
+      },
+      {
+        id: 'seoul', city: '서울', cityTag: '장회장 (하우스 주인)', name: '장회장', face: '👑', board: 'seoul',
+        mode: 3, fee: 5000000, mult: 3, skill: 0.99, styleKey: 'calc', gimmicks: ['flip'],
+        intro: '천만 인구의 도시에서 천만 쩐을 쥐고 앉았다. 내 테이블에 올랐으면 끝까지 버텨 보시지.',
+        defeat: '…내 펜트하우스 아래 한강이 이처럼 차갑게 내려다보이는군. 서울의 밤은 이제 네 것이다.',
+        phase2Line: '…재미있군. 이제 진짜를 보여 주지.',
+        clear: { chips: 10000000, gems: 100 },
+      },
+    ],
+  };
+  function ch2Def(id) { return CH2_CONFIG.bosses.find((b) => b.id === id) || CH2_CONFIG.bosses[0]; }
+  function ch2Index(id) { return CH2_CONFIG.bosses.findIndex((b) => b.id === id); }
+  function ch2Cleared() { return progOf().ch2.cleared; }
+  /** 챕터1 6단계를 모두 클리어했는가 — 챕터2 개방 조건 */
+  function ch2Unlocked() { return bossCleared().length >= BOSS_STAGES.length; }
+  /** 그 도시가 지금 열려 있는가 (이전 도시 클리어) */
+  function ch2CityUnlocked(id) {
+    if (!ch2Unlocked()) return false;
+    const i = ch2Index(id);
+    if (i <= 0) return true;
+    return ch2Cleared().indexOf(CH2_CONFIG.bosses[i - 1].id) >= 0;
+  }
+  function ch2BossFunds(def) { return Math.round((def.fee * def.mult) / 100) * 100; }
+  function ch2TwinCount(def) { return def.twins ? def.twins.length : 1; }
+  function ch2TotalStart(def) { return ch2BossFunds(def) * ch2TwinCount(def); }
+  function ch2ClearRewardOf(def) {
+    const c = (def && def.clear) || {};
+    return { chips: Math.max(0, Math.round(Number(c.chips) || 0)), gems: Math.max(0, Math.round(Number(c.gems) || 0)) };
+  }
+  function ch2G(id) { return CH2_CONFIG.gimmicks[id] || { id: id, name: id, icon: '', desc: '', chance: 0 }; }
+  function ch2IsActive() { return !!(T && T.boss && T.boss.ch2 && T.ch2); }
+  function ch2BossPlayers() { return T && T.players ? T.players.filter((p) => p.isBot) : []; }
+  /** 보스가 지금 들고 있는 총 자금 — 진행 중인 판에서는 커밋한 판돈까지 포함, 정산 후(result)는 남은 칩만 */
+  function ch2BossLeft(p) {
+    if (!p) return 0;
+    const c = Math.max(0, Math.round(Number(p.chips) || 0));
+    if (T && T.phase === 'result') return c;
+    return c + Math.max(0, Math.round(Number(p.committed) || 0));
+  }
+  function ch2CntAdd(key, n) {
+    if (!W.ch2 || !W.ch2.cnt) W.ch2 = normCh2Wallet(W.ch2);
+    const k = String(key || '');
+    if (CH2_CNT_KEYS.indexOf(k) < 0) return 0;
+    W.ch2.cnt[k] = Math.max(0, Math.round(Number(W.ch2.cnt[k]) || 0)) + Math.max(0, Math.round(Number(n) || 1));
+    return W.ch2.cnt[k];
+  }
+  function ch2CntOf(key) { return Math.max(0, Math.round(Number(W.ch2 && W.ch2.cnt && W.ch2.cnt[key]) || 0)); }
+  /** 부적 구매 — 보석으로 산다 (챕터2 전용) */
+  function ch2BuyCharm(id, n) {
+    const c = CH2_CONFIG.charms[id];
+    if (!c) return { err: '없는 부적입니다' };
+    const cnt = Math.max(1, Math.round(Number(n) || 1));
+    const cost = c.price * cnt;
+    const pay = payGemsOut(cost);
+    if (pay.err) return pay;
+    const w = W.ch2 || (W.ch2 = normCh2Wallet(null));
+    w[id] = Math.min(99, Math.max(0, Math.round(Number(w[id]) || 0)) + cnt);
+    saveWallet();
+    toast(`${c.icon} ${c.name} ${cnt}개 구매 — 💎${fmt(cost)} 사용 (보유 ${w[id]}개)`);
+    try { renderGemBits(); } catch (e) { /* ignore */ }
+    try { if ($('#modalBoss2') && !$('#modalBoss2').hidden) renderBoss2Sheet(); } catch (e) { /* ignore */ }
+    return { ok: true, id, count: w[id], paid: cost, gems: gemsVal() };
+  }
+  /** 입장 전 챙길 부적 수 조절 — 합계 최대 2개, 보유한 만큼만 */
+  function ch2SetLoad(id, n) {
+    const c = CH2_CONFIG.charms[id];
+    if (!c) return { err: '없는 부적입니다' };
+    const w = W.ch2 || (W.ch2 = normCh2Wallet(null));
+    const own = Math.max(0, Math.round(Number(w[id]) || 0));
+    const other = id === 'purify' ? 'foresight' : 'purify';
+    const otherLoad = Math.max(0, Math.round(Number(w[other === 'purify' ? 'loadPurify' : 'loadForesight']) || 0));
+    const maxByTotal = Math.max(0, CH2_CONFIG.maxCharms - otherLoad);
+    const v = Math.max(0, Math.min(own, maxByTotal, Math.round(Number(n) || 0)));
+    w[id === 'purify' ? 'loadPurify' : 'loadForesight'] = v;
+    saveWallet();
+    try { if ($('#modalBoss2') && !$('#modalBoss2').hidden) renderBoss2Sheet(); } catch (e) { /* ignore */ }
+    return { ok: true, id, load: v, total: w.loadPurify + w.loadForesight };
+  }
+  /** 입장 시 챙긴 부적을 소모하고 이번 대결에 가져갈 수량을 돌려준다 */
+  function ch2ConsumeLoad() {
+    const w = W.ch2 || (W.ch2 = normCh2Wallet(null));
+    let p = Math.min(2, Math.max(0, Math.round(Number(w.loadPurify) || 0)), Math.max(0, w.purify));
+    let f = Math.min(2, Math.max(0, Math.round(Number(w.loadForesight) || 0)), Math.max(0, w.foresight));
+    if (p + f > CH2_CONFIG.maxCharms) f = Math.max(0, CH2_CONFIG.maxCharms - p);
+    if (p + f > CH2_CONFIG.maxCharms) p = Math.max(0, CH2_CONFIG.maxCharms - f);
+    w.purify = Math.max(0, w.purify - p);
+    w.foresight = Math.max(0, w.foresight - f);
+    w.loadPurify = 0; w.loadForesight = 0;
+    saveWallet();
+    return { purify: p, foresight: f };
+  }
+  /** 기믹 id 목록을 아이콘+이름 문자열로 — 예지 표시용 */
+  function ch2RollNames(roll) {
+    if (!roll) return '';
+    const out = [];
+    ['tremble', 'amnesia', 'dark', 'bleed', 'drain', 'silence'].forEach((k) => { if (roll[k]) out.push(ch2G(k).icon + ' ' + ch2G(k).name); });
+    return out.join(' · ');
+  }
 
   /* ---- 꾸미기 목록 (free = 처음부터 열림 · req = 필요한 업적) ---- */
   const AVATARS = [
@@ -6198,6 +6507,9 @@
     { id: 'tc6', name: '소비의 제왕', chain: 'clSpend', st: 5 },
     /* v2.25.0 — 전설 「삼연재경」 보상 칭호 */
     { id: 't25', name: '재경기의 신', req: 'rematch3' },
+    /* v2.26.0 — 🚉 보스전 챕터2 「상경 일지」 칭호 */
+    { id: 't26', name: '상경의 지배자', ch: 6 },
+    { id: 't27', name: '서울의 주인', req: 'ch2_seoul' },
     /* a43 — 쩐으로 사는 프리미엄 칭호(영구 소장) */
     { id: 'tp1', name: '타짜의 후예', price: 200000 },
     { id: 'tp2', name: '밤의 승부사', price: 800000 },
@@ -6410,6 +6722,19 @@
       case 'gemSanta': return Math.max(0, Math.round(Number(W.gemSantaDays) || 0));
       case 'allinStreak3': return st.bestAllinStreak || 0;
       case 'bossSpecial': return st.bossSpecialWins || 0;
+      /* v2.26.0 — 🚉 보스전 챕터2 「상경 일지」 업적 판정 */
+      case 'ch2_busan': case 'ch2_daegu': case 'ch2_daejeon': case 'ch2_cheonan': case 'ch2_suwon': case 'ch2_seoul':
+        return ch2Cleared().indexOf(id.slice(4)) >= 0 ? 1 : 0;
+      case 'ch2_tremble': return ch2CntOf('trembleWin');
+      case 'ch2_memory': return ch2CntOf('memoryWin');
+      case 'ch2_dark': return ch2CntOf('darkWin');
+      case 'ch2_dizzy': return ch2CntOf('dizzyWin');
+      case 'ch2_silence': return ch2CntOf('silenceWin');
+      case 'ch2_flip': return ch2CntOf('flipWin');
+      case 'ch2_bleed': return ch2CntOf('bleedWin') + ch2CntOf('drainWin');
+      case 'ch2_nocharm': return ch2CntOf('noCharmClear');
+      case 'ch2_charms': return ch2CntOf('bothCharmClear');
+      case 'ch2_phase2': return ch2CntOf('phase2Win');
       case 'aggroPot': return st.aggroPotWins || 0;
       case 'callAllinWin': return st.callAllinWins || 0;
       case 'secretEmote3': return secretOwnedCount();
@@ -6442,6 +6767,8 @@
     { n: 4, ic: '👑', name: '전설', lv: '어려움', tone: 'hard', chips: 500000, gm: 100, cos: { av: 'a13', fr: 'f13', ti: 't17' }, note: '한 번 나오기 힘든 판을 실제로 잡아야 하는 단계' },
     /* v2.21.0 — Chapter 5 누적: 계열별 체인 업적 전용 탭 (챕터 올클리어 보상 없음 · 진행도만 따로 센다) */
     { n: 5, ic: '📜', name: '누적', lv: '체인', tone: 'chain', chips: 0, gm: 0, cos: {}, chain: true, note: '한 칸이 한 계열 — 단계를 받으면 다음 단계가 바로 열립니다' },
+    /* v2.26.0 — Chapter 6 상경: 보스전 챕터2 전용 탭 (1~4챕터 올클리어 판정과 분리) */
+    { n: 6, ic: '🚉', name: '상경', lv: '보스전 챕터2', tone: 'hard', chips: 1500000, gm: 120, cos: { ti: 't26' }, note: '보스전 챕터2 「상경 일지」 — 부산에서 서울까지 여섯 도시의 보스를 쓰러뜨리는 여정' },
   ];
   const ACH = [
     /* ── Chapter 1 · 입문 (쉬움) ── */
@@ -6541,6 +6868,25 @@
     { id: 'bigClean', ch: 4, ic: '💎', name: '고액 무연체 완납', desc: '50만 쩐 이상 고액 대출을 연체 없이 완납합니다', goal: 1, chips: 150000, gm: 26 },
     /* v2.16.0 — 전설(Ch.4) 최고 희귀 업적: 보스전 10배 자금 차이 역전 승리 */
     { id: 'clutch10x', ch: 4, ic: '🔱', name: '10배 역전의 신', desc: '보스전에서 보스 자금이 내 자금의 10배 이상이던 순간을 넘어 보스 파산 승리', goal: 1, chips: 1500000, gm: 60, reward: '반짝이는 칭호 「✨ 10배 역전의 신」' },
+
+    /* ── Chapter 6 · 상경 (보스전 챕터2) ──
+       ※ 「보스전 챕터2 올클리어」처럼 서울 클리어와 겹치는 미션은 넣지 않는다(챕터 올클리어 보상은 챕터 시스템이 따로 준다) */
+    { id: 'ch2_busan', ch: 6, ic: '🌉', name: '부산 상륙', desc: '보스전 챕터2 — 부산 항구도시 갈매기를 파산시킵니다', goal: 1, chips: 400000, gm: 25 },
+    { id: 'ch2_daegu', ch: 6, ic: '⚾', name: '대구 돌파', desc: '보스전 챕터2 — 대구 푸른피 에이스를 파산시킵니다', goal: 1, chips: 450000, gm: 28 },
+    { id: 'ch2_daejeon', ch: 6, ic: '🥐', name: '대전 제압', desc: '보스전 챕터2 — 대전 튀김소보로 대마왕을 파산시킵니다', goal: 1, chips: 550000, gm: 32 },
+    { id: 'ch2_cheonan', ch: 6, ic: '🌰', name: '천안 분신 격파', desc: '보스전 챕터2 — 천안 호두 브라더스 형제를 모두 파산시킵니다', goal: 1, chips: 700000, gm: 40 },
+    { id: 'ch2_suwon', ch: 6, ic: '🏯', name: '수원 성문 통과', desc: '보스전 챕터2 — 수원 왕갈비 뱀파이어를 파산시킵니다', goal: 1, chips: 900000, gm: 50 },
+    { id: 'ch2_seoul', ch: 6, ic: '👑', name: '서울 정복', desc: '보스전 챕터2 — 서울 장회장(하우스 주인)을 파산시킵니다', goal: 1, chips: 1500000, gm: 80, reward: '칭호 「서울의 주인」' },
+    { id: 'ch2_tremble', ch: 6, ic: '🫨', name: '흔들려도 승리', desc: '손떨림이 걸린 판에서 승리합니다', goal: 1, chips: 350000, gm: 20 },
+    { id: 'ch2_memory', ch: 6, ic: '🧠', name: '기억 밖의 승리', desc: '기억상실 상태에서 한 판을 이깁니다', goal: 1, chips: 500000, gm: 30 },
+    { id: 'ch2_dark', ch: 6, ic: '🌑', name: '어둠 속 승리', desc: '깜깜이(첫 베팅 라운드 패 1장 가림) 판에서 승리합니다', goal: 1, chips: 450000, gm: 25 },
+    { id: 'ch2_dizzy', ch: 6, ic: '🌀', name: '어지러운 승리', desc: '어지러움이 발동한 판에서 승리합니다', goal: 1, chips: 600000, gm: 35 },
+    { id: 'ch2_silence', ch: 6, ic: '🤫', name: '침묵을 뚫고', desc: '분노 침묵이 걸린 판에서 승리합니다 (다이 금지 · 보스 올인 금지)', goal: 1, chips: 650000, gm: 35 },
+    { id: 'ch2_flip', ch: 6, ic: '🃏', name: '엎은 판도 다시', desc: '판 엎기로 한 판을 무효로 당하고도 그 대결에서 끝내 보스를 파산시킵니다', goal: 1, chips: 650000, gm: 40 },
+    { id: 'ch2_bleed', ch: 6, ic: '🩸', name: '피를 흘려도', desc: '출혈·흡혈이 걸린 판에서 승리합니다', goal: 1, chips: 500000, gm: 30 },
+    { id: 'ch2_nocharm', ch: 6, ic: '🚫', name: '맨몸 상경', desc: '부적을 하나도 챙기지 않고 도시 보스를 클리어합니다', goal: 1, chips: 700000, gm: 45 },
+    { id: 'ch2_charms', ch: 6, ic: '🧿', name: '부적의 지혜', desc: '정화 부적과 예지 부적을 모두 챙겨 도시 보스를 클리어합니다', goal: 1, chips: 450000, gm: 25 },
+    { id: 'ch2_phase2', ch: 6, ic: '🔥', name: '장회장의 진심', desc: '서울 장회장 2페이즈(자금 30% 이하)에 돌입한 뒤 그를 파산시킵니다', goal: 1, chips: 1000000, gm: 60 },
   ];
 
   /* =========================================================
@@ -7459,6 +7805,13 @@
   function applyTableSkin() {
     const el = $('#felt');
     if (!el) return '';
+    /* v2.26.0 — 상경 챕터2는 도시별 전용 배경을 깔므로 내 게임 판 스킨은 잠시 벗어 둔다 */
+    if (ch2IsActive()) {
+      TABLE_SKINS.forEach((s) => { if (s.id !== 'tb0') el.classList.remove('tskin-' + s.id); });
+      TB_APPLIED = '';
+      el.dataset.tskin = 'ch2';
+      return 'ch2';
+    }
     const id = myTableSkin();
     if (TB_APPLIED !== id) {
       TABLE_SKINS.forEach((s) => { if (s.id !== 'tb0') el.classList.remove('tskin-' + s.id); });
@@ -12083,6 +12436,12 @@
     const me = myPlayer();
     if (T && T.concealWin) {
       body.dataset.sig = 'conceal';
+      if (T.result && T.result.flip) {
+        tier.className = 'hp-tier';
+        tier.textContent = '판 엎기';
+        body.innerHTML = '<div class="hp-empty ch2-blindnote">🃏 판 엎기 — 이 판은 무효가 되어 베팅을 모두 돌려받았습니다</div>';
+        return;
+      }
       tier.className = 'hp-tier';
       tier.textContent = '비공개';
       body.innerHTML = '<div class="hp-empty">모두 다이로 끝나 패를 공개하지 않습니다 · 판돈만 정산했습니다</div>';
@@ -12096,6 +12455,20 @@
         ? '<div class="hp-empty">관전자는 플레이어의 패를 볼 수 없습니다 · 공개된 카드만 테이블에 보입니다</div>'
         : '<div class="hp-empty">패가 오면 여기서 바로 비교됩니다</div>';
       return;
+    }
+    /* v2.26.0 — 상경 챕터2: 기억상실 · 깜깜이 기믹 중에는 족보·비교를 보여 주지 않는다 */
+    if (ch2IsActive() && !me.finalMode && !me.showHand && !(T && T.concealWin)) {
+      const cm = ch2MaskInfo(me);
+      if (cm.all || cm.one >= 0) {
+        const flour = T.ch2.def.id === 'daejeon';
+        body.dataset.sig = 'ch2mask:' + (cm.all ? 'all' : 'one' + cm.one);
+        tier.className = 'hp-tier';
+        tier.textContent = cm.all ? '🧠 기억상실' : (flour ? '🍞 밀가루 폭탄' : '🌑 깜깜이');
+        body.innerHTML = `<div class="hp-empty ch2-blindnote">${cm.all
+          ? '🧠 기억상실 — 패를 잊었습니다. 3초 뒤 뒤집혔고 다시 볼 수 없습니다.'
+          : (flour ? '🍞 밀가루 폭탄 — 첫 베팅 라운드 동안 내 패 1장이 하얀 밀가루에 덮여 있습니다.' : '🌑 깜깜이 — 첫 베팅 라운드 동안 내 패 1장이 뒷면으로 가려져 있습니다.')}</div>`;
+        return;
+      }
     }
     if (me.finalMode && !me.showHand) {
       body.dataset.sig = 'final';
@@ -12261,11 +12634,15 @@
     const local = CHOICE.kind === kind && CHOICE.chosen != null;
     const chosen = local ? CHOICE.chosen : (isOpen ? me.open : me.sel);
     $('#choiceTitle').textContent = isOpen ? '공개할 카드를 고르세요' : '낼 조합을 고르세요';
+    const cm = ch2MaskInfo(me);
+    const memAll = cm.all;
+    const dizzy = !isOpen && ch2IsActive() && T.ch2.dizzyNow;
+    el.classList.toggle('ch2-dizzy-on', !!dizzy);
     const lockedNow = !!CHOICE.locked[me.id];
     const waiters = lockedNow ? choiceWaiters() : [];
     let hintTxt = isOpen
-      ? '상대에게 보일 카드 1장 — 시간 안에 고르지 않으면 첫 장이 공개됩니다'
-      : '3장 중 2장으로 승부 — 고르지 않으면 최고 조합으로 자동 선택';
+      ? (memAll ? '🧠 기억상실 — 어떤 카드를 골랐는지 잊었습니다. 시간 안에 고르지 않으면 첫 장이 공개됩니다' : '상대에게 보일 카드 1장 — 시간 안에 고르지 않으면 첫 장이 공개됩니다')
+      : (dizzy ? '🌀 어지러움 — 무엇을 눌러도 3개 조합 중 하나가 무작위로 정해집니다' : (memAll ? '🧠 기억상실 — 조합을 읽을 수 없습니다. 고르지 않으면 최고 조합으로 자동 선택' : '3장 중 2장으로 승부 — 고르지 않으면 최고 조합으로 자동 선택'));
     if (lockedNow) {
       hintTxt = waiters.length
         ? (VIEW.role === 'host' ? `${waiters.join(', ')} 님 선택 대기 중…` : '다른 참가자 선택 대기 중…')
@@ -12285,18 +12662,20 @@
           ${cardTileHTML(c, true, '', myCardSkin())}
           <span class="picktag">${chosen === i ? '이 카드 공개' : '공개하기'}</span>
         </button>`).join('');
+      if (memAll) body.querySelectorAll('.card').forEach((n) => n.classList.add('ch2-mask'));
     } else {
-      body.className = 'ch-body combo';
+      body.className = 'ch-body combo' + (dizzy ? ' ch2-dizzy-body' : '');
       const opts = SD.comboOptions(me.cards);
       const auto = SD.autoExclude(me.cards);
       body.innerHTML = opts.map((o) => {
         const pair = me.cards.filter((_, k) => k !== o.ex);
         const isOn = (chosen == null ? auto : chosen) === o.ex;
-        return `<button type="button" class="pickcombo${isOn ? ' on' : ''}" data-pick="${o.ex}">
-          <span class="pcc-cards">${pair.map((c) => C.miniHTML(c, myCardSkin())).join('')}</span>
-          <b>${o.hand.name}</b>
-          <span class="pcc-sub">${o.hand.sub}</span>
-          ${o.ex === auto ? '<span class="pcc-best">★ 최고</span>' : ''}
+        return `<button type="button" class="pickcombo${isOn ? ' on' : ''}${dizzy ? ' dz' : ''}" data-pick="${o.ex}">
+          <span class="pcc-cards${memAll ? ' ch2-mini-masked' : ''}">${pair.map((c) => C.miniHTML(c, myCardSkin())).join('')}</span>
+          <b>${memAll ? '???' : o.hand.name}</b>
+          <span class="pcc-sub">${memAll ? '🧠 기억상실 — 알 수 없음' : o.hand.sub}</span>
+          ${!memAll && !dizzy && o.ex === auto ? '<span class="pcc-best">★ 최고</span>' : ''}
+          ${dizzy ? '<span class="pcc-dz">🌀 무작위</span>' : ''}
         </button>`;
       }).join('');
     }
@@ -12816,6 +13195,8 @@
         });
       }
       T.phase = kind;
+      /* v2.26.0 — 3장 조합 선택 단계: 어지러움 판정 (10% · 정화 부적 있으면 해제) */
+      if (kind === 'combo' && ch2IsActive()) { try { ch2MaybeDizzy(); } catch (e) { /* ignore */ } }
       pushHands();
       sync();
       const ms = sec * 1000;
@@ -12832,6 +13213,15 @@
         CHOICE.finish = null;
         hideChoice();
         if (G.stop || !T) { resolve(); return; }
+        /* 어지러움 — 내가 무엇을 눌렀든 3개 조합 중 하나가 무작위로 선택된다 */
+        if (kind === 'combo' && ch2IsActive() && T.ch2.dizzyNow) {
+          const me = myPlayer();
+          if (me && !me.folded && me.cards && me.cards.length === 3) {
+            me.pick = Math.floor(Math.random() * 3);
+            const opt = SD.comboOptions(me.cards).find((o) => o.ex === me.pick);
+            logSys('🌀 어지러움 — 무작위로 ' + (opt ? opt.hand.name : '') + ' 조합이 선택되었습니다');
+          }
+        }
         applyChoices(kind);
         resolve();
       };
@@ -12886,7 +13276,9 @@
   function resultTitleOf(res, r) {
     const winHand = r.win && r.win.hand ? r.win.hand : '';
     const potLine = `판돈 ${fmt((res && res.pot) || 0)}쩐`;
-    if (r.kind === 'void') return { title: '무효 판', cls: 'draw', sub: '판돈을 돌려받았습니다' };
+    if (r.kind === 'void') return res && res.flip
+      ? { title: '🃏 판 엎기 — 무효', cls: 'draw', sub: '판이 엎여 베팅을 모두 돌려받았습니다' }
+      : { title: '무효 판', cls: 'draw', sub: '판돈을 돌려받았습니다' };
     if (r.kind === 'spec') {
       return {
         title: (r.winNick || '승자') + '님 승리!',
@@ -13730,6 +14122,8 @@
     const legal = SD.legalActions(p, ctxOf(p));
     const a = legal[key];
     if (!a || !a.enabled) return false;
+    /* v2.26.0 — 분노 침묵 판에서는 플레이어가 다이할 수 없다 */
+    if (key === 'die' && ch2IsActive() && T.ch2.silenceThisHand && p.id === VIEW.myId) return false;
     const who = p.nick;
     if (key === 'die' && (p.allIn || p.chips <= 0)) {
       /* 올인한 사람은 다이로 사라지지 않는다 — 더 큰 추가 베팅이 와도 쇼다운까지 남는다.
@@ -13793,14 +14187,18 @@
     p.acted = true;
     return true;
   }
+  let TEST_FAST = 0;
   function doAct(p, ms, legal, autoKey) {
     if (VIEW.role === 'solo' && p.isBot) {
       setTimer('turn', p.id, ms, ms);
       const end = performance.now() + ms;
       const iv = setInterval(() => setTimer('turn', p.id, Math.max(0, end - performance.now()), ms), 300);
-      return sleep(1500 + Math.random() * 1300).then(() => {
+      return sleep(TEST_FAST ? 40 : (1500 + Math.random() * 1300)).then(() => {
         clearInterval(iv);
-        return SD.aiChoose(p, ctxOf(p));
+        let key = SD.aiChoose(p, ctxOf(p));
+        /* v2.26.0 — 상경 챕터2: 분신 협공 · 분노 침묵(보스 올인 금지) · 서울 2페잀(하프 이상) 보정 */
+        if (ch2IsActive()) { try { key = ch2BotKey(p, key, legal); } catch (e) { /* ignore */ } }
+        return key;
       });
     }
     return new Promise((resolve) => {
@@ -13875,7 +14273,11 @@
         continue;
       }
       const legal = SD.legalActions(p, ctxOf(p));
-      const autoKey = (p.allIn || p.chips <= 0) ? 'check' : (legal.check ? 'check' : 'die');
+      let autoKey = (p.allIn || p.chips <= 0) ? 'check' : (legal.check ? 'check' : 'die');
+      /* v2.26.0 — 분노 침묵 판: 플레이어는 다이가 막혀 시간 초과 시 콜(또는 체크/올인)로 처리 */
+      if (ch2IsActive() && T.ch2.silenceThisHand && p.id === VIEW.myId && autoKey === 'die') {
+        autoKey = legal.call ? 'call' : (legal.check ? 'check' : (legal.allin ? 'allin' : 'die'));
+      }
       sync();
       const key = await doAct(p, sysTurnMs(), legal, autoKey);
       if (dead()) return;
@@ -14179,6 +14581,12 @@
     }
     if (tieWin.length) logSys('재경기 한도 도달 — 판돈을 나눕니다');
 
+    /* v2.26.0 — 판 엎기: 보스가 졌고 판돈이 보스 남은 자금의 30% 이상(파산 포함)이면 판을 무효로 엎는다 */
+    if (ch2IsActive()) {
+      const flipped = await ch2TryFlip(full, res);
+      if (flipped) return 'void';
+    }
+
     const { payout } = res;
     T.players.forEach((p) => {
       const amt = payout.get(p) || 0;
@@ -14290,8 +14698,11 @@
         else p.streak = 0;
       });
     }
+    /* v2.26.0 — 상경 챕터2 판 종료 기믹 정산 (출혈 · 흡혈 · 극복 카운터 · 분신 분노) */
+    if (ch2IsActive()) { try { ch2ApplyHandEnd(res); } catch (e) { /* ignore */ } }
     T.result = {
       winInfo: res.winInfo, pot: res.pot, byFold: !!res.byFold, voidHand: !!res.voidHand,
+      flip: !!res.flip,
       startChips: res.startChips, winnerNick: res.winnerNick || '', conceal: !!res.conceal,
       showHands: res.showHands || [], deltas: res.deltas || null,
       /* v2.24.0 — 사륜안 카운터 컷인 — 참가자 화면도 같은 순간에 끝나도록 절대 시각(at)을 실어 보낸다 */
@@ -14578,7 +14989,8 @@
           }
         }
       }
-      persistAiRoster();
+      /* 상경 챕터2 보스는 솔로 AI 명단에 저장하지 않는다 */
+      if (!(T && T.boss && T.boss.ch2)) persistAiRoster();
     } else if (VIEW.role === 'host') {
       for (const p of broke) {
         if (p.id === VIEW.myId) {
@@ -14629,22 +15041,23 @@
       setTimeout(() => { clearInterval(iv); clearTimer('next'); }, 12200);
       return;
     }
-    // solo / host: 카운트다운 후 자동 다음 판
-    G.nextLeft = 12;
-    setTimer('next', null, 12000, 12000);
+    // solo / host: 카운트다운 후 자동 다음 판 (판 엎기로 무효가 된 판은 3.5초만 보여 주고 바로 다음 판)
+    const nextMs = (T && T.result && T.result.flip) ? 3500 : 12000;
+    G.nextLeft = Math.ceil(nextMs / 1000);
+    setTimer('next', null, nextMs, nextMs);
     let nextSent = -1;
-    const end = performance.now() + 12000;
+    const end = performance.now() + nextMs;
     const iv = setInterval(() => {
-      setTimer('next', null, Math.max(0, end - performance.now()), 12000);
+      setTimer('next', null, Math.max(0, end - performance.now()), nextMs);
       const sec9 = Math.ceil(Math.max(0, end - performance.now()) / 1000);
-      if (sec9 !== nextSent) { nextSent = sec9; Net.sendRoom({ t: 'timer', kind: 'next', ms: Math.round(Math.max(0, end - performance.now())), total: 12000 }); }
+      if (sec9 !== nextSent) { nextSent = sec9; Net.sendRoom({ t: 'timer', kind: 'next', ms: Math.round(Math.max(0, end - performance.now())), total: nextMs }); }
     }, 400);
     clearInterval(G.nextTimer);
     G.nextTimer = setTimeout(() => {
       clearInterval(iv);
       clearTimer('next');
       if (!G.stop) startNextHand();
-    }, 12100);
+    }, nextMs + 100);
     G.nextIv = iv;
   }
 
@@ -14709,7 +15122,7 @@
     T.mega = null;
     T.hits = null;
     T.players.forEach((p) => {
-      const sit = !!carry && p.folded;   // 재경기에서 다이한 사람은 관전(패·베팅 제외)
+      const sit = (!!carry && p.folded) || !!p.out;   // 재경기에서 다이한 사람 · 챕터2에서 파산한 분신은 관전(패·베팅 제외)
       p.cards = [];
       p.folded = sit;
       p.sitOut = sit;
@@ -14730,18 +15143,22 @@
       p.winner = false;
       p.showHand = '';
       p.shark = false;
+      p.ch2LastRaise = false;
     });
     T.log = [];
     T.phase = 'deal';
+    /* v2.26.0 — 상경 챕터2: 이번 판 기믹 확정 · 정화 부적 적용 */
+    if (ch2IsActive()) ch2BeginHand(carry);
     const sitNames = T.players.filter((p) => p.sitOut).map((p) => p.nick);
 
     if (!carry) {
-      T.base = SD.baseStakeFor(T.players.map((p) => p.chips));
+      T.base = SD.baseStakeFor(T.players.filter((p) => !p.out).map((p) => p.chips));
       T.dealer = nextDealerIndex();
       /* v2.24.0 — 새 판: 재경기 원인이 된 카운터(구사·무승부) 기록도 지운다 */
       T.carryKind = '';
       logSys(`── ${T.handNo}판 · ${T.mode}장 패방 · 기준 ${fmt(T.base)}쩐 ──`);
       T.players.forEach((p) => {
+        if (p.out) { p.committed = 0; return; }
         p.committed = 0;
         const ante = Math.min(T.base, p.chips);
         p.chips -= ante;
@@ -14757,6 +15174,8 @@
     T.raises = 0;
     T.round = 0;
     lastFireLvl = fireLevel();
+    /* 분노 침묵은 카드를 받기 전에 미리 알린다 */
+    if (ch2IsActive() && T.ch2.silenceThisHand) ch2SilenceAnnounce();
 
     // ① 처음 2장을 한 번에 (관전자는 제외)
     if (carry) {
@@ -14770,6 +15189,12 @@
     await sleep(720);
     if (!carry) await peekDealAnnounce();
     if (dead()) return;
+    if (ch2IsActive()) {
+      T.ch2.memShowAt = Date.now();
+      ch2AnnounceHand();
+      if (!carry) { await ch2AmnesiaShow(dead); if (dead()) return; }
+      ch2ColludeScan();
+    }
 
     if (carry) {
       // 재경기: 생존자만 2장을 새로 받고, 2번째 장은 쪼기로 깐다
@@ -14784,8 +15209,14 @@
         await jjogiPhase({ sec: JJOGI_SEC, title: '쪼기! 재경기', sub: '두 번째 장 — 밀어서 까보세요' });
         if (dead()) return;
       }
+      if (ch2IsActive()) {
+        T.ch2.memShowAt = Date.now(); T.ch2.memHide = false; sync();
+        await ch2AmnesiaShow(dead); if (dead()) return;
+        ch2ColludeScan();
+      }
       await bettingRound(1);
       if (dead()) return;
+      if (ch2IsActive()) ch2TwinFinalFold(true);
       if (liveList().length <= 1) { await settleByFold(); return; }
       const rc = await showdown();
       await afterShowdown(rc);
@@ -14800,6 +15231,7 @@
     // ③ 1장 공개된 상태에서 베팅
     await bettingRound(1);
     if (dead()) return;
+    if (ch2IsActive()) ch2TwinFinalFold(T.mode !== 3);
     if (liveList().length <= 1) { await settleByFold(); return; }
 
     // ④ 3장 패방: 마지막 한 장을 쪼아서 받고 마지막 베팅
@@ -14813,8 +15245,15 @@
       await sleep(760);
       await jjogiPhase({ sec: JJOGI_SEC, title: '쪼기!', sub: '세 번째 장 — 밀어서 까보세요' });
       if (dead()) return;
+      if (ch2IsActive()) {
+        /* 세 번째 장도 기억상실이면 3초 보여준 뒤 다시 뒤집는다 */
+        T.ch2.memShowAt = Date.now(); T.ch2.memHide = false; sync();
+        await ch2AmnesiaShow(dead); if (dead()) return;
+        ch2ColludeScan();
+      }
       await bettingRound(2);
       if (dead()) return;
+      if (ch2IsActive()) ch2TwinFinalFold(true);
       if (liveList().length <= 1) { await settleByFold(); return; }
       // 5장 ⑤ 5초간 낼 조합(2장) 선택
       await choicePhase('combo', COMBO_SEC);
@@ -17428,6 +17867,8 @@
     const legal = SD.legalActions(me, ctxOf(me));
     /* 올인한 사람은 다이할 수 없다 — 요청이 와도 무시하고 그대로 둔다 */
     if (key === 'die' && (me.allIn || me.chips <= 0)) return;
+    /* v2.26.0 — 분노 침묵 판: 다이 버튼 비활성화 */
+    if (key === 'die' && ch2IsActive() && T.ch2.silenceThisHand) { toast('🤫 분노 침묵 — 이번 판은 다이할 수 없습니다', true); return; }
     if (!legal[key] || !legal[key].enabled) { toast((legal[key] && legal[key].reason) || '지금은 할 수 없습니다', true); return; }
     if (VIEW.role === 'guest') {
       Net.sendRoom({ t: 'act', from: Net.SID, key });
@@ -17705,6 +18146,302 @@
     openModal('modalBoss');
   }
 
+  /* =========================================================
+     v2.26.0 — 🚉 보스전 챕터2 「상경 일지」 지도 화면 · 상세 · 보석 부적
+     ========================================================= */
+  let BOSS2_SEL = '';
+  const CH2_MAP_PTS = {
+    busan: { x: 82, y: 79 }, daegu: { x: 69, y: 67 }, daejeon: { x: 52, y: 55 },
+    cheonan: { x: 40, y: 43 }, suwon: { x: 32, y: 31 }, seoul: { x: 23, y: 18 },
+  };
+  function openBoss2() {
+    const cleared = ch2Cleared();
+    if (!BOSS2_SEL || ch2Index(BOSS2_SEL) < 0) {
+      const next = CH2_CONFIG.bosses.find((b) => ch2CityUnlocked(b.id) && cleared.indexOf(b.id) < 0) || CH2_CONFIG.bosses[0];
+      BOSS2_SEL = next.id;
+    }
+    renderBoss2Sheet();
+    openModal('modalBoss2');
+  }
+  /** 도시별 시그니처 기믹 안내 문구 */
+  function ch2BossGimmickHTML(def) {
+    const g = CH2_CONFIG.gimmicks;
+    const chip = (id) => {
+      const c = ch2G(id);
+      return `<span class="c2g on" title="${escapeHTML(c.desc)}"><i>${c.icon}</i>${escapeHTML(c.name)}</span>`;
+    };
+    if (def.id === 'seoul') {
+      return `${chip('flip')}${chip('dizzy')}<span class="c2g off"><i>🎲</i>1페이즈 기믹 2종 랜덤</span>`
+        + `<span class="c2g p2"><i>🔥</i>2페이즈: 자금 30% 이하 — 체력바 붉게 · 매 베팅 하프 이상 + 어지러움</span>`
+        + `<div class="c2d-gnote">1페이즈: 손떨림 · 기억상실 · 깜깜이 · 출혈 · 흡혈 중 <b>2개 랜덤</b> + 판 엎기 1회 보유. 2페이즈 돌입 시 어지러움이 더해집니다.</div>`;
+    }
+    const main = (def.gimmicks || []).map(chip).join('');
+    if (def.id === 'cheonan') {
+      return main + `<div class="c2d-gnote">형 <b>호</b>(냉정 · 레이즈)와 동생 <b>두</b>(다혈질)가 각자 ${fmt(ch2BossFunds(def))}쩐씩 들고 3인 판 — <b>둘 다 파산</b>시켜야 클리어. 한 명이 파산하면 남은 쪽이 분노 상태로 돌입해 첫 판은 확정 침묵, 이후 판마다 20% 확률로 침묵합니다.</div>`;
+    }
+    if (def.id === 'daejeon') {
+      return main + `<div class="c2d-gnote">깜깜이는 <b>밀가루 폭탄</b>(내 패 1장이 하얀 밀가루에 덮임), 판 엎기는 <b>다시 굽기</b> — 「${escapeHTML(def.flipLine || '')}」와 함께 반죽판째 뒤집힙니다.</div>`;
+    }
+    if (def.id === 'busan') return main + `<div class="c2d-gnote">손떨림이 발동하면 파도에 배가 크게 흔들리며 베팅 버튼이 무작위로 뒤섞입니다 (판마다 50%).</div>`;
+    if (def.id === 'daegu') return main + `<div class="c2d-gnote">기억상실이 발동하면 패가 강속구처럼 휙 날아가 사라집니다 — 3초간 보여준 뒤 뒷면으로 뒤집힙니다 (판마다 25%).</div>`;
+    if (def.id === 'suwon') return main + `<div class="c2d-gnote">출혈은 판이 끝날 때마다 내 보유 칩의 2%를 갉아먹고(70%), 흡혈은 보스가 이기면 판돈의 20%를 보스가 추가로 회복합니다(50%).</div>`;
+    return main;
+  }
+  function renderBoss2Sheet() {
+    const body = $('#boss2Body');
+    if (!body) return;
+    const unlockedAll = ch2Unlocked();
+    const cleared = ch2Cleared();
+    const chips = Math.max(0, Math.round(W.chips));
+    const bank = bankVal();
+    const w = W.ch2 || (W.ch2 = normCh2Wallet(null));
+    const sel = ch2Def(BOSS2_SEL);
+    if (!BOSS2_SEL) BOSS2_SEL = sel.id;
+    const sub = $('#boss2Sub');
+    if (sub) sub.textContent = unlockedAll ? `클리어 ${cleared.length}/6 · 부산 → 서울` : '챕터1 올클리어 시 개방';
+    const pts = CH2_IDS.map((id) => CH2_MAP_PTS[id]);
+    const nodes = CH2_CONFIG.bosses.map((b, i) => {
+      const done = cleared.indexOf(b.id) >= 0;
+      const open = ch2CityUnlocked(b.id);
+      const pt = CH2_MAP_PTS[b.id];
+      const cls = done ? 'done' : open ? 'open' : 'lock';
+      return `<button type="button" class="c2node ${cls}${b.id === sel.id ? ' sel' : ''}" data-city="${b.id}" style="left:${pt.x}%;top:${pt.y}%" title="${escapeHTML(b.city)} · ${escapeHTML(b.name)}">
+        <span class="c2n-pin"><i class="c2n-face">${done ? '✅' : open ? b.face : '🔒'}</i></span>
+        <span class="c2n-city">${escapeHTML(b.city)}</span>
+        <span class="c2n-name">${escapeHTML(b.cityTag)}</span>
+        ${done ? '<span class="c2stamp" aria-label="클리어">CLEAR</span>' : ''}
+        ${open && !done ? '<span class="c2n-now">도전</span>' : ''}
+      </button>`;
+    }).join('');
+    const segs = CH2_IDS.slice(0, -1).map((id, i) => {
+      const a = pts[i], b = pts[i + 1];
+      const on = cleared.indexOf(id) >= 0;
+      return `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" class="c2route-seg${on ? ' on' : ''}"/>
+        <line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" class="c2route-move${on ? ' on' : ''}"/>`;
+    }).join('');
+    const done = cleared.indexOf(sel.id) >= 0;
+    const open = ch2CityUnlocked(sel.id);
+    const afford = chips >= sel.fee;
+    const funds = ch2BossFunds(sel);
+    const fundsTxt = sel.twins ? `${fmt(funds)}쩐 × 2 (형 호 · 동생 두) = ${fmt(funds * 2)}쩐` : `${fmt(funds)}쩐 (입장료의 ${bossMultTag(sel.mult)})`;
+    const crw = ch2ClearRewardOf(sel);
+    const goDisabled = !(open && afford);
+    const goTxt = !unlockedAll ? '🔒 챕터1 6단계 올클리어 필요' : !open ? `🔒 ${escapeHTML(CH2_CONFIG.bosses[ch2Index(sel.id) - 1].city)}를 먼저 클리어` : done ? '재도전 입장' : '입장';
+    const charmsHTML = ['purify', 'foresight'].map((id) => {
+      const c = CH2_CONFIG.charms[id];
+      const own = Math.max(0, Math.round(Number(w[id]) || 0));
+      const load = Math.max(0, Math.round(Number(w[id === 'purify' ? 'loadPurify' : 'loadForesight']) || 0));
+      const totalLoad = w.loadPurify + w.loadForesight;
+      const canPlus = own > load && totalLoad < CH2_CONFIG.maxCharms;
+      return `<div class="c2ch" data-id="${id}">
+        <span class="c2ch-ic">${c.icon}</span>
+        <span class="c2ch-txt"><b>${escapeHTML(c.name)} <em>💎${fmt(c.price)}</em></b><small>${escapeHTML(c.desc)}</small><i>보유 <b>${fmt(own)}</b>개 · 챙김 <b>${load}</b>개</i></span>
+        <span class="c2ch-btns">
+          <button type="button" class="c2ch-buy" data-charmbuy="${id}">💎${fmt(c.price)} 구매</button>
+          <span class="c2ch-step">
+            <button type="button" data-charmload="${id}" data-d="-1" ${load <= 0 ? 'disabled' : ''} aria-label="덜 챙기기">−</button>
+            <b>${load}</b>
+            <button type="button" data-charmload="${id}" data-d="1" ${canPlus ? '' : 'disabled'} aria-label="더 챙기기">+</button>
+          </span>
+        </span>
+      </div>`;
+    }).join('');
+    body.innerHTML = `
+      ${unlockedAll ? '' : '<div class="c2-lock"><b>🔒 상경 일지는 아직 열리지 않았습니다</b><span>보스전 챕터1의 1~6단계를 모두 클리어하면 부산에서 서울로 이어지는 상경 지도가 열립니다.</span></div>'}
+      <div class="c2map${unlockedAll ? '' : ' locked'}">
+        <div class="c2map-bg" aria-hidden="true">
+          <svg viewBox="0 0 100 100" preserveAspectRatio="none"><path class="c2map-land" d="M30 2 L46 4 L54 12 L58 22 L64 30 L60 40 L66 50 L74 60 L84 70 L88 82 L80 94 L66 98 L54 94 L46 84 L36 76 L24 70 L16 58 L12 44 L18 30 L22 16 Z"/></svg>
+          <svg viewBox="0 0 100 100" preserveAspectRatio="none" class="c2route">${segs}</svg>
+        </div>
+        <div class="c2route-dots" aria-hidden="true"></div>
+        ${nodes}
+        <span class="c2map-compass" aria-hidden="true">N ↑</span>
+      </div>
+      <div class="c2detail">
+        <div class="c2d-head">
+          <span class="c2d-face">${sel.face}</span>
+          <div class="c2d-title"><b>${escapeHTML(sel.city)} · ${escapeHTML(sel.name)}</b><span>입장료 ${fmt(sel.fee)}쩐 · 보스 자금 ${fundsTxt} · ${sel.mode}장 섯다 · 실력 ${sel.skill.toFixed(2)}</span></div>
+          ${done ? '<span class="c2d-done">클리어 ✓</span>' : ''}
+        </div>
+        <p class="c2d-line">“${escapeHTML(sel.intro)}”</p>
+        <div class="c2d-gims">${ch2BossGimmickHTML(sel)}</div>
+        <p class="c2d-etc">🎁 클리어 보상 <b>+${rewardText(crw.chips, crw.gems)}</b>${done ? ' (재도전 보상도 지급)' : ''} · 지금 손에 든 쩐 <b>${fmt(chips)}쩐</b>${bank ? ` · 통장 ${fmt(bank)}쩐` : ''}</p>
+        <div class="rowbtns c2d-btns">
+          ${chips < sel.fee && bank > 0 ? '<button class="btn ghost" id="c2Bank" type="button">통장에서 출금하기</button>' : ''}
+          <button class="btn primary" id="c2Go" type="button" data-city="${sel.id}" ${goDisabled ? 'disabled' : ''}>${goTxt}${open && afford ? ` · 입장료 ${fmtShort(sel.fee)}쩐` : ''}</button>
+        </div>
+        ${open && !afford ? `<p class="c2d-warn">입장료 ${fmt(sel.fee)}쩐이 필요합니다 — 지금 ${fmt(chips)}쩐 (${fmt(sel.fee - chips)}쩐 부족)</p>` : ''}
+      </div>
+      <section class="c2charms">
+        <h3>${'🧿'} 보석 부적 <span>보유 💎<b data-gemval>${fmt(gemsVal())}</b> · 입장 전 최대 ${CH2_CONFIG.maxCharms}개를 챙겨 갑니다 (입장 시 소모) · 보스전 챕터2 전용</span></h3>
+        <div class="c2chlist">${charmsHTML}</div>
+        <p class="c2ch-note">정화 부적은 판에 걸린 기믹 1개를 해제합니다(판 엎기·분신 해제 불가). 예지 부적은 이번 대결 동안 다음 판에 걸릴 기믹을 미리 보여 줍니다. 챙긴 부적은 입장할 때 소모됩니다.</p>
+      </section>
+      <div class="rowbtns c2foot-btns">
+        <button class="btn ghost" id="c2ToCh1" type="button">← 챕터1 · 단두대</button>
+        <button class="btn ghost" data-close="modalBoss2" type="button">닫기</button>
+      </div>`;
+    body.querySelectorAll('.c2node').forEach((b) => {
+      b.onclick = () => { BOSS2_SEL = b.dataset.city; renderBoss2Sheet(); };
+    });
+    body.querySelectorAll('[data-charmbuy]').forEach((b) => {
+      b.onclick = () => { const r = ch2BuyCharm(b.dataset.charmbuy, 1); if (r && r.err) toast(r.err, true); };
+    });
+    body.querySelectorAll('[data-charmload]').forEach((b) => {
+      b.onclick = () => {
+        const id = b.dataset.charmload;
+        const w0 = W.ch2;
+        const cur = Math.max(0, Math.round(Number(w0[id === 'purify' ? 'loadPurify' : 'loadForesight']) || 0));
+        const r = ch2SetLoad(id, cur + (Number(b.dataset.d) || 0));
+        if (r && r.err) toast(r.err, true);
+      };
+    });
+    const go = $('#c2Go');
+    if (go) go.onclick = () => { if (go.disabled) return; const city = sel.id; closeModal('modalBoss2'); startCh2(city); };
+    const bk = $('#c2Bank');
+    if (bk) bk.onclick = () => { closeModal('modalBoss2'); openBank('out'); };
+    const ch1 = $('#c2ToCh1');
+    if (ch1) ch1.onclick = () => { closeModal('modalBoss2'); openBoss(); };
+  }
+
+  /* ---- 도시별 전용 게임판 배경 (순수 CSS + 경량 SVG · transform/opacity 만 사용) ---- */
+  function ch2SceneHTML(id) {
+    if (id === 'busan') {
+      return `<div class="c2-bu-sky"></div><div class="c2-bu-moon"></div>
+        <div class="c2-bu-sea"><i class="w1"></i><i class="w2"></i><i class="w3"></i></div>
+        <svg class="c2-bu-bridge" viewBox="0 0 300 80" preserveAspectRatio="none" aria-hidden="true">
+          <path class="br-deck" d="M0 60 H300"/>
+          <path class="br-cable" d="M0 60 Q22 20 42 20 Q82 4 120 12 Q162 2 200 16 Q242 6 282 26 Q292 46 300 60"/>
+          <path class="br-tower" d="M42 60 V20 M120 60 V12 M200 60 V16 M282 60 V26"/>
+          <g class="br-lights"><circle cx="14" cy="27" r="1.6"/><circle cx="28" cy="20" r="1.6"/><circle cx="58" cy="12" r="1.6"/><circle cx="82" cy="8" r="1.6"/><circle cx="120" cy="12" r="1.8"/><circle cx="142" cy="7" r="1.6"/><circle cx="162" cy="7" r="1.6"/><circle cx="182" cy="11" r="1.6"/><circle cx="200" cy="16" r="1.8"/><circle cx="222" cy="10" r="1.6"/><circle cx="242" cy="13" r="1.6"/><circle cx="262" cy="20" r="1.6"/><circle cx="282" cy="26" r="1.8"/></g>
+        </svg>
+        <div class="c2-bu-dock"></div>
+        <div class="c2-bu-table"><i class="pl1"></i><i class="pl2"></i><i class="pl3"></i></div>
+        <svg class="c2-bu-gull g1" viewBox="0 0 36 14" aria-hidden="true"><path d="M2 9 Q8 1 14 9 Q20 1 26 9"/></svg>
+        <svg class="c2-bu-gull g2" viewBox="0 0 36 14" aria-hidden="true"><path d="M2 9 Q8 1 14 9 Q20 1 26 9"/></svg>
+        <svg class="c2-bu-gull g3" viewBox="0 0 36 14" aria-hidden="true"><path d="M2 9 Q8 1 14 9 Q20 1 26 9"/></svg>`;
+    }
+    if (id === 'daegu') {
+      return `<div class="c2-dg-sky"></div><div class="c2-dg-stands"><i></i><i></i><i></i><i></i></div>
+        <div class="c2-dg-lights"><i></i><i></i><i></i><i></i></div>
+        <div class="c2-dg-beam b1"></div><div class="c2-dg-beam b2"></div>
+        <div class="c2-dg-grass"></div><div class="c2-dg-mound"></div><div class="c2-dg-plate"></div>
+        <span class="c2-dg-ball" aria-hidden="true">⚾</span>`;
+    }
+    if (id === 'daejeon') {
+      let shelf = ''; for (let i = 0; i < 8; i++) shelf += `<i style="--i:${i}"></i>`;
+      let fl = ''; for (let i = 0; i < 7; i++) fl += `<i style="--i:${i}"></i>`;
+      return `<div class="c2-dj-wall"></div>
+        <div class="c2-dj-shelf">${shelf}</div>
+        <div class="c2-dj-oven"><i class="ovenfire"></i><i class="ovendoor"></i></div>
+        <div class="c2-dj-counter"><i class="dst1"></i><i class="dst2"></i><i class="dst3"></i></div>
+        <div class="c2-dj-flour">${fl}</div>`;
+    }
+    if (id === 'cheonan') {
+      return `<div class="c2-cn-sky"></div>
+        <div class="c2-cn-fork"><i class="road a"></i><i class="road b"></i><i class="road c"></i></div>
+        <div class="c2-cn-shop"><i class="awn"></i><span class="walnut">🌰</span><b class="shop-sign">호두과자</b></div>
+        <div class="c2-cn-table"><i class="half l"></i><i class="half r"></i><i class="crack cl"></i><i class="crack cr"></i></div>
+        <div class="c2-cn-tint"></div>`;
+    }
+    if (id === 'suwon') {
+      let em = ''; for (let i = 0; i < 10; i++) em += `<i style="--i:${i}"></i>`;
+      return `<div class="c2-sw-sky"></div><div class="c2-sw-moon"></div>
+        <div class="c2-sw-castle"><i class="t1"></i><i class="t2"></i><i class="wall"></i><i class="gate"></i></div>
+        <div class="c2-sw-grill"><div class="coals"></div><div class="grates"></div></div>
+        <div class="c2-sw-embers">${em}</div>`;
+    }
+    /* seoul */
+    let dots = ''; for (let i = 0; i < 24; i++) dots += `<i style="--i:${i}"></i>`;
+    return `<div class="c2-se-window">
+          <div class="c2-se-sky"></div><div class="c2-se-river"></div>
+          <div class="c2-se-city">${dots}</div>
+          <div class="c2-se-bridge"></div>
+          <div class="c2-se-tower"><i class="body"></i><i class="light"></i></div>
+        </div>
+        <div class="c2-se-marble"><i class="g1"></i><i class="g2"></i><i class="g3"></i><i class="shine"></i></div>
+        <div class="c2-se-crack"><i></i><i></i><i></i><i></i><i></i></div>
+        <div class="c2-se-red"></div>`;
+  }
+  /** 배경판 적용 — 펠트 스킨 클래스와 분리해 ch2 전용 배경을 깐다 */
+  function ch2ApplyBoard() {
+    const felt = $('#felt');
+    if (!felt) return;
+    const scene = $('#ch2Scene');
+    const on = ch2IsActive();
+    felt.classList.toggle('ch2-on', on);
+    CH2_IDS.forEach((id) => felt.classList.remove('ch2-board-' + id));
+    if (!on) {
+      if (scene) { scene.hidden = true; scene.innerHTML = ''; scene.dataset.board = ''; }
+      felt.classList.remove('ch2-p2', 'ch2-enrage', 'ch2-crack-l', 'ch2-crack-r', 'ch2-silence', 'ch2-tremble-on');
+      return;
+    }
+    const st = T.ch2, def = st.def;
+    felt.classList.add('ch2-board-' + def.id);
+    if (scene) {
+      if (scene.dataset.board !== def.id) {
+        scene.dataset.board = def.id;
+        scene.innerHTML = ch2SceneHTML(def.id);
+      }
+      scene.hidden = false;
+    }
+    const bots = ch2BossPlayers();
+    const p2 = def.id === 'seoul' && T.boss && T.boss.phase >= 2;
+    felt.classList.toggle('ch2-p2', !!p2);
+    felt.classList.toggle('ch2-enrage', !!st.enrage);
+    felt.classList.toggle('ch2-crack-l', bots.some((p) => p.out && p.twinKey === 'ho'));
+    felt.classList.toggle('ch2-crack-r', bots.some((p) => p.out && p.twinKey === 'du'));
+    felt.classList.toggle('ch2-silence', !!(st.roll && st.roll.silence && T.phase !== 'result'));
+  }
+  function ch2CleanupBoard() {
+    const felt = $('#felt');
+    const scene = $('#ch2Scene');
+    if (felt) {
+      felt.classList.remove('ch2-on', 'ch2-p2', 'ch2-enrage', 'ch2-crack-l', 'ch2-crack-r', 'ch2-silence', 'ch2-tremble-on', 'ch2-flipfx', 'ch2-dizzy', 'ch2-memfly');
+      CH2_IDS.forEach((id) => felt.classList.remove('ch2-board-' + id));
+    }
+    if (scene) { scene.hidden = true; scene.innerHTML = ''; scene.dataset.board = ''; }
+  }
+  /** 상단 기믹 HUD — 이번 판에 걸린 기믹을 아이콘 + 이름으로 표시 */
+  function renderCh2Hud() {
+    const el = $('#ch2Hud');
+    if (!el) return;
+    const on = ch2IsActive();
+    el.hidden = !on;
+    if (!on) { el.innerHTML = ''; return; }
+    const st = T.ch2, def = st.def;
+    const roll = st.roll || {};
+    const g = CH2_CONFIG.gimmicks;
+    const show = [];
+    const seen = {};
+    const push = (id, onNow, extra, txt) => {
+      const c = ch2G(id);
+      seen[id] = true;
+      show.push(`<span class="c2g ${onNow ? 'on' : 'off'}${extra ? ' ' + extra : ''}" title="${escapeHTML(c.desc || '')}"><i>${c.icon}</i>${escapeHTML(txt || c.name)}</span>`);
+    };
+    ['tremble', 'amnesia', 'dark', 'bleed', 'drain'].forEach((k) => { if (roll[k]) push(k, true); });
+    if (st.dizzyNow) push('dizzy', true);
+    if (st.silenceThisHand) push('silence', true);
+    if (st.enrage && !st.silenceThisHand) push('silence', false, 'enraged', '분노');
+    if (def.twins) push('twin', false, 'persist');
+    if (st.flipAvail) {
+      if (st.flipUsed) { seen.flip = true; show.push('<span class="c2g used" title="이번 대결에서 판 엎기를 이미 사용했습니다"><i>🃏</i>판 엎기 사용함</span>'); }
+      else push('flip', false);
+    }
+    /* 이번 판에 발동하지 않은 보스 상시 기믹은 흐리게 보여 준다 */
+    (st.gimmicks || []).forEach((k) => {
+      if (seen[k] || k === 'flip' || k === 'twin' || k === 'silence') return;
+      push(k, false);
+    });
+    if (!show.length) show.push('<span class="c2g off"><i>·</i>이번 판 기믹 없음</span>');
+    const fate = st.foresightOn ? ch2RollNames(st.pending) : '';
+    const charm = st.purifyLeft > 0 ? `<span class="c2h-charm" title="남은 정화 부적">🧿 ×${st.purifyLeft}</span>` : '';
+    el.innerHTML = `<span class="c2h-city">${escapeHTML(def.city)}<i>${escapeHTML(def.cityTag)}</i></span>`
+      + `<span class="c2h-gims">${show.join('')}${charm}</span>`
+      + (st.foresightOn ? `<span class="c2h-fate">🔮 예지 · 다음 판: <b>${fate || '조용함'}</b></span>` : '');
+  }
+
+
   /** 단계별 보스 — 입장료를 내고 1:1 단두대. 지면 그 입장료를 잃는다.
       보스는 입장료의 배율(1배·1.5배·2배)만큼 쩐을 들고 나온다 — 뒤로 갈수록 단단해진다 */
   function renderBossSheet() {
@@ -17736,9 +18473,13 @@
     const need = BOSS_STAGES.find((s) => bossUnlocked(s.lv) && chips < s.fee);
     const feeLine = BOSS_STAGES.map((s) => `${s.lv}단계 ${fmt(s.fee)}`).join(' · ');
     $('#bossBody').innerHTML = `
+      <div class="bs-tabs">
+        <button type="button" class="on" data-bstab="1">⚔️ 챕터1 · 단두대</button>
+        <button type="button" data-bstab="2" ${ch2Unlocked() ? '' : 'disabled'}>🚉 챕터2 · 상경 일지 ${ch2Unlocked() ? `(${ch2Cleared().length}/6)` : '🔒 챕터1 올클리어'}</button>
+      </div>
       <p class="pwlead">단계가 올라갈수록 입장료가 커지고 상대도 강해집니다. <b>보스의 쩐을 0으로 만들어야(완전 파산) 클리어</b>이고, 지면 입장료를 잃습니다. 40만 쩐부터는 보스가 <b>1.5배</b>, 70만 쩐부터는 <b>2배</b>의 자금을 들고 나와도 똑같이 <b>파산</b>시켜야 이깁니다.</p>
       ${rows}
-      ${all ? '<div class="boss-rescue"><b>올클리어 달성!</b> 1~6단계 보스를 모두 격파했습니다. 어느 단계든 다시 도전할 수 있습니다.</div>' : ''}
+      ${all ? '<div class="boss-rescue"><b>올클리어 달성!</b> 1~6단계 보스를 모두 격파했습니다. 어느 단계든 다시 도전할 수 있습니다.<br>🚉 <b>보스전 챕터2 「상경 일지」</b>가 열렸습니다 — [챕터2 · 상경 일지] 탭에서 부산부터 서울까지 떠나세요!</div>' : ''}
       ${need ? `<div class="boss-rescue">${need.lv}단계 입장료는 <b>${fmt(need.fee)}쩐</b>입니다. 지금 손에 든 쩐은 <b>${fmt(chips)}쩐</b>${bank ? ` · 통장에 ${fmt(bank)}쩐` : ''}.<br>통장에서 출금하면 바로 도전할 수 있습니다.</div>` : ''}
       <p class="boss-note">
         · 입장료 ${feeLine}쩐<br>
@@ -17759,6 +18500,8 @@
     });
     const bb = $('#bossBank');
     if (bb) bb.onclick = () => { closeModal('modalBoss'); openBank('out'); };
+    const b2 = $('#bossBody [data-bstab="2"]');
+    if (b2) b2.onclick = () => { if (b2.disabled) return; closeModal('modalBoss'); openBoss2(); };
   }
 
   function startBoss(lv) {
@@ -17816,6 +18559,571 @@
     publishLb(true);
   }
 
+  /* =========================================================
+     v2.26.0 — 🚉 보스전 챕터2 엔진 (상경 일지)
+     · 입장 · 기믹 굴림 · 분신 협공 · 판 엎기 · 출혈/흡혈 · 종료
+     ========================================================= */
+  function ch2Prof(def, twin) {
+    const styleKey = (twin && twin.styleKey) || def.styleKey || 'calc';
+    const st = SD.AI_STYLES[styleKey] || SD.AI_STYLES.calc;
+    return {
+      name: twin ? twin.name : def.name, face: (twin && twin.face) || def.face,
+      styleKey: st.key, style: st.name, styleName: st.name,
+      skill: (twin && twin.skill) || def.skill,
+      aggr: st.aggr, bluff: st.bluff, tight: st.tight,
+      lv: 4, grade: 'boss', gradeName: '상경 보스', band: 'pro', bandName: '보스', bank: ch2BossFunds(def),
+    };
+  }
+  /** 도시 보스 입장 — 챕터2 지도에서 선택한 도시로 들어간다 */
+  function startCh2(id, forcePending) {
+    if (suspBlock('보스전')) return;
+    if (adminPlayBlocked('보스전')) return;
+    if (sysLocked()) return;
+    if (!SYS.bossOpen && !adminActive()) { toast('지금은 보스전이 열려 있지 않습니다 — 잠시 후 다시 확인해 주세요', true); return; }
+    if (!ch2Unlocked()) { toast('챕터1 6단계를 모두 클리어해야 상경 일지가 열립니다', true); return; }
+    const def = ch2Def(id);
+    if (!ch2CityUnlocked(def.id)) {
+      const prev = CH2_CONFIG.bosses[ch2Index(def.id) - 1];
+      toast(`${prev ? prev.city + '를' : '이전 도시를'} 먼저 클리어해야 합니다`, true);
+      return;
+    }
+    if (W.chips < def.fee) {
+      toast(`입장료 ${fmt(def.fee)}쩐이 필요합니다`, true);
+      if (bankVal() > 0) openBank('out');
+      return;
+    }
+    const outside = Math.max(0, Math.round(W.chips) - def.fee);
+    W.chips = def.fee;
+    saveWallet();
+    const brought = ch2ConsumeLoad();
+    const start = def.fee;
+    /* 서울 장회장 — 1페이즈 기믹 2종 랜덤 + 판 엎기 1회 */
+    let gims;
+    if (def.id === 'seoul') {
+      const pool = SD.shuffle(CH2_CONFIG.seoul.pool.slice());
+      gims = pool.slice(0, CH2_CONFIG.seoul.pick).concat(['flip']);
+    } else gims = (def.gimmicks || []).slice();
+    const single = ch2BossFunds(def);
+    const bots = def.twins
+      ? def.twins.map((tw, i) => Object.assign(newPlayer({ id: 'ai' + i, nick: tw.name, chips: single, isBot: true, prof: ch2Prof(def, tw), ready: true }), { twinKey: tw.key }))
+      : [newPlayer({ id: 'ai0', nick: def.name, chips: single, isBot: true, prof: ch2Prof(def), ready: true })];
+    BOSS.next = null;
+    VIEW.role = 'solo';
+    VIEW.myId = 'me';
+    VIEW.room = null;
+    dropReserve();
+    CHAT.msgs = []; CHAT.unread = 0; CHAT.sig = '';
+    renderChatFab();
+    const me = newPlayer({ id: 'me', nick: W.nick || '나', chips: start, ready: true });
+    newTable([me].concat(bots), def.mode === 3 ? 3 : 2, SD.baseStakeFor([start].concat(bots.map((b) => b.chips))));
+    const total = single * bots.length;
+    T.boss = {
+      ch2: true, id: def.id, city: def.city, name: def.name, fee: def.fee, mult: def.mult,
+      outside, startChips: start, target: total, bossChips: total, bossStart: total, stage: 0,
+      grade: 'boss', at: Date.now(), clutch10: total >= start * 10, maxGap: total >= start * 10 ? total / Math.max(1, start) : 0,
+      brought: { purify: brought.purify, foresight: brought.foresight },
+      gimmicks: gims.slice(), flipUsed: false, phase: 1, twins: !!def.twins,
+      bossBotIds: bots.map((b) => b.id),
+    };
+    T.ch2 = {
+      def, id: def.id, gimmicks: gims.slice(), flipAvail: gims.indexOf('flip') >= 0, flipUsed: false,
+      brought: { purify: brought.purify, foresight: brought.foresight },
+      purifyLeft: brought.purify, foresightOn: brought.foresight > 0,
+      roll: null, pending: null, purified: [], fxFlags: {},
+      memHide: false, memShowAt: 0, memTimer: 0, darkIdx: -1,
+      dizzyNow: false, dizzyHandNo: 0, silenceThisHand: false,
+      enrage: false, enrageBy: '', silenceFirst: false,
+      collude: false, strongTwinId: null, weakTwinId: null,
+      btnOrder: null, flipSurvived: false, phase2: false, phase2Reached: false,
+    };
+    T._session = {};
+    T._session[me.id] = start;
+    bots.forEach((b) => { T._session[b.id] = b.chips; });
+    T.aiBand = SD.bandForRating(SD.RATING_BASE);
+    T.aiRating = SD.RATING_BASE;
+    T.dealer = -1;
+    hideResultCard();
+    /* 첫 판 예고 기믹을 미리 굴려 둔다 — 예지 부적이 있으면 입장 즉시 보인다 */
+    T.ch2.pending = (forcePending && typeof forcePending === 'object')
+      ? Object.assign({ tremble: false, amnesia: false, dark: false, bleed: false, drain: false, silence: false }, forcePending)
+      : ch2MakeRoll();
+    go('scGame');
+    G.stop = false;
+    renderGame();
+    ch2ShowIntro(def, bots);
+    runHand(false);
+    publishLb(true);
+  }
+  function ch2ShowIntro(def, bots) {
+    const first = ch2RollNames(T.ch2.pending);
+    const sub = (def.twins ? `형 호 · 동생 두 — 각 ${fmt(ch2BossFunds(def))}쩐 · ` : `보스 자금 ${fmt(ch2BossFunds(def))}쩐 · `)
+      + `입장료 ${fmt(def.fee)}쩐` + (T.ch2.foresightOn ? ` · 🔮 예지: 첫 판 ${first || '조용함'}` : '');
+    aliveBannerSoon('🚉 ' + def.city + ' · ' + def.name, sub, 'special');
+    logSys(`── 🚉 상경 ${def.city} · ${def.name} · ${def.mode}장 패방 ──`);
+    logSys(`「${def.intro}」`);
+    logSys(`입장료 ${fmt(def.fee)}쩐 · 보스 자금 ${def.twins ? `${fmt(ch2BossFunds(def))}쩐 × ${bots.length}` : fmt(ch2BossFunds(def)) + '쩐'}`);
+    if (T.ch2.brought.purify || T.ch2.brought.foresight) logSys(`🧿 부적 챙김 — 정화 ${T.ch2.brought.purify}개 · 예지 ${T.ch2.brought.foresight}개`);
+  }
+  function aliveBannerSoon(title, sub, cls) {
+    setTimeout(() => { if (T && T.boss && T.boss.ch2) bigBanner(title, sub, cls); }, 450);
+  }
+  /** 이번 판 기믹 굴림 — 예지용으로 다음 판 것도 미리 만들 수 있다 */
+  function ch2MakeRoll() {
+    const st = T && T.ch2; if (!st) return {};
+    const r = { tremble: false, amnesia: false, dark: false, bleed: false, drain: false, silence: false };
+    ['tremble', 'amnesia', 'dark', 'bleed', 'drain'].forEach((k) => {
+      if ((st.gimmicks || []).indexOf(k) >= 0 && Math.random() < (ch2G(k).chance || 0)) r[k] = true;
+    });
+    if (st.enrage) {
+      if (st.silenceFirst) { r.silence = true; st.silenceFirst = false; }
+      else if (Math.random() < (ch2G('silence').chance || 0.20)) r.silence = true;
+    }
+    return r;
+  }
+  /** 홋 시작 — 이번 판 기믹 확정 · 정화 부적 적용 · 상태 초기화 */
+  function ch2BeginHand(carry) {
+    const st = T && T.ch2; if (!st) return;
+    st.fxFlags = {};
+    st.memHide = false; st.dizzyNow = false; st.dizzyHandNo = 0; st.silenceThisHand = false;
+    st.collude = false; st.strongTwinId = null; st.weakTwinId = null;
+    clearTimeout(st.memTimer);
+    T.players.forEach((p) => { p.ch2LastRaise = false; });
+    if (!carry) {
+      let roll = st.pending || ch2MakeRoll();
+      st.pending = null;
+      const purified = [];
+      ['tremble', 'amnesia', 'dark', 'bleed', 'drain', 'silence'].forEach((k) => {
+        if (roll[k] && st.purifyLeft > 0) { st.purifyLeft--; roll[k] = false; purified.push(k); }
+      });
+      st.roll = roll; st.purified = purified;
+      st.darkIdx = Math.floor(Math.random() * 2);
+      st.btnOrder = roll.tremble ? SD.shuffle(['check', 'call', 'bing', 'ddadang', 'half', 'max', 'allin', 'die']) : null;
+      st.silenceThisHand = !!roll.silence;
+      st.rollHandNo = T.handNo;
+      if (purified.length) logSys('🧿 정화 부적 발동 — ' + purified.map((k) => ch2G(k).name).join(', ') + ' 해제');
+    } else {
+      st.silenceThisHand = !!(st.roll && st.roll.silence);
+      st.btnOrder = st.roll && st.roll.tremble ? SD.shuffle(['check', 'call', 'bing', 'ddadang', 'half', 'max', 'allin', 'die']) : null;
+    }
+  }
+  /** 분노 침묵 — 카드를 받기 전에 미리 알림 */
+  function ch2SilenceAnnounce() {
+    const st = T && T.ch2; if (!st) return;
+    const eb = st.enrageBy ? byId(st.enrageBy) : null;
+    const line = (eb && st.def.rage && st.def.rage[eb.twinKey]) || '…';
+    bigBanner('🤫 분노 침묵!', `${line} — 이번 판은 다이 금지 · 보스는 올인 불가`, 'special');
+    logSys(`🤫 분노 침묵 — 이번 판은 다이 버튼 비활성화 · 보스 올인 불가 (${line})`);
+    try { if (!W.muted) sfx.specialHit(); } catch (e) { /* ignore */ }
+  }
+  /** 이번 판 발동 기믹을 배너·로그로 알린다 */
+  function ch2AnnounceHand() {
+    const st = T && T.ch2; if (!st) return;
+    const roll = st.roll || {};
+    const keys = ['tremble', 'amnesia', 'dark', 'bleed', 'drain'].filter((k) => roll[k]);
+    if (!keys.length) return;
+    const names = keys.map((k) => ch2G(k).icon + ' ' + ch2G(k).name);
+    let sub = '이번 판 기믹 발동!';
+    if (st.def.id === 'daejeon' && roll.dark) sub = '🍞 밀가루 폭탄 — 첫 베팅 라운드 동안 패 1장이 밀가루에 덮입니다';
+    else if (roll.amnesia) sub = '패를 3초간 보여준 뒤 뒤집습니다 — 다시 볼 수 없습니다';
+    bigBanner(names.join(' · '), sub, 'special');
+    logSys('기믹 발동 — ' + keys.map((k) => ch2G(k).name).join(', '));
+    if (roll.tremble) {
+      const felt = $('#felt');
+      if (felt) { felt.classList.remove('ch2-tremble-on'); void felt.offsetWidth; felt.classList.add('ch2-tremble-on'); setTimeout(() => felt.classList.remove('ch2-tremble-on'), 1300); }
+      try { if (!W.muted && sfx.thick) sfx.thick(); } catch (e) { /* ignore */ }
+    }
+  }
+  /** 기억상실 — 3초 보여준 뒤 뒤집기 (강속구처럼 날아가는 연출) */
+  async function ch2AmnesiaShow(dead) {
+    const st = T && T.ch2; if (!st || !st.roll || !st.roll.amnesia) return;
+    st.memHide = false;
+    const until = (st.memShowAt || Date.now()) + (ch2G('amnesia').showMs || 3000);
+    const remain = until - Date.now();
+    if (remain > 0) await sleep(remain);
+    if (dead && dead()) return;
+    st.memHide = true;
+    ch2MemFlyFx();
+    logSys('🧠 기억상실 — 패를 잃었습니다 (다시 볼 수 없음)');
+    sync();
+  }
+  function ch2MemFlyFx() {
+    const host = $('#meCards');
+    const felt = $('#felt');
+    if (!host) return;
+    host.classList.remove('ch2-memfly'); void host.offsetWidth; host.classList.add('ch2-memfly');
+    setTimeout(() => host.classList.remove('ch2-memfly'), 760);
+    if (felt) {
+      const d = document.createElement('i');
+      d.className = 'c2-fastball';
+      felt.appendChild(d);
+      setTimeout(() => d.remove(), 700);
+    }
+  }
+  /** 내 패 카드 가림 상태 — { all: 기억상실 전체, one: 깜깜이 1장 index } */
+  function ch2MaskInfo(me) {
+    const none = { all: false, one: -1 };
+    if (!ch2IsActive() || !me || me.id !== VIEW.myId) return none;
+    if (!me.cards || !me.cards.length) return none;
+    if (T.phase === 'result' || me.finalMode || me.showHand) return none;
+    const st = T.ch2;
+    if (st.memHide) return { all: true, one: -1 };
+    if (st.roll && st.roll.dark && T.phase === 'betting' && T.round === 1 && st.darkIdx >= 0 && st.darkIdx < me.cards.length) {
+      return { all: false, one: st.darkIdx };
+    }
+    return none;
+  }
+  /* ---- 분신 협공 베팅 ---- */
+  function ch2TwinStrength(p) {
+    if (!p || p.folded || p.out || !p.cards || p.cards.length < 2) return 0;
+    try {
+      const h = SD.handFor(p);
+      if (h) return h.value;
+      return SD.strengthOfCards(p) * 2000;
+    } catch (e) { return 0; }
+  }
+  function ch2ColludeScan() {
+    const st = T && T.ch2; if (!st || !st.def.twins) return;
+    st.weakTwinId = null; st.strongTwinId = null; st.collude = false;
+    const bots = ch2BossPlayers().filter((p) => !p.folded && !p.out && p.cards && p.cards.length >= 2);
+    if (bots.length < 2) return;
+    const arr = bots.map((p) => ({ p, v: ch2TwinStrength(p) })).sort((a, b) => b.v - a.v);
+    if (arr[0].v >= 1635 && arr[0].v > arr[1].v) {
+      st.strongTwinId = arr[0].p.id; st.weakTwinId = arr[1].p.id; st.collude = true;
+    }
+  }
+  function ch2TwinChoose(p, legal) {
+    const st = T.ch2;
+    const ok = (k) => !!(legal && legal[k] && legal[k].enabled);
+    const last = T.mode === 2 ? T.round >= 1 : T.round >= 2;
+    const pickRaise = () => {
+      for (const k of ['half', 'ddadang', 'max', 'bing']) {
+        const a = legal[k];
+        if (a && a.enabled && a.cost > 0 && a.cost < p.chips) return k;   /* 올인은 하지 않는다 */
+      }
+      return null;
+    };
+    const callOrCheck = () => {
+      if (ok('check')) return 'check';
+      if (ok('call') && legal.call.cost < p.chips) return 'call';
+      return null;
+    };
+    if (!last) {
+      const r = pickRaise();
+      if (r) return r;
+      const c = callOrCheck();
+      if (c) return c;
+      return ok('call') ? 'call' : (ok('check') ? 'check' : 'die');
+    }
+    /* 마지막 베팅 라운드 — 한 번 판돈을 키우고 다음 차례에 다이 */
+    if (p.ch2LastRaise) return 'die';
+    const r = pickRaise();
+    if (r) { p.ch2LastRaise = true; return r; }
+    const c = callOrCheck();
+    if (c) { p.ch2LastRaise = true; return c; }
+    return 'die';
+  }
+  /** 마지막 베팅 라운드가 끝나면 협공한 약한 형제가 판돈을 남기고 다이 */
+  function ch2TwinFinalFold(isLast) {
+    const st = T && T.ch2; if (!st || !st.collude || !st.weakTwinId || !st.strongTwinId) return;
+    if (!isLast) return;
+    const weak = byId(st.weakTwinId), strong = byId(st.strongTwinId);
+    if (!weak || !strong) return;
+    if (weak.folded || weak.out || weak.allIn || strong.folded || strong.out) return;
+    if (weak.roundCommitted <= 0 && weak.roundActs && weak.roundActs.length) return;
+    const okDie = applyAction(weak, 'die');
+    if (okDie) logSys(`👥 협공 베팅 — ${weak.nick}가 판돈을 키우고 다이했습니다`);
+  }
+  /** 보스 AI 선택 보정 — 분신 협공 · 분노 침묵(보스 올인 금지) · 서울 2페잀(하프 이상) */
+  function ch2BotKey(p, k, legal) {
+    const st = T && T.ch2; if (!st) return k;
+    const ok = (key) => !!(legal && legal[key] && legal[key].enabled);
+    let out = ok(k) ? k : null;
+    if (st.collude && p.id === st.weakTwinId) {
+      const tk = ch2TwinChoose(p, legal);
+      return ok(tk) ? tk : (ok('check') ? 'check' : 'die');
+    }
+    if (st.silenceThisHand) {
+      const isAllinLike = (key) => {
+        const a = legal[key]; if (!a || !a.enabled) return false;
+        const pay = Math.min(a.cost, p.chips);
+        return key === 'allin' || p.chips - pay <= 0;
+      };
+      if (!out || isAllinLike(out)) {
+        const alt = ['half', 'max', 'ddadang', 'call', 'check', 'die'].find((x) => ok(x) && !isAllinLike(x));
+        out = alt || (ok('call') ? 'call' : ok('check') ? 'check' : 'die');
+      }
+    }
+    if (st.def.id === 'seoul' && T.boss && T.boss.phase >= 2) {
+      if (out === 'check' || out === 'call' || out === 'bing' || out === 'ddadang') {
+        if (ok('half') && p.chips - legal.half.cost > 0) out = 'half';
+        else if (ok('max') && p.chips - legal.max.cost > 0) out = 'max';
+      }
+    }
+    return out || (ok('check') ? 'check' : 'die');
+  }
+  /* ---- 어지러움 (3장 조합 선택) ---- */
+  function ch2MaybeDizzy() {
+    const st = T && T.ch2; if (!st) return;
+    st.dizzyNow = false;
+    if (!st.gimmicks || st.gimmicks.indexOf('dizzy') < 0) return;
+    if (T.mode !== 3) return;
+    if (!st.forceDizzy && Math.random() >= (ch2G('dizzy').chance || 0.10)) return;
+    st.forceDizzy = false;
+    if (st.purifyLeft > 0) { st.purifyLeft--; logSys('🧿 정화 부적 발동 — 어지러움 해제'); return; }
+    st.dizzyNow = true; st.dizzyHandNo = T.handNo;
+    bigBanner('🌀 어지러움!', '카드가 흐려진다 — 무엇을 눌러도 3개 조합 중 하나가 무작위로 정해집니다', 'special');
+    logSys('🌀 어지러움 발동 — 조합이 무작위로 정해집니다');
+    try { if (!W.muted) sfx.specialHit(); } catch (e) { /* ignore */ }
+    const felt = $('#felt');
+    if (felt) { felt.classList.remove('ch2-dizzy'); void felt.offsetWidth; felt.classList.add('ch2-dizzy'); setTimeout(() => felt.classList.remove('ch2-dizzy'), 6500); }
+  }
+  /* ---- 서울 2페잀 (자금 30% 이하) ---- */
+  function ch2CheckPhase() {
+    if (!ch2IsActive() || T.boss.id !== 'seoul' || T.boss.phase >= 2) return;
+    const boss = bossOpponent();
+    const start = Math.max(1, T.boss.bossStart | 0);
+    const left = ch2BossLeft(boss);
+    if (left > start * CH2_CONFIG.seoul.phase2) return;
+    T.boss.phase = 2; T.ch2.phase2 = true; T.ch2.phase2Reached = true;
+    if (T.ch2.gimmicks.indexOf('dizzy') < 0) T.ch2.gimmicks.push('dizzy');
+    bigBanner('🔥 2페잀!', T.ch2.def.phase2Line || '이제 진짜를 보여 주지', 'special');
+    logSys('🔥 장회장 2페잀 — 체력바가 붉게 물들고 매 베팅이 하프 이상, 어지러움이 더해집니다');
+    try { if (!W.muted) sfx.boom(); } catch (e) { /* ignore */ }
+    shakeFelt('strong');
+  }
+  /* ---- 판 엎기 ---- */
+  async function ch2TryFlip(full, res) {
+    const st = T && T.ch2; if (!st || !st.flipAvail || st.flipUsed) return false;
+    const bots = ch2BossPlayers(); if (!bots.length) return false;
+    const me = myPlayer(); if (!me || me.folded) return false;
+    const anyBossPaid = bots.some((p) => (res.payout.get(p) || 0) > 0);
+    const bossAlive = bots.some((p) => !p.folded);
+    if (!bossAlive || anyBossPaid) return false;
+    const winnerOther = (res.winInfo || []).some((w) => (w.amt || 0) > 0);
+    if (!winnerOther) return false;
+    const boss = bots.find((p) => !p.folded) || bots[0];
+    const stack = Math.max(0, Math.round(Number(boss.chips) || 0));
+    const left = stack + Math.max(0, Math.round(Number(boss.committed) || 0));
+    const pot = Math.max(0, potTotal());
+    const ratio = ch2G('flip').potRatio || 0.30;
+    /* 판돈이 보스 남은 자금의 30% 이상이거나, 이 판을 지면 파산하는 경우(올인 등) */
+    if (!(stack <= 0 || pot >= left * ratio)) return false;
+    st.flipUsed = true; T.boss.flipUsed = true; st.flipSurvived = true;
+    st.pending = null;
+    const line = st.def.flipLine || '이 판은 무효다 — 판을 엎는다!';
+    bigBanner(st.def.id === 'daejeon' ? '🃏 다시 굽기!' : '🃏 판 엎기!', line, 'special');
+    flashBoard('gold');
+    try { if (!W.muted) { sfx.specialHit(); sfx.boom(); } } catch (e) { /* ignore */ }
+    logSys(`🃏 판 엎기 — ${st.def.name}: 「${line}」 이 판은 무효 · 베팅을 돌려드립니다`);
+    const felt = $('#felt');
+    if (felt) { felt.classList.remove('ch2-flipfx'); void felt.offsetWidth; felt.classList.add('ch2-flipfx'); setTimeout(() => felt.classList.remove('ch2-flipfx'), 1050); }
+    shakeFelt('strong');
+    sync();
+    await sleep(1550);
+    if (G.stop || !T) return true;
+    T.players.forEach((p) => { p.chips += p.committed; p.committed = 0; p.roundCommitted = 0; p.allIn = false; });
+    T.highestBet = 0; T.raises = 0; T.concealWin = true;
+    pushHands();
+    sync();
+    finishHand({ list: [], payout: new Map(), startChips: T._startChips || {}, pot: 0, winInfo: [], byFold: true, voidHand: true, flip: true });
+    return true;
+  }
+  /* ---- 판 종료 후 기믹 정산 — 출혈 · 흡혈 · 극복 카운터 · 분신 파산/분노 ---- */
+  function ch2ApplyHandEnd(res) {
+    if (!ch2IsActive() || !res || res.voidHand) return;
+    const st = T.ch2, roll = st.roll || {};
+    const me = myPlayer(); if (!me) return;
+    const winners = (res.winInfo || []).filter((w) => (w.amt || 0) > 0);
+    const meWon = winners.some((w) => w.pid === me.id && !w.tied);
+    const bossList = ch2BossPlayers();
+    const bossWon = winners.some((w) => bossList.some((b) => b.id === w.pid));
+    let changed = false;
+    if (roll.bleed && me.chips > 0) {
+      const amt = Math.min(me.chips, Math.max(1, Math.round(me.chips * (ch2G('bleed').rate || 0.02))));
+      me.chips -= amt;
+      st.fxFlags.bleed = amt;
+      logSys(`🩸 출혈 — 보유 칩의 2% ${fmt(amt)}쩐이 빠져나갔습니다${st.def.bleedLine ? ' 「' + st.def.bleedLine + '」' : ''}`);
+      ch2BleedFx(amt);
+    }
+    if (roll.drain && bossWon) {
+      const pot = Math.max(0, Math.round(Number(res.pot) || 0));
+      const healMax = Math.round(pot * (ch2G('drain').rate || 0.20));
+      const startAll = Math.max(0, T.boss.bossStart | 0);
+      let healed = 0;
+      winners.forEach((w) => {
+        const b = bossList.find((x) => x.id === w.pid);
+        if (!b) return;
+        const cap = b.twinKey ? Math.round(startAll / Math.max(1, bossList.length)) : startAll;
+        const room = Math.max(0, cap - b.chips);
+        const add = Math.min(room, healMax);
+        if (add > 0) { b.chips += add; healed += add; }
+      });
+      if (healed > 0) {
+        st.fxFlags.drain = healed;
+        logSys(`🧛 흡혈 — 판돈의 20% ${fmt(healed)}쩐을 보스가 회복했습니다${st.def.drainLine ? ' 「' + st.def.drainLine + '」' : ''}`);
+        ch2DrainFx(healed);
+      }
+    }
+    if (meWon) {
+      if (roll.amnesia) ch2CntAdd('memoryWin', 1);
+      if (st.dizzyNow) ch2CntAdd('dizzyWin', 1);
+      if (roll.silence) ch2CntAdd('silenceWin', 1);
+      if (roll.tremble) ch2CntAdd('trembleWin', 1);
+      if (roll.dark) ch2CntAdd('darkWin', 1);
+      if (roll.bleed) ch2CntAdd('bleedWin', 1);
+      if (roll.drain) ch2CntAdd('drainWin', 1);
+      changed = true;
+    }
+    if (st.def.twins) {
+      bossList.forEach((b) => {
+        if (!b.out && b.chips <= 0) {
+          b.out = true; b.folded = true; b.sitOut = true;
+          logSys(`👥 ${b.nick} 파산 — 탈락`);
+          changed = true;
+        }
+      });
+      const alive = bossList.filter((b) => !b.out && b.chips > 0);
+      if (alive.length === 1 && !st.enrage) {
+        const rem = alive[0];
+        st.enrage = true; st.enrageBy = rem.id; st.silenceFirst = true;
+        const line = (st.def.rage && st.def.rage[rem.twinKey]) || '…';
+        bigBanner('🤫 분노 침묵!', `${rem.nick} — ${line}`, 'special');
+        logSys(`🤫 ${rem.nick} 분노 상태 돌입 — 「${line}」 · 다음 판은 확정 침묵`);
+        try { if (!W.muted) sfx.specialHit(); } catch (e) { /* ignore */ }
+        changed = true;
+      }
+    }
+    ch2CheckPhase();
+    st.pending = ch2MakeRoll();
+    if (changed) saveWallet();
+  }
+  /* ---- 기믹 연출 헬퍼 (경량 DOM + CSS transform) ---- */
+  function ch2BleedFx(amt) {
+    const felt = $('#felt');
+    const zone = $('#meZone');
+    if (!felt || !zone) return;
+    const fr = felt.getBoundingClientRect(), zr = zone.getBoundingClientRect();
+    const d = document.createElement('div');
+    d.className = 'c2fx c2-bleedfx';
+    const cx = zr.left + zr.width / 2 - fr.left, cy = zr.top + zr.height / 2 - fr.top;
+    let html = '';
+    for (let i = 0; i < 9; i++) {
+      const ang = -160 + i * 17 + (i % 3) * 9;
+      const dist = 30 + (i % 4) * 18;
+      html += `<i style="--dx:${Math.round(Math.cos(ang * Math.PI / 180) * dist)}px;--dy:${Math.round(Math.sin(ang * Math.PI / 180) * dist - 12)}px;--dl:${i * 26}ms"></i>`;
+    }
+    d.innerHTML = html + `<b>-${fmt(amt)}</b>`;
+    d.style.left = Math.round(cx) + 'px'; d.style.top = Math.round(cy) + 'px';
+    felt.appendChild(d);
+    setTimeout(() => d.remove(), 1200);
+  }
+  function ch2DrainFx(amt) {
+    const felt = $('#felt');
+    const pot = $('#potBox');
+    const boss = bossOpponent();
+    const bz = boss ? zoneOf(boss) : null;
+    if (!felt || !pot || !bz) return;
+    const fr = felt.getBoundingClientRect(), pr = pot.getBoundingClientRect(), br = bz.getBoundingClientRect();
+    const sx = pr.left + pr.width / 2 - fr.left, sy = pr.top + pr.height / 2 - fr.top;
+    const tx = br.left + br.width / 2 - fr.left - sx, ty = br.top + br.height / 2 - fr.top - sy;
+    const d = document.createElement('div');
+    d.className = 'c2fx c2-drainfx';
+    d.style.left = Math.round(sx) + 'px'; d.style.top = Math.round(sy) + 'px';
+    let html = '';
+    for (let i = 0; i < 10; i++) html += `<i style="--tx:${Math.round(tx + (i % 3 - 1) * 18)}px;--ty:${Math.round(ty + (i % 4 - 1.5) * 16)}px;--dl:${i * 42}ms"></i>`;
+    html += `<b>+${fmt(amt)}</b>`;
+    d.innerHTML = html;
+    felt.appendChild(d);
+    setTimeout(() => d.remove(), 1400);
+  }
+  /** 상경 보스전 종료 — 축하/패배 연출 후 홈으로 */
+  function ch2DuelFinish(out) {
+    if (!T || !T.boss || !T.ch2 || G.stop) return;
+    const me = myPlayer();
+    const st = T.ch2, def = st.def;
+    const start = Math.max(0, T.boss.startChips | 0);
+    const chips = me ? Math.max(0, Math.round(me.chips)) : 0;
+    const outside = Math.max(0, Math.round(Number(T.boss.outside) || 0));
+    const win = out === 'win';
+    T.boss.done = out;
+    W.chips = outside + chips;
+    let clearRw = null;
+    if (win) {
+      const crw = ch2ClearRewardOf(def);
+      if (crw.chips || crw.gems) {
+        const paid = crw.chips ? payRewardChips(crw.chips) : 0;
+        const gotGems = crw.gems ? payGems(crw.gems) : 0;
+        clearRw = { chips: paid, gems: gotGems };
+        T.boss.clearRw = clearRw;
+        if (paid > 0) T.boss.outside = outside + paid;
+      }
+      const pr = progOf();
+      if (pr.ch2.cleared.indexOf(def.id) < 0) pr.ch2.cleared = CH2_IDS.filter((cid) => pr.ch2.cleared.indexOf(cid) >= 0 || cid === def.id);
+      if (!st.brought.purify && !st.brought.foresight) ch2CntAdd('noCharmClear', 1);
+      if (st.brought.purify > 0 && st.brought.foresight > 0) ch2CntAdd('bothCharmClear', 1);
+      if (st.flipUsed && st.flipSurvived) ch2CntAdd('flipWin', 1);
+      if (def.id === 'seoul' && st.phase2Reached) ch2CntAdd('phase2Win', 1);
+      if (T.boss.clutch10) {
+        const stats0 = statsOf();
+        stats0.clutch10Wins = Math.max(0, Math.round(Number(stats0.clutch10Wins) || 0)) + 1;
+      }
+    }
+    saveWallet();
+    G.stop = true;
+    if (G.nextTimer) clearTimeout(G.nextTimer);
+    if (G.nextIv) clearInterval(G.nextIv);
+    clearTimer();
+    hideChoice();
+    dropReserve();
+    if (!W.muted) { try { if (win) sfx.winEpic(); else sfx.lose(); } catch (e) { /* ignore */ } }
+    try { if (navigator.vibrate) navigator.vibrate(win ? [0, 80, 60, 120, 60, 200] : 120); } catch (e) { /* ignore */ }
+    const felt = $('#felt');
+    if (win) {
+      const last = def.id === 'seoul';
+      bigBanner(last ? '서울 정복!' : def.city + ' 클리어!', `${def.name} 파산 · ${fmt(chips)}쩐 회수` + (clearRw ? ` · 보너스 +${rewardShort(clearRw.chips, clearRw.gems)}` : ''), 'mega');
+      flashBoard('rainbow');
+      screenFlash();
+      if (felt) for (let i = 0; i < 5; i++) setTimeout(() => { if (felt.isConnected) epicFirework(felt, i, 26, true); }, i * 230);
+      logSys(`🚉 ${def.city} 클리어 — ${def.name} 파산 · ${fmt(chips)}쩐 (입장 ${fmt(start)}쩐)`);
+      logSys(`「${def.defeat}」`);
+      if (clearRw) {
+        logSys(`🎁 ${def.city} 클리어 보상 +${rewardText(clearRw.chips, clearRw.gems)} (업적 보상과 별도)`);
+        if (!W.muted && clearRw.gems) setTimeout(() => { try { sfx.gem(); } catch (e) { /* ignore */ } }, 220);
+        setTimeout(() => toast(`🎁 ${def.city} 클리어 보상 +${rewardText(clearRw.chips, clearRw.gems)}`), 500);
+      }
+    } else {
+      bigBanner('상경 패배', `${def.name}에게 입장료 ${fmt(start)}쩐을 잃었습니다`, 'lose');
+      flashBoard('red');
+      shakeFelt('strong');
+      logSys(`상경 패배 — ${def.name}에게 입장료 ${fmt(start)}쩐을 잃었습니다`);
+    }
+    renderBossBar();
+    sync();
+    let fresh = [];
+    try { fresh = announceAchievements(); } catch (e) { fresh = []; }
+    publishLb(true);
+    setTimeout(() => {
+      if (!T || !T.boss || VIEW.role !== 'solo') return;
+      const inv = INVITE.accepted;
+      hideResultCard();
+      T = null;
+      VIEW.role = null;
+      VIEW.room = null;
+      G.stop = false;
+      ch2CleanupBoard();
+      if (inv) { goToInvite(inv); return; }
+      goHome();
+      renderHome();
+      const nextIdx = ch2Index(def.id) + 1;
+      const nextDef = nextIdx < CH2_CONFIG.bosses.length ? CH2_CONFIG.bosses[nextIdx] : null;
+      notice(win
+        ? `${def.city} 클리어! ${def.name}${josa(def.name, '을', '를')} 파산시키고 ${fmt(chips)}쩐을 들고 나왔습니다. (입장 ${fmt(start)}쩐 → ${fmt(chips)}쩐)`
+          + (clearRw ? ` · 🎁 클리어 보상 +${rewardText(clearRw.chips, clearRw.gems)}` : '')
+          + ' ' + (nextDef ? `${nextDef.city}(${nextDef.name})가 열렸습니다 — 입장료 ${fmt(nextDef.fee)}쩐.` : '상경 루트를 모두 정복했습니다! 🏆')
+        : `${def.city} 패배 — ${def.name}에게 입장료 ${fmt(start)}쩐을 잃었습니다.` + (bankVal() > 0 ? ` 통장에 ${fmt(bankVal())}쩐이 있으니 홈 통장에서 출금해 다시 도전하세요.` : ' 같은 도시에 다시 도전할 수 있습니다.'));
+    }, win ? 3400 : 2600);
+  }
+
   /*
      a211 — 보스전 클리어 조건을 하나로 고정: **보스의 보유 쩐이 0(완전 파산)이 되어야 클리어**.
      보스가 내 자금보다 많이 들고 있어도(40만 1.5배 · 70만·100만 2배) 마찬가지다.
@@ -17830,6 +19138,20 @@
     if (!T || !T.boss) return null;
     const me = myPlayer();
     if (!me) return null;
+    /* v2.26.0 — 상경 챕터2: 보스(분신이면 둘 다)의 쩐이 0이면 클리어, 내 쩐이 0이면 패배 */
+    if (T.boss.ch2 && T.ch2) {
+      const bots = ch2BossPlayers();
+      const bc = bots.reduce((s, p) => s + Math.max(0, Math.round(Number(p.chips) || 0)), 0);
+      const mc = Math.max(0, Math.round(Number(me.chips) || 0));
+      if (mc > 0 && bc >= mc * 10) {
+        T.boss.clutch10 = true;
+        T.boss.maxGap = Math.max(Number(T.boss.maxGap) || 0, bc / Math.max(1, mc));
+      }
+      if (bots.length && bc <= 0) return 'win';
+      if (mc <= 0) return 'lose';
+      ch2CheckPhase();
+      return null;
+    }
     const boss = bossOpponent();
     /* v2.16.0 — 보스 자금이 내 자금의 10배 이상이던 순간을 기록해 둔다(10배 역전 업적) */
     const bcNow = boss ? Math.max(0, Math.round(Number(boss.chips) || 0)) : 0;
@@ -17847,6 +19169,8 @@
   /** 단두대 종료 — 축하(또는 패배) 연출 후 홈으로 복귀 */
   function bossDuelFinish(out, res) {
     if (!T || !T.boss || G.stop) return;
+    /* v2.26.0 — 상경 챕터2 전용 종료 처리 */
+    if (T.boss.ch2 && T.ch2) { ch2DuelFinish(out); return; }
     const me = myPlayer();
     const start = Math.max(0, T.boss.startChips | 0);
     const chips = me ? Math.max(0, Math.round(me.chips)) : 0;
@@ -19366,6 +20690,7 @@
     get screen() { return screen; },
     Net, SD,
     act: (key) => localAct(key),
+    fast: (v) => { TEST_FAST = v ? 1 : 0; return !!TEST_FAST; },
     pick: (ex) => localPick(ex),
     lock: () => localLock(),
     get choice() { return CHOICE; },
@@ -19585,6 +20910,117 @@
     /* 검증용 — 방장이 보내는 상태 메시지를 그대로 먹여 참가자 화면을 재현 */
     guestState: (s, myId) => { VIEW.role = 'guest'; VIEW.myId = myId || 'g1'; applyState(s); },
     openBoss, startBoss, renderBossSheet,
+    /* v2.26.0 — 🚉 보스전 챕터2 「상경 일지」 검증 훅 */
+    openBoss2, renderBoss2Sheet, startCh2,
+    ch2Config: () => CH2_CONFIG,
+    ch2Info: () => ({
+      unlocked: ch2Unlocked(), cleared: ch2Cleared().slice(), bossCleared: bossCleared().slice(),
+      bosses: CH2_CONFIG.bosses.map((b) => ({
+        id: b.id, city: b.city, cityTag: b.cityTag, name: b.name, mode: b.mode, fee: b.fee, mult: b.mult,
+        funds: ch2BossFunds(b), totalStart: ch2TotalStart(b), gimmicks: (b.gimmicks || []).slice(), twins: !!b.twins,
+        unlocked: ch2CityUnlocked(b.id), cleared: ch2Cleared().indexOf(b.id) >= 0,
+        intro: b.intro, defeat: b.defeat, clear: Object.assign({}, b.clear || {}),
+      })),
+      charms: Object.assign({}, W.ch2, { cnt: Object.assign({}, W.ch2.cnt) }),
+      active: ch2IsActive(),
+    }),
+    ch2BuyCharm: (id, n) => ch2BuyCharm(id, n),
+    ch2SetLoad: (id, n) => ch2SetLoad(id, n),
+    ch2SetCleared: (arr) => { const p = progOf(); const list = Array.isArray(arr) ? arr : []; p.ch2.cleared = CH2_IDS.filter((id) => list.indexOf(id) >= 0); saveWallet(); try { renderBossCard(); if ($('#modalBoss2') && !$('#modalBoss2').hidden) renderBoss2Sheet(); } catch (e) { /* ignore */ } return p.ch2.cleared.slice(); },
+    ch2State: () => {
+      if (!ch2IsActive()) return null;
+      const st = T.ch2, def = st.def;
+      const bots = ch2BossPlayers();
+      const me = myPlayer();
+      const cm = me ? ch2MaskInfo(me) : { all: false, one: -1 };
+      const felt = $('#felt');
+      const bar = $('#bossBar');
+      return {
+        id: def.id, city: def.city, name: def.name, mode: T.mode, phase: T.phase, round: T.round, handNo: T.handNo,
+        gimmicks: st.gimmicks.slice(), roll: Object.assign({}, st.roll || {}), pending: Object.assign({}, st.pending || {}),
+        purified: st.purified.slice(), purifyLeft: st.purifyLeft, foresightOn: st.foresightOn,
+        brought: Object.assign({}, st.brought), enrage: st.enrage, enrageBy: st.enrageBy, silenceThisHand: st.silenceThisHand,
+        memHide: st.memHide, darkIdx: st.darkIdx, dizzyNow: st.dizzyNow,
+        flipAvail: st.flipAvail, flipUsed: st.flipUsed, flipSurvived: st.flipSurvived,
+        phase2: !!st.phase2, phase2Reached: st.phase2Reached,
+        collude: st.collude, strongTwinId: st.strongTwinId, weakTwinId: st.weakTwinId,
+        maskAll: cm.all, maskOne: cm.one,
+        bossChips: bots.map((b) => ({ id: b.id, nick: b.nick, chips: b.chips, out: !!b.out, folded: !!b.folded, twinKey: b.twinKey || '' })),
+        myChips: me ? me.chips : 0,
+        bossStart: T.boss.bossStart, bossBar: bar ? { cls: bar.className, lab: (bar.querySelector('.bb-lab') || {}).textContent || '', name: $('#bbName') ? $('#bbName').textContent : '', val: $('#bbVal') ? $('#bbVal').textContent : '', fill: $('#bbFill') ? $('#bbFill').style.width : '' } : null,
+        hud: (() => { const el = $('#ch2Hud'); return el ? { hidden: el.hidden, text: String(el.textContent || '').trim(), chips: [...el.querySelectorAll('.c2g')].map((n) => ({ cls: n.className, text: String(n.textContent || '').trim() })), fate: (el.querySelector('.c2h-fate') || {}).textContent || '' } : null; })(),
+        felt: felt ? { cls: felt.className, scene: (() => { const s = $('#ch2Scene'); return s ? { hidden: s.hidden, board: s.dataset.board || '', kids: s.children.length } : null; })() } : null,
+        btnOrder: st.btnOrder ? st.btnOrder.slice() : null,
+        actsOrder: [...document.querySelectorAll('#acts .btn-act')].map((b) => ({ k: [...b.classList].find((c) => c !== 'btn-act' && c !== 'hot' && c !== 'silenced') || '', order: b.style.order, disabled: b.disabled, text: String(b.textContent || '').trim() })),
+        maskDom: [...document.querySelectorAll('#meCards .card')].map((n) => ({ cls: n.className })),
+      };
+    },
+    /* 테스트 전용 — 다음 판에 굴릴 기믹을 강제 지정 */
+    ch2SetPending: (flags) => {
+      if (!ch2IsActive()) return null;
+      T.ch2.pending = Object.assign({ tremble: false, amnesia: false, dark: false, bleed: false, drain: false, silence: false }, flags || {});
+      return Object.assign({}, T.ch2.pending);
+    },
+    /* 테스트 전용 — 현재 판의 기믹을 바로 덮어쓴다 (이미 배포된 판 검증용) */
+    ch2PatchHand: (patch) => {
+      if (!ch2IsActive()) return null;
+      Object.assign(T.ch2.roll || (T.ch2.roll = {}), patch || {});
+      if (patch && patch.silence) T.ch2.silenceThisHand = true;
+      if (patch && patch.dizzyNow) T.ch2.dizzyNow = true;
+      sync();
+      return Object.assign({}, T.ch2.roll);
+    },
+    ch2ForceDizzy: (v) => { if (!ch2IsActive()) return false; T.ch2.forceDizzy = v !== false; return true; },
+    ch2SetChips: (mine, bossArr) => {
+      if (!ch2IsActive()) return null;
+      const me = myPlayer();
+      if (me && mine != null) me.chips = Math.max(0, Math.round(Number(mine) || 0));
+      const bots = ch2BossPlayers();
+      if (Array.isArray(bossArr)) bots.forEach((b, i) => { if (bossArr[i] != null) b.chips = Math.max(0, Math.round(Number(bossArr[i]) || 0)); });
+      if (typeof bossArr === 'number' || typeof bossArr === 'string') bots.forEach((b) => { b.chips = Math.max(0, Math.round(Number(bossArr) || 0)); });
+      ch2CheckPhase();
+      sync();
+      return bossDuelState();
+    },
+    ch2TestFlip: async () => {
+      if (!ch2IsActive()) return { err: 'not active' };
+      const boss = bossOpponent();
+      if (!boss) return { err: 'no boss' };
+      const me = myPlayer();
+      if (me && !me.folded && !me.committed) { me.committed = Math.max(1, Math.round(Number(T.boss.bossStart) * 0.35)); }
+      const fakeFull = [{ p: me, h: { value: 1700, name: '5끗', flag: null } }, { p: boss, h: { value: 1500, name: '망통', flag: null } }];
+      const fakeRes = { payout: new Map([[me, Math.max(1, potTotal())]]), winInfo: [{ pid: me.id, hand: '5끗', amt: Math.max(1, potTotal()), tied: false }] };
+      const ok = await ch2TryFlip(fakeFull, fakeRes);
+      return { ok, flipUsed: T.ch2.flipUsed, flipSurvived: T.ch2.flipSurvived, phase: T.phase, voidHand: !!(T.result && T.result.voidHand), flipResult: !!(T.result && T.result.flip) };
+    },
+    ch2ForceFinish: (out) => { if (!ch2IsActive()) return null; ch2DuelFinish(out || bossDuelState() || 'win'); return true; },
+    /* 테스트 전용 — 현재 판의 패를 지정한다 (실제 분배·셔플 로직은 그대로 공정) */
+    ch2RigCards: (spec) => {
+      if (!T) return null;
+      const deck = SD.makeDeck();
+      const find = (id) => deck.find((c) => c.id === id);
+      const set = (p, ids) => { if (!p || !Array.isArray(ids)) return; const cs = ids.map(find).filter(Boolean); if (cs.length) p.cards = cs.slice(); };
+      const me = myPlayer();
+      const bots = ch2BossPlayers();
+      if (spec && spec.me) set(me, spec.me);
+      if (spec && Array.isArray(spec.bots)) bots.forEach((b, i) => set(b, spec.bots[i]));
+      /* 시험용으로 끼운 카드는 덱에서 빼서 세 번째 장에 같은 카드가 또 나오지 않게 */
+      const used = new Set();
+      T.players.forEach((p) => (p.cards || []).forEach((c) => { if (c && c.id) used.add(c.id); }));
+      if (T.deck && T.deck.length) T.deck = T.deck.filter((c) => !used.has(c.id));
+      sync();
+      return { me: me ? me.cards.map((c) => c.id) : [], bots: bots.map((b) => b.cards.map((c) => c.id)) };
+    },
+    ch2SimEnd: (opts) => {
+      if (!ch2IsActive()) return null;
+      const o = opts || {};
+      const res = { winInfo: [{ pid: o.winnerId || VIEW.myId, amt: o.amt || 1000, tied: !!o.tied }], pot: o.pot || 0, voidHand: false };
+      ch2ApplyHandEnd(res); sync();
+      return { cnt: Object.assign({}, W.ch2.cnt), botChips: ch2BossPlayers().map((b) => ({ nick: b.nick, chips: b.chips, out: !!b.out })), enrage: T.ch2.enrage, pending: Object.assign({}, T.ch2.pending) };
+    },
+    ch2Tick: () => { let a = []; try { a = announceAchievements().map((x) => x.id); } catch (e) { a = []; } return a; },
+    ch2Cnt: () => Object.assign({}, W.ch2.cnt),
+    ch2SceneHTML: (id) => ch2SceneHTML(id || 'busan'),
     renderHome, renderGame, openAdminConsole, openAdmRoomPanel,
     sysState: () => JSON.parse(JSON.stringify(SYS)),
     /* 결과 문구 검증 — 승패를 내 기준으로 읽는 규칙 그대로 */
