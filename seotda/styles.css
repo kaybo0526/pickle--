@@ -7632,12 +7632,26 @@ body.cutin-on .cskin-cs22 .jg-back::before{animation-play-state:paused!important
 /* ---- 카드 가림 (기억상실 · 깜깜이 / 밀가루 폭탄) ---- */
 .card.up.ch2-mask .card-inner{transform:rotateY(0deg)!important}
 .card.ch2-mask .face.front{visibility:hidden!important}
+/* v2.26.2 — 가려진 카드는 앞면 대신 카드 뒷면(섯)이 실제로 보이도록 (전에는 앞뒷면 모두 숨겨 빈 칸처럼 보였음) */
+.card.up.ch2-mask .face.back{visibility:visible!important;transition:visibility 0s linear 0s!important;z-index:1}
 .card.ch2-dark::after{content:"🌑";position:absolute;right:3px;bottom:3px;font-size:13px;line-height:1;pointer-events:none;z-index:3;text-shadow:0 1px 2px rgba(0,0,0,.8)}
 .card.ch2-flour::after{content:"";position:absolute;left:6%;right:6%;bottom:4%;height:54%;border-radius:46% 54% 30% 40%/60% 52% 34% 40%;background:radial-gradient(circle at 30% 40%,#fff 0 26%,rgba(255,255,255,.94) 34%,rgba(244,238,220,.86) 60%,rgba(226,218,196,.6) 100%);box-shadow:0 0 12px rgba(255,255,255,.6);pointer-events:none;z-index:4;transform:rotate(-3deg)}
 .card.ch2-flour::before{content:"🍞";position:absolute;right:4px;top:2px;font-size:12px;z-index:5;pointer-events:none}
+/* v2.26.2 — 깜깜이 밀가루 투척 연출 (공개 선택 직후 비공개 카드에 날아와 덮임) */
+.card.ch2-flourhit{animation:c2flourhit .85s cubic-bezier(.25,.9,.3,1.2)}
+@keyframes c2flourhit{0%{transform:scale(1) rotate(0)}28%{transform:scale(1.1) rotate(-6deg)}52%{transform:scale(.95) rotate(4deg)}76%{transform:scale(1.03) rotate(-1.5deg)}100%{transform:scale(1) rotate(0)}}
+.c2-flourthrow{position:absolute;pointer-events:none;z-index:9;font-size:30px;line-height:1;animation:c2flourfly .62s cubic-bezier(.4,.1,.5,1) forwards;filter:drop-shadow(0 6px 10px rgba(0,0,0,.4))}
+@keyframes c2flourfly{0%{transform:translate(-46px,-120px) rotate(-40deg) scale(.6);opacity:0}20%{opacity:1}100%{transform:translate(0,0) rotate(20deg) scale(1.15);opacity:0}}
+.c2-flourpuff{position:absolute;pointer-events:none;z-index:9;width:120px;height:120px;border-radius:50%;background:radial-gradient(circle,rgba(255,255,255,.95) 0 25%,rgba(250,245,230,.6) 45%,rgba(255,255,255,0) 72%);animation:c2puff .75s ease-out forwards}
+@keyframes c2puff{0%{transform:scale(.2);opacity:.95}70%{opacity:.55}100%{transform:scale(1.25);opacity:0}}
 .ch2-mini-masked .mini-face{position:relative;filter:grayscale(1) brightness(.35)}
 .ch2-mini-masked .mini-face span,.ch2-mini-masked .mini-face em,.ch2-mini-masked .mini-face i{visibility:hidden}
 .ch2-mini-masked .mini-face::after{content:"섯";position:absolute;inset:0;display:grid;place-items:center;font-weight:900;font-size:16px;color:rgba(242,214,139,.55)}
+/* v2.26.2 — 깜깜이: 조합 선택 창에서 가려진 1장을 뒤집힌 카드/밀가루 미니 카드로 */
+.mini-face.ch2-mm{position:relative;background:linear-gradient(152deg,#3b4256,#141824);color:rgba(242,214,139,.55);box-shadow:0 4px 10px rgba(0,0,0,.35),inset 0 0 0 1px rgba(242,214,139,.22)}
+.mini-face.ch2-mm::after{content:"섯";position:absolute;inset:0;display:grid;place-items:center;font-weight:900;color:rgba(242,214,139,.62)}
+.mini-face.ch2-mm.ch2-mm-flour{background:radial-gradient(circle at 38% 42%,#fff 0 30%,#f5eeda 56%,#d9d0b4 100%);box-shadow:0 4px 10px rgba(0,0,0,.3),inset 0 0 0 1px rgba(255,255,255,.7)}
+.mini-face.ch2-mm.ch2-mm-flour::after{content:"🍞"}
 
 /* ---- 기믹 연출 (손떨림 · 분노 침묵 · 기억상실 · 판 엎기 · 어지러움 · 출혈/흡혈) ---- */
 .combo-lock{font-size:11px;font-weight:800;color:#ffd0b0;background:rgba(255,150,90,.12);border:1px solid rgba(255,170,120,.3);padding:3px 8px;border-radius:999px}
