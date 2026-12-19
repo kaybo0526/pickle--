@@ -4175,6 +4175,8 @@
   const CREDIT = { tab: 'bank', pick: CREDIT_UNIT, unit: CREDIT_UNIT };
   /* v2.26.0 — 💳 100만 쩐 단위 대출 추가 + 한도를 역대 최고 자금(maxTotal)까지 확장 */
   const LOAN_UNIT_BIG = 1000000;
+  /* v2.26.4 — 대출 최대 한도 상한: 아무리 역대 최고 자금이 커도 한 번에 500만 쩐까지만 */
+  const LOAN_MAX = 5000000;
   /* v2.14.0 — 「무슨형」 성향 태그 19종(+예전 이름 1종)
      · 위쪽에 있을수록 특색 있는 조건 — 먼저 맞는 하나를 고른다 */
   const STYLE_TAG_CLASS = {
@@ -4297,14 +4299,17 @@
       if (!best || gd.g < best) { W.creditBest = gd.g; try { saveWallet(); } catch (e) { /* ignore */ } }
     }
     const meta = gradeMetaOf(gd.g);
-    /* v2.26.0 — 대출 한도: 신용 등급 한도와 역대 최고 자금(maxTotal) 중 높은 쪽 (6등급은 불가) */
+    /* v2.26.0 — 대출 한도: 신용 등급 한도와 역대 최고 자금(maxTotal) 중 높은 쪽 (6등급은 불가)
+       v2.26.4 — 최대 대출 한도는 500만 쩐(LOAN_MAX) 상한 */
     const mt = Math.max(0, Math.round(Number(W.stats && W.stats.maxTotal) || 0));
     const gradeLimit = gd.g >= 6 ? 0 : Math.max(0, Math.round(Number(gd.limit) || 0));
-    const maxLimit = Math.max(gradeLimit, Math.floor(mt / CREDIT_UNIT) * CREDIT_UNIT);
+    const rawLimit = Math.max(gradeLimit, Math.floor(mt / CREDIT_UNIT) * CREDIT_UNIT);
+    const capped = gd.g < 6 && rawLimit > LOAN_MAX;
+    const maxLimit = Math.min(rawLimit, LOAN_MAX);
     const limit = gd.g >= 6 ? 0 : maxLimit;
     return {
       score: sc.score, grade: gd.g, gradeName: gd.name, gradeDesc: gd.desc, limit,
-      limitBase: gradeLimit, maxTotal: mt,
+      limitBase: gradeLimit, maxTotal: mt, cap: LOAN_MAX, capped, rawLimit,
       rate: loanRateOfGrade(gd.g), bankRate: bankRateOf(gd.g), bankBase: bankBaseRateOf(bankBossStage()),
       bankBonus: bankBonusOfGrade(gd.g), bossStage: bankBossStage(), best: Math.max(0, Math.round(Number(W.creditBest) || 0)),
       overdue: sc.overdue, loan: ln, debt: loanDebt(), paidTotal: ln ? ln.paid : 0,
@@ -4478,6 +4483,7 @@
     const amt = Math.round(Number(amount) || 0);
     if (W.loan) return { err: '이미 갚지 않은 대출이 있습니다 — 먼저 갚아 주세요.' };
     if (amt < CREDIT_UNIT || amt % CREDIT_UNIT !== 0) return { err: '대출은 10만 쩐(또는 100만 쩐) 단위로만 빌릴 수 있습니다.' };
+    if (amt > LOAN_MAX) return { err: `한 번에 빌릴 수 있는 최대 한도는 ${fmt(LOAN_MAX)}쩐입니다.` };
     const ci = creditInfo();
     if (ci.overdue || ci.grade >= 6 || ci.limit < CREDIT_UNIT) return { err: '신용등급이 낮아 지금은 대출할 수 없습니다.' };
     if (amt > ci.limit) return { err: `신용 한도(${fmt(ci.limit)}쩐)를 넘습니다.` };
@@ -4553,7 +4559,7 @@
   function loanPickOptions(limit, unit) {
     const out = [];
     const u = Math.max(CREDIT_UNIT, Math.round(Number(unit) || CREDIT_UNIT));
-    const lim = Math.floor(Math.max(0, Math.round(Number(limit) || 0)) / u) * u;
+    const lim = Math.floor(Math.min(LOAN_MAX, Math.max(0, Math.round(Number(limit) || 0))) / u) * u;
     for (let a = u; a <= lim && out.length < 60; a += u) out.push(a);
     return out;
   }
@@ -4567,11 +4573,11 @@
       ? `통장 이자 +${fmtRate(bonus)}p 우대 (보스전 기본 ${fmtRate(bBase)} → ${fmtRate(Math.round((bBase + bonus) * 1000) / 1000)})`
       : `통장 이자 우대 없음 (보스전 기본 ${fmtRate(bBase)} 그대로)`);
     return [
-      { g: 1, min: 800, pros: ['신용 등급 한도 100만 쩐 — 역대 최고 자금이 더 크면 그만큼까지', '대출 이자 30% (기본 50%에서 40% 우대)', '10만 쩐 · 100만 쩐 단위로 대출 가능', bankTxt(bankBonusOfGrade(1))], cons: ['점수 800 이상을 계속 유지해야 함 — 한 번 연체하면 바로 6등급'] },
-      { g: 2, min: 700, pros: ['신용 등급 한도 80만 쩐 — 역대 최고 자금이 더 크면 그만큼까지', '대출 이자 40% (20% 우대)', '10만 쩐 · 100만 쩐 단위로 대출 가능', bankTxt(bankBonusOfGrade(2))], cons: ['최고 우대(1등급)는 못 받음 — 한도·이자가 한 단계 아래'] },
-      { g: 3, min: 600, pros: ['신용 등급 한도 60만 쩐 — 역대 최고 자금이 더 크면 그만큼까지', '대출 이자 50% (표준)', '10만 쩐 · 100만 쩐 단위로 대출 가능', bankTxt(0)], cons: ['대출 이자 우대 없음 — 신용을 더 쌓으면 2등급'] },
-      { g: 4, min: 480, pros: ['신용 등급 한도 40만 쩐 — 역대 최고 자금이 더 크면 그만큼까지', '10만 쩐 · 100만 쩐 단위로 대출 가능'], cons: ['표준 이자 50%', '연체하면 바로 6등급으로 떨어짐'] },
-      { g: 5, min: 360, pros: ['신용 등급 한도 20만 쩐 — 역대 최고 자금이 더 크면 그만큼까지', '10만 쩐 단위로 대출 가능'], cons: ['대출 이자 60% (표준보다 불리)', '한 번만 연체해도 6등급'] },
+      { g: 1, min: 800, pros: ['신용 등급 한도 100만 쩐 — 역대 최고 자금이 더 크면 그만큼까지 (최대 500만 쩐)', '대출 이자 30% (기본 50%에서 40% 우대)', '10만 쩐 · 100만 쩐 단위로 대출 가능', bankTxt(bankBonusOfGrade(1))], cons: ['점수 800 이상을 계속 유지해야 함 — 한 번 연체하면 바로 6등급'] },
+      { g: 2, min: 700, pros: ['신용 등급 한도 80만 쩐 — 역대 최고 자금이 더 크면 그만큼까지 (최대 500만 쩐)', '대출 이자 40% (20% 우대)', '10만 쩐 · 100만 쩐 단위로 대출 가능', bankTxt(bankBonusOfGrade(2))], cons: ['최고 우대(1등급)는 못 받음 — 한도·이자가 한 단계 아래'] },
+      { g: 3, min: 600, pros: ['신용 등급 한도 60만 쩐 — 역대 최고 자금이 더 크면 그만큼까지 (최대 500만 쩐)', '대출 이자 50% (표준)', '10만 쩐 · 100만 쩐 단위로 대출 가능', bankTxt(0)], cons: ['대출 이자 우대 없음 — 신용을 더 쌓으면 2등급'] },
+      { g: 4, min: 480, pros: ['신용 등급 한도 40만 쩐 — 역대 최고 자금이 더 크면 그만큼까지 (최대 500만 쩐)', '10만 쩐 · 100만 쩐 단위로 대출 가능'], cons: ['표준 이자 50%', '연체하면 바로 6등급으로 떨어짐'] },
+      { g: 5, min: 360, pros: ['신용 등급 한도 20만 쩐 — 역대 최고 자금이 더 크면 그만큼까지 (최대 500만 쩐)', '10만 쩐 단위로 대출 가능'], cons: ['대출 이자 60% (표준보다 불리)', '한 번만 연체해도 6등급'] },
       { g: 6, min: 0, pros: ['이점 없음 — 연체를 갚으면 신용 회복이 시작됩니다'], cons: ['상점·이벤트 이용 정지', '신규 대출 불가 · 한도 0', '통장 이자 정지 (보스전 단계와 상관없이 0%)', '보유 쩐(손+통장)이 10만 쩐을 넘을 때마다 10만 쩐 단위 자동 추심', '플레이 성향 태그에 「연체주의 · 신용불량」 표시'] },
     ].map((r) => Object.assign({}, gradeMetaOf(r.g), { min: r.min, pros: r.pros, cons: r.cons, won,
       bankRate: bankRateOf(r.g), bankBonus: bankBonusOfGrade(r.g), bankBase: bBase }));
@@ -4582,7 +4588,8 @@
     if (!pane) return;
     const ci = creditInfo();
     const ln = ci.loan;
-    /* v2.26.0 — 10만 쩐 · 100만 쩐 단위 선택 + 금액 슬라이더/버튼 (한도는 역대 최고 자금까지) */
+    /* v2.26.0 — 10만 쩐 · 100만 쩐 단위 선택 + 금액 슬라이더/버튼 (한도는 역대 최고 자금까지)
+       v2.26.4 — 최대 500만 쩐 상한 */
     const unit = CREDIT.unit === LOAN_UNIT_BIG && ci.limit >= LOAN_UNIT_BIG ? LOAN_UNIT_BIG : CREDIT_UNIT;
     CREDIT.unit = unit;
     const maxValid = Math.floor(Math.max(0, ci.limit) / unit) * unit;
@@ -4641,7 +4648,7 @@
       const amt = pick;
       const repay = Math.round(amt * (1 + ci.rate));
       const presets = [1, 5, 10].map((m) => m * unit).filter((v) => v <= maxValid);
-      const origin = ci.maxTotal > ci.limitBase ? '역대 최고 자금 기준' : '신용 등급 한도 기준';
+      const origin = ci.capped ? '최대 500만 쩐 상한' : (ci.maxTotal > ci.limitBase ? '역대 최고 자금 기준' : '신용 등급 한도 기준');
       loanHTML = `
         <div class="cr-card" id="creditApplyCard">
           <h3>대출 신청 · 이자 ${rateTxt} · 기한 24시간</h3>
@@ -4658,9 +4665,9 @@
             <button type="button" class="btn ghost sm cr-preset${maxValid === amt ? ' on' : ''}" data-loanpreset="${maxValid}">최대 ${fmtShort(maxValid)}</button>
           </div>
           <p class="cr-preview"><span id="loanPrevAmt">${fmt(amt)}쩐</span> · 이자 ${rateTxt} <b>+<span id="loanPrevInt">${fmt(repay - amt)}</span>쩐</b><br>24시간 뒤 갚을 원리금 <b id="loanPrevRepay">${fmt(repay)}쩐</b>${ci.rate < LOAN_RATE ? ` · <b class="gold">${ci.grade}등급 우대 적용</b>` : ''}</p>
-          <p class="cr-limitline">한도 <b>${fmt(ci.limit)}쩐</b> — 신용 ${ci.grade}등급 한도 ${ci.limitBase ? fmt(ci.limitBase) + '쩐' : '0'} · 역대 최고 자금 ${fmt(ci.maxTotal)}쩐 중 높은 쪽 <i class="gold">(${origin})</i></p>
+          <p class="cr-limitline">한도 <b>${fmt(ci.limit)}쩐</b> — 신용 ${ci.grade}등급 한도 ${ci.limitBase ? fmt(ci.limitBase) + '쩐' : '0'} · 역대 최고 자금 ${fmt(ci.maxTotal)}쩐 중 높은 쪽${ci.capped ? ` · 최대 ${fmt(LOAN_MAX)}쩐 상한` : ''} <i class="gold">(${origin})</i></p>
           <div class="cr-btnrow"><button class="btn primary" id="loanGo" type="button">💳 ${fmt(amt)}쩐 빌리기</button></div>
-          <p class="cr-note">10만 쩐 · 100만 쩐 단위로 빌릴 수 있고, 한도는 <b>신용등급 한도와 역대 최고 자금(손+통장 최고 기록) 중 높은 쪽</b>입니다. 기한 내 완납하면 정상 상환 +1 · 신용 점수 +30 (50만 쩐 이상 무연체 완납은 +30 더). 못 갚으면 신용 등급이 떨어지고 상점·이벤트 이용이 잠기며, 보유 쩐(손+통장)이 10만 쩐을 넘을 때마다 10만 쩐 단위로 은행이 자동 추심해 10만 쩐 미만만 남깁니다.</p>
+          <p class="cr-note">10만 쩐 · 100만 쩐 단위로 빌릴 수 있고, 한도는 <b>신용등급 한도와 역대 최고 자금(손+통장 최고 기록) 중 높은 쪽</b>이며 <b>최대 ${fmt(LOAN_MAX)}쩐</b>까지입니다. 기한 내 완납하면 정상 상환 +1 · 신용 점수 +30 (50만 쩐 이상 무연체 완납은 +30 더). 못 갚으면 신용 등급이 떨어지고 상점·이벤트 이용이 잠기며, 보유 쩐(손+통장)이 10만 쩐을 넘을 때마다 10만 쩐 단위로 은행이 자동 추심해 10만 쩐 미만만 남깁니다.</p>
         </div>`;
     } else {
       loanHTML = `<div class="cr-card" id="creditApplyCard"><h3>대출 불가</h3><p class="cr-note bad">지금 신용등급은 ${ci.grade}등급(${escapeHTML(ci.gradeName)})입니다. 연체를 갚고 판을 이어 가며 신용을 회복하면 다시 대출할 수 있습니다.</p></div>`;
@@ -4671,7 +4678,7 @@
         <span class="cr-main">
           <b class="cr-grade">${ci.grade}등급 · ${escapeHTML(ci.gradeName)}</b>
           <span class="cr-score">신용 점수 <b>${fmt(ci.score)}</b> / 1000</span>
-          <span class="cr-limit">대출 한도 <b>${ci.limit >= CREDIT_UNIT ? fmt(ci.limit) + '쩐' : '대출 불가'}</b> · 이자 <b>${ci.rate > 0 ? fmtRate(ci.rate) : '—'}</b>${ci.limit >= CREDIT_UNIT ? ` <i>${ci.maxTotal > ci.limitBase ? '역대 최고 자금 기준' : '신용 등급 기준'}</i>` : ''}</span>
+          <span class="cr-limit">대출 한도 <b>${ci.limit >= CREDIT_UNIT ? fmt(ci.limit) + '쩐' : '대출 불가'}</b> · 이자 <b>${ci.rate > 0 ? fmtRate(ci.rate) : '—'}</b>${ci.limit >= CREDIT_UNIT ? ` <i>${ci.capped ? '최대 500만 쩐 상한' : (ci.maxTotal > ci.limitBase ? '역대 최고 자금 기준' : '신용 등급 기준')}</i>` : ''}</span>
           <span class="cr-limit">통장 이자 <b>${ci.bankRate > 0 ? fmtRate(ci.bankRate) : '정지'}</b>${ci.bankBonus > 0 ? ` <i class="gold">기본 ${fmtRate(ci.bankBase)} +${fmtRate(ci.bankBonus)}p</i>` : `<i>기본 ${fmtRate(ci.bankBase)}</i>`}</span>
         </span>
       </div>
@@ -5367,7 +5374,10 @@
         requestAnimationFrame(() => { try { fill.style.transition = ''; } catch (e) { /* ignore */ } });
       }
       $('#turnNum').textContent = Math.ceil(timerLeftSec()) || 0;
-      meter.classList.toggle('hot', timerPct() <= 25);
+      const hotSec0 = Math.min(3, Math.max(1, Math.ceil(((Number(TIMER.total) || 10000) / 1000) * 0.4)));
+      meter.classList.toggle('hot', timerPct() <= 25 || Math.ceil(timerLeftSec()) <= hotSec0);
+      /* v2.26.4 — 장회장전은 5초 제한 임을 툴팁으로도 알린다 */
+      meter.title = (ch2IsActive() && T.ch2.def && T.ch2.def.id === 'seoul') ? '👑 장회장전 — 5초 안에 행동하세요' : '';
     }
     if (!myTurn) {
       if (T.phase === 'betting' && T.turnId) {
@@ -5806,7 +5816,7 @@
 
     const st = statsOf();
     const delta = Math.round(end - start);
-    const myWin = (res.winInfo || []).find((w) => w.pid === VIEW.myId && (w.amt || 0) > 0) || null;
+    const myWin = (res.winInfo || []).find((w) => w.pid === VIEW.myId && (w.amt || 0) > 0 && w.main !== false) || null;
     const tied = !!(myWin && myWin.tied);
     const foldWin = !!(myWin && (res.byFold || res.conceal));
 
@@ -6311,7 +6321,8 @@
       twin: { id: 'twin', name: '분신', icon: '👥', desc: '두 형제(호 · 두)와 3인 판 — 각자 자금을 가지고 둘 다 파산시켜야 클리어' },
       silence: { id: 'silence', name: '분노 침묵', icon: '🤫', chance: 0.20, desc: '다이 버튼 비활성화 · 보스는 올인 불가 (카드를 받기 전에 미리 알림)' },
     },
-    seoul: { pool: ['tremble', 'amnesia', 'dark', 'bleed', 'drain'], pick: 2, phase2: 0.30 },
+    /* v2.26.4 — 서울(장회장) 대결은 베팅 턴 제한시간이 5초 (1·2페이즈 모두 · 다른 보스는 기본값 유지) */
+    seoul: { pool: ['tremble', 'amnesia', 'dark', 'bleed', 'drain'], pick: 2, phase2: 0.30, turnMs: 5000 },
     /* 보스 6인 — 순서대로 이전 도시를 클리어해야 다음 도시가 열린다 */
     bosses: [
       {
@@ -6433,6 +6444,13 @@
   }
   function ch2G(id) { return CH2_CONFIG.gimmicks[id] || { id: id, name: id, icon: '', desc: '', chance: 0 }; }
   function ch2IsActive() { return !!(T && T.boss && T.boss.ch2 && T.ch2); }
+  /** v2.26.4 — 턴 제한시간 — 서울(장회장) 대결은 CH2_CONFIG.seoul.turnMs(5초), 그 외는 관리자 설정(sysTurnMs) */
+  function ch2TurnMs() {
+    if (ch2IsActive() && T.ch2.def && T.ch2.def.id === 'seoul') {
+      return clamp(Math.round(Number(CH2_CONFIG.seoul.turnMs) || 5000), 1000, 30000);
+    }
+    return sysTurnMs();
+  }
   function ch2BossPlayers() { return T && T.players ? T.players.filter((p) => p.isBot) : []; }
   /** 보스가 지금 들고 있는 총 자금 — 진행 중인 판에서는 커밋한 판돈까지 포함, 정산 후(result)는 남은 칩만 */
   function ch2BossLeft(p) {
@@ -13419,14 +13437,20 @@
      결과를 '내 기준'으로 읽는다
      · 관전자(제3자) / 내 승리 / 무승부 / 패배 / 무효 판을 한 곳에서 판정해
        배너·결과 카드·효과음이 모두 같은 기준을 쓴다.
+     · v2.26.4 — 이 판의 진짜 승자는 '메인 팟'을 가져간 사람만이다.
+       사이드 팟·언콜드 베팅 환불(올인 상대보다 많이 걸어 돌려받은 돈)은 승리가 아니므로
+       winInfo 의 main === false 항목은 승리로 치지 않는다(예전 기록에는 main 이 없을 수 있어
+       main !== false 로 판정한다).
      --------------------------------------------------------- */
+  function mainWinEntries(res) {
+    return ((res && res.winInfo) || []).filter((w) => w && (w.amt || 0) > 0 && w.main !== false);
+  }
   function selfResultOf(res) {
-    const winInfo = (res && res.winInfo) || [];
     const myId = VIEW.myId;
     const inTable = !!(T && T.players && T.players.some((p) => p.id === myId));
     const spec = VIEW.role === 'spec' || !inTable;
     const me = myPlayer();
-    const winners = winInfo.filter((w) => (w.amt || 0) > 0);
+    const winners = mainWinEntries(res);
     const mine = winners.find((w) => w.pid === myId) || null;
     const tied = !!((mine && mine.tied) || winners.some((w) => w.tied));
     let kind;
@@ -13494,11 +13518,13 @@
         ${order.map((pid) => {
           const p = byId(pid);
           if (!p) return '';
-          const w = res.winInfo.find((x) => x.pid === pid);
+          const wAll = res.winInfo.find((x) => x.pid === pid);
+          /* v2.26.4 — 승리 표시(win)는 메인 팟을 가져간 실제 승자만 (사이드 팟·환불 제외) */
+          const w = (wAll && (wAll.amt || 0) > 0 && wAll.main !== false) ? wAll : null;
           const d = (p.chips - (res.startChips[pid] || 0));
           return `<div class="rc-row ${w ? 'win' : ''}${p.id === VIEW.myId ? ' me' : ''}">
             <span class="rn">${escapeHTML(p.nick)}${p.id === VIEW.myId ? ' (나)' : ''}</span>
-            <span class="rh">${p.folded ? '다이' : (res.conceal ? '비공개' : (p.showHand || (w ? (w.hand || '') : '—')))}</span>
+            <span class="rh">${p.folded ? '다이' : (res.conceal ? '비공개' : (p.showHand || ((wAll && wAll.hand) || '—')))}</span>
             <span class="rd ${d < 0 ? 'minus' : ''}">${d > 0 ? '+' : ''}${fmt(d)}</span>
           </div>`;
         }).join('')}
@@ -13790,7 +13816,7 @@
   function counterCutOf(res) {
     try {
       if (!res || res.voidHand || res.byFold || res.conceal) return null;
-      const wins = (res.winInfo || []).filter((w) => (w.amt || 0) > 0 && !w.tied);
+      const wins = (res.winInfo || []).filter((w) => (w.amt || 0) > 0 && !w.tied && w.main !== false);
       if (!wins.length) return null;
       for (const w of wins) {
         const p = byId(w.pid);
@@ -13937,7 +13963,7 @@
   function epicWinCheck(res) {
     if (!T || !res) return null;
     if (res.byFold || res.conceal || res.voidHand) return null;      // 기권승·다이 승리·무효판 제외
-    const wins = (res.winInfo || []).filter((w) => (w.amt || 0) > 0 && w.pid === VIEW.myId);
+    const wins = (res.winInfo || []).filter((w) => (w.amt || 0) > 0 && w.pid === VIEW.myId && w.main !== false && !w.tied);
     if (!wins.length) return null;
     const hands = res.showHands || [];
     const myHand = hands.find((h) => h.pid === VIEW.myId) || null;
@@ -13994,11 +14020,12 @@
   }
 
   let epicLastHand = -1;
+  let epicLastT = null;   /* v2.26.4 — 판 번호는 새 대결마다 1부터 다시 시작하므로 판 객체까지 구분한다 */
   function epicWinFx(info) {
     const felt = $('#felt');
     if (!felt || !info) return;
-    if (T && T.handNo === epicLastHand) return;
-    if (T) epicLastHand = T.handNo;
+    if (T && T === epicLastT && T.handNo === epicLastHand) return;
+    if (T) { epicLastT = T; epicLastHand = T.handNo; }
     const big = info.level >= 2;
     const tags = [];
     if (info.tier >= 3) tags.push('역대급 올인 판');
@@ -14055,8 +14082,9 @@
           f.style.width = pct.toFixed(2) + '%';
           const num = $('#turnNum');
           if (num) num.textContent = sec;
-          /* 마지막 몇 초 — 주황·빨강으로 강조 */
-          meter.classList.toggle('hot', pct <= 25 || sec <= 3);
+          /* 마지막 몇 초 — 주황·빨강으로 강조 (5초 타이머는 마지막 2초) */
+          const hotSec = Math.min(3, Math.max(1, Math.ceil(((Number(TIMER.total) || 10000) / 1000) * 0.4)));
+          meter.classList.toggle('hot', pct <= 25 || sec <= hotSec);
         }
         const el = TIMER.id ? (TIMER.id === VIEW.myId ? null : seatMap.get(TIMER.id)) : null;
         if (el && el.querySelector('.seat-timer i')) el.querySelector('.seat-timer i').style.width = pct + '%';
@@ -14450,7 +14478,7 @@
         autoKey = legal.call ? 'call' : (legal.check ? 'check' : (legal.allin ? 'allin' : 'die'));
       }
       sync();
-      const key = await doAct(p, sysTurnMs(), legal, autoKey);
+      const key = await doAct(p, ch2TurnMs(), legal, autoKey);
       if (dead()) return;
       const ok = applyAction(p, key && legal[key] && legal[key].enabled ? key : autoKey);
       if (!ok) applyAction(p, autoKey);
@@ -14730,7 +14758,7 @@
     const startChips = {};
     T.players.forEach((p) => { startChips[p.id] = (T._startChips && T._startChips[p.id]) || 0; });
     const res = SD.computePayouts(T.players, full);
-    const tieWin = res.winInfo.filter((w) => w.tied);
+    const tieWin = res.winInfo.filter((w) => w.tied && w.main !== false);
     if (tieWin.length && T.carryNo < MAX_CARRY) {
       const tiedIds = [...new Set(tieWin.map((w) => w.pid))];
       const names = tiedIds.map((id) => (byId(id) ? byId(id).nick : '?')).join(', ');
@@ -14781,13 +14809,31 @@
       }
     }
 
+    /* v2.26.4 — 승리 판정은 '메인 팟'을 가져간 사람만.
+       payout 에는 사이드 팟·언콜드 베팅 환불도 들어 있어서, 그걸 그대로 승리로 세면
+       메인 팟을 잃은 판에도 승리 이펙트·승리 문구가 떴다. 엔진의 팟별 결과(main)로 구분한다. */
+    const potWins = res.winInfo || [];
+    const mainIds = new Set();
+    let mainTied = false;
+    potWins.forEach((w) => {
+      if (!w || (w.amt || 0) <= 0 || w.main === false) return;
+      mainIds.add(w.pid);
+      if (w.tied) mainTied = true;
+    });
+    if (!mainIds.size && full.length) {          /* 안전장치 — 메인 팟 정보가 없으면 최고 패를 승자로 */
+      const topH = full.reduce((a, b) => (b.h.value > a.h.value ? b : a), full[0]);
+      full.forEach((x) => { if (x.h.value === topH.h.value) mainIds.add(x.p.id); });
+      mainTied = full.filter((x) => x.h.value === topH.h.value).length > 1;
+    }
+    const handWinInfo = full.filter((x) => (payout.get(x.p) || 0) > 0).map((x) => ({
+      pid: x.p.id, hand: x.h.name, amt: payout.get(x.p) || 0,
+      tied: mainIds.has(x.p.id) ? mainTied : false,
+      main: mainIds.has(x.p.id),
+    }));
     finishHand({
       list: full, payout, startChips, pot: potTotal(),
       showHands: full.map((x) => ({ pid: x.p.id, name: x.h.name, kind: x.h.kind, flag: x.h.flag || null, value: x.h.value })),
-      winInfo: full.filter((x) => (payout.get(x.p) || 0) > 0).map((x) => ({
-        pid: x.p.id, hand: x.h.name, amt: payout.get(x.p) || 0,
-        tied: full.filter((y) => (payout.get(y.p) || 0) > 0 && y.h.value === x.h.value).length > 1,
-      })),
+      winInfo: handWinInfo,
       byFold: false,
     });
     return 'done';
@@ -14838,7 +14884,7 @@
       list: alive.map((p) => ({ p, h: null })),
       payout: new Map([[w, amount]]),
       startChips, pot: amount,
-      winInfo: [{ pid: w.id, hand: '', amt: amount, tied: false }],
+      winInfo: [{ pid: w.id, hand: '', amt: amount, tied: false, main: true }],
       byFold: true, winnerNick: w.nick, conceal: true,
     });
   }
@@ -14852,7 +14898,7 @@
     /* a211 — 내가 이 판을 다이로 접었는지 결과에 실어 둔다(결과 창 '죽었습니다.' 판정) */
     const meFold = myPlayer();
     if (res.myFold == null) res.myFold = !!(meFold && meFold.folded && !meFold.sitOut);
-    const winners = (res.winInfo || []).filter((w) => (w.amt || 0) > 0);
+    const winners = mainWinEntries(res);
     T.lastWinnerId = winners.length ? winners[0].pid : null;
     /* a47 — 테이블 안의 연승(모든 플레이어·AI) — 좌석 불꽃 배지가 이 값을 쓴다.
        a211 — 그 판 순이익 1위 단 한 명만 +1, 나머지(2위 이하·패자·다이)는 0으로 리셋.
@@ -14880,7 +14926,12 @@
       cut: null,
     };
     const me = myPlayer();
-    const myWin = res.winInfo.some((w) => w.pid === VIEW.myId);
+    /* v2.26.4 — 내 승리 판정도 메인 팟 기준(사이드 팟·베팅 환불은 승리가 아니다).
+       myWin = 메인 팟 획득(무승부 포함) · mySoloWin = 실제 승리(무승부 제외) */
+    const myMain = mainWinEntries(res).find((w) => w.pid === VIEW.myId) || null;
+    const myWin = !!myMain;
+    const myTied = !!(myMain && myMain.tied);
+    const mySoloWin = myWin && !myTied;
     /* v2.24.0 — 👁️ 크로마 「우치하 사륜안」 역전 컷인 — 이 스킨 장착자가 카운터 조건으로 이긴 판 */
     const cut = counterCutOf(res);
     if (cut) {
@@ -14889,21 +14940,20 @@
     }
     /* 매우 큰 판 이상·광땡 이상을 쇼다운으로 이겼을 때만 초특급 승리 연출 (기권승 제외) */
     let epicFx = null;
-    if (myWin) {
+    if (mySoloWin) {
       epicFx = epicWinCheck(res);
       /* 컷인이 도는 동안은 승리 연출을 미뤄 둔다 — 컷인이 끝난 뒤 승리 연출로 이어진다 */
       if (epicFx && !cut) setTimeout(() => epicWinFx(epicFx), 80);
       /* v2.18.0 — 희귀·전설 카드 스킨 승리 이펙트 (무효·무승부 제외) */
-      const myTied = (res.winInfo || []).some((w) => w.pid === VIEW.myId && w.tied);
-      if (!res.voidHand && !myTied && !cut) setTimeout(() => skinWinFx('win'), 120);
+      if (!res.voidHand && !cut) setTimeout(() => skinWinFx('win'), 120);
     }
     if (!res.voidHand) {
-      const tiedMine = res.winInfo.some((w) => w.pid === VIEW.myId && w.tied);
+      const tiedMine = myTied;
       /* 승리 순위 — 이번 판을 치른 사람 모두 판수+1, 이긴 사람(무승부 제외) 승수+1 */
       bumpRankCounters(res);
       /* AI 대전 승률 기록 — 최근에 자주 이기면 큰손이 도전해 온다 */
       if (VIEW.role === 'solo') {
-        pushAiResult(myWin ? (tiedMine ? 'd' : 'w') : 'l');
+        pushAiResult(mySoloWin ? 'w' : (tiedMine ? 'd' : 'l'));
       }
       /* 내 전적 — 솔로·보스전·방장 모두 이 한 곳에서 기록한다(참가자는 결과 수신 때).
          승·패·기권승·연승·손익·족보·특수패를 한 판 단위로 누적 */
@@ -14938,7 +14988,9 @@
       if (!T) return;
       const showNow = () => {
         if (!T) return;
-        if (myWin) { if (!epicFx) sfx.win(); } else if (!res.voidHand && !specMe) sfx.lose();
+        if (mySoloWin) { if (!epicFx) sfx.win(); }
+        else if (myWin && myTied) { /* 무승부 — 승리/패배 효과음 없음 */ }
+        else if (!res.voidHand && !specMe) sfx.lose();
         /* 보스전 단두대 — 보스 쩐이 0(파산)이 되면 축하 후 홈으로, 내 쩐이 0원이면 패배 후 홈으로.
            연출이 결과 카드에 가리지 않도록 결과 카드는 띄우지 않는다 */
         if (!res.voidHand && T && T.boss) {
@@ -14948,7 +15000,7 @@
         showResultCard(res, VIEW.role !== 'guest');
         afterHand(res);
       };
-      if (cut && myWin) {
+      if (cut && mySoloWin) {
         /* 컷인 직후 — 사륜안 링·깃털이 펼쳐지는 걸 잠깐 보여 준 뒤 결과창 */
         if (epicFx) epicWinFx(epicFx); else skinWinFx('win');
         setTimeout(showNow, 640);
@@ -14965,7 +15017,7 @@
     if (!T || !T.players) return;
     const startIds = res && res.startChips && typeof res.startChips === 'object' ? Object.keys(res.startChips) : null;
     const winners = new Set((res && res.winInfo ? res.winInfo : [])
-      .filter((w) => (w.amt || 0) > 0 && !w.tied).map((w) => w.pid));
+      .filter((w) => (w.amt || 0) > 0 && !w.tied && w.main !== false).map((w) => w.pid));
     T.players.forEach((p) => {
       if (startIds && startIds.length && startIds.indexOf(p.id) < 0) return;
       p.hd = (p.hd | 0) + 1;
@@ -15759,7 +15811,10 @@
           list: T.players.map((p) => ({ p })),
         };
         const epic = epicWinCheck(guestRes);
-        const myWinRes = (guestRes.winInfo || []).some((w) => w.pid === VIEW.myId);
+        /* v2.26.4 — 승리 판정은 메인 팟 기준(사이드 팟·환불 제외) · 무승부는 승리 아님 */
+        const gMainMine = mainWinEntries(guestRes).find((w) => w.pid === VIEW.myId) || null;
+        const myWinRes = !!(gMainMine && !gMainMine.tied);
+        const myTiedRes = !!(gMainMine && gMainMine.tied);
         const specResMe = VIEW.role === 'spec' || !T.players.some((p) => p.id === VIEW.myId);
         /* v2.24.0 — 👁️ 사륜안 카운터 컷인 — 방장과 같은 시각에 같은 연출을 보고, 끝난 뒤 결과창 */
         const gcut = s.result.cut || null;
@@ -15769,7 +15824,7 @@
           if (!T || T.handNo !== s.handNo) return;
           const showNow = () => {
             if (!T || T.handNo !== s.handNo) return;
-            if (myWinRes) { if (!epic) sfx.win(); } else if (!guestRes.voidHand && !specResMe) sfx.lose();
+            if (myWinRes) { if (!epic) sfx.win(); } else if (myTiedRes) { /* 무승부 — 효과음 없음 */ } else if (!guestRes.voidHand && !specResMe) sfx.lose();
             showResultCard(guestRes, false);
             /* v2.25.2 — 결과 화면이 실제로 뜬 뒤 1초 후 자동 퇴장 (컷인이 있어도 결과창 기준) */
             if (RESERVE.on) scheduleGuestReserveLeave(s.handNo);
@@ -15778,15 +15833,15 @@
             /* 컷인 직후 — 방장과 같은 호흡으로 0.64초 뒤 결과창 (내가 이겼으면 그 사이 사륜안 승리 연출) */
             if (myWinRes) {
               if (epic) epicWinFx(epic);
-              else if (!guestRes.voidHand && (guestRes.winInfo || []).some((w) => w.pid === VIEW.myId && !w.tied && (w.amt || 0) > 0)) skinWinFx('win');
+              else if (!guestRes.voidHand) skinWinFx('win');
             }
             setTimeout(showNow, 640);
             return;
           }
           if (epic) epicWinFx(epic);
           /* v2.20.0 — 방장 finishHand 와 같은 승패 효과음 (초특급 승리는 자체 음을 내므로 건너뛴다) */
-          if (myWinRes) { if (!epic) sfx.win(); } else if (!guestRes.voidHand && !specResMe) sfx.lose();
-          if (!guestRes.voidHand && (guestRes.winInfo || []).some((w) => w.pid === VIEW.myId && !w.tied && (w.amt || 0) > 0)) {
+          if (myWinRes) { if (!epic) sfx.win(); } else if (myTiedRes) { /* 무승부 — 효과음 없음 */ } else if (!guestRes.voidHand && !specResMe) sfx.lose();
+          if (!guestRes.voidHand && myWinRes) {
             skinWinFx('win');
           }
           showResultCard(guestRes, false);
@@ -15795,8 +15850,8 @@
           setTimeout(resTail, gcutMs + 40);
         } else {
           if (epic) setTimeout(() => epicWinFx(epic), 80);
-          if (myWinRes) { if (!epic) sfx.win(); } else if (!guestRes.voidHand && !specResMe) sfx.lose();
-          if (!guestRes.voidHand && (guestRes.winInfo || []).some((w) => w.pid === VIEW.myId && !w.tied && (w.amt || 0) > 0)) {
+          if (myWinRes) { if (!epic) sfx.win(); } else if (myTiedRes) { /* 무승부 — 효과음 없음 */ } else if (!guestRes.voidHand && !specResMe) sfx.lose();
+          if (!guestRes.voidHand && myWinRes) {
             setTimeout(() => skinWinFx('win'), 120);
           }
           showResultCard(guestRes, false);
@@ -18354,7 +18409,8 @@
     if (def.id === 'seoul') {
       return `${chip('flip')}${chip('dizzy')}<span class="c2g off"><i>🎲</i>1페이즈 기믹 2종 랜덤</span>`
         + `<span class="c2g p2"><i>🔥</i>2페이즈: 자금 30% 이하 — 체력바 붉게 · 매 베팅 하프 이상 + 어지러움</span>`
-        + `<div class="c2d-gnote">1페이즈: 손떨림 · 기억상실 · 깜깜이 · 출혈 · 흡혈 중 <b>2개 랜덤</b> + 판 엎기 1회 보유. 2페이즈 돌입 시 어지러움이 더해집니다.</div>`;
+        + `<span class="c2g off"><i>⏱️</i>베팅 턴 제한시간 5초</span>`
+        + `<div class="c2d-gnote">1페이즈: 손떨림 · 기억상실 · 깜깜이 · 출혈 · 흡혈 중 <b>2개 랜덤</b> + 판 엎기 1회 보유. 2페이즈 돌입 시 어지러움이 더해집니다. <b>장회장과의 대결은 1·2페이즈 모두 베팅 턴 제한시간이 5초</b>입니다(다른 도시는 기본 제한시간).</div>`;
     }
     const main = (def.gimmicks || []).map(chip).join('');
     if (def.id === 'cheonan') {
@@ -19138,10 +19194,10 @@
     const st = T && T.ch2; if (!st || !st.flipAvail || st.flipUsed) return false;
     const bots = ch2BossPlayers(); if (!bots.length) return false;
     const me = myPlayer(); if (!me || me.folded) return false;
-    const anyBossPaid = bots.some((p) => (res.payout.get(p) || 0) > 0);
+    const anyBossPaid = (res.winInfo || []).some((w) => (w.amt || 0) > 0 && w.main !== false && bots.some((p) => p.id === w.pid));
     const bossAlive = bots.some((p) => !p.folded);
     if (!bossAlive || anyBossPaid) return false;
-    const winnerOther = (res.winInfo || []).some((w) => (w.amt || 0) > 0);
+    const winnerOther = (res.winInfo || []).some((w) => (w.amt || 0) > 0 && w.main !== false);
     if (!winnerOther) return false;
     const boss = bots.find((p) => !p.folded) || bots[0];
     const stack = Math.max(0, Math.round(Number(boss.chips) || 0));
@@ -19175,10 +19231,10 @@
     if (!ch2IsActive() || !res || res.voidHand) return;
     const st = T.ch2, roll = st.roll || {};
     const me = myPlayer(); if (!me) return;
-    const winners = (res.winInfo || []).filter((w) => (w.amt || 0) > 0);
+    const winners = (res.winInfo || []).filter((w) => (w.amt || 0) > 0 && w.main !== false);
     const meWon = winners.some((w) => w.pid === me.id && !w.tied);
     const bossList = ch2BossPlayers();
-    const bossWon = winners.some((w) => bossList.some((b) => b.id === w.pid));
+    const bossWon = winners.some((w) => w.main !== false && bossList.some((b) => b.id === w.pid));
     let changed = false;
     if (roll.bleed && me.chips > 0) {
       const amt = Math.min(me.chips, Math.max(1, Math.round(me.chips * (ch2G('bleed').rate || 0.02))));
@@ -21515,6 +21571,16 @@
       })),
       zIndex: (() => { const el = document.querySelector('.cutin'); return el ? getComputedStyle(el).zIndex : ''; })(),
     }),
+    /* v2.26.4 — 턴 제한시간 검증 훅 (서울 5초 · 다른 도시/일반 기본값) */
+    timerState: () => ({
+      kind: TIMER.kind, id: TIMER.id, ms: Math.round(Number(TIMER.ms) || 0),
+      total: Math.round(Number(TIMER.total) || 0), left: Math.round(timerLeftSec() * 1000),
+      pct: Math.round(timerPct() * 10) / 10, hot: !!($('#turnMeter') && $('#turnMeter').classList.contains('hot')),
+      hidden: !!($('#turnMeter') && $('#turnMeter').hidden), num: $('#turnNum') ? String($('#turnNum').textContent || '') : '',
+      fill: $('#turnFill') ? String($('#turnFill').style.width || '') : '',
+    }),
+    turnMsNow: () => ch2TurnMs(),
+    sysTurnMs: () => sysTurnMs(),
     resultState: () => {
       const el = $('#resultCard');
       return {
