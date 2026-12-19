@@ -4805,8 +4805,10 @@
   let VIEW = { role: null, myId: null, room: null };
   let ACT = null;            // 현재 내 액션 대기
   let G = { stop: false, nextTimer: null, nextLeft: 0 };
-  const JJ = { on: false, idx: -1, p: 0, hand: null, above: false, raf: 0, auto: null, iv: null, done: null, handNo: -1, owner: null, shown: false, waiting: false };
-  const TIMER = { kind: null, id: null, ms: 0, at: 0, total: 0 };
+  /* v2.26.5 — 한 판 진행 루프 세대 토큰·중복 시작 방지 */
+  const HAND = { gen: 0, active: 0 };
+  const JJ = { on: false, idx: -1, p: 0, hand: null, above: false, raf: 0, auto: null, iv: null, done: null, handNo: -1, owner: null, shown: false, waiting: false, doneHand: -1 };
+  const TIMER = { kind: null, id: null, ms: 0, at: 0, total: 0, msgKey: '' };
   /* 나가기 예약 — 판 진행 중에 켜면 결과 화면이 뜬 뒤 1초(1000ms) 후 다음 판 전에 스스로 나간다 */
   const RESERVE = { on: false, timer: null, token: 0 };
   const RESERVE_LEAVE_MS = 1000;
@@ -4873,6 +4875,8 @@
   }
 
   function newTable(players, mode, base) {
+    /* v2.26.5 — 새 탁이 만들어지면 이전 판 루프·타이머·오버레이를 모두 무효화한다 */
+    try { cancelGameLoop('newTable'); } catch (e) { /* ignore */ }
     /* 기본 판돈(앤티)은 관리자 콘솔의 배율을 그대로 따른다 — 모든 탁에 즉시 적용 */
     const rawBase = Math.max(100, Math.round(Number(base) || 1000));
     const mult = Math.max(0.5, Math.min(3, Number(SYS.anteMult) || 1));
@@ -4882,9 +4886,12 @@
       highestBet: 0, raises: 0, round: 0, turnId: null, phase: 'idle',
       handNo: 0, revealAll: false, result: null, log: [], carry: false, carryNo: 0,
       concealWin: false, boss: null,
+      tid: 't' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), turnSeq: 0, step: 0,
     };
-    MY = { cards: [], handNo: -1, sel: null, open: null };
+    MY = { cards: [], handNo: -1, sel: null, open: null, announced: null };
     statHandDone = -1;
+    JJ.doneHand = -1;
+    lastResultHand = -1; lastPeekHand = -1;
   }
 
   /* ---------------------------------------------------------
@@ -9122,6 +9129,7 @@
     if (VIEW.role === 'solo') {
       persistAiRoster();
       G.stop = true;
+      try { cancelGameLoop('invite'); } catch (e) { /* ignore */ }
       if (G.nextTimer) clearTimeout(G.nextTimer);
       if (G.nextIv) clearInterval(G.nextIv);
       clearTimer();
@@ -13087,6 +13095,9 @@
       const o = opt || {};
       const me = myPlayer();
       const sec = o.sec || JJOGI_SEC;
+      const tbl = T;
+      const myGen = HAND.gen;
+      const myHand = T.handNo;
       T.phase = 'jjogi';
       /* 다이한 사람은 쪼기 없음 — 살아있는 사람(봇 제외)만 기다린다 */
       const need = T.players.filter((p) => !p.folded && !p.isBot).map((p) => p.id);
@@ -13102,17 +13113,18 @@
       const end = performance.now() + ms;
       let jjSent = -1;
       JJOGI.iv = setInterval(() => {
+        if (G.stop || T !== tbl || myGen !== HAND.gen) return;
         const left = Math.max(0, end - performance.now());
         setTimer('jjogi', null, left, ms);
         /* v2.18.1 — 1초에 한 번만 알린다(받는 쪽이 스스로 보간한다) */
         const sec9 = Math.ceil(left / 1000);
         if (VIEW.role === 'host' && sec9 !== jjSent) {
           jjSent = sec9;
-          Net.sendRoom({ t: 'timer', kind: 'jjogi', ms: Math.round(left), total: ms });
+          Net.sendRoom({ t: 'timer', kind: 'jjogi', ms: Math.round(left), total: ms, handNo: myHand });
         }
       }, 250);
       /* 제한 시간 + 여유가 지나면 남은 사람을 더 기다리지 않는다 */
-      JJOGI.deadline = setTimeout(() => { if (JJOGI.active) jjogiFinishAll(); }, ms + 3500);
+      JJOGI.deadline = setTimeout(() => { if (JJOGI.active && T === tbl && myGen === HAND.gen && T.handNo === myHand) jjogiFinishAll(); }, ms + 3500);
       sync();
 
       if (!me || me.folded || !me.cards || me.cards.length < 2) {
@@ -13169,6 +13181,7 @@
   /* 게스트: 방장이 연 쪼기 단계를 내 화면에서도 재현 */
   function jjogiSyncReport() {
     if (VIEW.role !== 'guest' || !T) return;
+    if (JJ.doneHand !== T.handNo) return;           /* 이번 판 쪼기 완료는 한 번만 보고 */
     Net.sendRoom({ t: 'jjogiDone', from: Net.SID, handNo: T.handNo });
   }
 
@@ -13181,6 +13194,7 @@
       setTimeout(() => { if (T && T.phase === 'jjogi' && !JJ.on && JJ.owner !== 'guest') startGuestJjogi(); }, 220);
       return;
     }
+    if (JJ.doneHand === T.handNo) return;        /* 이번 판 쪼기는 이미 끝냈다 — 두 번 까지 않는다 */
     const full = Object.assign({}, mine, { cards: MY.cards.slice() });
     const h = bestHandOf(full);
     JJ.owner = 'guest';
@@ -13195,6 +13209,7 @@
       if (done) return;
       done = true;
       JJ.on = false; JJ.idx = -1; JJ.done = null; JJ.waiting = true;
+      JJ.doneHand = T.handNo;                       /* 한 판에 한 번만 쪼기 완료 */
       clearTimeout(JJ.auto);
       jjogiSet(100);
       renderMe(); renderHandPanel();
@@ -13222,7 +13237,7 @@
       return;
     }
     if (VIEW.role !== 'guest') return;
-    if (JJ.shown) return;
+    if (JJ.shown || JJ.doneHand === T.handNo) return;
     const mine = myPlayer();
     if (!mine || mine.folded) return;             /* 다이한 사람은 쪼기 단계 없음 */
     startGuestJjogi();
@@ -13281,7 +13296,7 @@
     if (!CHOICE.locked) CHOICE.locked = {};
     sfx.snap();
     if (VIEW.role === 'guest') {
-      Net.sendRoom({ t: 'pick', from: Net.SID, kind, v });
+      Net.sendRoom({ t: 'pick', from: Net.SID, kind, v, handNo: T.handNo, step: T.step | 0 });
     } else {
       me.pick = v;
       renderChoice();
@@ -13295,7 +13310,7 @@
     if (CHOICE.kind !== kind) { CHOICE.kind = kind; CHOICE.chosen = null; }
     if (!CHOICE.locked) CHOICE.locked = {};
     if (me) CHOICE.locked[me.id] = true;
-    if (VIEW.role === 'guest') Net.sendRoom({ t: 'lock', from: Net.SID, kind });
+    if (VIEW.role === 'guest') Net.sendRoom({ t: 'lock', from: Net.SID, kind, handNo: T.handNo, step: T.step | 0 });
     else {
       if (me) me.locked = true;
       if (CHOICE.finish && allHumansLocked()) CHOICE.finish();
@@ -13359,6 +13374,9 @@
   function choicePhase(kind, sec) {
     return new Promise((resolve) => {
       if (!T || !T.players) { resolve(); return; }
+      const tbl = T;
+      const myGen = HAND.gen;
+      const myStep = (T.step = (T.step | 0) + 1);
       T.players.forEach((p) => { p.pick = null; p.locked = false; });
       CHOICE.kind = kind;
       CHOICE.chosen = null;
@@ -13393,7 +13411,7 @@
       setTimer('choice', null, ms, ms);
       $('#choiceNum').textContent = sec;
       let done = false;
-      const finish = () => {
+      const finish = (skip) => {
         if (done) return;
         done = true;
         clearInterval(iv);
@@ -13401,7 +13419,7 @@
         clearTimer('choice');
         CHOICE.finish = null;
         hideChoice();
-        if (G.stop || !T) { resolve(); return; }
+        if (skip === '__abort' || skip === true || G.stop || !T || T !== tbl || myGen !== HAND.gen) { resolve('__abort'); return; }
         /* 어지러움 — 내가 무엇을 눌렀든 3개 조합 중 하나가 무작위로 선택된다 */
         if (kind === 'combo' && ch2IsActive() && T.ch2.dizzyNow) {
           const me = myPlayer();
@@ -13417,6 +13435,7 @@
       CHOICE.finish = finish;
       let choiceSent = -1;
       const iv = setInterval(() => {
+        if (G.stop || T !== tbl || myGen !== HAND.gen) return;
         const left = Math.max(0, end - performance.now());
         setTimer('choice', null, left, ms);
         const n = $('#choiceNum');
@@ -13426,10 +13445,10 @@
         const sec9 = Math.ceil(left / 1000);
         if (VIEW.role === 'host' && sec9 !== choiceSent) {
           choiceSent = sec9;
-          Net.sendRoom({ t: 'timer', kind: 'choice', ms: Math.round(left), total: ms });
+          Net.sendRoom({ t: 'timer', kind: 'choice', ms: Math.round(left), total: ms, handNo: T.handNo, step: myStep });
         }
       }, 250);
-      const to = setTimeout(finish, ms);
+      const to = setTimeout(() => finish(), ms);
     });
   }
 
@@ -14093,17 +14112,18 @@
     requestAnimationFrame(tickLoop);
   }
 
-  function setTimer(kind, id, ms, total) {
+  function setTimer(kind, id, ms, total, key) {
     TIMER.kind = kind;
     TIMER.id = id;
     TIMER.ms = ms;
     TIMER.total = total || TIMER.total || 10000;
     TIMER.at = performance.now();
+    TIMER.msgKey = key || '';
     if (kind !== 'check' && kind !== 'next') TIMER.total = Math.max(TIMER.total, ms);
   }
   function clearTimer(kind) {
     if (kind && TIMER.kind !== kind) return;
-    TIMER.kind = null; TIMER.id = null; TIMER.ms = 0;
+    TIMER.kind = null; TIMER.id = null; TIMER.ms = 0; TIMER.msgKey = '';
   }
 
   /* ---------------------------------------------------------
@@ -14145,9 +14165,10 @@
     if (VIEW.role !== 'host' || !T) return;
     pubStateAt = Date.now();
     const snap = {
-      t: 'state', rev: ++stateRev,
+      t: 'state', rev: ++stateRev, tid: T.tid || '',
       handNo: T.handNo, mode: T.mode, phase: T.phase, base: T.base, round: T.round,
       highestBet: T.highestBet, raises: T.raises, turnId: T.turnId,
+      turnSeq: T.turnSeq | 0, step: T.step | 0, turnMs: Math.max(1000, Number(sysTurnMs()) || 10000),
       revealAll: T.revealAll || undefined, result: T.result || undefined,
       log: T.log.slice(-PUB_LOG_KEEP),
       carry: !!T.carry || undefined, carryNo: T.carryNo || undefined, concealWin: !!T.concealWin || undefined,
@@ -14402,30 +14423,34 @@
     }
     return new Promise((resolve) => {
       let done = false;
+      const myGen = HAND.gen;
+      const seq = (T.turnSeq = (T.turnSeq | 0) + 1);
       const finish = (key) => {
         if (done) return;
         done = true;
         clearInterval(iv);
         clearTimeout(to);
-        ACT = null;
-        setTimer('turn', p.id, ms, ms);
+        if (ACT && ACT.finish === finish) ACT = null;
+        if (key !== '__abort') setTimer('turn', p.id, ms, ms);
         resolve(key);
       };
       const end = performance.now() + ms;
       setTimer('turn', p.id, ms, ms);
+      if (VIEW.role === 'host') sync();     /* 새 턴 — turnSeq 를 참가자에게 즉시 알린다 */
       let turnSent = -1;
       const iv = setInterval(() => {
+        if (HAND.gen !== myGen || G.stop) return;
         const left = Math.max(0, end - performance.now());
         setTimer('turn', p.id, left, ms);
         /* v2.18.1 — 400ms 마다 쏘던 남은 시간을 1초 단위로 (받는 쪽이 스스로 보간) */
         const sec9 = Math.ceil(left / 1000);
         if (VIEW.role === 'host' && sec9 !== turnSent) {
           turnSent = sec9;
-          Net.sendRoom({ t: 'timer', kind: 'turn', id: p.id, ms: Math.round(left), total: ms });
+          Net.sendRoom({ t: 'timer', kind: 'turn', id: p.id, ms: Math.round(left), total: ms, handNo: T.handNo, round: T.round, seq });
         }
       }, 400);
       const to = setTimeout(() => finish(autoKey), ms);
-      ACT = { pid: p.id, finish, auto: autoKey };
+      ACT = { pid: p.id, finish, auto: autoKey, seq, gen: myGen };
       if (p.id === VIEW.myId) renderGame();
     });
   }
@@ -14479,7 +14504,7 @@
       }
       sync();
       const key = await doAct(p, ch2TurnMs(), legal, autoKey);
-      if (dead()) return;
+      if (dead() || key === '__abort') return;
       const ok = applyAction(p, key && legal[key] && legal[key].enabled ? key : autoKey);
       if (!ok) applyAction(p, autoKey);
       if (!p.acted && (p.allIn || p.chips <= 0)) p.acted = true;   /* 올인은 턴을 잡지 않는다 — 판이 막히지 않게 */
@@ -14498,11 +14523,17 @@
   }
 
   function dealCardsToAll(n) {
+    /* v2.26.5 — 카드 장수 상한 불변식: 2장 패방·재경기 2장, 3장 패방 3장. 4장 이상 절대 금지 */
+    const maxCards = (T && T.mode === 3 && !T.carry) ? 3 : 2;
     for (let k = 0; k < (n || 1); k++) {
       T.players.forEach((p) => {
         if (p.folded) return;          // 다이·관전자에게는 패를 주지 않는다
         if (!T.deck.length) return;
-        p.cards.push(T.deck.pop());
+        if (p.cards.length >= maxCards) return;                       /* 상한 초과 배분 금지 */
+        const c = T.deck.pop();
+        if (!c) return;
+        if (p.cards.some((x) => x && x.id === c.id)) return;          /* 같은 장 중복 배분 금지 */
+        p.cards.push(c);
       });
     }
     pushHands();
@@ -15279,24 +15310,66 @@
     G.nextTimer = setTimeout(() => {
       clearInterval(iv);
       clearTimer('next');
-      if (!G.stop) startNextHand();
+      if (!G.stop && !handLoopRunning()) startNextHand();
     }, nextMs + 100);
     G.nextIv = iv;
   }
 
+  /** v2.26.5 — 진행 중인 판 루프·타이머·오버레이·쪼기 콜백을 전부 무효화한다.
+      방 이동·새 판·새 테이블·퇴장 때마다 불러 옛 루프가 새 판에 끼어들지 못하게 한다. */
+  function cancelGameLoop(reason) {
+    HAND.gen = (HAND.gen | 0) + 1;
+    HAND.active = 0;
+    if (G.nextTimer) { clearTimeout(G.nextTimer); G.nextTimer = null; }
+    if (G.nextIv) { clearInterval(G.nextIv); G.nextIv = null; }
+    if (ACT && typeof ACT.finish === 'function') {
+      const f = ACT.finish;
+      ACT = null;
+      try { f('__abort'); } catch (e) { /* ignore */ }
+    }
+    ACT = null;
+    if (TIMER.kind) clearTimer();
+    if (CHOICE && CHOICE.finish) {
+      const cf = CHOICE.finish;
+      CHOICE.finish = null;
+      try { cf('__abort'); } catch (e) { /* ignore */ }
+    }
+    if (JJOGI.active) {
+      JJOGI.active = false;
+      clearInterval(JJOGI.iv); clearTimeout(JJOGI.deadline);
+      JJOGI.iv = null; JJOGI.deadline = null;
+      const r = JJOGI.resolve;
+      JJOGI.resolve = null; JJOGI.need = null; JJOGI.done = null;
+      if (r) { try { r('__abort'); } catch (e) { /* ignore */ } }
+    }
+    try { JJOGI.early.clear(); } catch (e) { /* ignore */ }
+    try { if (JJ.on || JJ.owner || JJ.done || JJ.auto) { jjogiClose(); JJ.doneHand = -1; } } catch (e) { /* ignore */ }
+    try { hideChoice(); } catch (e) { /* ignore */ }
+    try { hideCheck(); } catch (e) { /* ignore */ }
+    MY.cards = []; MY.handNo = -1; MY.sel = null; MY.open = null; MY.announced = null;
+    void reason;
+  }
+
+  /** v2.26.5 — 지금 진행 중인 판 루프가 있는가 (최신 세대의 루프만 인정) */
+  function handLoopRunning() { return !!(HAND.active && HAND.active === HAND.gen); }
+
   function nextHandNow() {
-    if (G.nextTimer) clearTimeout(G.nextTimer);
-    if (G.nextIv) clearInterval(G.nextIv);
+    if (G.nextTimer) { clearTimeout(G.nextTimer); G.nextTimer = null; }
+    if (G.nextIv) { clearInterval(G.nextIv); G.nextIv = null; }
     clearTimer('next');
     /* 초대를 수락해 둔 상태면 다음 판 대신 초대받은 방으로 간다 */
     if (INVITE.accepted) { goToInvite(INVITE.accepted); return; }
     /* '다음 판'을 직접 누르면 나가기 예약은 취소된다 */
     if (RESERVE.on) { dropReserve(); renderReserve(); }
+    if (handLoopRunning()) return;      /* 이미 새 판이 돌고 있으면 무시 (더블탭·타이머 경합) */
     startNextHand();
   }
 
   async function startNextHand() {
     if (G.stop) return;
+    if (handLoopRunning()) return;      /* 한 판은 한 번만 — 중복 시작 금지 */
+    if (G.nextTimer) { clearTimeout(G.nextTimer); G.nextTimer = null; }
+    if (G.nextIv) { clearInterval(G.nextIv); G.nextIv = null; }
     hideResultCard();
     if (VIEW.role === 'host' && ROOM.status !== 'playing') return;
     /* 기다리던 중도 참가자를 새 판에 앉힌다 — 딜링 전에 자리·쩐이 정해진다 */
@@ -15306,10 +15379,23 @@
 
   async function runHand(carry) {
     if (G.stop || !T) return;
+    /* v2.26.5 — 한 판 루프는 세대 토큰으로 하나만 살아 있게 한다. 새 판/새 테이블/방 이동이
+       일어나면 HAND.gen 이 올라가 옛 루프는 모든 대기 지점에서 즉시 빠져나온다. */
+    const tbl = T;
+    const myGen = ++HAND.gen;
+    HAND.active = myGen;
+    try {
+      await runHandCore(carry, tbl, myGen);
+    } finally {
+      if (HAND.active === myGen) HAND.active = 0;
+    }
+  }
+
+  async function runHandCore(carry, tbl, myGen) {
+    if (!T || T !== tbl) return;
     /* v2.24.0 — 사륜안 스킨이 앉아 있으면 각성 움짤을 미리 받아 둔다(카운터 컷인 대비) */
     try { if ((T.players || []).some((p) => cardSkinOfPlayer(p) === SHARINGAN_SKIN)) sharinganPreload(); } catch (e) { /* ignore */ }
-    const tbl = T;
-    const dead = () => G.stop || !T || T !== tbl;
+    const dead = () => G.stop || !T || T !== tbl || myGen !== HAND.gen;
     if (!carry) {
       const startChips = {};
       T.players.forEach((p) => { startChips[p.id] = p.chips; });
@@ -15327,6 +15413,8 @@
       }
     }
     T.handNo++;
+    T.turnSeq = 0; T.step = 0;
+    try { JJOGI.early.clear(); } catch (e) { /* ignore */ }
     T.result = null;
     T.revealAll = false;
     T.concealWin = false;
@@ -15492,6 +15580,7 @@
     if (r !== 'gusa' && r !== 'tie') return;
     if (G.stop || !T) return;
     await sleep(260);
+    if (G.stop || !T) return;
     await runHand(true);
   }
 
@@ -15709,11 +15798,22 @@
     }
     lastStateAt = Date.now();
     const prev = T;
+    const tid = String(s.tid || '');
+    /* v2.26.5 — 같은 테이블에서 판 번호가 뒤로 가는 옛 스냅샷은 버린다 (재연결·지연 도착 방어) */
+    if (prev && tid && prev.tid && prev.tid === tid && Number(s.handNo) < Number(prev.handNo)) return;
+    const tableChanged = !prev || !!(tid && prev.tid && prev.tid !== tid) || !prev.tid;
+    if (tableChanged) {
+      lastResultHand = -1; lastPeekHand = -1;
+      SHOWFX.handNo = -1; SHOWFX.ids = new Set(); SHOWFX.hitsNo = -1; showBest = -1;
+      JJ.doneHand = -1;
+    }
     /* v2.20.0 — 직전 스냅샷과 비교해 새 액션·카드 배분을 찾을 재료 (다른 방으로 바뀌면 비교하지 않는다) */
     const prevMeta = roomChanged ? null : onlineSnapshotMeta(prev);
     T = {
       mode: s.mode, phase: s.phase, handNo: s.handNo, base: s.base, round: s.round,
       highestBet: s.highestBet, raises: s.raises, turnId: s.turnId,
+      turnSeq: Number(s.turnSeq) || 0, step: Number(s.step) || 0,
+      tid: tid || (prev && prev.tid) || '',
       revealAll: !!s.revealAll, result: s.result || null, log: s.log || [],
       dealer: (s.dealer == null ? (prev && prev.dealer >= 0 ? prev.dealer : 0) : s.dealer),
       lastWinnerId: s.winnerId || '',
@@ -15722,11 +15822,19 @@
       concealWin: !!s.concealWin,
       hits: s.hits || null,
     };
+    if (!prev || prev.handNo !== T.handNo) JJ.doneHand = -1;
+    /* v2.26.5 — 카드 상한 불변식: 2장 패방은 2장, 3장 패방은 3장까지만 */
+    const maxCards = s.mode === 3 ? 3 : 2;
     T.players = s.players.map((p) => newPlayer(Object.assign({}, p, {
-      cards: padCards(p.cards, p.n),
+      cards: padCards(Array.isArray(p.cards) ? p.cards.slice(0, maxCards) : p.cards, Math.min(Number(p.n) || 0, maxCards)),
       final: padCards(p.final, p.fn, 2),
       cardSkin: p.cardSkin ? normCardSkin(p.cardSkin) : '',
     })));
+    /* v2.26.5 — 새 턴이면 남은 시간을 제한시간 전체로 맞춰 옛 턴의 숫자가 남지 않게 한다 */
+    if (s.phase === 'betting' && s.turnId && (!prev || prev.turnId !== s.turnId || Number(prev.turnSeq) !== Number(s.turnSeq))) {
+      const tm = Math.max(1000, Number(s.turnMs) || 10000);
+      setTimer('turn', s.turnId, tm, tm, 'init|' + (s.turnSeq | 0));
+    }
     if (s.phase === 'deal' && !s.carry) clearSpecialPending();
     const mine = T.players.find((p) => p.id === VIEW.myId);
     /* v2.25.0 — 온라인 참가자도 재경기 3연속을 자기 기록으로 남긴다(방장이 보낸 carryNo) */
@@ -16445,6 +16553,7 @@
       isAdmin: !!p.isAdmin || (String(p.nick).toLowerCase() === String(W.nick).toLowerCase() && adminActive()),
       cardSkin: normCardSkin(p.cardSkin),
     }));
+    G.stop = false;
     newTable(players, ROOM.mode, SD.baseStakeFor(players.map((p) => p.chips)));
     T._session = {};
     players.forEach((p) => { T._session[p.id] = p.chips; });
@@ -16456,12 +16565,12 @@
     startRoomHeartbeat();
     go('scGame');
     T.log = [];
-    G.stop = false;
     hideResultCard();
     runHand(false);
   }
 
   function backToWaiting(tip) {
+    try { cancelGameLoop('waiting'); } catch (e) { /* ignore */ }
     ROOM.status = 'waiting';
     if (T) T.phase = 'idle';
     /* 판이 멈추면 기다리던 참가자를 바로 대기석에 앉힌다 */
@@ -16689,6 +16798,7 @@
   /* ---- 방 정리 공통 ---- */
   function resetRoomState() {
     G.stop = true;
+    try { cancelGameLoop('resetRoom'); } catch (e) { /* ignore */ }
     if (G.nextTimer) { clearTimeout(G.nextTimer); G.nextTimer = null; }
     if (G.nextIv) { clearInterval(G.nextIv); G.nextIv = null; }
     clearTimer();
@@ -17536,9 +17646,7 @@
       return;
     }
     if (msg.t === 'timer') {
-      if (!amIHost) {
-        setTimer(msg.kind, msg.id, msg.ms, msg.total || 10000);
-      }
+      if (!amIHost) acceptTimer(msg);
       return;
     }
     if (msg.t === 'notice') { if (!msg.to || msg.to === Net.SID) toast(msg.msg); return; }
@@ -17553,6 +17661,7 @@
     if (msg.t === 'toWait') {
       if (amIHost) return;
       if (msg.reason === 'host-takeover' || msg.reason === 'host-left') {
+        try { cancelGameLoop('toWait'); } catch (e) { /* ignore */ }
         T = null; G.stop = true;
         hideResultCard();
         go('scWait');
@@ -17888,33 +17997,48 @@
       return;
     }
     if (msg.t === 'act') {
-      if (ACT && ACT.pid === msg.from) {
-        const p = byId(msg.from);
-        if (!p) return;
-        const legal = SD.legalActions(p, ctxOf(p));
-        if (legal[msg.key] && legal[msg.key].enabled) ACT.finish(msg.key);
-      }
+      /* v2.26.5 — 멱등성 + 턴/판 토큰 검증: 지난 턴·다른 판·중복 도착 액션은 절대 먹지 않는다 */
+      if (!T || !ACT || T.phase !== 'betting' || T.turnId !== msg.from || ACT.pid !== msg.from) return;
+      if (msg.handNo != null && Number(msg.handNo) !== Number(T.handNo)) return;
+      if (msg.round != null && Number(msg.round) !== Number(T.round)) return;
+      if (msg.turnSeq != null && Number(msg.turnSeq) !== Number(ACT.seq)) return;
+      if (ACT.gen != null && ACT.gen !== HAND.gen) return;
+      const p = byId(msg.from);
+      if (!p || p.folded) return;
+      const legal = SD.legalActions(p, ctxOf(p));
+      if (legal[msg.key] && legal[msg.key].enabled) ACT.finish(msg.key);
       return;
     }
     if (msg.t === 'sel') {
+      if (!T || T.mode !== 3) return;
+      if (msg.handNo != null && Number(msg.handNo) !== Number(T.handNo)) return;
+      if (T.phase !== 'betting' && T.phase !== 'combo') return;
       const p = byId(msg.from);
-      if (p && p.cards.length === 3) {
-        p.sel = Number(msg.ex);
+      const ex = Number(msg.ex);
+      if (p && p.cards.length === 3 && ex >= 0 && ex <= 2) {
+        p.sel = ex;
         pushHands();
         sync();
       }
       return;
     }
     if (msg.t === 'pick') {
-      if (T.phase !== 'open' && T.phase !== 'combo') return;
+      if (!T || (T.phase !== 'open' && T.phase !== 'combo')) return;
       if (msg.kind && msg.kind !== T.phase) return;
+      if (msg.handNo != null && Number(msg.handNo) !== Number(T.handNo)) return;
+      if (msg.step != null && Number(msg.step) !== Number(T.step | 0)) return;
       const p = byId(msg.from);
-      if (p) p.pick = Number(msg.v);
+      if (p && !p.folded && !p.locked) p.pick = Number(msg.v);
       return;
     }
     if (msg.t === 'lock') {
+      /* v2.26.5 — 지난 선택 단계·다른 판의 확정 메시지는 무시 (자동 확정·스킵 방지) */
+      if (!T || (T.phase !== 'open' && T.phase !== 'combo')) return;
+      if (msg.kind && msg.kind !== T.phase) return;
+      if (msg.handNo != null && Number(msg.handNo) !== Number(T.handNo)) return;
+      if (msg.step != null && Number(msg.step) !== Number(T.step | 0)) return;
       const p = byId(msg.from);
-      if (p) {
+      if (p && !p.folded && !p.locked) {
         p.locked = true;
         if (CHOICE.finish && allHumansLocked()) CHOICE.finish();
         else renderChoice();
@@ -17923,15 +18047,48 @@
     }
     if (msg.t === 'jjogiDone') {
       const id = msg.from;
-      if (!id) return;
+      if (!id || !T) return;
+      const hno = Number(msg.handNo);
+      if (Number.isFinite(hno) && hno !== Number(T.handNo)) return;   /* 다른 판의 쪼기 완료 무시 */
       if (JJOGI.active) {
-        if (!T || JJOGI.handNo === T.handNo) jjogiMarkDone(id);
-      } else {
-        JJOGI.early.set(id, Number(msg.handNo) || 0);
+        if (JJOGI.handNo === T.handNo && JJOGI.need && JJOGI.need.has(id)) jjogiMarkDone(id);
+      } else if (T.phase === 'deal' || T.phase === 'jjogi') {
+        JJOGI.early.set(id, Number(T.handNo));
         if (JJOGI.early.size > 12) JJOGI.early.clear();
       }
       return;
     }
+  }
+
+  /** v2.26.5 — 참가자 타이머 메시지 처리: 지금 단계·턴과 맞지 않거나 뒤늦게 도착해 남은 시간을
+      되돌리는 메시지는 버린다. 초가 왔다갔다하거나 옛 턴의 시간으로 자동 체크/다이가 되지 않게. */
+  function acceptTimer(msg) {
+    if (!T || !msg || !msg.kind) return;
+    const kind = msg.kind;
+    if (kind === 'next') return;                       /* 다음 판 카운트는 게스트가 자기 결과 화면에서 센다 */
+    if (kind === 'turn') {
+      if (T.phase !== 'betting' || !T.turnId || msg.id !== T.turnId) return;
+      if (msg.handNo != null && Number(msg.handNo) !== Number(T.handNo)) return;
+      if (msg.round != null && Number(msg.round) !== Number(T.round)) return;
+      if (msg.seq != null && Number(msg.seq) !== Number(T.turnSeq | 0)) return;
+    } else if (kind === 'choice') {
+      if (T.phase !== 'open' && T.phase !== 'combo') return;
+      if (msg.handNo != null && Number(msg.handNo) !== Number(T.handNo)) return;
+      if (msg.step != null && Number(msg.step) !== Number(T.step | 0)) return;
+    } else if (kind === 'jjogi') {
+      if (T.phase !== 'jjogi') return;
+      if (msg.handNo != null && Number(msg.handNo) !== Number(T.handNo)) return;
+    } else if (kind === 'check') {
+      if (T.phase !== 'check') return;
+    }
+    const key = kind + '|' + (msg.id || '') + '|' + (msg.handNo || 0) + '|' + (kind === 'turn' ? (msg.seq || 0) : (msg.step || 0));
+    const total = Number(msg.total) || 10000;
+    const ms = Math.max(0, Number(msg.ms) || 0);
+    if (TIMER.kind === kind && TIMER.msgKey === key) {
+      const leftNow = Math.max(0, TIMER.ms - (performance.now() - TIMER.at));
+      if (ms > leftNow + 350) return;                  /* 뒤로 되돌리는 도착 지연 메시지 무시 */
+    }
+    setTimer(kind, msg.id || null, ms, total, key);
   }
 
   /** 방장이 방을 닫음 — 참가자·관전자 모두 로비로, 유령 방 retained 도 정리 */
@@ -18056,7 +18213,7 @@
       }
       if (VIEW.role === 'guest' && T) {
         const mine = T.players.find((p) => p.id === VIEW.myId);
-        if (mine && MY.cards.length === mine.cards.length) {
+        if (mine && MY.handNo === T.handNo && MY.cards.length === mine.cards.length) {
           mine.cards = MY.cards.slice();
           mine.sel = MY.sel;
           mine.open = MY.open;
@@ -18097,7 +18254,7 @@
     if (key === 'die' && ch2IsActive() && T.ch2.silenceThisHand) { toast('🤫 분노 침묵 — 이번 판은 다이할 수 없습니다', true); return; }
     if (!legal[key] || !legal[key].enabled) { toast((legal[key] && legal[key].reason) || '지금은 할 수 없습니다', true); return; }
     if (VIEW.role === 'guest') {
-      Net.sendRoom({ t: 'act', from: Net.SID, key });
+      Net.sendRoom({ t: 'act', from: Net.SID, key, handNo: T.handNo, round: T.round, turnSeq: T.turnSeq | 0 });
     } else if (ACT && ACT.pid === me.id) {
       ACT.finish(key);
     }
@@ -18113,7 +18270,7 @@
     const ex = Number(btn.dataset.ex);
     me.sel = ex;
     sfx.snap();
-    if (VIEW.role === 'guest') Net.sendRoom({ t: 'sel', from: Net.SID, ex });
+    if (VIEW.role === 'guest') Net.sendRoom({ t: 'sel', from: Net.SID, ex, handNo: T.handNo });
     else if (VIEW.role === 'host') { pushHands(); sync(); }
     else renderGame();
   });
@@ -18311,6 +18468,7 @@
     const bots = use.map((r, i) => newPlayer({
       id: 'ai' + i, nick: r.prof.name, chips: Math.max(1000, r.chips), isBot: true, prof: r.prof, ready: true,
     }));
+    G.stop = false;
     newTable([me, ...bots], W.mode, SD.baseStakeFor([me].concat(bots).map((p) => p.chips)));
     /* 레이팅 대역에 맞춰 AI 실력을 맞춘다 — 레이팅이 낮으면 쉬운 AI, 높으면 타짜급 */
     const band = applyAiDifficulty();
@@ -21015,7 +21173,7 @@
       const me = myPlayer();
       if (!me) return;
       me.sel = ex;
-      if (VIEW.role === 'guest') Net.sendRoom({ t: 'sel', from: Net.SID, ex });
+      if (VIEW.role === 'guest') Net.sendRoom({ t: 'sel', from: Net.SID, ex, handNo: T.handNo });
       else if (VIEW.role === 'host') { pushHands(); sync(); }
       else renderGame();
     },
