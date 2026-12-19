@@ -380,25 +380,39 @@
       예전에는 「구독 직전 목록을 한 번 읽어 그 안에 있던 키는 버리기」였는데,
       목록을 읽는 사이에 도착한 메시지(방장이 방금 보낸 내 패 등)까지 버려서 패가 안 보였다.
       지금은 구독 뒤 도착한 메시지는 언제나 전달하고, 구독 시각보다 아주 오래된 것만 건넌다. */
+  /* v2.26.5 — 목록 구독 중복 전달 방지 상태를 토픽별로 유지한다.
+     · 재연결로 같은 토픽을 다시 구독해도 이미 처리한 메시지 키는 절대 다시 전달하지 않는다
+       (옛 act·pick·lock·jjogiDone·state 가 재처리되어 자동 체크/다이·두 번 쪼기가 되던 문제).
+     · 끊긴 동안 놓친(아직 못 본) 메시지는 나이와 상관없이 전달한다 (액션 유실 방지).
+     · 방을 떠나면 forgetListTopic 으로 지워 다음에 들어올 때 옛 메시지가 흘러들지 않게 한다. */
+  const listSeen = new Map();     // topic -> { seen:Set, order:[], since:number }
+  function listTopicState(t) {
+    let st = listSeen.get(t);
+    if (!st) { st = { seen: new Set(), order: [], since: Date.now() - 400 }; listSeen.set(t, st); }
+    return st;
+  }
+  function forgetListTopic(t) {
+    if (!t) return;
+    listSeen.delete(t);
+  }
   function subList(c, t, base) {
     const ref = db.ref(base);
     touchPrune(base);
-    const since = Date.now() - LIST_OLD_MS;
+    const st = listTopicState(t);
+    const since = st.since;
     const offs = [];
-    const seen = new Set();
-    const order = [];
     const deliver = (k, v) => {
-      if (seen.has(k)) return;
-      seen.add(k);
-      order.push(k);
-      if (order.length > 400) seen.delete(order.shift());
+      if (st.seen.has(k)) return;
+      st.seen.add(k);
+      st.order.push(k);
+      if (st.order.length > 700) st.seen.delete(st.order.shift());
       emit(c, t, safeStr(v));
     };
     const ha = ref.on('child_added', (snap) => {
       if (c._dead) return;
       lastRx = Date.now();
       const ts = keyTime(snap.key);
-      if (ts && ts < since) { seen.add(snap.key); return; }   /* 접속 전 메시지 */
+      if (ts && ts < since) { st.seen.add(snap.key); return; }   /* 방에 들어오기 전 옛 메시지 */
       deliver(snap.key, snap.val());
     });
     offs.push(() => ref.off('child_added', ha));
@@ -1178,6 +1192,14 @@
     roomList: listRooms,
     // 방 목록 구독은 접속 시 자동
     enterRoom(roomId) {
+      if (joinRoomId && joinRoomId !== roomId) {
+        /* 다른 방으로 바로 옮길 때 옛 방 구독·중복 방지 상태를 먼저 정리 */
+        const old = joinRoomId;
+        roomChannels.delete(old);
+        if (client && client.connected) { unsub(topic.room(old)); unsub(topic.direct(old, SID)); }
+        forgetListTopic(topic.room(old));
+        forgetListTopic(topic.direct(old, SID));
+      }
       joinRoomId = roomId;
       roomChannels.add(roomId);
       if (client && client.connected) {
@@ -1193,6 +1215,7 @@
         unsub(topic.room(id));
         unsub(topic.direct(id, SID));
       }
+      if (id) { forgetListTopic(topic.room(id)); forgetListTopic(topic.direct(id, SID)); }
       forgetPruneRoom(id);
     },
     get roomId() { return joinRoomId; },
