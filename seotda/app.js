@@ -197,7 +197,7 @@
     /* a210 — 🎁 상자 무료 뽑기권(상자 id → 장수) · 🎉 이벤트 진행도 · 도전 횟수(하루) · 받은 전체 뿌리기 · 시크릿 감사 이벤트 수령 */
     tickets: {}, evProg: {}, evTries: {}, claimedBroadcasts: [], secretBoxFreeUsed: false, xmasBoxFreeUsed: false,
     /* v2.26.0 — 🚉 보스전 챕터2 「상경 일지」: 보유 부적·챙길 부적·기믹 극복 카운터 */
-    ch2: { purify: 0, foresight: 0, loadPurify: 0, loadForesight: 0, cnt: {} } };
+    ch2: { purify: 0, foresight: 0, loadPurify: 0, loadForesight: 0, cnt: {} }, ch2Guide: false };
   /* a211 — 최근 10경기 기록 상수 (W 초기화보다 먼저 있어야 한다) */
   const RECENT_MAX = 10;
   const RECENT_KIND = ['win', 'lose', 'die', 'draw'];
@@ -671,6 +671,8 @@
       dailyMillionDone: !!s.dailyMillionDone,
       /* v2.26.0 — 🚉 보스전 챕터2: 보유 부적 · 챙길 부적 · 극복 카운터 */
       ch2: normCh2Wallet(s.ch2),
+      /* v2.26.1 — 상경 일지 첫 진입 안내를 이미 봤는가 */
+      ch2Guide: !!s.ch2Guide,
     };
   }
   function saveWallet() {
@@ -5326,6 +5328,10 @@
     const box = $('#acts');
     const hint = $('#actHint');
     box.innerHTML = '';
+    /* v2.26.1 — 🫨 손떨림이 걸린 판이면(#acts.ch2-trembled) 버튼 모양·색을 모두 같게 통일한다.
+       내 차례가 아니거나 손떨림이 풀린 판에서도 바로 원래 모습으로 돌아가게 먼저 계산한다 */
+    const trSt = (T && ch2IsActive()) ? T.ch2 : null;
+    box.classList.toggle('ch2-trembled', !!(trSt && trSt.btnOrder));
     if (!T) return;
     const me = myPlayer();
     const myTurn = !!me && T.phase === 'betting' && T.turnId === me.id && !me.folded && !me.allIn && me.chips > 0;
@@ -6029,6 +6035,36 @@
     }).join('')}</div>`;
   }
 
+  /* v2.26.1 — 보스전 진행률(챕터1 단두대 · 챕터2 상경 일지) — 통계창용 */
+  function bossProgressHTML() {
+    const b1 = bossCleared();
+    const b1n = Math.max(0, Math.min(BOSS_STAGES.length, b1.length));
+    const b1pct = Math.round((b1n / BOSS_STAGES.length) * 100);
+    const c2 = (function () { try { return ch2Cleared() || []; } catch (e) { return []; } })();
+    const c2n = Math.max(0, Math.min(CH2_IDS.length, c2.length));
+    const c2pct = Math.round((c2n / CH2_IDS.length) * 100);
+    const cities = CH2_IDS.map((id) => {
+      const def = ch2Def(id);
+      const done = c2.indexOf(id) >= 0;
+      return `<span class="st-bp-city${done ? ' on' : ''}">${done ? '✓ ' : ''}${escapeHTML(def.city)}</span>`;
+    }).join('');
+    return `
+      <div class="st-sec-title">🏆 보스전 진행 <small>챕터1 단두대 · 챕터2 상경 일지</small></div>
+      <div class="st-bossp" id="statsBossProg">
+        <div class="st-bp-row">
+          <span class="st-bp-lab">⚔️ 챕터1 · 단두대</span>
+          <span class="st-bp-val">${b1n >= BOSS_STAGES.length ? '올클리어 🏆' : `${b1n}/${BOSS_STAGES.length} (${b1pct}%)`}</span>
+          <span class="st-bp-bar"><i style="width:${b1pct}%"></i></span>
+        </div>
+        <div class="st-bp-row ch2">
+          <span class="st-bp-lab">🚉 챕터2 · 상경 일지</span>
+          <span class="st-bp-val">${c2n >= CH2_IDS.length ? '올클리어 🏆' : `${c2n}/${CH2_IDS.length} (${c2pct}%)`}</span>
+          <span class="st-bp-bar"><i style="width:${c2pct}%"></i></span>
+        </div>
+        <div class="st-bp-cities" aria-label="상경 일지 클리어 도시">${cities}</div>
+      </div>`;
+  }
+
   function statsHTML() {
     const st = statsOf();
     const rate = statWinRate();
@@ -6070,6 +6106,8 @@
         ${statCell('최다 연승', fmt(st.bestStreak) + '연승', st.bestStreak >= 3 ? '최고 기록' : '')}
         ${boss.played ? statCell('보스전', fmt(boss.wins) + '승 ' + fmt(Math.max(0, boss.played - boss.wins)) + '패', `${fmt(boss.played)}판 · 단두대`, 'boss') : ''}
       </div>
+
+      ${bossProgressHTML()}
 
       <div class="st-play">
         <span>총 플레이 시간</span>
@@ -6271,21 +6309,21 @@
     bosses: [
       {
         id: 'busan', city: '부산', cityTag: '항구도시 갈매기', name: '항구도시 갈매기', face: '🕊️', board: 'busan',
-        mode: 2, fee: 1000000, mult: 2, skill: 0.90, styleKey: 'read', gimmicks: ['tremble'],
+        mode: 3, fee: 1000000, mult: 2, skill: 0.90, styleKey: 'read', gimmicks: ['tremble'],
         intro: '어이, 선착장에 발 들였으면 배가 출렁일 때 네 손도 같이 출렁인다는 걸 알아 둬라.',
         defeat: '큭… 파도에 밀려난 건 이번이 처음이군. 대구 녀석은 발이 빠르니 단단히 잡아라.',
         clear: { chips: 1500000, gems: 25 },
       },
       {
         id: 'daegu', city: '대구', cityTag: '푸른피 에이스', name: '푸른피 에이스', face: '⚾', board: 'daegu',
-        mode: 2, fee: 1000000, mult: 2, skill: 0.92, styleKey: 'calc', gimmicks: ['amnesia'],
+        mode: 3, fee: 1000000, mult: 2, skill: 0.92, styleKey: 'calc', gimmicks: ['amnesia'],
         intro: '…자욱… 내 공을 받아 본 순간부터, 넌 네 패가 뭔지 기억하지 못할 거다.',
         defeat: '…구자욱을 보내고도… 결국 내 공도 무너지는군. 대전의 빵집 주인은 나보다 독하다.',
         clear: { chips: 1500000, gems: 25 },
       },
       {
         id: 'daejeon', city: '대전', cityTag: '튀김소보로 대마왕', name: '튀김소보로 대마왕', face: '🥐', board: 'daejeon',
-        mode: 2, fee: 1500000, mult: 2, skill: 0.94, styleKey: 'bluff', gimmicks: ['flip', 'dark'],
+        mode: 3, fee: 1500000, mult: 2, skill: 0.94, styleKey: 'bluff', gimmicks: ['flip', 'dark'],
         intro: '어서 오세요~ 갓 구운 튀김소보로 하나… 밀가루 좀 날려도 놀라지 마세요.',
         defeat: '아이고~ 이 반죽은 덜 부풀었네요… 다음은 천안, 호두 형제가 기다릴 거예요.',
         flipLine: '이 판은 덜 익었어. 다시 굽는다!',
@@ -8088,6 +8126,8 @@
       gwang38: st.byName['38광땡'] || 0, ttaeng: st.byName['장땡'] || 0,
       jabi: st.special.jabiWin || 0, amhaeng: st.special.amhaengWin || 0, gusa: st.special.gusa || 0,
       bossBest: bossBestStage(), bossCleared: bossCleared().length,
+      /* v2.26.1 — 상경 일지 클리어 도시 수(챕터2 진행률) — 남의 통계에도 표시 */
+      ch2Cleared: ch2Cleared().length,
       /* a43 — 관리자 콘솔/유저 상세용 상세 전적 · 업적 · 최근 접속 */
       lastSeen: Date.now(),
       maxLoss: Math.min(0, Math.round(Number(st.maxLoss) || 0)),
@@ -8399,6 +8439,7 @@
         ${cell('최대 판돈', fmt(Math.max(0, Number(r.maxPot) || 0)) + '쩐', '참여한 가장 큰 판')}
         ${cell('최다 연승', fmt(Number(r.bestStreak) || 0) + '연승')}
         ${cell('보스전', (Number(r.bossCleared) || 0) >= BOSS_STAGES.length ? '올클리어' : `${Number(r.bossCleared) || 0}/${BOSS_STAGES.length}`, r.bossBest ? `최고 ${r.bossBest}단계` : '기록 없음')}
+        ${cell('상경 일지', `${Math.max(0, Math.min(CH2_IDS.length, Number(r.ch2Cleared) || 0))}/${CH2_IDS.length}` + ` (${Math.round((Math.max(0, Math.min(CH2_IDS.length, Number(r.ch2Cleared) || 0)) / CH2_IDS.length) * 100)}%)`, '보스전 챕터2')}
         ${cell('자본 배율', fmtMultBadge(Number(r.mult) || 0), '계정 기준 자본 대비')}
         ${cell('오늘 손익', fmtPct(dayPctOf(r)), dayBaseOf(r) ? `기준 ${fmt(dayBaseOf(r))}쩐` : '오늘 첫 손 쩐 대비', dayPctOf(r) > 0 ? 'up' : dayPctOf(r) < 0 ? 'down' : '')}
       </div>
@@ -8431,6 +8472,9 @@
       : (base > 0 ? ((hand - base) / base) * 100 : (r.dpct != null ? Number(r.dpct) : null));
     const bossN = Number(r.bossCleared) || 0;
     const bossTxt = bossN >= BOSS_STAGES.length ? '올클리어' : `${bossN}/${BOSS_STAGES.length}`;
+    /* v2.26.1 — 상경 일지(챕터2) 진행률 — 예전 기록에는 필드가 없으므로 0/6으로 안전 표시 */
+    const ch2N = Math.max(0, Math.min(CH2_IDS.length, Number(r.ch2Cleared) || 0));
+    const ch2Txt = `${ch2N}/${CH2_IDS.length} (${Math.round((ch2N / CH2_IDS.length) * 100)}%)`;
     const isAdm = !!(r.admin || (mine && adminActive()));
     /* a43 — 관리자 모드에서는 최근 접속을 정확히 보여 준다 */
     const viewerAdm = adminActive();
@@ -8465,7 +8509,8 @@
         ${cell('땡잡이 적중', fmt(Number(r.jabi) || 0) + '회')}
         ${cell('암행어사 적중', fmt(Number(r.amhaeng) || 0) + '회')}
         ${cell('구사 뒤집기', fmt(Number(r.gusa) || 0) + '회')}
-        ${cell('보스전 클리어', bossTxt)}
+        ${cell('보스전 클리어', bossTxt, '챕터1 · 단두대')}
+        ${cell('상경 일지', ch2Txt, ch2N >= CH2_IDS.length ? '챕터2 올클리어 🏆' : '챕터2 · 보스전', ch2N ? 'boss' : '')}
       </div>
       <div class="st-sec-title">최근 10경기 <small>공개 정보 · 결과 · 내 패 · 손익</small></div>
       ${recentHandsHTML(r.recent, { mine })}
@@ -18150,9 +18195,10 @@
      v2.26.0 — 🚉 보스전 챕터2 「상경 일지」 지도 화면 · 상세 · 보석 부적
      ========================================================= */
   let BOSS2_SEL = '';
+  /* v2.26.1 — 모바일에서도 핀·라벨·CLEAR 도장이 겹치지 않게 간격을 조금 넓혔다 */
   const CH2_MAP_PTS = {
-    busan: { x: 82, y: 79 }, daegu: { x: 69, y: 67 }, daejeon: { x: 52, y: 55 },
-    cheonan: { x: 40, y: 43 }, suwon: { x: 32, y: 31 }, seoul: { x: 23, y: 18 },
+    busan: { x: 79, y: 81 }, daegu: { x: 68, y: 68 }, daejeon: { x: 55, y: 56 },
+    cheonan: { x: 44, y: 44 }, suwon: { x: 33, y: 31 }, seoul: { x: 22, y: 18 },
   };
   function openBoss2() {
     const cleared = ch2Cleared();
@@ -18162,6 +18208,15 @@
     }
     renderBoss2Sheet();
     openModal('modalBoss2');
+    /* v2.26.1 — 챕터2 첫 진입 안내 (기믹 모드 안내 팝업 · 한 번만) */
+    bindCh2Guide();
+    if (!W.ch2Guide) openModal('modalCh2Guide');
+  }
+  /** 상경 일지 첫 진입 안내 — 확인을 누르면 다시 뜨지 않는다 */
+  function bindCh2Guide() {
+    const mark = () => { if (!W.ch2Guide) { W.ch2Guide = true; saveWallet(); } closeModal('modalCh2Guide'); };
+    const ok = $('#ch2GuideOk'); if (ok) ok.onclick = mark;
+    const x = $('#ch2GuideX'); if (x) x.onclick = mark;
   }
   /** 도시별 시그니처 기믹 안내 문구 */
   function ch2BossGimmickHTML(def) {
@@ -20912,6 +20967,8 @@
     openBoss, startBoss, renderBossSheet,
     /* v2.26.0 — 🚉 보스전 챕터2 「상경 일지」 검증 훅 */
     openBoss2, renderBoss2Sheet, startCh2,
+    ch2Guide: () => ({ seen: !!W.ch2Guide, open: !!($('#modalCh2Guide') && !$('#modalCh2Guide').hidden) }),
+    ch2GuideClose: () => { const ok = $('#ch2GuideOk'); if (ok) ok.click(); return !!W.ch2Guide; },
     ch2Config: () => CH2_CONFIG,
     ch2Info: () => ({
       unlocked: ch2Unlocked(), cleared: ch2Cleared().slice(), bossCleared: bossCleared().slice(),

@@ -12,14 +12,14 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="섯다">
 <meta name="application-name" content="섯다">
-<meta name="app-version" content="2.26.0">
-<meta name="app-build" content="20261219b0">
-<link rel="manifest" href="manifest.webmanifest?v=20261219b0">
-<link rel="apple-touch-icon" sizes="180x180" href="icons/icon-180.png?v=20261219b0">
-<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png?v=20261219b0">
-<link rel="icon" type="image/png" sizes="512x512" href="icons/icon-512.png?v=20261219b0">
+<meta name="app-version" content="2.26.1">
+<meta name="app-build" content="20261219c0">
+<link rel="manifest" href="manifest.webmanifest?v=20261219c0">
+<link rel="apple-touch-icon" sizes="180x180" href="icons/icon-180.png?v=20261219c0">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png?v=20261219c0">
+<link rel="icon" type="image/png" sizes="512x512" href="icons/icon-512.png?v=20261219c0">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2312240f'/%3E%3Ctext x='32' y='45' font-size='32' font-weight='900' text-anchor='middle' fill='%23e9c877' font-family='serif'%3E%E7%87%BB%3C/text%3E%3C/svg%3E">
-<link rel="stylesheet" href="styles.css?v=20261219b0">
+<link rel="stylesheet" href="styles.css?v=20261219c0">
 </head>
 <body>
 <!-- 서버 공지 · 점검 띠 (모든 화면 공통) -->
@@ -36,7 +36,7 @@
   <span class="sb-ico">⛔</span>
   <span class="sb-txt" id="sysSuspText"></span>
 </div>
-<button class="verchip" id="verChip" type="button" aria-label="섯다 버전 v2.26.0 · 패치 노트" title="📋 패치 노트">v2.26.0<span class="vc-ico" aria-hidden="true">📋</span></button>
+<button class="verchip" id="verChip" type="button" aria-label="섯다 버전 v2.26.1 · 패치 노트" title="📋 패치 노트">v2.26.1<span class="vc-ico" aria-hidden="true">📋</span></button>
 <div id="app">
 
   <!-- ================= 계정 (로그인 · 새 계정) ================= -->
@@ -678,6 +678,36 @@
   </div>
 </div>
 
+
+<!-- v2.26.1 — 🚉 상경 일지 첫 진입 안내 (도시 보스 기믹 안내 · 한 번만) -->
+<div class="modal" id="modalCh2Guide" hidden>
+  <div class="sheet small ch2guide" role="dialog" aria-modal="true" aria-labelledby="ch2GuideTitle">
+    <div class="sheet-head">
+      <h2 id="ch2GuideTitle">🚉 상경 일지 · 첫 출발 안내</h2>
+      <button class="xbtn" id="ch2GuideX" type="button" aria-label="닫기">✕</button>
+    </div>
+    <div class="sheet-body">
+      <div class="cg-hero">
+        <b>부산 → 서울, 여섯 도시의 보스를 차례로 격파하세요</b>
+        <span>이전 도시를 클리어해야 다음 도시가 열리고, 여섯 도시는 모두 <b>3장 섯다</b>로 치릅니다.</span>
+      </div>
+      <ul class="cg-list">
+        <li><i>🫨</i><span><b>손떨림</b> — 베팅 버튼이 무작위로 섞이고, 버튼 모양·색이 모두 같아집니다</span></li>
+        <li><i>🧠</i><span><b>기억상실</b> — 패를 3초 보여준 뒤 뒤집혀 다시 볼 수 없습니다</span></li>
+        <li><i>🌑</i><span><b>깜깜이</b> — 첫 베팅 라운드 동안 패 1장이 가려집니다 (대전은 밀가루 폭탄)</span></li>
+        <li><i>🩸🧛</i><span><b>출혈 · 흡혈</b> — 판이 끝날 때마다 2%가 빠지고, 보스가 이기면 판돈 20%를 회복합니다</span></li>
+        <li><i>🌀</i><span><b>어지러움</b> — 카드가 흐려지고 3장 조합이 무작위로 정해집니다</span></li>
+        <li><i>🃏</i><span><b>판 엎기</b> — 지기 직전인 판을 한 번 무효로 뒤엎습니다</span></li>
+        <li><i>👥</i><span><b>분신 · 분노 침묵</b> — 천안은 호·두와 3인 판, 한 명이 파산하면 남은 쪽이 분노합니다</span></li>
+      </ul>
+      <p class="cg-note">🧿 <b>보석 부적</b>(정화 · 예지)을 입장 전에 최대 2개까지 챙겨 두면 기믹에 대비할 수 있습니다. 부적은 지도 화면에서 보석으로 삽니다.</p>
+    </div>
+    <div class="ch2guide-foot">
+      <button class="btn primary" id="ch2GuideOk" type="button">확인 · 상경 지도 보기</button>
+    </div>
+  </div>
+</div>
+
 <!-- 연습모드 설정 -->
 <div class="modal" id="modalSolo" hidden>
   <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="soloTitle">
@@ -973,13 +1003,13 @@
   </div>
 </div>
 
-<script src="firebase-app-compat.js?v=20261219b0"></script>
-<script src="firebase-database-compat.js?v=20261219b0"></script>
-<script src="accounts.js?v=20261219b0"></script>
-<script src="cards.js?v=20261219b0"></script>
-<script src="engine.js?v=20261219b0"></script>
-<script src="net.js?v=20261219b0"></script>
-<script src="app.js?v=20261219b0"></script>
-<script src="update.js?v=20261219b0"></script>
+<script src="firebase-app-compat.js?v=20261219c0"></script>
+<script src="firebase-database-compat.js?v=20261219c0"></script>
+<script src="accounts.js?v=20261219c0"></script>
+<script src="cards.js?v=20261219c0"></script>
+<script src="engine.js?v=20261219c0"></script>
+<script src="net.js?v=20261219c0"></script>
+<script src="app.js?v=20261219c0"></script>
+<script src="update.js?v=20261219c0"></script>
 </body>
 </html>
