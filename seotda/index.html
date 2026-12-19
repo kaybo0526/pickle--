@@ -12,14 +12,14 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="섯다">
 <meta name="application-name" content="섯다">
-<meta name="app-version" content="2.26.1">
-<meta name="app-build" content="20261219c0">
-<link rel="manifest" href="manifest.webmanifest?v=20261219c0">
-<link rel="apple-touch-icon" sizes="180x180" href="icons/icon-180.png?v=20261219c0">
-<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png?v=20261219c0">
-<link rel="icon" type="image/png" sizes="512x512" href="icons/icon-512.png?v=20261219c0">
+<meta name="app-version" content="2.26.2">
+<meta name="app-build" content="20261219d0">
+<link rel="manifest" href="manifest.webmanifest?v=20261219d0">
+<link rel="apple-touch-icon" sizes="180x180" href="icons/icon-180.png?v=20261219d0">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png?v=20261219d0">
+<link rel="icon" type="image/png" sizes="512x512" href="icons/icon-512.png?v=20261219d0">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2312240f'/%3E%3Ctext x='32' y='45' font-size='32' font-weight='900' text-anchor='middle' fill='%23e9c877' font-family='serif'%3E%E7%87%BB%3C/text%3E%3C/svg%3E">
-<link rel="stylesheet" href="styles.css?v=20261219c0">
+<link rel="stylesheet" href="styles.css?v=20261219d0">
 </head>
 <body>
 <!-- 서버 공지 · 점검 띠 (모든 화면 공통) -->
@@ -36,7 +36,7 @@
   <span class="sb-ico">⛔</span>
   <span class="sb-txt" id="sysSuspText"></span>
 </div>
-<button class="verchip" id="verChip" type="button" aria-label="섯다 버전 v2.26.1 · 패치 노트" title="📋 패치 노트">v2.26.1<span class="vc-ico" aria-hidden="true">📋</span></button>
+<button class="verchip" id="verChip" type="button" aria-label="섯다 버전 v2.26.2 · 패치 노트" title="📋 패치 노트">v2.26.2<span class="vc-ico" aria-hidden="true">📋</span></button>
 <div id="app">
 
   <!-- ================= 계정 (로그인 · 새 계정) ================= -->
@@ -693,8 +693,8 @@
       </div>
       <ul class="cg-list">
         <li><i>🫨</i><span><b>손떨림</b> — 베팅 버튼이 무작위로 섞이고, 버튼 모양·색이 모두 같아집니다</span></li>
-        <li><i>🧠</i><span><b>기억상실</b> — 패를 3초 보여준 뒤 뒤집혀 다시 볼 수 없습니다</span></li>
-        <li><i>🌑</i><span><b>깜깜이</b> — 첫 베팅 라운드 동안 패 1장이 가려집니다 (대전은 밀가루 폭탄)</span></li>
+        <li><i>🧠</i><span><b>기억상실</b> — 처음 두 장이 3초 뒤 뒤집히고, 세 번째 장은 공개됩니다. 조합 선택 때 세 장 모두 다시 보입니다</span></li>
+        <li><i>🌑</i><span><b>깜깜이</b> — 공개할 카드를 고르는 순간, 공개하지 않은 패 1장에 밀가루가 날아와 조합 선택까지 가려집니다 (대전은 밀가루 폭탄)</span></li>
         <li><i>🩸🧛</i><span><b>출혈 · 흡혈</b> — 판이 끝날 때마다 2%가 빠지고, 보스가 이기면 판돈 20%를 회복합니다</span></li>
         <li><i>🌀</i><span><b>어지러움</b> — 카드가 흐려지고 3장 조합이 무작위로 정해집니다</span></li>
         <li><i>🃏</i><span><b>판 엎기</b> — 지기 직전인 판을 한 번 무효로 뒤엎습니다</span></li>
@@ -1003,13 +1003,13 @@
   </div>
 </div>
 
-<script src="firebase-app-compat.js?v=20261219c0"></script>
-<script src="firebase-database-compat.js?v=20261219c0"></script>
-<script src="accounts.js?v=20261219c0"></script>
-<script src="cards.js?v=20261219c0"></script>
-<script src="engine.js?v=20261219c0"></script>
-<script src="net.js?v=20261219c0"></script>
-<script src="app.js?v=20261219c0"></script>
-<script src="update.js?v=20261219c0"></script>
+<script src="firebase-app-compat.js?v=20261219d0"></script>
+<script src="firebase-database-compat.js?v=20261219d0"></script>
+<script src="accounts.js?v=20261219d0"></script>
+<script src="cards.js?v=20261219d0"></script>
+<script src="engine.js?v=20261219d0"></script>
+<script src="net.js?v=20261219d0"></script>
+<script src="app.js?v=20261219d0"></script>
+<script src="update.js?v=20261219d0"></script>
 </body>
 </html>

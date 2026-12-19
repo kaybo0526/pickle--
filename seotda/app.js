@@ -5181,16 +5181,17 @@
     const cards = visibleCards(me);
     const ups = upMask(me);
     syncCards($('#meCards'), cards, 'lg', ups, me.finalMode ? -1 : me.open, myCardSkin());
-    /* v2.26.0 — 상경 챕터2: 기억상실(전체 가림) · 깜깜이(1장 가림 · 대전은 밀가루) */
+    /* v2.26.2 — 상경 챕터2: 기억상실(처음 두 장 가림 → 조합 선택 때 공개) · 깜깜이(1장 가림 → 쇼다운까지 유지 · 대전은 밀가루) */
     const cm = ch2MaskInfo(me);
+    const ch2flour = ch2IsActive() && T.ch2.def.id === 'daejeon';
     const cardsHost = $('#meCards');
     if (cardsHost) {
-      const flour = ch2IsActive() && T.ch2.def.id === 'daejeon';
       [...cardsHost.children].forEach((node, i) => {
-        const masked = cm.all || cm.one === i;
+        const masked = ch2MaskedAt(cm, i);
+        const darkHere = cm.one === i && !(cm.all && i < 2);
         node.classList.toggle('ch2-mask', masked);
-        node.classList.toggle('ch2-dark', !cm.all && cm.one === i);
-        node.classList.toggle('ch2-flour', !cm.all && cm.one === i && flour);
+        node.classList.toggle('ch2-dark', darkHere);
+        node.classList.toggle('ch2-flour', darkHere && ch2flour);
       });
     }
 
@@ -5200,7 +5201,7 @@
     if (cm.all) {
       $('#meHandName').innerHTML = '<span class="dim">🧠 기억상실 — 패를 잊었습니다</span>';
     } else if (cm.one >= 0) {
-      const lab = ch2IsActive() && T.ch2.def.id === 'daejeon' ? '🍞 밀가루 폭탄' : '🌑 깜깜이';
+      const lab = ch2flour ? '🍞 밀가루 폭탄' : '🌑 깜깜이';
       $('#meHandName').innerHTML = `<span class="dim">${lab} — 패 1장이 가려져 있습니다</span>`;
     } else if (T.concealWin) {
       $('#meHandName').innerHTML = (T.result && T.result.flip)
@@ -5227,7 +5228,7 @@
     row.innerHTML = '';
     if (T.mode === 3 && me.cards.length === 3 && me.cards.every(Boolean) && !JJ.on && !me.finalMode) {
       if (cm.all || cm.one >= 0) {
-        row.innerHTML = `<span class="combo-lock">${cm.all ? '🧠 기억상실' : '🌑 가려진 패'} — 조합을 읽을 수 없습니다</span>`;
+        row.innerHTML = `<span class="combo-lock">${cm.all ? '🧠 기억상실' : (ch2flour ? '🍞 밀가루 폭탄' : '🌑 가려진 패')} — 조합을 읽을 수 없습니다</span>`;
       } else {
         const opts = SD.comboOptions(me.cards);
         const auto = SD.autoExclude(me.cards);
@@ -6295,8 +6296,8 @@
     },
     gimmicks: {
       tremble: { id: 'tremble', name: '손떨림', icon: '🫨', chance: 0.50, desc: '이번 판 베팅 버튼 위치가 무작위로 섞입니다' },
-      amnesia: { id: 'amnesia', name: '기억상실', icon: '🧠', chance: 0.25, showMs: 3000, desc: '패를 3초간 보여준 뒤 뒷면으로 뒤집습니다 — 다시 볼 수 없습니다' },
-      dark: { id: 'dark', name: '깜깜이', icon: '🌑', chance: 0.20, desc: '첫 베팅 라운드 동안 내 패 1장을 뒷면으로 표시합니다' },
+      amnesia: { id: 'amnesia', name: '기억상실', icon: '🧠', chance: 0.25, showMs: 3000, desc: '처음 두 장을 3초간 보여준 뒤 뒷면으로 뒤집습니다 — 세 번째 장은 공개되고, 조합 선택 때 세 장 모두 다시 공개됩니다' },
+      dark: { id: 'dark', name: '깜깜이', icon: '🌑', chance: 0.20, desc: '공개 카드를 고르는 순간, 공개하지 않은 비공개 패 1장이 조합 선택 단계까지 뒷면으로 가려집니다 — 그 카드가 든 조합은 족보를 알 수 없고 쇼다운에서 공개됩니다' },
       bleed: { id: 'bleed', name: '출혈', icon: '🩸', chance: 0.70, rate: 0.02, desc: '판이 끝날 때마다 내 보유 칩(현재 판 자금)의 2%가 차감됩니다' },
       drain: { id: 'drain', name: '흡혈', icon: '🧛', chance: 0.50, rate: 0.20, desc: '보스가 판을 이기면 판돈의 20%를 보스 자금에 추가로 회복합니다' },
       dizzy: { id: 'dizzy', name: '어지러움', icon: '🌀', chance: 0.10, desc: '카드가 흐려지며 3개 조합 중 하나가 무작위로 선택됩니다' },
@@ -6917,7 +6918,7 @@
     { id: 'ch2_seoul', ch: 6, ic: '👑', name: '서울 정복', desc: '보스전 챕터2 — 서울 장회장(하우스 주인)을 파산시킵니다', goal: 1, chips: 1500000, gm: 80, reward: '칭호 「서울의 주인」' },
     { id: 'ch2_tremble', ch: 6, ic: '🫨', name: '흔들려도 승리', desc: '손떨림이 걸린 판에서 승리합니다', goal: 1, chips: 350000, gm: 20 },
     { id: 'ch2_memory', ch: 6, ic: '🧠', name: '기억 밖의 승리', desc: '기억상실 상태에서 한 판을 이깁니다', goal: 1, chips: 500000, gm: 30 },
-    { id: 'ch2_dark', ch: 6, ic: '🌑', name: '어둠 속 승리', desc: '깜깜이(첫 베팅 라운드 패 1장 가림) 판에서 승리합니다', goal: 1, chips: 450000, gm: 25 },
+    { id: 'ch2_dark', ch: 6, ic: '🌑', name: '어둠 속 승리', desc: '깜깜이(패 1장 가림) 판에서 승리합니다', goal: 1, chips: 450000, gm: 25 },
     { id: 'ch2_dizzy', ch: 6, ic: '🌀', name: '어지러운 승리', desc: '어지러움이 발동한 판에서 승리합니다', goal: 1, chips: 600000, gm: 35 },
     { id: 'ch2_silence', ch: 6, ic: '🤫', name: '침묵을 뚫고', desc: '분노 침묵이 걸린 판에서 승리합니다 (다이 금지 · 보스 올인 금지)', goal: 1, chips: 650000, gm: 35 },
     { id: 'ch2_flip', ch: 6, ic: '🃏', name: '엎은 판도 다시', desc: '판 엎기로 한 판을 무효로 당하고도 그 대결에서 끝내 보스를 파산시킵니다', goal: 1, chips: 650000, gm: 40 },
@@ -12501,17 +12502,22 @@
         : '<div class="hp-empty">패가 오면 여기서 바로 비교됩니다</div>';
       return;
     }
-    /* v2.26.0 — 상경 챕터2: 기억상실 · 깜깜이 기믹 중에는 족보·비교를 보여 주지 않는다 */
+    /* v2.26.2 — 상경 챕터2: 기억상실 · 깜깜이 기믹 중에는 족보·비교를 보여 주지 않는다
+       · 기억상실: 처음 두 장만 가린다 — 3장 조합 선택 단계에 들어서면 모두 공개(아래 mask 해제)
+       · 깜깜이: 가려진 1장은 조합 선택 단계까지 유지 — 쇼다운에서 공개 */
     if (ch2IsActive() && !me.finalMode && !me.showHand && !(T && T.concealWin)) {
       const cm = ch2MaskInfo(me);
       if (cm.all || cm.one >= 0) {
         const flour = T.ch2.def.id === 'daejeon';
-        body.dataset.sig = 'ch2mask:' + (cm.all ? 'all' : 'one' + cm.one);
+        const two = me.cards.length < 3 || T.carry;
+        body.dataset.sig = 'ch2mask:' + (cm.all ? 'all' : 'one' + cm.one) + ':' + (two ? '2' : '3');
         tier.className = 'hp-tier';
         tier.textContent = cm.all ? '🧠 기억상실' : (flour ? '🍞 밀가루 폭탄' : '🌑 깜깜이');
         body.innerHTML = `<div class="hp-empty ch2-blindnote">${cm.all
-          ? '🧠 기억상실 — 패를 잊었습니다. 3초 뒤 뒤집혔고 다시 볼 수 없습니다.'
-          : (flour ? '🍞 밀가루 폭탄 — 첫 베팅 라운드 동안 내 패 1장이 하얀 밀가루에 덮여 있습니다.' : '🌑 깜깜이 — 첫 베팅 라운드 동안 내 패 1장이 뒷면으로 가려져 있습니다.')}</div>`;
+          ? (two ? '🧠 기억상실 — 패를 잊었습니다. 3초간 보여준 뒤 뒤집혔고 쇼다운에서 공개됩니다.'
+                 : '🧠 기억상실 — 처음 두 장을 3초간 보여준 뒤 뒤집혔습니다. 조합 선택 단계에 들어서면 세 장 모두 공개됩니다.')
+          : (flour ? '🍞 밀가루 폭탄 — 공개하지 않은 비공개 패 1장이 조합 선택 단계까지 하얀 밀가루에 덮여 있습니다. 쇼다운에서 공개됩니다.'
+                   : '🌑 깜깜이 — 공개하지 않은 비공개 패 1장이 조합 선택 단계까지 뒷면으로 가려져 있습니다. 쇼다운에서 공개됩니다.')}</div>`;
         return;
       }
     }
@@ -12681,13 +12687,22 @@
     $('#choiceTitle').textContent = isOpen ? '공개할 카드를 고르세요' : '낼 조합을 고르세요';
     const cm = ch2MaskInfo(me);
     const memAll = cm.all;
+    const ch2flour = ch2IsActive() && T.ch2.def.id === 'daejeon';
+    const flourLab = ch2flour ? '🍞 밀가루' : '🌑 가려진 패';
+    const darkOne = cm.one;
+    const darkOn = memAll || darkOne >= 0;
     const dizzy = !isOpen && ch2IsActive() && T.ch2.dizzyNow;
     el.classList.toggle('ch2-dizzy-on', !!dizzy);
     const lockedNow = !!CHOICE.locked[me.id];
     const waiters = lockedNow ? choiceWaiters() : [];
     let hintTxt = isOpen
-      ? (memAll ? '🧠 기억상실 — 어떤 카드를 골랐는지 잊었습니다. 시간 안에 고르지 않으면 첫 장이 공개됩니다' : '상대에게 보일 카드 1장 — 시간 안에 고르지 않으면 첫 장이 공개됩니다')
-      : (dizzy ? '🌀 어지러움 — 무엇을 눌러도 3개 조합 중 하나가 무작위로 정해집니다' : (memAll ? '🧠 기억상실 — 조합을 읽을 수 없습니다. 고르지 않으면 최고 조합으로 자동 선택' : '3장 중 2장으로 승부 — 고르지 않으면 최고 조합으로 자동 선택'));
+      ? (memAll ? '🧠 기억상실 — 어떤 카드를 골랐는지 잊었습니다. 시간 안에 고르지 않으면 첫 장이 공개됩니다'
+        : (darkOne >= 0 ? `${flourLab} — 2장 중 1장이 가려져 있습니다. 공개할 카드 1장을 고르면 됩니다`
+          : '상대에게 보일 카드 1장 — 시간 안에 고르지 않으면 첫 장이 공개됩니다'))
+      : (dizzy ? '🌀 어지러움 — 무엇을 눌러도 3개 조합 중 하나가 무작위로 정해집니다'
+        : (memAll ? '🧠 기억상실 — 조합을 읽을 수 없습니다. 고르지 않으면 최고 조합으로 자동 선택'
+          : (darkOne >= 0 ? `${flourLab}가 든 조합은 족보를 알 수 없습니다 — 고르면 쇼다운에서 공개됩니다`
+            : '3장 중 2장으로 승부 — 고르지 않으면 최고 조합으로 자동 선택')));
     if (lockedNow) {
       hintTxt = waiters.length
         ? (VIEW.role === 'host' ? `${waiters.join(', ')} 님 선택 대기 중…` : '다른 참가자 선택 대기 중…')
@@ -12707,19 +12722,37 @@
           ${cardTileHTML(c, true, '', myCardSkin())}
           <span class="picktag">${chosen === i ? '이 카드 공개' : '공개하기'}</span>
         </button>`).join('');
-      if (memAll) body.querySelectorAll('.card').forEach((n) => n.classList.add('ch2-mask'));
+      /* v2.26.2 — 가려진 카드(기억상실 두 장 · 깜깜이 1장)는 공개 선택 창에서도 뒷면/밀가루로 보여 준다 */
+      [...body.querySelectorAll('.pickcard')].forEach((btn, i) => {
+        const tile = btn.querySelector('.card');
+        if (!tile) return;
+        const masked = ch2MaskedAt(cm, i);
+        const darkHere = cm.one === i && !(cm.all && i < 2);
+        tile.classList.toggle('ch2-mask', masked);
+        tile.classList.toggle('ch2-dark', darkHere);
+        tile.classList.toggle('ch2-flour', darkHere && ch2flour);
+      });
     } else {
       body.className = 'ch-body combo' + (dizzy ? ' ch2-dizzy-body' : '');
       const opts = SD.comboOptions(me.cards);
       const auto = SD.autoExclude(me.cards);
+      /* v2.26.2 — 깜깜이: 가려진 1장은 조합 선택에서도 가린 채로 둔다.
+         그 카드가 든 조합은 카드·족보·점수 미리보기를 숨기고(??), ★ 최고 표시도 숨긴다 */
+      const hidMini = (fl) => `<div class="mini-face ch2-mm${fl ? ' ch2-mm-flour' : ''}" title="${fl ? '밀가루에 가려진 패' : '가려진 패'}"></div>`;
       body.innerHTML = opts.map((o) => {
-        const pair = me.cards.filter((_, k) => k !== o.ex);
-        const isOn = (chosen == null ? auto : chosen) === o.ex;
+        const idxs = [0, 1, 2].filter((k) => k !== o.ex);
+        const pair = idxs.map((k) => me.cards[k]);
+        const hid = idxs.map((k) => memAll || ch2MaskedAt(cm, k));
+        const hidden = memAll || hid.some(Boolean);
+        const isOn = (chosen == null ? (darkOn ? -1 : auto) : chosen) === o.ex;
+        const subTxt = hidden
+          ? (memAll ? '🧠 기억상실 — 알 수 없음' : (ch2flour ? '🍞 가려진 패 포함 — 족보 숨김' : '🌑 가려진 패 포함 — 족보 숨김'))
+          : o.hand.sub;
         return `<button type="button" class="pickcombo${isOn ? ' on' : ''}${dizzy ? ' dz' : ''}" data-pick="${o.ex}">
-          <span class="pcc-cards${memAll ? ' ch2-mini-masked' : ''}">${pair.map((c) => C.miniHTML(c, myCardSkin())).join('')}</span>
-          <b>${memAll ? '???' : o.hand.name}</b>
-          <span class="pcc-sub">${memAll ? '🧠 기억상실 — 알 수 없음' : o.hand.sub}</span>
-          ${!memAll && !dizzy && o.ex === auto ? '<span class="pcc-best">★ 최고</span>' : ''}
+          <span class="pcc-cards">${pair.map((c, j) => (hid[j] ? hidMini(ch2flour) : C.miniHTML(c, myCardSkin()))).join('')}</span>
+          <b>${hidden ? '??' : o.hand.name}</b>
+          <span class="pcc-sub">${subTxt}</span>
+          ${!hidden && !darkOn && !memAll && !dizzy && o.ex === auto ? '<span class="pcc-best">★ 최고</span>' : ''}
           ${dizzy ? '<span class="pcc-dz">🌀 무작위</span>' : ''}
         </button>`;
       }).join('');
@@ -12921,6 +12954,8 @@
   }
 
   function jjogiVerdict(h, opt) {
+    /* v2.26.2 — 기억상실·깜깜이로 내 패 일부가 가려져 있으면 세 장 전체의 족보를 배너로 알려 주지 않는다 */
+    if (ch2IsActive()) { const cm = ch2MaskInfo(myPlayer()); if (cm.all || cm.one >= 0) return; }
     peekVerdict(myPlayer(), h, Object.assign({ dull: true }, opt || {}));
   }
 
@@ -13203,6 +13238,18 @@
       p.locked = false;
     });
     CHOICE.locked = {};
+    /* v2.26.2 — 조합 선택이 끝나면 깜깜이 가림도 풀고 쇼다운(정상 판정)으로 넘긴다 */
+    if (kind === 'combo' && ch2IsActive()) T.ch2.darkDone = true;
+    /* v2.26.2 — 깜깜이: 공개 카드를 고르는 순간, 공개하지 않은 비공개 카드에 밀가루가 날아와 가려진다 */
+    let darkHit = false;
+    if (kind === 'open' && ch2IsActive() && T.ch2.roll && T.ch2.roll.dark && !T.ch2.darkArmed) {
+      const meP = myPlayer();
+      if (meP && !meP.folded && meP.cards && meP.cards.length >= 2 && meP.open != null) {
+        T.ch2.darkIdx = meP.open === 0 ? 1 : 0;
+        T.ch2.darkArmed = true;
+        darkHit = true;
+      }
+    }
     T.phase = 'deal';
     pushHands();
     sync();
@@ -13212,6 +13259,13 @@
       sfx.flip();
       flashBoard('open');
       T.players.forEach((p) => { if (!p.folded && p.open != null) sparkAt(zoneOf(p), 0); });
+      if (darkHit) {
+        const flour = T.ch2.def.id === 'daejeon';
+        bigBanner(flour ? '🍞 밀가루 폭탄!' : '🌑 깜깜이!', '공개하지 않은 비공개 패 1장이 조합 선택까지 가려집니다', 'special');
+        logSys(flour ? '🍞 밀가루 폭탄 — 공개하지 않은 비공개 패 1장이 조합 선택까지 밀가루에 덮입니다' : '🌑 깜깜이 — 공개하지 않은 비공개 패 1장이 조합 선택까지 가려집니다');
+        try { if (!W.muted) sfx.specialHit(); } catch (e) { /* ignore */ }
+        ch2DarkThrowFx();
+      }
     }
   }
 
@@ -13240,8 +13294,12 @@
         });
       }
       T.phase = kind;
-      /* v2.26.0 — 3장 조합 선택 단계: 어지러움 판정 (10% · 정화 부적 있으면 해제) */
-      if (kind === 'combo' && ch2IsActive()) { try { ch2MaybeDizzy(); } catch (e) { /* ignore */ } }
+      /* v2.26.2 — 3장 조합 선택 단계에 들어서면 기억상실로 가려 둔 처음 두 장을 모두 공개한다 (깜깜이 1장은 유지) */
+      if (kind === 'combo' && ch2IsActive()) {
+        T.ch2.memComboReveal = true;
+        /* v2.26.0 — 3장 조합 선택 단계: 어지러움 판정 (10% · 정화 부적 있으면 해제) */
+        try { ch2MaybeDizzy(); } catch (e) { /* ignore */ }
+      }
       pushHands();
       sync();
       const ms = sec * 1000;
@@ -15256,6 +15314,8 @@
       }
       if (ch2IsActive()) {
         T.ch2.memShowAt = Date.now(); T.ch2.memHide = false; sync();
+        /* v2.26.2 — 재경기 깜깜이: 공개 선택 단계가 없으니 두 장 중 랜덤 1장에 밀가루를 던져 가린다 */
+        if (T.ch2.roll && T.ch2.roll.dark && !T.ch2.darkArmed) ch2CarryDarkArm();
         await ch2AmnesiaShow(dead); if (dead()) return;
         ch2ColludeScan();
       }
@@ -15291,9 +15351,7 @@
       await jjogiPhase({ sec: JJOGI_SEC, title: '쪼기!', sub: '세 번째 장 — 밀어서 까보세요' });
       if (dead()) return;
       if (ch2IsActive()) {
-        /* 세 번째 장도 기억상실이면 3초 보여준 뒤 다시 뒤집는다 */
-        T.ch2.memShowAt = Date.now(); T.ch2.memHide = false; sync();
-        await ch2AmnesiaShow(dead); if (dead()) return;
+        /* v2.26.2 — 기억상실은 처음 두 장만 가린다: 세 번째 장은 깐 그대로 공개하고 다시 뒤집지 않는다 */
         ch2ColludeScan();
       }
       await bettingRound(2);
@@ -18235,10 +18293,10 @@
       return main + `<div class="c2d-gnote">형 <b>호</b>(냉정 · 레이즈)와 동생 <b>두</b>(다혈질)가 각자 ${fmt(ch2BossFunds(def))}쩐씩 들고 3인 판 — <b>둘 다 파산</b>시켜야 클리어. 한 명이 파산하면 남은 쪽이 분노 상태로 돌입해 첫 판은 확정 침묵, 이후 판마다 20% 확률로 침묵합니다.</div>`;
     }
     if (def.id === 'daejeon') {
-      return main + `<div class="c2d-gnote">깜깜이는 <b>밀가루 폭탄</b>(내 패 1장이 하얀 밀가루에 덮임), 판 엎기는 <b>다시 굽기</b> — 「${escapeHTML(def.flipLine || '')}」와 함께 반죽판째 뒤집힙니다.</div>`;
+      return main + `<div class="c2d-gnote">깜깜이는 <b>밀가루 폭탄</b>(공개 카드를 고르는 순간 공개하지 않은 비공개 패 1장에 하얀 밀가루가 날아와 덮이고, 조합 선택 단계까지 유지 — 그 카드가 든 조합은 족보를 알 수 없음), 판 엎기는 <b>다시 굽기</b> — 「${escapeHTML(def.flipLine || '')}」와 함께 반죽판째 뒤집힙니다.</div>`;
     }
     if (def.id === 'busan') return main + `<div class="c2d-gnote">손떨림이 발동하면 파도에 배가 크게 흔들리며 베팅 버튼이 무작위로 뒤섞입니다 (판마다 50%).</div>`;
-    if (def.id === 'daegu') return main + `<div class="c2d-gnote">기억상실이 발동하면 패가 강속구처럼 휙 날아가 사라집니다 — 3초간 보여준 뒤 뒷면으로 뒤집힙니다 (판마다 25%).</div>`;
+    if (def.id === 'daegu') return main + `<div class="c2d-gnote">기억상실이 발동하면 패가 강속구처럼 휙 날아가 사라집니다 — 처음 두 장을 3초간 보여준 뒤 뒤집히고, 세 번째 장은 그대로 공개됩니다. 조합 선택 단계에 들어서면 세 장 모두 다시 공개됩니다 (판마다 25%).</div>`;
     if (def.id === 'suwon') return main + `<div class="c2d-gnote">출혈은 판이 끝날 때마다 내 보유 칩의 2%를 갉아먹고(70%), 흡혈은 보스가 이기면 판돈의 20%를 보스가 추가로 회복합니다(50%).</div>`;
     return main;
   }
@@ -18474,7 +18532,9 @@
       seen[id] = true;
       show.push(`<span class="c2g ${onNow ? 'on' : 'off'}${extra ? ' ' + extra : ''}" title="${escapeHTML(c.desc || '')}"><i>${c.icon}</i>${escapeHTML(txt || c.name)}</span>`);
     };
-    ['tremble', 'amnesia', 'dark', 'bleed', 'drain'].forEach((k) => { if (roll[k]) push(k, true); });
+    ['tremble', 'amnesia', 'bleed', 'drain'].forEach((k) => { if (roll[k]) push(k, true); });
+    /* v2.26.2 — 깜깜이는 공개 선택 직후 밀가루 투척과 함께 HUD에 나타난다 (그 전에는 예고하지 않는다) */
+    if (roll.dark) { if (st.darkArmed) push('dark', true); else seen.dark = true; }
     if (st.dizzyNow) push('dizzy', true);
     if (st.silenceThisHand) push('silence', true);
     if (st.enrage && !st.silenceThisHand) push('silence', false, 'enraged', '분노');
@@ -18685,7 +18745,7 @@
       brought: { purify: brought.purify, foresight: brought.foresight },
       purifyLeft: brought.purify, foresightOn: brought.foresight > 0,
       roll: null, pending: null, purified: [], fxFlags: {},
-      memHide: false, memShowAt: 0, memTimer: 0, darkIdx: -1,
+      memHide: false, memShowAt: 0, memTimer: 0, darkIdx: -1, darkArmed: false, memComboReveal: false, darkDone: false,
       dizzyNow: false, dizzyHandNo: 0, silenceThisHand: false,
       enrage: false, enrageBy: '', silenceFirst: false,
       collude: false, strongTwinId: null, weakTwinId: null,
@@ -18739,7 +18799,8 @@
   function ch2BeginHand(carry) {
     const st = T && T.ch2; if (!st) return;
     st.fxFlags = {};
-    st.memHide = false; st.dizzyNow = false; st.dizzyHandNo = 0; st.silenceThisHand = false;
+    st.memHide = false; st.memComboReveal = false; st.darkDone = false; st.darkArmed = false; st.darkIdx = -1;
+    st.dizzyNow = false; st.dizzyHandNo = 0; st.silenceThisHand = false;
     st.collude = false; st.strongTwinId = null; st.weakTwinId = null;
     clearTimeout(st.memTimer);
     T.players.forEach((p) => { p.ch2LastRaise = false; });
@@ -18751,7 +18812,7 @@
         if (roll[k] && st.purifyLeft > 0) { st.purifyLeft--; roll[k] = false; purified.push(k); }
       });
       st.roll = roll; st.purified = purified;
-      st.darkIdx = Math.floor(Math.random() * 2);
+      /* v2.26.2 — 깜깜이의 가림 대상(darkIdx)은 공개 선택을 마치는 순간 비공개 카드(1 - open)로 정해진다 */
       st.btnOrder = roll.tremble ? SD.shuffle(['check', 'call', 'bing', 'ddadang', 'half', 'max', 'allin', 'die']) : null;
       st.silenceThisHand = !!roll.silence;
       st.rollHandNo = T.handNo;
@@ -18760,6 +18821,18 @@
       st.silenceThisHand = !!(st.roll && st.roll.silence);
       st.btnOrder = st.roll && st.roll.tremble ? SD.shuffle(['check', 'call', 'bing', 'ddadang', 'half', 'max', 'allin', 'die']) : null;
     }
+  }
+  /** v2.26.2 — 재경기 깜깜이: 공개 선택이 없으므로 새로 받은 두 장 중 랜덤 1장에 밀가루를 던져 가린다 (쇼다운까지 유지) */
+  function ch2CarryDarkArm() {
+    const st = T && T.ch2; if (!st || !st.roll || !st.roll.dark || st.darkArmed) return;
+    st.darkIdx = Math.floor(Math.random() * 2);
+    st.darkArmed = true;
+    const flour = st.def.id === 'daejeon';
+    bigBanner(flour ? '🍞 밀가루 폭탄!' : '🌑 깜깜이!', '새로 받은 두 장 중 1장이 쇼다운까지 가려집니다', 'special');
+    logSys(flour ? '🍞 밀가루 폭탄 — 새로 받은 두 장 중 1장이 쇼다운까지 밀가루에 덮입니다' : '🌑 깜깜이 — 새로 받은 두 장 중 1장이 쇼다운까지 가려집니다');
+    try { if (!W.muted) sfx.specialHit(); } catch (e) { /* ignore */ }
+    sync();
+    ch2DarkThrowFx();
   }
   /** 분노 침묵 — 카드를 받기 전에 미리 알림 */
   function ch2SilenceAnnounce() {
@@ -18774,12 +18847,12 @@
   function ch2AnnounceHand() {
     const st = T && T.ch2; if (!st) return;
     const roll = st.roll || {};
-    const keys = ['tremble', 'amnesia', 'dark', 'bleed', 'drain'].filter((k) => roll[k]);
+    /* v2.26.2 — 깜깜이는 2장 배분 때 미리 알리지 않는다: 공개 선택 직후 밀가루 투척과 함께 알린다 */
+    const keys = ['tremble', 'amnesia', 'bleed', 'drain'].filter((k) => roll[k]);
     if (!keys.length) return;
     const names = keys.map((k) => ch2G(k).icon + ' ' + ch2G(k).name);
     let sub = '이번 판 기믹 발동!';
-    if (st.def.id === 'daejeon' && roll.dark) sub = '🍞 밀가루 폭탄 — 첫 베팅 라운드 동안 패 1장이 밀가루에 덮입니다';
-    else if (roll.amnesia) sub = '패를 3초간 보여준 뒤 뒤집습니다 — 다시 볼 수 없습니다';
+    if (roll.amnesia) sub = '처음 두 장을 3초간 보여준 뒤 뒤집습니다 — 세 번째 장은 공개 · 조합 선택 때 다시 공개';
     bigBanner(names.join(' · '), sub, 'special');
     logSys('기믹 발동 — ' + keys.map((k) => ch2G(k).name).join(', '));
     if (roll.tremble) {
@@ -18801,6 +18874,34 @@
     logSys('🧠 기억상실 — 패를 잃었습니다 (다시 볼 수 없음)');
     sync();
   }
+  /** v2.26.2 — 깜깜이: 공개 선택 직후 공개하지 않은 비공개 카드에 밀가루(대전 🍞 / 그 외 🌑)가 날아와 덮이는 연출 */
+  function ch2DarkThrowFx() {
+    const st = T && T.ch2; if (!st) return;
+    const felt = $('#felt'); const host = $('#meCards');
+    if (!felt || !host) return;
+    const cards = [...host.children];
+    const el = cards[st.darkIdx];
+    const fr = felt.getBoundingClientRect();
+    const tr = el ? el.getBoundingClientRect() : host.getBoundingClientRect();
+    const cx = tr.left + tr.width / 2 - fr.left;
+    const cy = tr.top + tr.height / 2 - fr.top;
+    if (el) {
+      el.classList.remove('ch2-flourhit'); void el.offsetWidth; el.classList.add('ch2-flourhit');
+      setTimeout(() => el.classList.remove('ch2-flourhit'), 900);
+    }
+    const flour = st.def.id === 'daejeon';
+    const d = document.createElement('i');
+    d.className = 'c2-flourthrow';
+    d.textContent = flour ? '🍞' : '🌑';
+    d.style.left = Math.round(cx - 15) + 'px'; d.style.top = Math.round(cy - 15) + 'px';
+    felt.appendChild(d);
+    setTimeout(() => d.remove(), 700);
+    const p = document.createElement('i');
+    p.className = 'c2-flourpuff';
+    p.style.left = Math.round(cx - 60) + 'px'; p.style.top = Math.round(cy - 60) + 'px';
+    felt.appendChild(p);
+    setTimeout(() => p.remove(), 820);
+  }
   function ch2MemFlyFx() {
     const host = $('#meCards');
     const felt = $('#felt');
@@ -18814,18 +18915,27 @@
       setTimeout(() => d.remove(), 700);
     }
   }
-  /** 내 패 카드 가림 상태 — { all: 기억상실 전체, one: 깜깜이 1장 index } */
+  /** 내 패 카드 가림 상태 — { all: 기억상실(처음 두 장), one: 깜깜이 1장 index }
+     v2.26.2 — 3장 섯다 기준:
+     · 기억상실: 처음 두 장만 가린다. 세 번째 장은 깐 그대로 공개, 조합 선택 단계에서 처음 두 장도 공개(memComboReveal).
+     · 깜깜이: 첫 두 장 중 1장을 조합 선택이 끝날 때까지(darkDone 전까지) 계속 가린다.
+     · 중첩 시: 베팅 중에는 기억상실이 두 장을 가리고, 조합 선택에서 기억상실만 풀리며 깜깜이 1장은 남는다. */
   function ch2MaskInfo(me) {
     const none = { all: false, one: -1 };
     if (!ch2IsActive() || !me || me.id !== VIEW.myId) return none;
-    if (!me.cards || !me.cards.length) return none;
-    if (T.phase === 'result' || me.finalMode || me.showHand) return none;
+    if (!me.cards || me.cards.length < 2) return none;
+    if (T.phase === 'showdown' || T.phase === 'result' || me.finalMode || me.showHand) return none;
     const st = T.ch2;
-    if (st.memHide) return { all: true, one: -1 };
-    if (st.roll && st.roll.dark && T.phase === 'betting' && T.round === 1 && st.darkIdx >= 0 && st.darkIdx < me.cards.length) {
-      return { all: false, one: st.darkIdx };
-    }
-    return none;
+    const cm = { all: false, one: -1 };
+    if (st.memHide && !st.memComboReveal && !st.darkDone) cm.all = true;
+    if (st.roll && st.roll.dark && st.darkArmed && !st.darkDone && st.darkIdx >= 0 && st.darkIdx < me.cards.length) cm.one = st.darkIdx;
+    return cm;
+  }
+  /** 카드 index i 가 지금 가려져야 하는가 (기억상실 = 처음 두 장 · 깜깜이 = 그 1장) */
+  function ch2MaskedAt(cm, i) {
+    if (!cm) return false;
+    if (cm.one === i) return true;
+    return !!(cm.all && i < 2);
   }
   /* ---- 분신 협공 베팅 ---- */
   function ch2TwinStrength(p) {
@@ -20997,11 +21107,12 @@
         gimmicks: st.gimmicks.slice(), roll: Object.assign({}, st.roll || {}), pending: Object.assign({}, st.pending || {}),
         purified: st.purified.slice(), purifyLeft: st.purifyLeft, foresightOn: st.foresightOn,
         brought: Object.assign({}, st.brought), enrage: st.enrage, enrageBy: st.enrageBy, silenceThisHand: st.silenceThisHand,
-        memHide: st.memHide, darkIdx: st.darkIdx, dizzyNow: st.dizzyNow,
+        memHide: st.memHide, darkIdx: st.darkIdx, darkArmed: !!st.darkArmed, dizzyNow: st.dizzyNow, memComboReveal: !!st.memComboReveal, darkDone: !!st.darkDone,
         flipAvail: st.flipAvail, flipUsed: st.flipUsed, flipSurvived: st.flipSurvived,
         phase2: !!st.phase2, phase2Reached: st.phase2Reached,
         collude: st.collude, strongTwinId: st.strongTwinId, weakTwinId: st.weakTwinId,
         maskAll: cm.all, maskOne: cm.one,
+        maskIdx: me ? [0, 1, 2].filter((i) => i < (me.cards || []).length && ch2MaskedAt(cm, i)) : [],
         bossChips: bots.map((b) => ({ id: b.id, nick: b.nick, chips: b.chips, out: !!b.out, folded: !!b.folded, twinKey: b.twinKey || '' })),
         myChips: me ? me.chips : 0,
         bossStart: T.boss.bossStart, bossBar: bar ? { cls: bar.className, lab: (bar.querySelector('.bb-lab') || {}).textContent || '', name: $('#bbName') ? $('#bbName').textContent : '', val: $('#bbVal') ? $('#bbVal').textContent : '', fill: $('#bbFill') ? $('#bbFill').style.width : '' } : null,
