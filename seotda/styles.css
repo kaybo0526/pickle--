@@ -7913,3 +7913,131 @@ body.cutin-on .cskin-cs22 .jg-back::before{animation-play-state:paused!important
   .felt.ch2-on .me-hand b{font-size:14.5px}
   .felt.ch2-on .combo-chip{font-size:10px;padding:3px 7px}
 }
+
+/* =========================================================
+   v2.26.3 — 👑 챕터2 상경 일지 6도시 올클리어 전용 보상
+   · 테두리 「천하통일 금관」(fx1) — 금빛 금관 링 + 보석빛 코닉 흐름 + 금빛 반짝임
+   · 칭호 「👑 천하통일」(ti-tx2) — 금빛 + 크로마 쉬머
+   · 가볍게: blur()/drop-shadow 남발 없이 그라데이션 · 배경 위치 · transform/opacity 만 사용
+   ========================================================= */
+@property --fxang{syntax:'<angle>';inherits:false;initial-value:0deg}
+.fx1{
+  position:relative;
+  background:radial-gradient(circle at 32% 26%,#4a2c09,#1a0d03 74%);
+  box-shadow:
+    0 0 0 1.5px #ffe7a0,
+    0 0 0 3px #b8791f,
+    0 0 0 4px rgba(255,225,140,.5),
+    0 0 10px rgba(255,196,90,.55),
+    inset 0 0 0 1px rgba(0,0,0,.45);
+  /* 금빛이 살짝 흐르는 내부 광택 — 배경 위치만 움직인다 */
+  background-image:
+    radial-gradient(circle at 32% 26%,rgba(255,224,150,.32),transparent 52%),
+    linear-gradient(115deg,#2a1805 0%,#6b3f0d 26%,#ffd76a 44%,#fff3c4 50%,#ffd76a 56%,#6b3f0d 74%,#2a1805 100%);
+  background-size:100% 100%,240% 240%;
+  background-position:50% 50%,0% 40%;
+  animation:fx1Flow 4.4s linear infinite;
+  overflow:visible;
+  isolation:isolate;
+}
+.fx1::before{
+  content:"";
+  position:absolute;
+  inset:-3px;
+  border-radius:inherit;
+  padding:2px;
+  background:conic-gradient(from var(--fxang),#ffe17a,#ff8ad4,#8fe9ff,#c9a2ff,#8ff0c0,#fff3b0,#ffd76a,#ffe17a);
+  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);
+  -webkit-mask-composite:xor;
+  mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);
+  mask-composite:exclude;
+  pointer-events:none;
+  z-index:1;
+  animation:fx1Ang 3.2s linear infinite,fx1Pulse 2.2s ease-in-out infinite;
+}
+.fx1::after{
+  content:"✦";
+  position:absolute;
+  right:-5px;
+  top:-6px;
+  font-size:max(8px,.34em);
+  line-height:1;
+  color:#fff6cf;
+  text-shadow:0 0 5px rgba(255,238,170,.95);
+  pointer-events:none;
+  z-index:2;
+  animation:fx1Spark 1.4s ease-in-out infinite;
+}
+@keyframes fx1Flow{0%{background-position:50% 50%,0% 40%}100%{background-position:50% 50%,240% 60%}}
+@keyframes fx1Ang{0%{--fxang:0deg}100%{--fxang:360deg}}
+@keyframes fx1Pulse{0%,100%{opacity:.8}50%{opacity:1}}
+@keyframes fx1Spark{0%,100%{opacity:.35;transform:scale(.8) rotate(-12deg)}50%{opacity:1;transform:scale(1.25) rotate(14deg)}}
+@media (prefers-reduced-motion:reduce){
+  .fx1{animation:none;background-position:50% 50%,120% 50%}
+  .fx1::before,.fx1::after{animation:none}
+  .fx1::after{opacity:1}
+}
+
+.ti-tx2{
+  display:inline-block;
+  max-width:100%;
+  font-weight:900!important;
+  color:#fff8d8!important;
+  background:linear-gradient(100deg,#ffe17a 0%,#fffbe6 10%,#ffc2ec 22%,#9be8ff 34%,#c9a2ff 46%,#fff3b0 60%,#ffd76a 76%,#fffbe6 88%,#ffe17a 100%);
+  background-size:300% 100%;
+  -webkit-background-clip:text;background-clip:text;
+  -webkit-text-fill-color:transparent;
+  filter:drop-shadow(0 0 5px rgba(255,214,120,.8));
+  animation:tx2Shimmer 2.4s linear infinite;
+}
+.ti-tx2::after{
+  content:"✦";
+  margin-left:3px;
+  font-size:.85em;
+  line-height:1;
+  background:none;
+  -webkit-text-fill-color:#fff0b0;
+  color:#fff0b0;
+  display:inline-block;
+  text-shadow:0 0 6px rgba(255,236,170,.95),0 0 12px rgba(255,150,220,.7);
+  animation:tx2Spark 1.3s ease-in-out infinite;
+}
+@keyframes tx2Shimmer{0%{background-position:130% 0}100%{background-position:-130% 0}}
+@keyframes tx2Spark{0%,100%{opacity:.45;transform:scale(.82) rotate(-10deg)}50%{opacity:1;transform:scale(1.2) rotate(12deg)}}
+/* 좌석 칭호 칩은 배경·테두리 규칙이 따로 있어 그라데이션 글자를 다시 잡아 준다 */
+.seat-tags .seat-ti.ti-tx2{
+  background:linear-gradient(100deg,#ffe17a 0%,#fffbe6 10%,#ffc2ec 22%,#9be8ff 34%,#c9a2ff 46%,#fff3b0 60%,#ffd76a 76%,#fffbe6 88%,#ffe17a 100%);
+  background-size:300% 100%;
+  -webkit-background-clip:text;background-clip:text;
+  -webkit-text-fill-color:transparent;
+  color:#fff8d8!important;
+  border-color:rgba(255,214,120,.65);
+  box-shadow:0 0 6px rgba(255,196,90,.3);
+}
+.seat-tags .seat-ti.ti-tx2::after{display:none}
+@media (prefers-reduced-motion:reduce){
+  .ti-tx2{animation:none;background-position:40% 0}
+  .ti-tx2::after{animation:none;opacity:1}
+}
+
+/* 상경 지도 — 6도시 올클리어 보상 안내줄 */
+.c2all-rew{
+  display:flex;align-items:center;gap:9px;margin-top:10px;padding:9px 12px;border-radius:12px;
+  background:linear-gradient(120deg,rgba(255,206,110,.16),rgba(255,255,255,.03));
+  border:1px solid rgba(255,206,110,.42);
+}
+.c2all-rew .c2ar-ic{font-size:18px;line-height:1.1;flex:0 0 auto}
+.c2all-rew .c2ar-tx{display:flex;flex-direction:column;gap:2px;min-width:0}
+.c2all-rew .c2ar-tx b{font-size:12px;font-weight:900;color:#ffe9b8;letter-spacing:-.01em}
+.c2all-rew .c2ar-tx small{font-size:10.5px;font-weight:700;color:#d8cfb8;line-height:1.45;word-break:keep-all}
+.c2all-rew.done{
+  background:linear-gradient(120deg,rgba(255,214,120,.24),rgba(143,240,182,.1));
+  border-color:rgba(255,225,150,.65);
+  box-shadow:0 0 16px rgba(255,196,90,.16),inset 0 0 0 1px rgba(255,255,255,.04);
+}
+@media (max-width:470px){
+  .c2all-rew{padding:8px 10px;gap:7px}
+  .c2all-rew .c2ar-tx b{font-size:11.5px}
+  .c2all-rew .c2ar-tx small{font-size:10px}
+}
+

@@ -197,7 +197,9 @@
     /* a210 — 🎁 상자 무료 뽑기권(상자 id → 장수) · 🎉 이벤트 진행도 · 도전 횟수(하루) · 받은 전체 뿌리기 · 시크릿 감사 이벤트 수령 */
     tickets: {}, evProg: {}, evTries: {}, claimedBroadcasts: [], secretBoxFreeUsed: false, xmasBoxFreeUsed: false,
     /* v2.26.0 — 🚉 보스전 챕터2 「상경 일지」: 보유 부적·챙길 부적·기믹 극복 카운터 */
-    ch2: { purify: 0, foresight: 0, loadPurify: 0, loadForesight: 0, cnt: {} }, ch2Guide: false };
+    ch2: { purify: 0, foresight: 0, loadPurify: 0, loadForesight: 0, cnt: {} }, ch2Guide: false,
+    /* v2.26.3 — 👑 챕터2 6도시 올클리어 전용 칭호·테두리 자동 지급 기록(1회) */
+    ch2AllRw: 0 };
   /* a211 — 최근 10경기 기록 상수 (W 초기화보다 먼저 있어야 한다) */
   const RECENT_MAX = 10;
   const RECENT_KIND = ['win', 'lose', 'die', 'draw'];
@@ -235,6 +237,8 @@
     W.rematchBest = Math.max(0, Math.round(Number(W.rematchBest) || 0));
     /* v2.26.0 — 챕터2 보유 부적·카운터는 항상 올바른 모양으로 */
     W.ch2 = normCh2Wallet(W.ch2);
+    /* v2.26.3 — 챕터2 올클리어 보상 지급 기록 */
+    W.ch2AllRw = Math.max(0, Math.round(Number(W.ch2AllRw) || 0));
     /* a45 — 보석은 항상 0 이상의 정수 — 예전 지갑에는 없는 값이다 */
     W.gems = Math.max(0, Math.round(Number(W.gems) || 0));
     /* a48 — 출석·무료 상자·특가는 항상 쓸 수 있는 모양으로 맞춰 둔다 */
@@ -673,6 +677,8 @@
       ch2: normCh2Wallet(s.ch2),
       /* v2.26.1 — 상경 일지 첫 진입 안내를 이미 봤는가 */
       ch2Guide: !!s.ch2Guide,
+      /* v2.26.3 — 챕터2 6도시 올클리어 전용 보상 지급 기록 */
+      ch2AllRw: Math.max(0, Math.round(Number(s.ch2AllRw) || 0)),
     };
   }
   function saveWallet() {
@@ -6380,6 +6386,51 @@
     const c = (def && def.clear) || {};
     return { chips: Math.max(0, Math.round(Number(c.chips) || 0)), gems: Math.max(0, Math.round(Number(c.gems) || 0)) };
   }
+  /* =========================================================
+     v2.26.3 — 👑 챕터2 상경 일지 6도시 올클리어 전용 보상
+     · 부산·대구·대전·천안·수원·서울 여섯 도시를 모두 클리어하면
+       전용 한정 칭호 「👑 천하통일」과 전용 테두리 「천하통일 금관」이 자동 지급된다.
+     · 상점에서는 팔지 않는다 — 해금은 cleared 6개를 보는 cosUnlocked(it.ch2All).
+     · 이미 6도시를 클리어해 둔 기존 계정도 접속/지도/꾸미기/업적 확인 때
+       한 번만 조용히 소급 지급되고(W.ch2AllRw), 기본 칭호·기본 테두리를 쓰고 있으면
+       받자마자 바로 착용해 준다(다른 칭호·테두리를 쓰고 있으면 덮어쓰지 않는다).
+     ========================================================= */
+  const CH2_ALL_TITLE = 'tx2';
+  const CH2_ALL_FRAME = 'fx1';
+  function ch2AllCleared() {
+    const c = ch2Cleared();
+    return CH2_IDS.every((id) => c.indexOf(id) >= 0);
+  }
+  function ch2AllFrameName() {
+    const it = FRAMES.find((f) => f.id === CH2_ALL_FRAME);
+    return it ? it.name : '천하통일 금관';
+  }
+  function ch2AllRewardText() {
+    return `칭호 「${titleName(CH2_ALL_TITLE)}」 · 테두리 「${ch2AllFrameName()}」`;
+  }
+  /** 챕터2 6도시 올클리어 전용 보상 자동 지급 — 처음 지급될 때만 정보를 돌려준다 */
+  function ch2AllGrant(opts) {
+    if (W.ch2AllRw) return null;
+    if (!ch2AllCleared()) return null;
+    const o = opts || {};
+    W.ch2AllRw = Date.now();
+    const c = cosOf();
+    let eqTi = false, eqFr = false;
+    if (!c.ti) { c.ti = CH2_ALL_TITLE; eqTi = true; }
+    if (!c.fr || c.fr === 'f0') { c.fr = CH2_ALL_FRAME; eqFr = true; }
+    if (eqTi || eqFr) W.cos = c;
+    try { markNewCos([CH2_ALL_TITLE, CH2_ALL_FRAME]); } catch (e) { /* ignore */ }
+    saveWallet();
+    const out = { title: CH2_ALL_TITLE, frame: CH2_ALL_FRAME, equippedTitle: eqTi, equippedFrame: eqFr, at: W.ch2AllRw };
+    if (o.announce !== false) {
+      try {
+        toast(`👑 챕터2 상경 일지 6도시 올클리어 보상 — ${ch2AllRewardText()} 지급!${eqTi || eqFr ? ' (자동 장착)' : ' (꾸미기에서 장착)'}`);
+      } catch (e) { /* ignore */ }
+    }
+    try { renderHomeCos(); } catch (e) { /* ignore */ }
+    try { publishLb(true); } catch (e) { /* ignore */ }
+    return out;
+  }
   function ch2G(id) { return CH2_CONFIG.gimmicks[id] || { id: id, name: id, icon: '', desc: '', chance: 0 }; }
   function ch2IsActive() { return !!(T && T.boss && T.boss.ch2 && T.ch2); }
   function ch2BossPlayers() { return T && T.players ? T.players.filter((p) => p.isBot) : []; }
@@ -6486,6 +6537,8 @@
     { id: 'f11', name: '은하', ch: 2 },
     { id: 'f12', name: '용광로', ch: 3 },
     { id: 'f13', name: '전설', ch: 4 },
+    /* v2.26.3 — 👑 챕터2 상경 일지 6도시 올클리어 전용 한정 테두리 (상점 판매 없음 · 자동 지급) */
+    { id: 'fx1', name: '천하통일 금관', ch2All: true },
     /* a43 — 쩐으로 사는 프리미엄 테두리(영구 소장) */
     { id: 'fp1', name: '실버 펄', price: 300000 },
     { id: 'fp2', name: '크림슨 블러드', price: 1000000 },
@@ -6536,6 +6589,8 @@
     { id: 't24', name: '최우량 신용', req: 'credit1' },
     /* v2.16.0 — 전설 최고 희귀 업적 보상: 반짝이는 전용 칭호 */
     { id: 'tx1', name: '✨ 10배 역전의 신', req: 'clutch10x', shine: true },
+    /* v2.26.3 — 👑 챕터2 상경 일지 6도시 올클리어 전용 한정 칭호 (상점 판매 없음 · 자동 지급) */
+    { id: 'tx2', name: '👑 천하통일', ch2All: true, shine: true },
     /* v2.21.0 — 📜 누적 체인 최종 단계 보상 칭호 (계열의 그 단계 목표를 넘기면 열린다) */
     { id: 'tc1', name: '천판의 주인', chain: 'clPlay', st: 6 },
     { id: 'tc2', name: '누적의 지배자', chain: 'clWin', st: 6 },
@@ -6794,7 +6849,7 @@
       FRAMES.find((a) => a.id === c.fr),
       TITLES.find((t) => t.id === c.ti),
     ];
-    return items.some((it) => !!(it && ((it.req && !it.free) || it.ch || it.chain)));
+    return items.some((it) => !!(it && ((it.req && !it.free) || it.ch || it.chain || it.ch2All)));
   }
   /* ---- 업적 챕터 (a42) ----
      Chapter 1 입문(쉬움) · 2 숙련(보통 I) · 3 고수(보통 II) · 4 전설(어려움)
@@ -7578,6 +7633,8 @@
   }
   /** 새로 달성한 업적을 알리고 해금 시각을 남긴다 */
   function announceAchievements() {
+    /* v2.26.3 — 👑 챕터2 6도시 올클리어 보상 소급 지급(접속·업적 확인 때) — 이미 받았으면 바로 빠져나온다 */
+    try { ch2AllGrant(); } catch (e) { /* ignore */ }
     try { tickEconomyAchievements(); } catch (e) { /* ignore */ }
     if (!W.achAt || typeof W.achAt !== 'object') W.achAt = {};
     const fresh = [];
@@ -7667,6 +7724,7 @@
   function cosUnlocked(it) {
     if (!it) return false;
     if (it.admin) return adminActive();      /* 관리자 전용 — 인증한 계정만 */
+    if (it.ch2All) return ch2AllCleared();   /* v2.26.3 — 챕터2 상경 일지 6도시 올클리어 전용 */
     if (it.ch) return chapRewarded(it.ch);   /* 챕터 올클리어 보상 — 보상을 받은 챕터만 */
     if (it.chain) return chainStageDone(it.chain, it.st);  /* v2.21.0 — 누적 계열 단계 도달 */
     if (it.attend) return cosOwned(it.id);   /* 출석 한정 — 7일 출석으로 받은 계정만 */
@@ -7680,6 +7738,7 @@
     /* 관리자 전용은 인증한 계정만, 유료·보석·상자 한정은 가진 계정만 — 저장값이 남아 있어도 조건이 없으면 기본으로 돌린다 */
     const ok = (list, id) => list.some((x) => x.id === id
       && (!x.admin || adminActive())
+      && (!x.ch2All || ch2AllCleared())
       && (!x.price || cosOwned(x.id))
       && (!x.gem || cosOwned(x.id))
       && (!x.gacha || cosOwned(x.id))
@@ -9978,6 +10037,12 @@
     }
     /* v2.25.0 — 무료·업적으로 열리는 장식은 가격 대신 열림 조건을 보여 준다 */
     if (it.free) return '<p class="cv-price own">무료 · 기본 제공</p>';
+    /* v2.26.3 — 챕터2 6도시 올클리어 전용 보상: 이미 받았으면 보유 중으로 */
+    if (it.ch2All) {
+      return cosUnlocked(it)
+        ? '<p class="cv-price own">✔ 챕터2 상경 일지 6도시 올클리어 보상 · 보유 중</p>'
+        : `<p class="cv-price">🔒 ${escapeHTML(cosLockText(it))} 시 열리는 장식입니다</p>`;
+    }
     if (it.req || it.ch || it.chain || it.attend) {
       return `<p class="cv-price">🔒 ${escapeHTML(cosLockText(it))}${it.attend ? ' 완주' : ''} 시 열리는 장식입니다</p>`;
     }
@@ -10218,6 +10283,8 @@
   function renderCos() {
     const body = $('#cosBody');
     if (!body) return;
+    /* v2.26.3 — 꾸미기를 열 때 이미 6도시를 클리어해 둔 기존 계정이면 전용 보상을 소급 지급 */
+    try { ch2AllGrant(); } catch (e) { /* ignore */ }
     const keepScroll = body.scrollTop;
     const cur = cosOf();
     const info = cosInfo(Object.assign({}, cur, { admin: adminActive() }));
@@ -10718,6 +10785,7 @@
   /** 잠긴 장식의 열림 조건 문구 — 업적 이름 또는 챕터 올클리어 */
   function cosLockText(it) {
     if (!it) return '';
+    if (it.ch2All) return '챕터2 상경 일지 6도시 올클리어';
     if (it.ch) return `Ch.${it.ch} 올클리어`;
     /* v2.21.0 — 누적 계열 단계로 열리는 장식 */
     if (it.chain) {
@@ -18303,6 +18371,8 @@
   function renderBoss2Sheet() {
     const body = $('#boss2Body');
     if (!body) return;
+    /* v2.26.3 — 지도를 열 때 이미 6도시를 클리어해 둔 기존 계정이면 전용 보상을 소급 지급 */
+    try { ch2AllGrant(); } catch (e) { /* ignore */ }
     const unlockedAll = ch2Unlocked();
     const cleared = ch2Cleared();
     const chips = Math.max(0, Math.round(W.chips));
@@ -18370,6 +18440,13 @@
         ${nodes}
         <span class="c2map-compass" aria-hidden="true">N ↑</span>
       </div>
+      ${unlockedAll ? `<div class="c2all-rew${ch2AllCleared() ? ' done' : ''}">
+        <span class="c2ar-ic" aria-hidden="true">${ch2AllCleared() ? '👑' : '🏆'}</span>
+        <span class="c2ar-tx">
+          <b>챕터2 6도시 올클리어 보상${ch2AllCleared() ? ' — 획득 완료' : ''}</b>
+          <small>전용 ${escapeHTML(ch2AllRewardText())}${ch2AllCleared() ? ' · 꾸미기에서 장착·변경할 수 있습니다' : ' · 서울까지 모두 클리어하면 자동 지급!'}</small>
+        </span>
+      </div>` : ''}
       <div class="c2detail">
         <div class="c2d-head">
           <span class="c2d-face">${sel.face}</span>
@@ -19213,6 +19290,7 @@
     T.boss.done = out;
     W.chips = outside + chips;
     let clearRw = null;
+    let allRw = null;
     if (win) {
       const crw = ch2ClearRewardOf(def);
       if (crw.chips || crw.gems) {
@@ -19224,6 +19302,8 @@
       }
       const pr = progOf();
       if (pr.ch2.cleared.indexOf(def.id) < 0) pr.ch2.cleared = CH2_IDS.filter((cid) => pr.ch2.cleared.indexOf(cid) >= 0 || cid === def.id);
+      /* v2.26.3 — 6번째 도시까지 클리어하면 전용 칭호·테두리 자동 지급 */
+      allRw = ch2AllGrant({ announce: false });
       if (!st.brought.purify && !st.brought.foresight) ch2CntAdd('noCharmClear', 1);
       if (st.brought.purify > 0 && st.brought.foresight > 0) ch2CntAdd('bothCharmClear', 1);
       if (st.flipUsed && st.flipSurvived) ch2CntAdd('flipWin', 1);
@@ -19256,6 +19336,18 @@
         if (!W.muted && clearRw.gems) setTimeout(() => { try { sfx.gem(); } catch (e) { /* ignore */ } }, 220);
         setTimeout(() => toast(`🎁 ${def.city} 클리어 보상 +${rewardText(clearRw.chips, clearRw.gems)}`), 500);
       }
+      /* v2.26.3 — 👑 챕터2 6도시 올클리어 특별 축하 연출 + 전용 보상 안내 */
+      if (allRw) {
+        logSys(`👑 상경 일지 6도시 올클리어! 전용 보상 — ${ch2AllRewardText()} 지급`);
+        setTimeout(() => {
+          if (!T || !T.boss) return;
+          try { bigBanner('👑 상경 일지 올클리어!', `전용 보상 — ${ch2AllRewardText()} 지급!`, 'shine'); flashBoard('shine'); screenFlash(); } catch (e) { /* ignore */ }
+        }, 1650);
+        setTimeout(() => {
+          toast(`👑 6도시 올클리어 보상 지급 — ${ch2AllRewardText()}${allRw.equippedTitle || allRw.equippedFrame ? ' 장착 완료!' : ' · 꾸미기에서 장착할 수 있습니다'}`);
+          if (!W.muted) { try { sfx.shine(); setTimeout(() => { try { sfx.cheer(); } catch (e) { /* ignore */ } }, 180); } catch (e) { /* ignore */ } }
+        }, 1900);
+      }
     } else {
       bigBanner('상경 패배', `${def.name}에게 입장료 ${fmt(start)}쩐을 잃었습니다`, 'lose');
       flashBoard('red');
@@ -19284,6 +19376,7 @@
       notice(win
         ? `${def.city} 클리어! ${def.name}${josa(def.name, '을', '를')} 파산시키고 ${fmt(chips)}쩐을 들고 나왔습니다. (입장 ${fmt(start)}쩐 → ${fmt(chips)}쩐)`
           + (clearRw ? ` · 🎁 클리어 보상 +${rewardText(clearRw.chips, clearRw.gems)}` : '')
+          + (allRw ? ` · 👑 6도시 올클리어 보상 ${ch2AllRewardText()} 지급!` : '')
           + ' ' + (nextDef ? `${nextDef.city}(${nextDef.name})가 열렸습니다 — 입장료 ${fmt(nextDef.fee)}쩐.` : '상경 루트를 모두 정복했습니다! 🏆')
         : `${def.city} 패배 — ${def.name}에게 입장료 ${fmt(start)}쩐을 잃었습니다.` + (bankVal() > 0 ? ` 통장에 ${fmt(bankVal())}쩐이 있으니 홈 통장에서 출금해 다시 도전하세요.` : ' 같은 도시에 다시 도전할 수 있습니다.'));
     }, win ? 3400 : 2600);
@@ -21082,6 +21175,7 @@
     ch2Config: () => CH2_CONFIG,
     ch2Info: () => ({
       unlocked: ch2Unlocked(), cleared: ch2Cleared().slice(), bossCleared: bossCleared().slice(),
+      allCleared: ch2AllCleared(), allGranted: !!W.ch2AllRw, allReward: ch2AllRewardText(),
       bosses: CH2_CONFIG.bosses.map((b) => ({
         id: b.id, city: b.city, cityTag: b.cityTag, name: b.name, mode: b.mode, fee: b.fee, mult: b.mult,
         funds: ch2BossFunds(b), totalStart: ch2TotalStart(b), gimmicks: (b.gimmicks || []).slice(), twins: !!b.twins,
