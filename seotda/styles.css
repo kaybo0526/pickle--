@@ -7070,7 +7070,9 @@ button,.btn,.ghostbtn,.iconbtn,.backbtn,.xbtn,.emotefab,.chatfab,.seg button{-we
 .cutin{position:fixed;inset:0;z-index:9000;pointer-events:auto;overflow:hidden;
   display:flex;align-items:center;justify-content:center;isolation:isolate;
   background:transparent;animation:ctFade .26s ease-out both;
-  touch-action:none;-webkit-user-select:none;user-select:none}
+  touch-action:none;-webkit-user-select:none;user-select:none;
+  /* v2.28.1 — 컷인 레이어를 문서 나머지에서 격리해 영상 재생 중 레이아웃·페인트 재계산을 막는다 */
+  contain:layout paint}
 .cutin i,.cutin span{font-style:normal;pointer-events:none}
 .cutin.out{animation:ctOut .38s ease-in forwards}
 @keyframes ctFade{from{opacity:0}to{opacity:1}}
@@ -7157,8 +7159,9 @@ button,.btn,.ghostbtn,.iconbtn,.backbtn,.xbtn,.emotefab,.chatfab,.seg button{-we
   background:radial-gradient(ellipse at 50% 100%,rgba(8,0,3,.78) 0 42%,rgba(8,0,3,.42) 68%,transparent 88%)}
 .cutin.open .ct-typo{animation:ctTypo .72s cubic-bezier(.14,1.2,.3,1) .04s both}
 @keyframes ctTypo{
-  0%{opacity:0;transform:translateY(18px) scale(.82);filter:blur(8px)}
-  55%{opacity:1;transform:translateY(0) scale(1.07);filter:blur(0)}
+  /* v2.28.1 — filter:blur 는 큰 타이포를 매 프레임 다시 래스터화해서 렉을 만든다. transform·opacity 만 사용 */
+  0%{opacity:0;transform:translateY(18px) scale(.82)}
+  55%{opacity:1;transform:translateY(0) scale(1.07)}
   100%{opacity:1;transform:translateY(0) scale(1)}
 }
 .cutin .ct-typo b{
@@ -7210,6 +7213,13 @@ button,.btn,.ghostbtn,.iconbtn,.backbtn,.xbtn,.emotefab,.chatfab,.seg button{-we
 body.cutin-on .card *,
 body.cutin-on .card *::before,
 body.cutin-on .card *::after{animation-play-state:paused!important}
+/* v2.28.1 — 컷인 동안에는 #app 안의 모든 장식 애니메이션(판 배경 흐름·불꽃·카드 셰인·아바타·HUD)을 정지 —
+   영상 디코딩·합성에 GPU/CPU를 몰아주어 휴대폰에서도 끊기지 않는다. 컷인(.cutin)은 body 직속이라 영향 없다 */
+body.cutin-on #app *,
+body.cutin-on #app *::before,
+body.cutin-on #app *::after,
+body.cutin-on .sysbar *,
+body.cutin-on .maintbar *{animation-play-state:paused!important}
 body.cutin-on .cskin-cs22 .cs-fx.a,
 body.cutin-on .cskin-cs22 .cs-fx.b,
 body.cutin-on .cskin-cs22 .cs-bk.a,
@@ -8613,7 +8623,7 @@ body.cutin-on .cskin-cs22 .jg-back::before{animation-play-state:paused!important
 /* ---------- 🏀 덩크 카운터 컷인 — 마이애미 히트 · 샌안토니오 스퍼스 ---------- */
 .cutin .ct-vid{object-fit:cover;background:#000;pointer-events:none}
 .cut-heat .ct-veil{background:radial-gradient(circle at 50% 50%,rgba(24,4,0,.68) 0 36%,rgba(12,2,0,.92) 66%,#050100 100%)}
-.cut-heat .ct-frame{width:min(92vw,540px);aspect-ratio:480/434;border-color:rgba(255,130,40,.92);
+.cut-heat .ct-frame{width:min(92vw,540px);aspect-ratio:720/650;border-color:rgba(255,130,40,.92);
   box-shadow:0 0 0 1px rgba(255,230,180,.22),0 0 20px rgba(255,110,30,.8),0 0 50px rgba(220,50,10,.55),0 0 100px rgba(160,30,0,.45),0 24px 60px rgba(0,0,0,.72)}
 .cut-heat .ct-speed{background:repeating-linear-gradient(78deg,rgba(255,255,255,0) 0 5px,rgba(255,150,60,.55) 5px 6px,rgba(255,255,255,0) 6px 15px)}
 .cut-heat .ct-shock{border-color:rgba(255,170,70,.95);box-shadow:0 0 20px rgba(255,110,30,.9),inset 0 0 18px rgba(255,150,60,.6)}
@@ -8630,7 +8640,7 @@ body.cutin-on .cskin-cs22 .jg-back::before{animation-play-state:paused!important
 @keyframes ctSpark{0%{opacity:0;transform:translateY(-10px) rotate(0deg) scale(var(--cs,1))}12%{opacity:.95}100%{opacity:0;transform:translateY(112vh) rotate(var(--cr,90deg)) translateX(5vw) scale(var(--cs,1))}}
 
 .cut-spurs .ct-veil{background:radial-gradient(circle at 50% 50%,rgba(8,10,14,.68) 0 36%,rgba(5,7,10,.92) 66%,#020305 100%)}
-.cut-spurs .ct-frame{width:min(94vw,760px);aspect-ratio:16/9;border-color:rgba(210,226,248,.92);
+.cut-spurs .ct-frame{width:min(94vw,720px);aspect-ratio:720/400;border-color:rgba(210,226,248,.92);
   box-shadow:0 0 0 1px rgba(255,255,255,.22),0 0 20px rgba(200,220,250,.8),0 0 50px rgba(120,150,190,.5),0 0 100px rgba(40,60,90,.5),0 24px 60px rgba(0,0,0,.72)}
 .cut-spurs .ct-speed{background:repeating-linear-gradient(78deg,rgba(255,255,255,0) 0 5px,rgba(220,235,255,.5) 5px 6px,rgba(255,255,255,0) 6px 15px)}
 .cut-spurs .ct-shock{border-color:rgba(225,240,255,.95);box-shadow:0 0 20px rgba(190,215,250,.9),inset 0 0 18px rgba(230,242,255,.6)}
@@ -8647,6 +8657,11 @@ body.cutin-on .cskin-cs22 .jg-back::before{animation-play-state:paused!important
 @media (max-width:520px){
   .cut-heat .ct-frame{width:94vw;border-radius:8px}
   .cut-spurs .ct-frame{width:96vw;border-radius:8px}
+  /* v2.28.1 — 휴대폰에서는 덩크 영상(히트·스퍼스) 위에 mix-blend-mode 회전 링·속도선을 계속 다시 그리지 않는다
+     (영상 디코딩과 겹치면 가장 버벅인다). 링은 한 번 나타난 뒤 정지, 속도선은 정적 띠로만 남긴다 */
+  .cut-heat .ct-ring,.cut-spurs .ct-ring{animation:ctRing .9s ease-out .1s both!important;mix-blend-mode:normal;opacity:.42}
+  .cut-heat .ct-speed,.cut-spurs .ct-speed{animation:none!important;opacity:.2}
+  .cut-heat .ct-spark,.cut-spurs .ct-spark{animation:none!important;display:none}
 }
 @media (prefers-reduced-motion:reduce){
   .cut-heat .ct-spark,.cut-spurs .ct-spark{animation:none!important;display:none}
