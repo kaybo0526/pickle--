@@ -12,14 +12,14 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="섯다">
 <meta name="application-name" content="섯다">
-<meta name="app-version" content="2.28.1">
-<meta name="app-build" content="20261221c0">
-<link rel="manifest" href="manifest.webmanifest?v=20261221c0">
-<link rel="apple-touch-icon" sizes="180x180" href="icons/icon-180.png?v=20261221c0">
-<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png?v=20261221c0">
-<link rel="icon" type="image/png" sizes="512x512" href="icons/icon-512.png?v=20261221c0">
+<meta name="app-version" content="2.28.2">
+<meta name="app-build" content="20261221d0">
+<link rel="manifest" href="manifest.webmanifest?v=20261221d0">
+<link rel="apple-touch-icon" sizes="180x180" href="icons/icon-180.png?v=20261221d0">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png?v=20261221d0">
+<link rel="icon" type="image/png" sizes="512x512" href="icons/icon-512.png?v=20261221d0">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2312240f'/%3E%3Ctext x='32' y='45' font-size='32' font-weight='900' text-anchor='middle' fill='%23e9c877' font-family='serif'%3E%E7%87%BB%3C/text%3E%3C/svg%3E">
-<link rel="stylesheet" href="styles.css?v=20261221c0">
+<link rel="stylesheet" href="styles.css?v=20261221d0">
 </head>
 <body>
 <!-- 서버 공지 · 점검 띠 (모든 화면 공통) -->
@@ -36,7 +36,7 @@
   <span class="sb-ico">⛔</span>
   <span class="sb-txt" id="sysSuspText"></span>
 </div>
-<button class="verchip" id="verChip" type="button" aria-label="섯다 버전 v2.28.1 · 패치 노트" title="📋 패치 노트">v2.28.1<span class="vc-ico" aria-hidden="true">📋</span></button>
+<button class="verchip" id="verChip" type="button" aria-label="섯다 버전 v2.28.2 · 패치 노트" title="📋 패치 노트">v2.28.2<span class="vc-ico" aria-hidden="true">📋</span></button>
 <div id="app">
 
   <!-- ================= 계정 (로그인 · 새 계정) ================= -->
@@ -351,6 +351,7 @@
         <button class="ghostbtn hostbtn" id="gHost" type="button" hidden>방 관리</button>
         <button class="ghostbtn hostbtn" id="gAdmRoom" type="button" hidden title="관리자 방 관리">🛠️ 관리</button>
         <button class="ghostbtn" id="gInvite" type="button" title="친구 초대" aria-label="친구 초대" hidden>초대</button>
+        <button class="ghostbtn pausebtn" id="gPause" type="button" title="일시정지 (P)" aria-label="일시정지" aria-pressed="false" hidden>⏸ 일시정지</button>
         <button class="ghostbtn leavebtn" id="gLeave" type="button">나가기</button>
       </div>
     </header>
@@ -496,6 +497,21 @@
     </div>
 
     <button class="rotatehint" id="rotateHint" type="button">가로로 돌리면 표가 넓게 보입니다 ⟳</button>
+
+    <!-- v2.28.2 — ⏸️ AI전·보스전 일시정지 오버레이 (온라인 멀티에서는 열리지 않는다) -->
+    <div class="pauseoverlay" id="pauseOverlay" hidden role="dialog" aria-modal="true" aria-labelledby="pauseTitle">
+      <div class="pausebox">
+        <div class="pause-ico" aria-hidden="true">⏸</div>
+        <b class="pause-title" id="pauseTitle">일시정지 중</b>
+        <p class="pause-sub" id="pauseSub">남은 턴 시간과 카드가 그대로 멈췄습니다.<br>계속하기를 누르면 멈춘 지점부터 이어집니다.</p>
+        <button class="btn primary pause-resume" id="btnPauseResume" type="button">▶ 계속하기</button>
+        <div class="pause-aux">
+          <button class="btn ghost" id="btnPauseRules" type="button">📖 족보표</button>
+          <button class="btn ghost" id="btnPauseLeave" type="button">🚪 나가기</button>
+        </div>
+        <span class="pause-key">데스크톱 단축키 · P</span>
+      </div>
+    </div>
   </section>
 </div>
 
@@ -1003,13 +1019,13 @@
   </div>
 </div>
 
-<script src="firebase-app-compat.js?v=20261221c0"></script>
-<script src="firebase-database-compat.js?v=20261221c0"></script>
-<script src="accounts.js?v=20261221c0"></script>
-<script src="cards.js?v=20261221c0"></script>
-<script src="engine.js?v=20261221c0"></script>
-<script src="net.js?v=20261221c0"></script>
-<script src="app.js?v=20261221c0"></script>
-<script src="update.js?v=20261221c0"></script>
+<script src="firebase-app-compat.js?v=20261221d0"></script>
+<script src="firebase-database-compat.js?v=20261221d0"></script>
+<script src="accounts.js?v=20261221d0"></script>
+<script src="cards.js?v=20261221d0"></script>
+<script src="engine.js?v=20261221d0"></script>
+<script src="net.js?v=20261221d0"></script>
+<script src="app.js?v=20261221d0"></script>
+<script src="update.js?v=20261221d0"></script>
 </body>
 </html>

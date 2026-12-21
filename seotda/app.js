@@ -12,7 +12,34 @@
   /* 통장 잔액 — 예전에는 (W.bank | 0)로 32비트에 맞춰 21억을 넘으면 음수로 보였다.
      10억 쿠폰 이후 큰 금액도 그대로 다뤄야 해서 정수·0 이상으로만 정리한다 */
   const bankVal = () => Math.max(0, Math.round(Number(W.bank) || 0));
-  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  /* v2.28.2 — ⏸️ 일시정지: 게임 시계(gnow) 기준 대기 — PAUSE.on 이면 남은 시간이 그대로 멈춘다 */
+  const sleep = (ms) => new Promise((resolve) => {
+    const dur = Math.max(0, Number(ms) || 0);
+    const token = { target: 0, handle: 0, dead: false, raw: resolve, arm: null };
+    const done = () => {
+      if (token.dead) return;
+      token.dead = true;
+      if (token.handle) { clearTimeout(token.handle); token.handle = 0; }
+      PAUSE.sleepers.delete(token);
+      resolve();
+    };
+    token.raw = done;
+    token.target = gnow() + dur;
+    PAUSE.sleepers.add(token);
+    token.arm = () => {
+      if (token.dead || PAUSE.on) return;
+      const left = Math.max(0, token.target - gnow());
+      if (token.handle) clearTimeout(token.handle);
+      token.handle = setTimeout(() => {
+        token.handle = 0;
+        if (token.dead || PAUSE.on) return;
+        const rem = token.target - gnow();
+        if (rem > 0.5) { token.arm(); return; }
+        done();
+      }, left);
+    };
+    if (!PAUSE.on) token.arm();
+  });
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
   /* =========================================================
@@ -4940,6 +4967,136 @@
   const RESERVE = { on: false, timer: null, token: 0 };
   const RESERVE_LEAVE_MS = 1000;
 
+  /* ---------------------------------------------------------
+     v2.28.2 — ⏸️ AI전·보스전 일시정지
+     · 싱글(VIEW.role === 'solo')에서만 동작한다. 온라인(host/guest/spec)은 버튼도 숨기고 상태도 건드리지 않는다.
+     · 게임 시계(gnow)가 PAUSE.on 동안 멈추므로 대기(sleep)·제한시간·캐시(타이머 표시)·연출 대기가 모두 같은 지점에서 멈췄다가
+       남은 시간 그대로 이어진다. 네이티브 setTimeout 은 pTimeout 으로 감싸 일시정지 중에는 절대 울리지 않게 한다.
+     --------------------------------------------------------- */
+  const PAUSE = { on: false, startReal: 0, frozenMs: 0, sleepers: new Set(), timers: new Set() };
+  /** 게임 시계 — 일시정지 동안 흐르지 않는다 */
+  function gnow() {
+    const real = performance.now();
+    if (PAUSE.on) return PAUSE.startReal - PAUSE.frozenMs;
+    return real - PAUSE.frozenMs;
+  }
+  /** 일시정지를 이해하는 setTimeout — 남은 시간을 게임 시계로 재고, 정지 중에는 해제해 둔다 */
+  function pTimeout(fn, ms) {
+    const token = { fn: fn, target: gnow() + Math.max(0, Number(ms) || 0), handle: 0, dead: false, arm: null };
+    token.arm = () => {
+      if (token.dead || PAUSE.on) return;
+      const left = Math.max(0, token.target - gnow());
+      if (token.handle) clearTimeout(token.handle);
+      token.handle = setTimeout(() => {
+        token.handle = 0;
+        if (token.dead || PAUSE.on) return;
+        const rem = token.target - gnow();
+        if (rem > 0.5) { token.arm(); return; }
+        token.dead = true;
+        PAUSE.timers.delete(token);
+        try { token.fn(); } catch (e) { try { errors.push('pause timer: ' + (e && e.message)); } catch (e2) { /* ignore */ } }
+      }, left);
+    };
+    PAUSE.timers.add(token);
+    if (!PAUSE.on) token.arm();
+    return token;
+  }
+  /** pTimeout 해제 — 예전 네이티브 타이머 번호가 들어와도 안전하게 처리 */
+  function pClearTimeout(token) {
+    if (!token) return;
+    if (typeof token === 'object') {
+      token.dead = true;
+      if (token.handle) clearTimeout(token.handle);
+      token.handle = 0;
+      PAUSE.timers.delete(token);
+    } else {
+      clearTimeout(token);
+    }
+  }
+  /** 지금 일시정지를 허용하는 화면인가 — AI전·보스전(챕터1·2 모두 solo)만. 온라인 멀티는 제외 */
+  function canPauseNow() {
+    return screen === 'scGame' && VIEW.role === 'solo' && !!T && !!(T.players && T.players.length);
+  }
+  function updatePauseUi() {
+    const on = !!PAUSE.on;
+    const ov = $('#pauseOverlay');
+    if (ov) ov.hidden = !on;
+    const gp = $('#gPause');
+    if (gp) {
+      gp.hidden = !(T && VIEW.role === 'solo');
+      gp.classList.toggle('on', on);
+      gp.setAttribute('aria-pressed', on ? 'true' : 'false');
+    }
+    try { document.body.classList.toggle('game-paused', on); } catch (e) { /* ignore */ }
+  }
+  function pauseGame() {
+    if (PAUSE.on || !canPauseNow()) return false;
+    PAUSE.on = true;
+    PAUSE.startReal = performance.now();
+    PAUSE.sleepers.forEach((t) => { if (t.handle) { clearTimeout(t.handle); t.handle = 0; } });
+    PAUSE.timers.forEach((t) => { if (t.handle) { clearTimeout(t.handle); t.handle = 0; } });
+    document.querySelectorAll('.cutin video').forEach((v) => { try { v.pause(); } catch (e) { /* ignore */ } });
+    updatePauseUi();
+    try { if (!W.muted) sfx.tick(); } catch (e) { /* ignore */ }
+    return true;
+  }
+  function resumeGame() {
+    if (!PAUSE.on) return false;
+    PAUSE.frozenMs += Math.max(0, performance.now() - PAUSE.startReal);
+    PAUSE.on = false;
+    updatePauseUi();
+    PAUSE.sleepers.forEach((t) => { if (!t.dead && t.arm) t.arm(); });
+    PAUSE.timers.forEach((t) => { if (!t.dead && t.arm) t.arm(); });
+    document.querySelectorAll('.cutin video').forEach((v) => {
+      if (!v.isConnected) return;
+      try { const p = v.play(); if (p && p.catch) p.catch(() => {}); } catch (e) { /* ignore */ }
+    });
+    try { if (!W.muted) sfx.tick(); } catch (e) { /* ignore */ }
+    try { renderGame(); } catch (e) { /* ignore */ }
+    return true;
+  }
+  function togglePause(force) {
+    const want = typeof force === 'boolean' ? force : !PAUSE.on;
+    if (want) return pauseGame();
+    return resumeGame();
+  }
+  /** 일시정지 상태에서 나가기·새 게임 시작(cancelGameLoop) — 대기 중 Promise·타이머·오버레이를 전부 정리한다 */
+  function resetPause() {
+    if (PAUSE.on) {
+      PAUSE.frozenMs += Math.max(0, performance.now() - PAUSE.startReal);
+      PAUSE.on = false;
+    }
+    PAUSE.timers.forEach((t) => { t.dead = true; if (t.handle) clearTimeout(t.handle); t.handle = 0; });
+    PAUSE.timers.clear();
+    const ss = [...PAUSE.sleepers];
+    PAUSE.sleepers.clear();
+    ss.forEach((t) => {
+      t.dead = true;
+      if (t.handle) clearTimeout(t.handle);
+      t.handle = 0;
+      try { t.raw(); } catch (e) { /* ignore */ }
+    });
+    updatePauseUi();
+  }
+  /** 일시정지 오버레이의 나가기 — 싱글 게임을 정리하고 홈으로 */
+  function pauseExit() {
+    if (VIEW.role !== 'solo' || !T) { resetPause(); return; }
+    const tbl = T;
+    try { persistAiRoster(); } catch (e) { /* ignore */ }
+    G.stop = true;
+    if (tbl && tbl.boss) { try { if (tbl.boss.ch2) ch2CleanupBoard(); } catch (e) { /* ignore */ } }
+    try { cancelGameLoop('pauseExit'); } catch (e) { /* ignore */ }
+    hideResultCard();
+    hideChoice();
+    clearTimer();
+    T = null; VIEW.role = null; VIEW.room = null;
+    renderReserve();
+    updatePauseUi();
+    goHome();
+    try { renderHome(); } catch (e) { /* ignore */ }
+    toast('게임을 나갔습니다');
+  }
+
   const myPlayer = () => (T && T.players ? T.players.find((p) => p.id === VIEW.myId) : null);
   const byId = (id) => (T && T.players ? T.players.find((p) => p.id === id) : null);
   const liveList = () => (T && T.players ? T.players.filter((p) => !p.folded) : []);
@@ -5286,12 +5443,12 @@
     if (!TIMER.kind) return 100;
     const total = Number(TIMER.total) || 0;
     if (!total) return 100;
-    const left = Math.max(0, TIMER.ms - (performance.now() - TIMER.at));
+    const left = Math.max(0, TIMER.ms - (gnow() - TIMER.at));
     return clamp((left / total) * 100, 0, 100);
   }
   function timerLeftSec() {
     if (!TIMER.kind || !TIMER.ms) return 0;
-    return Math.max(0, TIMER.ms - (performance.now() - TIMER.at)) / 1000;
+    return Math.max(0, TIMER.ms - (gnow() - TIMER.at)) / 1000;
   }
 
   function renderMe() {
@@ -5687,6 +5844,12 @@
     if (gi) gi.hidden = !inRoomNow();
     placeChatDock();
     $('#gSound').textContent = W.muted ? '🔇' : '🔊';
+    const gp = $('#gPause');
+    if (gp) {
+      gp.hidden = !(VIEW.role === 'solo' && T);
+      gp.classList.toggle('on', !!PAUSE.on);
+      gp.setAttribute('aria-pressed', PAUSE.on ? 'true' : 'false');
+    }
     setNetPill($('#gNet'), Net.status);
     renderQueueBar();
     const me = myPlayer();
@@ -9450,7 +9613,7 @@
       persistAiRoster();
       G.stop = true;
       try { cancelGameLoop('invite'); } catch (e) { /* ignore */ }
-      if (G.nextTimer) clearTimeout(G.nextTimer);
+      if (G.nextTimer) pClearTimeout(G.nextTimer);
       if (G.nextIv) clearInterval(G.nextIv);
       clearTimer();
       hideResultCard();
@@ -13411,7 +13574,7 @@
   }
 
   function jjogiClose() {
-    clearTimeout(JJ.auto);
+    pClearTimeout(JJ.auto);
     clearInterval(JJ.iv);
     if (JJ.raf) cancelAnimationFrame(JJ.raf);
     JJ.raf = 0; JJ.auto = null; JJ.iv = null; JJ.done = null;
@@ -13458,7 +13621,7 @@
   function jjogiFinishAll() {
     if (!JJOGI.active) return;
     JJOGI.active = false;
-    clearInterval(JJOGI.iv); clearTimeout(JJOGI.deadline);
+    clearInterval(JJOGI.iv); pClearTimeout(JJOGI.deadline);
     JJOGI.iv = null; JJOGI.deadline = null;
     clearTimer('jjogi');
     const res = JJOGI.resolve;
@@ -13491,11 +13654,11 @@
       JJOGI.early.clear();
       const ms = sec * 1000;
       setTimer('jjogi', null, ms, ms);
-      const end = performance.now() + ms;
+      const end = gnow() + ms;
       let jjSent = -1;
       JJOGI.iv = setInterval(() => {
         if (G.stop || T !== tbl || myGen !== HAND.gen) return;
-        const left = Math.max(0, end - performance.now());
+        const left = Math.max(0, end - gnow());
         setTimer('jjogi', null, left, ms);
         /* v2.18.1 — 1초에 한 번만 알린다(받는 쪽이 스스로 보간한다) */
         const sec9 = Math.ceil(left / 1000);
@@ -13504,8 +13667,8 @@
           Net.sendRoom({ t: 'timer', kind: 'jjogi', ms: Math.round(left), total: ms, handNo: myHand });
         }
       }, 250);
-      /* 제한 시간 + 여유가 지나면 남은 사람을 더 기다리지 않는다 */
-      JJOGI.deadline = setTimeout(() => { if (JJOGI.active && T === tbl && myGen === HAND.gen && T.handNo === myHand) jjogiFinishAll(); }, ms + 3500);
+      /* 제한 시간 + 여유가 지나면 남은 사람을 더 기다리지 않는다 (일시정지 중에는 멈춰 있다가 남은 시간 그대로 이어짐) */
+      JJOGI.deadline = pTimeout(() => { if (JJOGI.active && T === tbl && myGen === HAND.gen && T.handNo === myHand) jjogiFinishAll(); }, ms + 3500);
       sync();
 
       if (!me || me.folded || !me.cards || me.cards.length < 2) {
@@ -13531,7 +13694,7 @@
       const finishMine = () => {
         if (done) return;
         done = true;
-        clearTimeout(JJ.auto);
+        pClearTimeout(JJ.auto);
         clearInterval(JJ.iv);
         if (JJ.raf) cancelAnimationFrame(JJ.raf);
         JJ.raf = 0; JJ.auto = null; JJ.iv = null; JJ.done = null;
@@ -13545,11 +13708,12 @@
       };
       JJ.done = finishMine;
       JJ.iv = null;
-      JJ.auto = setTimeout(() => {
-        const t0 = performance.now();
+      JJ.auto = pTimeout(() => {
+        const t0 = gnow();
         const from = JJ.p;
         const step = () => {
-          const k = Math.min(1, (performance.now() - t0) / 650);
+          if (done) return;
+          const k = Math.min(1, (gnow() - t0) / 650);
           jjogiSet(from + (100 - from) * k);
           if (k < 1) JJ.raf = requestAnimationFrame(step);
           else finishMine();
@@ -13591,7 +13755,7 @@
       done = true;
       JJ.on = false; JJ.idx = -1; JJ.done = null; JJ.waiting = true;
       JJ.doneHand = T.handNo;                       /* 한 판에 한 번만 쪼기 완료 */
-      clearTimeout(JJ.auto);
+      pClearTimeout(JJ.auto);
       jjogiSet(100);
       renderMe(); renderHandPanel();
       jjogiVerdict(h, { prior: (MY.announced && MY.announced.handNo === T.handNo) ? { value: MY.announced.value } : null });
@@ -13599,7 +13763,7 @@
       if (w) { w.hidden = false; w.textContent = '다른 참가자 쪼기 대기 중…'; }
       jjogiSyncReport();
     };
-    JJ.auto = setTimeout(() => {
+    JJ.auto = pTimeout(() => {
       if (JJ.on && JJ.owner === 'guest') {
         jjogiSet(100);
         if (JJ.done) JJ.done();
@@ -13788,7 +13952,7 @@
       pushHands();
       sync();
       const ms = sec * 1000;
-      const end = performance.now() + ms;
+      const end = gnow() + ms;
       setTimer('choice', null, ms, ms);
       $('#choiceNum').textContent = sec;
       let done = false;
@@ -13796,7 +13960,7 @@
         if (done) return;
         done = true;
         clearInterval(iv);
-        clearTimeout(to);
+        pClearTimeout(to);
         clearTimer('choice');
         CHOICE.finish = null;
         hideChoice();
@@ -13817,7 +13981,7 @@
       let choiceSent = -1;
       const iv = setInterval(() => {
         if (G.stop || T !== tbl || myGen !== HAND.gen) return;
-        const left = Math.max(0, end - performance.now());
+        const left = Math.max(0, end - gnow());
         setTimer('choice', null, left, ms);
         const n = $('#choiceNum');
         if (n) n.textContent = Math.ceil(left / 1000) || 0;
@@ -13829,7 +13993,8 @@
           Net.sendRoom({ t: 'timer', kind: 'choice', ms: Math.round(left), total: ms, handNo: T.handNo, step: myStep });
         }
       }, 250);
-      const to = setTimeout(() => finish(), ms);
+      /* 일시정지 중에는 울리지 않고 남은 시간 그대로 재개된다 */
+      const to = pTimeout(() => finish(), ms);
     });
   }
 
@@ -14580,7 +14745,7 @@
     TIMER.id = id;
     TIMER.ms = ms;
     TIMER.total = total || TIMER.total || 10000;
-    TIMER.at = performance.now();
+    TIMER.at = gnow();
     TIMER.msgKey = key || '';
     if (kind !== 'check' && kind !== 'next') TIMER.total = Math.max(TIMER.total, ms);
   }
@@ -14698,8 +14863,8 @@
     const ms = sec * 1000;
     setTimer('check', null, ms, ms);
     if (label !== false) showCheck();
-    const end = performance.now() + ms;
-    const iv = setInterval(() => { setTimer('check', null, Math.max(0, end - performance.now()), ms); }, 200);
+    const end = gnow() + ms;
+    const iv = setInterval(() => { setTimer('check', null, Math.max(0, end - gnow()), ms); }, 200);
     await sleep(ms);
     clearInterval(iv);
     hideCheck();
@@ -14879,8 +15044,8 @@
   function doAct(p, ms, legal, autoKey) {
     if (VIEW.role === 'solo' && p.isBot) {
       setTimer('turn', p.id, ms, ms);
-      const end = performance.now() + ms;
-      const iv = setInterval(() => setTimer('turn', p.id, Math.max(0, end - performance.now()), ms), 300);
+      const end = gnow() + ms;
+      const iv = setInterval(() => setTimer('turn', p.id, Math.max(0, end - gnow()), ms), 300);
       return sleep(TEST_FAST ? 40 : (1500 + Math.random() * 1300)).then(() => {
         clearInterval(iv);
         let key = SD.aiChoose(p, ctxOf(p));
@@ -14897,18 +15062,18 @@
         if (done) return;
         done = true;
         clearInterval(iv);
-        clearTimeout(to);
+        pClearTimeout(to);
         if (ACT && ACT.finish === finish) ACT = null;
         if (key !== '__abort') setTimer('turn', p.id, ms, ms);
         resolve(key);
       };
-      const end = performance.now() + ms;
+      const end = gnow() + ms;
       setTimer('turn', p.id, ms, ms);
       if (VIEW.role === 'host') sync();     /* 새 턴 — turnSeq 를 참가자에게 즉시 알린다 */
       let turnSent = -1;
       const iv = setInterval(() => {
         if (HAND.gen !== myGen || G.stop) return;
-        const left = Math.max(0, end - performance.now());
+        const left = Math.max(0, end - gnow());
         setTimer('turn', p.id, left, ms);
         /* v2.18.1 — 400ms 마다 쏘던 남은 시간을 1초 단위로 (받는 쪽이 스스로 보간) */
         const sec9 = Math.ceil(left / 1000);
@@ -14917,7 +15082,8 @@
           Net.sendRoom({ t: 'timer', kind: 'turn', id: p.id, ms: Math.round(left), total: ms, handNo: T.handNo, round: T.round, seq });
         }
       }, 400);
-      const to = setTimeout(() => finish(autoKey), ms);
+      /* v2.28.2 — 일시정지 중에는 타임아웃이 울리지 않고 남은 시간 그대로 재개된다 */
+      const to = pTimeout(() => finish(autoKey), ms);
       ACT = { pid: p.id, finish, auto: autoKey, seq, gen: myGen };
       if (p.id === VIEW.myId) renderGame();
     });
@@ -15502,12 +15668,13 @@
       if (cut && mySoloWin) {
         /* 컷인 직후 — 사륜안 링·깃털이 펼쳐지는 걸 잠깐 보여 준 뒤 결과창 */
         if (epicFx) epicWinFx(epicFx); else skinWinFx('win');
-        setTimeout(showNow, 640);
+        pTimeout(showNow, 640);
         return;
       }
       showNow();
     };
-    if (cut) setTimeout(tail, Math.max(0, counterCutRemain(cut)));
+    /* v2.28.2 — 컷인 직후 마무리도 게임 시계 기준 — 일시정지 중에는 결과창·다음 판이 열리지 않는다 */
+    if (cut) pTimeout(tail, Math.max(0, counterCutRemain(cut)));
     else tail();
   }
 
@@ -15739,7 +15906,7 @@
     }
     /* 초대 수락 — 이번 판이 끝난 직후 초대받은 방으로 옮겨 간다 (나가기 예약보다 먼저) */
     if (INVITE.accepted && !G.stop && T) {
-      if (G.nextTimer) clearTimeout(G.nextTimer);
+      if (G.nextTimer) pClearTimeout(G.nextTimer);
       if (G.nextIv) clearInterval(G.nextIv);
       clearTimer('next');
       await sleep(1400);
@@ -15748,7 +15915,7 @@
     }
     /* 나가기 예약 — 결과 화면이 뜬 뒤 1초(1000ms) 후, 다음 판이 시작되기 전에 퇴장한다 */
     if (RESERVE.on && !G.stop && T) {
-      if (G.nextTimer) clearTimeout(G.nextTimer);
+      if (G.nextTimer) pClearTimeout(G.nextTimer);
       if (G.nextIv) clearInterval(G.nextIv);
       clearTimer('next');
       const myT = T, myHand = T.handNo, token = RESERVE.token;
@@ -15758,8 +15925,8 @@
     }
     if (VIEW.role === 'guest') {
       setTimer('next', null, 12000, 12000);
-      const end = performance.now() + 12000;
-      const iv = setInterval(() => setTimer('next', null, Math.max(0, end - performance.now()), 12000), 250);
+      const end = gnow() + 12000;
+      const iv = setInterval(() => setTimer('next', null, Math.max(0, end - gnow()), 12000), 250);
       setTimeout(() => { clearInterval(iv); clearTimer('next'); }, 12200);
       return;
     }
@@ -15768,14 +15935,16 @@
     G.nextLeft = Math.ceil(nextMs / 1000);
     setTimer('next', null, nextMs, nextMs);
     let nextSent = -1;
-    const end = performance.now() + nextMs;
+    const end = gnow() + nextMs;
     const iv = setInterval(() => {
-      setTimer('next', null, Math.max(0, end - performance.now()), nextMs);
-      const sec9 = Math.ceil(Math.max(0, end - performance.now()) / 1000);
-      if (sec9 !== nextSent) { nextSent = sec9; Net.sendRoom({ t: 'timer', kind: 'next', ms: Math.round(Math.max(0, end - performance.now())), total: nextMs }); }
+      const left = Math.max(0, end - gnow());
+      setTimer('next', null, left, nextMs);
+      const sec9 = Math.ceil(left / 1000);
+      if (sec9 !== nextSent) { nextSent = sec9; Net.sendRoom({ t: 'timer', kind: 'next', ms: Math.round(left), total: nextMs }); }
     }, 400);
-    clearInterval(G.nextTimer);
-    G.nextTimer = setTimeout(() => {
+    pClearTimeout(G.nextTimer);
+    /* v2.28.2 — 결과 화면에서 일시정지하면 다음 판 카운트다운도 남은 시간 그대로 멈춘다 */
+    G.nextTimer = pTimeout(() => {
       clearInterval(iv);
       clearTimer('next');
       if (!G.stop && !handLoopRunning()) startNextHand();
@@ -15788,7 +15957,7 @@
   function cancelGameLoop(reason) {
     HAND.gen = (HAND.gen | 0) + 1;
     HAND.active = 0;
-    if (G.nextTimer) { clearTimeout(G.nextTimer); G.nextTimer = null; }
+    if (G.nextTimer) { pClearTimeout(G.nextTimer); G.nextTimer = null; }
     if (G.nextIv) { clearInterval(G.nextIv); G.nextIv = null; }
     if (ACT && typeof ACT.finish === 'function') {
       const f = ACT.finish;
@@ -15804,7 +15973,7 @@
     }
     if (JJOGI.active) {
       JJOGI.active = false;
-      clearInterval(JJOGI.iv); clearTimeout(JJOGI.deadline);
+      clearInterval(JJOGI.iv); pClearTimeout(JJOGI.deadline);
       JJOGI.iv = null; JJOGI.deadline = null;
       const r = JJOGI.resolve;
       JJOGI.resolve = null; JJOGI.need = null; JJOGI.done = null;
@@ -15815,6 +15984,9 @@
     try { hideChoice(); } catch (e) { /* ignore */ }
     try { hideCheck(); } catch (e) { /* ignore */ }
     MY.cards = []; MY.handNo = -1; MY.sel = null; MY.open = null; MY.announced = null;
+    /* v2.28.2 — 일시정지 상태에서 방을 나가거나 새 판을 시작하면 대기 중 Promise·타이머까지 전부 정리 */
+    try { resetPause(); } catch (e) { /* ignore */ }
+    try { updatePauseUi(); } catch (e) { /* ignore */ }
     void reason;
   }
 
@@ -15822,7 +15994,7 @@
   function handLoopRunning() { return !!(HAND.active && HAND.active === HAND.gen); }
 
   function nextHandNow() {
-    if (G.nextTimer) { clearTimeout(G.nextTimer); G.nextTimer = null; }
+    if (G.nextTimer) { pClearTimeout(G.nextTimer); G.nextTimer = null; }
     if (G.nextIv) { clearInterval(G.nextIv); G.nextIv = null; }
     clearTimer('next');
     /* 초대를 수락해 둔 상태면 다음 판 대신 초대받은 방으로 간다 */
@@ -15836,7 +16008,7 @@
   async function startNextHand() {
     if (G.stop) return;
     if (handLoopRunning()) return;      /* 한 판은 한 번만 — 중복 시작 금지 */
-    if (G.nextTimer) { clearTimeout(G.nextTimer); G.nextTimer = null; }
+    if (G.nextTimer) { pClearTimeout(G.nextTimer); G.nextTimer = null; }
     if (G.nextIv) { clearInterval(G.nextIv); G.nextIv = null; }
     hideResultCard();
     if (VIEW.role === 'host' && ROOM.status !== 'playing') return;
@@ -17273,7 +17445,7 @@
   function resetRoomState() {
     G.stop = true;
     try { cancelGameLoop('resetRoom'); } catch (e) { /* ignore */ }
-    if (G.nextTimer) { clearTimeout(G.nextTimer); G.nextTimer = null; }
+    if (G.nextTimer) { pClearTimeout(G.nextTimer); G.nextTimer = null; }
     if (G.nextIv) { clearInterval(G.nextIv); G.nextIv = null; }
     clearTimer();
     hideResultCard();
@@ -18004,7 +18176,7 @@
     if (VIEW.role === 'solo') {
       persistAiRoster();
       G.stop = true;
-      if (G.nextTimer) clearTimeout(G.nextTimer);
+      if (G.nextTimer) pClearTimeout(G.nextTimer);
       if (G.nextIv) clearInterval(G.nextIv);
       clearTimer();
       hideResultCard();
@@ -20008,7 +20180,7 @@
     }
     saveWallet();
     G.stop = true;
-    if (G.nextTimer) clearTimeout(G.nextTimer);
+    if (G.nextTimer) pClearTimeout(G.nextTimer);
     if (G.nextIv) clearInterval(G.nextIv);
     clearTimer();
     hideChoice();
@@ -20052,7 +20224,8 @@
     let fresh = [];
     try { fresh = announceAchievements(); } catch (e) { fresh = []; }
     publishLb(true);
-    setTimeout(() => {
+    /* v2.28.2 — 일시정지 중에는 귀환 카운트다운도 멈춘다 */
+    pTimeout(() => {
       if (!T || !T.boss || VIEW.role !== 'solo') return;
       const inv = INVITE.accepted;
       hideResultCard();
@@ -20167,7 +20340,7 @@
     }
     saveWallet();
     G.stop = true;
-    if (G.nextTimer) clearTimeout(G.nextTimer);
+    if (G.nextTimer) pClearTimeout(G.nextTimer);
     if (G.nextIv) clearInterval(G.nextIv);
     clearTimer();
     hideChoice();
@@ -20202,7 +20375,8 @@
     let fresh = [];
     try { fresh = announceAchievements(); } catch (e) { fresh = []; }
     publishLb(true);
-    setTimeout(() => {
+    /* v2.28.2 — 일시정지 중에는 귀환 카운트다운도 멈춘다 */
+    pTimeout(() => {
       if (!T || !T.boss || VIEW.role !== 'solo') return;
       const inv = INVITE.accepted;
       hideResultCard();
@@ -20565,6 +20739,15 @@
         G.stop = true; T = null; VIEW.role = null; goHome();
       }
     };
+    /* v2.28.2 — ⏸️ 일시정지 버튼 · 오버레이 (AI전·보스전 전용) */
+    const gpBtn = $('#gPause');
+    if (gpBtn) gpBtn.onclick = () => { togglePause(true); };
+    const pResume = $('#btnPauseResume');
+    if (pResume) pResume.onclick = () => { togglePause(false); };
+    const pRules = $('#btnPauseRules');
+    if (pRules) pRules.onclick = () => { try { showRules(); } catch (e) { /* ignore */ } };
+    const pLeave = $('#btnPauseLeave');
+    if (pLeave) pLeave.onclick = () => { pauseExit(); };
     $('#btnCancelReserve').onclick = () => { if (RESERVE.on) toggleLeaveReserve(); };
     $('#btnBankWallet').onclick = () => openBank('in');
     const btnCreditHome = $('#btnCredit');
@@ -20656,6 +20839,16 @@
       if (e.key === 'Escape') {
         if (GZ.on) { if (GZ.done) closeGachaFx(); else revealGacha(true); return; }
         $$('.modal:not([hidden])').forEach((m) => { m.hidden = true; });
+        return;
+      }
+      /* v2.28.2 — 데스크톱 P: AI전·보스전 일시정지 / 계속하기 (입력창·모달·온라인에서는 동작하지 않음) */
+      if ((e.key === 'p' || e.key === 'P') && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        const tg = e.target;
+        if (tg && (tg.tagName === 'INPUT' || tg.tagName === 'TEXTAREA' || tg.isContentEditable)) return;
+        if (!canPauseNow()) return;
+        if ($$('.modal:not([hidden])').length) return;
+        e.preventDefault();
+        togglePause();
       }
     });
     window.addEventListener('resize', () => { if (T) { hudPlaceKey = ''; renderGame(); } if (screen === 'scHome') fitChips($('#homeChips')); placeChatDock(); mountChat(); });
@@ -21640,6 +21833,14 @@
     get VIEW() { return VIEW; },
     get errors() { return errors; },
     get screen() { return screen; },
+    /* v2.28.2 — 일시정지 검증 훅 */
+    pause: (force) => togglePause(force),
+    pauseState: () => ({
+      on: !!PAUSE.on, allowed: canPauseNow(), frozenMs: Math.round(PAUSE.frozenMs), gnow: Math.round(gnow()),
+      timers: PAUSE.timers.size, sleepers: PAUSE.sleepers.size,
+      btnHidden: !!($('#gPause') && $('#gPause').hidden), overlayHidden: !!($('#pauseOverlay') && $('#pauseOverlay').hidden),
+      role: VIEW.role, screen: screen, phase: T ? T.phase : '',
+    }),
     Net, SD,
     act: (key) => localAct(key),
     fast: (v) => { TEST_FAST = v ? 1 : 0; return !!TEST_FAST; },
