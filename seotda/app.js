@@ -3591,9 +3591,10 @@
     const st = statsOf();
     const hint = Store.hintQuizOf(ACC.id);
     const curQ = hint ? String(hint.q) : '';
+    const accAv = cosInfo(Object.assign(cosOf(), { admin: adminActive() }));
     body.innerHTML = `
       <div class="acc-me">
-        <span class="am-av">👤</span>
+        ${avatarSpan(accAv.av, ACC.nick, accAv.emoji, 'am-av')}
         <span class="am-info"><b class="am-nm">${escapeHTML(ACC.nick)}${adminBadgeHTML(adminActive())}</b>
           <span class="am-sub">손에 든 쩐 ${fmt(W.chips)} · 통장 ${fmt(bankVal())} · ${st.played}판</span></span>
       </div>
@@ -4870,7 +4871,7 @@
       connected: true, revealed: false, winner: false, showHand: '', isBot: false, prof: null,
       open: null, pick: null, locked: false,
       sitOut: false, revN: 0, finalMode: false, final: null, profit: null,
-      roundActs: [], hw: 0, hd: 0, hist: null, cardSkin: '',
+      roundActs: [], hw: 0, hd: 0, hist: null, cardSkin: '', av: '', fr: '',
     }, o);
   }
 
@@ -5077,7 +5078,7 @@
       el.style.left = pt.x + '%';
       el.style.top = Math.max(1, pt.y - (short ? 15 : 0)) + '%';
       el.querySelector('.ch').textContent = fmt(p.chips) + '쩐';
-      const ci = p.isBot ? null : cosOfNick(p.nick);
+      const ci = p.isBot ? null : cosOfPlayer(p);
       /* v2.22.0 — 닉네임 줄 · 유형/배지 줄 · 칩/칭호 줄을 한 줄씩 또렷하게 나눈다
          (전에는 연승 배지가 좌석 위로 절대배치되어 이름·유형과 어긋났다) */
       const nmEl = el.querySelector('.nm');
@@ -5110,8 +5111,9 @@
           avEl.textContent = (p.prof && p.prof.face) || '🤖';
           avEl.className = 'seat-av';
         } else {
-          avEl.textContent = ci.emoji;
-          avEl.className = 'seat-av ' + ci.frameCls;
+          /* v2.27.0 — 일러스트 아바타는 인라인 SVG 로, 기존 이모지 아바타는 이모지로 */
+          avEl.innerHTML = avatarInnerHTML(ci.av, p.nick, ci.emoji);
+          avEl.className = 'seat-av ' + ci.frameCls + (avatarHasArt(ci.av) ? ' has-art' : '');
         }
       }
       /* 희귀 등급(보스·은둔 고수) 배지 */
@@ -5179,7 +5181,7 @@
     }
     clearSpecUi();
     const iAmFirst = T.dealer >= 0 && T.players.indexOf(me) === firstPlayerIdx();
-    const ci = cosOfNick(me.nick);
+    const ci = cosOfPlayer(me);
     $('#meNick').innerHTML = `<span class="me-nick${ci.plateCls ? ' ' + ci.plateCls : ''}">${escapeHTML(me.nick)}</span>`
       + styleTagHTML(myStyleTag(), 'sm')
       + streakBadgeHTML(streakOfSeat(me))
@@ -5189,8 +5191,8 @@
       + (VIEW.role === 'host' ? '<span class="me-role">방장</span>' : '');
     const myAv = $('#meAv');
     if (myAv) {
-      myAv.textContent = ci.emoji;
-      myAv.className = 'me-av ' + ci.frameCls;
+      myAv.innerHTML = avatarInnerHTML(ci.av, me.nick, ci.emoji);
+      myAv.className = 'me-av ' + ci.frameCls + (avatarHasArt(ci.av) ? ' has-art' : '');
     }
     $('#meChips').textContent = fmt(me.chips) + '쩐';
     $('#gMyChips').textContent = fmt(me.chips);
@@ -6526,6 +6528,764 @@
     return out.join(' · ');
   }
 
+  /* v2.27.0 — 🖼️ 아바타 일러스트 20종 (인라인 SVG · 100×100 viewBox)
+     등급: 일반 a30~a34 · 고급 a35~a39 · 희귀 a40~a44 · 전설 a45~a49 */
+  const AVATAR_ART = {
+  a30: `<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
+<defs>
+<radialGradient id="a30g0" cx="50%" cy="32%" r="78%"><stop offset="0" stop-color="#2a6a4f"/><stop offset=".55" stop-color="#0f3326"/><stop offset="1" stop-color="#06140f"/></radialGradient>
+<linearGradient id="a30g1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffe6a6"/><stop offset="1" stop-color="#b9781f"/></linearGradient>
+<radialGradient id="a30g2" cx="50%" cy="40%" r="60%"><stop offset="0" stop-color="#ffd76a" stop-opacity=".32"/><stop offset="1" stop-color="#ffd76a" stop-opacity="0"/></radialGradient>
+</defs>
+<rect width="100" height="100" fill="url(#a30g0)"/>
+<circle cx="50" cy="40" r="36" fill="url(#a30g2)"/>
+<path d="M12 100 C16 80 32 71 50 71 C68 71 84 80 88 100 Z" fill="#0a1511"/>
+<path d="M12 100 C16 80 32 71 50 71 C42 75 34 82 30 100 Z" fill="#16291f"/>
+<path d="M43 73 L50 86 L57 73 L52 72.5 L50 77 L48 72.5 Z" fill="#ece7d6"/>
+<path d="M48.5 78 L51.5 78 L53.5 94 L50 99 L46.5 94 Z" fill="#9c1428"/>
+<path d="M50 73 L38 100 M50 73 L62 100" stroke="#c9973f" stroke-width="1.6" opacity=".7"/>
+<ellipse cx="50" cy="45" rx="15" ry="17" fill="#101c17"/>
+<path d="M62.5 43 C63 52 58 60 50 62" stroke="#d9a441" stroke-width="1.2" fill="none" opacity=".4"/>
+<path d="M36 42 C35 32 42 26 50 26 C58 26 65 32 64 42 C60 36 56 34 50 34 C44 34 40 36 36 42 Z" fill="#0a1210"/>
+<path d="M40 44.5 L47.6 43.4 L47 45.9 L40.6 46.6 Z" fill="#ffe2a0"/>
+<path d="M60 44.5 L52.4 43.4 L53 45.9 L59.4 46.6 Z" fill="#ffe2a0"/>
+<path d="M40 42.4 L47.4 41.6 M60 42.4 L52.6 41.6" stroke="#1d2a22" stroke-width="1.5" stroke-linecap="round"/>
+<path d="M33 27 C34 15 39 8 47 8 C48.5 10.5 51.5 10.5 53 8 C61 8 66 15 67 27 Z" fill="#0b1512"/>
+<path d="M36 24 C37 15 42 10 47.5 9" stroke="#3a5c4b" stroke-width="1.6" fill="none" opacity=".8"/>
+<path d="M47 8 C48.5 10.5 51.5 10.5 53 8" stroke="#263d31" stroke-width="1.2" fill="none"/>
+<path d="M33 22.5 C40 20.5 60 20.5 67 22.5 L67 26.5 C60 24.5 40 24.5 33 26.5 Z" fill="url(#a30g1)"/>
+<ellipse cx="50" cy="27" rx="28" ry="5.6" fill="#0a1310"/>
+<path d="M24 26 C33 23 67 23 76 26" stroke="#2c4638" stroke-width="1.2" fill="none"/>
+<path d="M34.5 13 C30 20 30.5 33 35 44" stroke="#ffd98a" stroke-width="1.3" fill="none" opacity=".55"/>
+<g transform="rotate(-14 72 84)"><rect x="66" y="75" width="12" height="17" rx="2" fill="#f6f0df"/><rect x="68" y="77" width="8" height="13" rx="1" fill="none" stroke="#c0392b" stroke-width="1"/><path d="M72 80 L74.5 83.5 L72 87 L69.5 83.5 Z" fill="#c0392b"/></g>
+<g transform="rotate(9 84 88)"><rect x="80" y="78" width="12" height="17" rx="2" fill="#f6f0df"/><path d="M86 81 L89 86 L86 91 L83 86 Z" fill="#1e2b25"/></g>
+<ellipse cx="22" cy="91" rx="9" ry="4" fill="#0b1512"/><ellipse cx="22" cy="88" rx="9" ry="4" fill="#1d5a44"/><ellipse cx="22" cy="88" rx="5.5" ry="2.3" fill="none" stroke="#ffe6a6" stroke-width="1.2"/>
+<path d="M82 18 l1.2 3 3 1.2 -3 1.2 -1.2 3 -1.2 -3 -3 -1.2 3 -1.2z" fill="#ffe6a6" opacity=".9"/>
+<path d="M20 30 l.8 2 2 .8 -2 .8 -.8 2 -.8 -2 -2 -.8 2 -.8z" fill="#ffe6a6" opacity=".65"/>
+</svg>`,
+
+  a31: `<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
+<defs>
+<radialGradient id="a31g0" cx="50%" cy="42%" r="75%"><stop offset="0" stop-color="#8f1d33"/><stop offset=".6" stop-color="#4a0c1c"/><stop offset="1" stop-color="#1c050c"/></radialGradient>
+<linearGradient id="a31g1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff6b7e"/><stop offset=".5" stop-color="#d62445"/><stop offset="1" stop-color="#8e1029"/></linearGradient>
+<linearGradient id="a31g2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff0b8"/><stop offset=".5" stop-color="#f2c552"/><stop offset="1" stop-color="#b57d1e"/></linearGradient>
+<radialGradient id="a31g3" cx="38%" cy="34%" r="60%"><stop offset="0" stop-color="#ffd76a" stop-opacity=".22"/><stop offset="1" stop-color="#ffd76a" stop-opacity="0"/></radialGradient>
+</defs>
+<rect width="100" height="100" fill="url(#a31g0)"/>
+<circle cx="50" cy="50" r="42" fill="url(#a31g3)"/>
+<g opacity=".5" fill="#ffd98a"><circle cx="16" cy="20" r="1.3"/><circle cx="84" cy="26" r="1.1"/><circle cx="78" cy="70" r="1.2"/><circle cx="18" cy="72" r="1"/></g>
+<path d="M36 31 C30 34 28 40 29 45" stroke="#e8b84a" stroke-width="2.2" fill="none" stroke-linecap="round"/>
+<path d="M64 31 C70 34 72 40 71 45" stroke="#e8b84a" stroke-width="2.2" fill="none" stroke-linecap="round"/>
+<path d="M29 45 l-1.5 6 M31 45 l0 6 M33 45 l1 5" stroke="#ffde8a" stroke-width="1.4" stroke-linecap="round"/>
+<path d="M71 45 l1.5 6 M69 45 l0 6 M67 45 l-1 5" stroke="#ffde8a" stroke-width="1.4" stroke-linecap="round"/>
+<path d="M50 29 C28 29 17 47 19 64 C21 82 35 93 50 93 C65 93 79 82 81 64 C83 47 72 29 50 29 Z" fill="url(#a31g1)"/>
+<path d="M32 39 C25 48 23 61 27 73" stroke="#ffb3bf" stroke-width="3" fill="none" opacity=".45" stroke-linecap="round"/>
+<path d="M50 29 C28 29 17 47 19 64 C21 82 35 93 50 93 C40 86 32 74 32 60 C32 48 39 36 50 29 Z" fill="#ff8fa0" opacity=".18"/>
+<path d="M36 24 C36 20 64 20 64 24 L66 33 C58 36 42 36 34 33 Z" fill="#a81834"/>
+<path d="M34 31 C42 34 58 34 66 31" stroke="#7d1026" stroke-width="2" fill="none"/>
+<path d="M50 27 C42 19 33 20 32 26 C31 32 41 33 50 29 Z" fill="url(#a31g2)"/>
+<path d="M50 27 C58 19 67 20 68 26 C69 32 59 33 50 29 Z" fill="url(#a31g2)"/>
+<circle cx="50" cy="28" r="4.6" fill="#ffe08a"/><circle cx="50" cy="28" r="2.2" fill="#c98d22"/>
+<circle cx="50" cy="63" r="14" fill="url(#a31g2)"/>
+<circle cx="50" cy="63" r="14" fill="none" stroke="#8a5c12" stroke-width="1.4"/>
+<circle cx="50" cy="63" r="10.5" fill="none" stroke="#a8731c" stroke-width="1" opacity=".7"/>
+<rect x="45" y="58" width="10" height="10" rx="1" fill="#7d1026"/>
+<rect x="45" y="58" width="10" height="10" rx="1" fill="none" stroke="#8a5c12" stroke-width="1.2"/>
+<g transform="rotate(-18 24 86)"><ellipse cx="24" cy="86" rx="9" ry="6" fill="url(#a31g2)" stroke="#8a5c12" stroke-width="1.2"/><rect x="21.5" y="83.5" width="5" height="5" fill="#4a0c1c"/></g>
+<g transform="rotate(14 78 88)"><ellipse cx="78" cy="88" rx="8" ry="5.5" fill="url(#a31g2)" stroke="#8a5c12" stroke-width="1.2"/><rect x="75.8" y="85.8" width="4.4" height="4.4" fill="#4a0c1c"/></g>
+<path d="M80 14 l1 2.6 2.6 1 -2.6 1 -1 2.6 -1 -2.6 -2.6 -1 2.6 -1z" fill="#ffe6a6"/>
+<path d="M16 54 l.8 2.2 2.2 .8 -2.2 .8 -.8 2.2 -.8 -2.2 -2.2 -.8 2.2 -.8z" fill="#ffe6a6" opacity=".8"/>
+</svg>`,
+
+  a32: `<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
+<defs>
+<radialGradient id="a32g0" cx="42%" cy="36%" r="78%"><stop offset="0" stop-color="#1e5447"/><stop offset=".55" stop-color="#0d2c26"/><stop offset="1" stop-color="#05130f"/></radialGradient>
+<radialGradient id="a32g1" cx="42%" cy="36%" r="65%"><stop offset="0" stop-color="#ff8a5c"/><stop offset=".55" stop-color="#e2402f"/><stop offset="1" stop-color="#8e1a1a"/></radialGradient>
+<linearGradient id="a32g2" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fffdf4"/><stop offset="1" stop-color="#c9d6cf"/></linearGradient>
+</defs>
+<rect width="100" height="100" fill="url(#a32g0)"/>
+<circle cx="67" cy="30" r="19" fill="url(#a32g1)"/>
+<circle cx="67" cy="30" r="19" fill="none" stroke="#ffe0a0" stroke-width="1.2" opacity=".55"/>
+<path d="M18 100 C20 88 26 80 34 76" stroke="#4a3020" stroke-width="3" fill="none" stroke-linecap="round"/>
+<path d="M27 88 C32 82 38 80 44 82" stroke="#4a3020" stroke-width="2" fill="none" stroke-linecap="round"/>
+<g fill="#ff9fbf"><circle cx="14" cy="86" r="4.6"/><circle cx="20" cy="80" r="3.8"/><circle cx="9" cy="78" r="4.2"/><circle cx="26" cy="92" r="3.6"/><circle cx="36" cy="90" r="3.8"/></g>
+<g fill="#ffe28a"><circle cx="14" cy="86" r="1.5"/><circle cx="20" cy="80" r="1.2"/><circle cx="9" cy="78" r="1.3"/><circle cx="26" cy="92" r="1.2"/><circle cx="36" cy="90" r="1.2"/></g>
+<path d="M42 58 C36 46 24 38 10 38 C20 46 28 54 34 64 Z" fill="#c4d4cd"/>
+<path d="M34 60 L12 70 L18 72 L32 66 Z" fill="#e6eee9"/>
+<path d="M36 60 C42 48 56 45 64 50 C60 60 50 65 39 64 Z" fill="url(#a32g2)"/>
+<path d="M44 53 C52 37 68 25 86 25 C77 35 69 45 63 55 C57 52 50 51 44 53 Z" fill="url(#a32g2)"/>
+<path d="M50 49 C58 38 70 30 80 28" stroke="#b9c8c1" stroke-width="1.4" fill="none"/>
+<path d="M47 53 C54 44 62 38 70 35" stroke="#b9c8c1" stroke-width="1.2" fill="none"/>
+<path d="M56 55 C64 48 76 44 88 42 C80 46 74 50 68 56 Z" fill="#d9e4de"/>
+<path d="M36 62 L20 70 M40 64 L26 76" stroke="#26302c" stroke-width="1.6" stroke-linecap="round"/>
+<path d="M57 54 C65 51 68 43 75 43" stroke="#fffdf4" stroke-width="6.2" fill="none" stroke-linecap="round"/>
+<circle cx="76" cy="43" r="4.6" fill="#fffdf4"/>
+<ellipse cx="77" cy="39" rx="3.4" ry="1.8" fill="#de3a30"/>
+<path d="M80 43 L90 41 L81 46.5 Z" fill="#28302c"/>
+<circle cx="77.5" cy="42" r="1" fill="#1b211f"/>
+<path d="M70 16 l1.1 2.8 2.8 1.1 -2.8 1.1 -1.1 2.8 -1.1 -2.8 -2.8 -1.1 2.8 -1.1z" fill="#ffe6a6" opacity=".9"/>
+<path d="M90 62 l.8 2 2 .8 -2 .8 -.8 2 -.8 -2 -2 -.8 2 -.8z" fill="#ffe6a6" opacity=".7"/>
+</svg>`,
+
+  a33: `<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
+<defs>
+<radialGradient id="a33g0" cx="50%" cy="40%" r="78%"><stop offset="0" stop-color="#245440"/><stop offset=".6" stop-color="#0d2c20"/><stop offset="1" stop-color="#05160f"/></radialGradient>
+<linearGradient id="a33g1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f7b56a"/><stop offset="1" stop-color="#d47a2e"/></linearGradient>
+<linearGradient id="a33g2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff0b8"/><stop offset=".5" stop-color="#f2c552"/><stop offset="1" stop-color="#b57d1e"/></linearGradient>
+<radialGradient id="a33g3" cx="50%" cy="42%" r="58%"><stop offset="0" stop-color="#ffd76a" stop-opacity=".22"/><stop offset="1" stop-color="#ffd76a" stop-opacity="0"/></radialGradient>
+</defs>
+<rect width="100" height="100" fill="url(#a33g0)"/>
+<circle cx="50" cy="44" r="40" fill="url(#a33g3)"/>
+<path d="M24 43 L26 13 L48 31 Z" fill="#e08a3c"/>
+<path d="M29 37 L30.5 21 L42 31 Z" fill="#ffe2c2"/>
+<path d="M76 43 L74 13 L52 31 Z" fill="#e08a3c"/>
+<path d="M71 37 L69.5 21 L58 31 Z" fill="#ffe2c2"/>
+<path d="M50 30 C66 30 78 43 78 58 C78 74 66 86 50 86 C34 86 22 74 22 58 C22 43 34 30 50 30 Z" fill="url(#a33g1)"/>
+<ellipse cx="31" cy="66" rx="12" ry="10" fill="#fff0d4"/>
+<ellipse cx="69" cy="66" rx="12" ry="10" fill="#fff0d4"/>
+<ellipse cx="43" cy="39" rx="4.2" ry="5.6" fill="#ffe8c8" transform="rotate(-10 43 39)"/>
+<ellipse cx="57" cy="39" rx="4.2" ry="5.6" fill="#ffe8c8" transform="rotate(10 57 39)"/>
+<ellipse cx="50" cy="67" rx="14" ry="10.5" fill="#fff4de"/>
+<circle cx="39" cy="54" r="4.4" fill="#1a1512"/><circle cx="40.4" cy="52.6" r="1.4" fill="#fff"/>
+<circle cx="61" cy="54" r="4.4" fill="#1a1512"/><circle cx="62.4" cy="52.6" r="1.4" fill="#fff"/>
+<path d="M45.5 61.5 Q50 59.5 54.5 61.5 Q50 68 45.5 61.5 Z" fill="#1c1512"/>
+<path d="M50 66.5 Q47 71 43.5 68 M50 66.5 Q53 71 56.5 68" stroke="#1c1512" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+<ellipse cx="50" cy="72" rx="2.8" ry="2.2" fill="#f27d8a"/>
+<circle cx="72" cy="82" r="10.5" fill="url(#a33g2)" stroke="#8a5c12" stroke-width="1.3"/>
+<rect x="68" y="78" width="8" height="8" rx="1" fill="#1b3a2b"/>
+<ellipse cx="61" cy="85" rx="8.5" ry="6" fill="#e08a3c"/>
+<path d="M55 84 l1.5 3 M60 83 l0 3.4 M65 84 l-1.5 3" stroke="#b86b26" stroke-width="1.2" stroke-linecap="round"/>
+<path d="M22 22 l1 2.6 2.6 1 -2.6 1 -1 2.6 -1 -2.6 -2.6 -1 2.6 -1z" fill="#ffe6a6" opacity=".85"/>
+<path d="M81 54 l.8 2 2 .8 -2 .8 -.8 2 -.8 -2 -2 -.8 2 -.8z" fill="#ffe6a6" opacity=".7"/>
+</svg>`,
+
+  a34: `<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
+<defs>
+<radialGradient id="a34g0" cx="46%" cy="38%" r="80%"><stop offset="0" stop-color="#2b3270"/><stop offset=".55" stop-color="#141a44"/><stop offset="1" stop-color="#070a1d"/></radialGradient>
+<linearGradient id="a34g1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff3c4"/><stop offset="1" stop-color="#e0a93a"/></linearGradient>
+<radialGradient id="a34g2" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#ffd76a" stop-opacity=".55"/><stop offset="1" stop-color="#ffd76a" stop-opacity="0"/></radialGradient>
+</defs>
+<rect width="100" height="100" fill="url(#a34g0)"/>
+<g fill="#dfe8ff" opacity=".65"><circle cx="14" cy="18" r="1.2"/><circle cx="30" cy="10" r="1"/><circle cx="86" cy="14" r="1.3"/><circle cx="20" cy="52" r="1"/><circle cx="90" cy="58" r="1.1"/><circle cx="40" cy="18" r=".8"/></g>
+<path d="M72 12 A17.5 17.5 0 1 0 90 34 A14 14 0 1 1 72 12 Z" fill="url(#a34g1)"/>
+<circle cx="80" cy="16" r="1.1" fill="#fff3c4"/>
+<g transform="rotate(-14 20 40)"><rect x="13" y="32" width="13" height="18" rx="2.2" fill="#f5f0e2"/><rect x="15.5" y="34.5" width="8" height="13" rx="1" fill="none" stroke="#b58a3a" stroke-width="1.1"/><path d="M19.5 37 L22 40.5 L19.5 44 L17 40.5 Z" fill="#c03a3a"/></g>
+<g transform="rotate(12 84 54)"><rect x="78" y="46" width="12" height="17" rx="2.2" fill="#f5f0e2"/><path d="M84 49 L87 54 L84 59 L81 54 Z" fill="#232a52"/></g>
+<path d="M80 98 C90 94 92 82 86 72" stroke="#070b18" stroke-width="7" fill="none" stroke-linecap="round"/>
+<path d="M20 100 C22 82 34 73 50 73 C66 73 78 82 80 100 Z" fill="#070b18"/>
+<circle cx="48" cy="53" r="19" fill="#070b18"/>
+<path d="M31 45 L32 23 L47 36 Z" fill="#070b18"/>
+<path d="M65 45 L64 23 L49 36 Z" fill="#070b18"/>
+<path d="M34 42 L34.8 29 L43 36 Z" fill="#2a2350"/>
+<path d="M62 42 L61.2 29 L53 36 Z" fill="#2a2350"/>
+<circle cx="39" cy="53" r="9" fill="url(#a34g2)"/>
+<circle cx="58" cy="53" r="9" fill="url(#a34g2)"/>
+<path d="M33 53 Q38.5 48.5 44 53 Q38.5 57.5 33 53 Z" fill="#ffd76a"/>
+<path d="M63 53 Q57.5 48.5 52 53 Q57.5 57.5 63 53 Z" fill="#ffd76a"/>
+<ellipse cx="38.5" cy="53" rx="1.3" ry="3.4" fill="#1a1408"/>
+<ellipse cx="57.5" cy="53" rx="1.3" ry="3.4" fill="#1a1408"/>
+<path d="M47 62.5 L50 60.5 L53 62.5 L50 65.5 Z" fill="#f29ab0"/>
+<path d="M29 61 C23 60 19 62 16 65 M29 66 C23 67 20 70 18 73 M71 61 C77 60 81 62 84 65 M71 66 C77 67 80 70 82 73" stroke="#eef2ff" stroke-width="1" fill="none" opacity=".35" stroke-linecap="round"/>
+<path d="M90 24 l1 2.6 2.6 1 -2.6 1 -1 2.6 -1 -2.6 -2.6 -1 2.6 -1z" fill="#ffe6a6" opacity=".85"/>
+</svg>`,
+
+  a35: `<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
+<defs>
+<radialGradient id="a35g0" cx="50%" cy="42%" r="80%"><stop offset="0" stop-color="#51216b"/><stop offset=".58" stop-color="#22103a"/><stop offset="1" stop-color="#0c0518"/></radialGradient>
+<linearGradient id="a35g1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3a3350"/><stop offset="1" stop-color="#100c1c"/></linearGradient>
+<linearGradient id="a35g2" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#59f2ff"/><stop offset=".5" stop-color="#8a7bff"/><stop offset="1" stop-color="#ff54c2"/></linearGradient>
+<linearGradient id="a35g3" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#10203a"/><stop offset="1" stop-color="#2c0b3c"/></linearGradient>
+<radialGradient id="a35g4" cx="30%" cy="30%" r="70%"><stop offset="0" stop-color="#ff5ad4" stop-opacity=".45"/><stop offset="1" stop-color="#ff5ad4" stop-opacity="0"/></radialGradient>
+</defs>
+<rect width="100" height="100" fill="url(#a35g0)"/>
+<circle cx="26" cy="26" r="30" fill="url(#a35g4)"/>
+<path d="M6 74 C26 56 60 44 96 40" stroke="url(#a35g2)" stroke-width="2" fill="none" opacity=".45"/>
+<path d="M8 88 C36 78 66 72 94 72" stroke="#59f2ff" stroke-width="1.2" fill="none" opacity=".25"/>
+<path d="M22 44 L24 15 L46 32 Z" fill="#1b1429" stroke="#5a4a7a" stroke-width="1"/>
+<path d="M78 44 L76 15 L54 32 Z" fill="#1b1429" stroke="#5a4a7a" stroke-width="1"/>
+<path d="M27 39 L28 22 L40 32 Z" fill="#ff6ac1" opacity=".8"/>
+<path d="M73 39 L72 22 L60 32 Z" fill="#59f2ff" opacity=".8"/>
+<path d="M50 27 C68 27 81 41 81 58 C81 76 67 88 50 88 C33 88 19 76 19 58 C19 41 32 27 50 27 Z" fill="url(#a35g1)"/>
+<path d="M30 36 C23 47 22 60 27 72" stroke="#7a6f9e" stroke-width="2.2" fill="none" opacity=".6" stroke-linecap="round"/>
+<path d="M26 51 C32 44 40 44 48 47 L47 61 C40 58 33 58 27 61 Z" fill="#0b0813"/>
+<path d="M52 47 C60 44 68 44 74 51 L73 61 C67 58 60 58 53 61 Z" fill="#0b0813"/>
+<rect x="28" y="48.5" width="19" height="11" rx="5" fill="url(#a35g3)"/>
+<rect x="53" y="48.5" width="19" height="11" rx="5" fill="url(#a35g3)"/>
+<path d="M47 51 Q50 49.5 53 51" stroke="#cfc4ea" stroke-width="1.8" fill="none" stroke-linecap="round"/>
+<path d="M31 50 L38 57 M56 50 L63 57" stroke="url(#a35g2)" stroke-width="2" opacity=".9" stroke-linecap="round"/>
+<path d="M34 49.5 L40 49.5" stroke="#fff" stroke-width="1.2" opacity=".8" stroke-linecap="round"/>
+<path d="M59 49.5 L65 49.5" stroke="#fff" stroke-width="1.2" opacity=".8" stroke-linecap="round"/>
+<path d="M40 73 Q50 79.5 61 72" stroke="#f4eaff" stroke-width="1.8" fill="none" stroke-linecap="round"/>
+<path d="M55 75.5 L57 79 L53 77 Z" fill="#fff"/>
+<circle cx="24" cy="47" r="3.4" fill="none" stroke="#ffd76a" stroke-width="1.4"/>
+<path d="M84 20 l1.1 2.8 2.8 1.1 -2.8 1.1 -1.1 2.8 -1.1 -2.8 -2.8 -1.1 2.8 -1.1z" fill="#59f2ff" opacity=".9"/>
+<path d="M16 68 l.8 2 2 .8 -2 .8 -.8 2 -.8 -2 -2 -.8 2 -.8z" fill="#ff8ad8" opacity=".85"/>
+</svg>`,
+
+  a36: `<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
+<defs>
+<radialGradient id="a36g0" cx="50%" cy="40%" r="80%"><stop offset="0" stop-color="#3a604f"/><stop offset=".55" stop-color="#173126"/><stop offset="1" stop-color="#08130f"/></radialGradient>
+<linearGradient id="a36g1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fbe3c8"/><stop offset="1" stop-color="#e3b48c"/></linearGradient>
+<linearGradient id="a36g2" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fffdf4"/><stop offset="1" stop-color="#cfcabb"/></linearGradient>
+</defs>
+<rect width="100" height="100" fill="url(#a36g0)"/>
+<circle cx="50" cy="48" r="34" fill="none" stroke="#e8d5a0" stroke-width="1.4" opacity=".28" stroke-dasharray="170 30" transform="rotate(-40 50 48)"/>
+<path d="M10 100 C16 82 32 74 50 74 C68 74 84 82 90 100 Z" fill="url(#a36g2)"/>
+<path d="M10 100 C16 82 32 74 50 74 C40 80 34 90 32 100 Z" fill="#d6d1c2" opacity=".8"/>
+<path d="M44 75 L58 97 L50 100 L35 78 Z" fill="#214458"/>
+<path d="M45 75 L59 96" stroke="#c9a24a" stroke-width="1.6" fill="none"/>
+<path d="M56 75 L42 97 L50 100 L65 78 Z" fill="#173347"/>
+<path d="M55 75 L41 96" stroke="#c9a24a" stroke-width="1.6" fill="none"/>
+<path d="M50 86 q6 4 2 10" stroke="#8e1f2f" stroke-width="3" fill="none" stroke-linecap="round"/>
+<path d="M34 45 C32 54 33 62 36 68 L40 58 Z" fill="#14161a"/>
+<path d="M66 45 C68 54 67 62 64 68 L60 58 Z" fill="#14161a"/>
+<ellipse cx="50" cy="49" rx="16" ry="18.5" fill="url(#a36g1)"/>
+<ellipse cx="36" cy="58" rx="4" ry="2.4" fill="#f0a08a" opacity=".35"/>
+<ellipse cx="64" cy="58" rx="4" ry="2.4" fill="#f0a08a" opacity=".35"/>
+<path d="M38.5 44 Q43 41.5 47 44 M53 44 Q57 41.5 61.5 44" stroke="#2a2320" stroke-width="1.4" fill="none" stroke-linecap="round"/>
+<path d="M39 50 Q43 47.5 47 50 M53 50 Q57 47.5 61 50" stroke="#2a2320" stroke-width="1.8" fill="none" stroke-linecap="round"/>
+<path d="M50 50 L49 57.5 L52 57.5" stroke="#c99673" stroke-width="1.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M45 63 Q50 66.5 55 63" stroke="#a3544b" stroke-width="1.7" fill="none" stroke-linecap="round"/>
+<path d="M46 68 Q50 79 54 68 Q50 71 46 68 Z" fill="#1b1c20"/>
+<path d="M45 65 Q50 63 55 65" stroke="#1b1c20" stroke-width="1.4" fill="none" stroke-linecap="round"/>
+<path d="M35 33 C35 46 38 57 42 67" stroke="#0d1013" stroke-width="1.5" fill="none"/>
+<path d="M65 33 C65 46 62 57 58 67" stroke="#0d1013" stroke-width="1.5" fill="none"/>
+<ellipse cx="50" cy="31.5" rx="31" ry="5.6" fill="#0c0f13"/>
+<path d="M19 30.5 C32 27.5 68 27.5 81 30.5" stroke="#3a4a48" stroke-width="1.2" fill="none" opacity=".7"/>
+<path d="M35 31 C35 19 40 12 50 12 C60 12 65 19 65 31 Z" fill="#13181e"/>
+<path d="M38 28 C38 20 42 15 48 14" stroke="#4a5c5c" stroke-width="1.4" fill="none" opacity=".8"/>
+<path d="M34 31 C42 33.5 58 33.5 66 31" stroke="#2b3338" stroke-width="1.6" fill="none"/>
+<path d="M84 18 l1 2.6 2.6 1 -2.6 1 -1 2.6 -1 -2.6 -2.6 -1 2.6 -1z" fill="#ffe6a6" opacity=".8"/>
+</svg>`,
+
+  a37: `<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
+<defs>
+<linearGradient id="a37g0" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#06202e"/><stop offset=".55" stop-color="#041420"/><stop offset="1" stop-color="#01060b"/></linearGradient>
+<linearGradient id="a37g1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#173a52"/><stop offset="1" stop-color="#0a1a28"/></linearGradient>
+<linearGradient id="a37g2" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#3ef2ff"/><stop offset=".5" stop-color="#9a7bff"/><stop offset="1" stop-color="#ff3fa4"/></linearGradient>
+<radialGradient id="a37g3" cx="22%" cy="20%" r="45%"><stop offset="0" stop-color="#3ef2ff" stop-opacity=".38"/><stop offset="1" stop-color="#3ef2ff" stop-opacity="0"/></radialGradient>
+<radialGradient id="a37g4" cx="80%" cy="76%" r="45%"><stop offset="0" stop-color="#ff3fa4" stop-opacity=".32"/><stop offset="1" stop-color="#ff3fa4" stop-opacity="0"/></radialGradient>
+</defs>
+<rect width="100" height="100" fill="url(#a37g0)"/>
+<circle cx="22" cy="20" r="34" fill="url(#a37g3)"/>
+<circle cx="80" cy="76" r="34" fill="url(#a37g4)"/>
+<g stroke="#3ef2ff" stroke-width=".8" opacity=".16"><path d="M0 78 H100 M0 88 H100 M0 98 H100 M20 78 V100 M40 78 V100 M60 78 V100 M80 78 V100"/></g>
+<path d="M18 40 L22 9 L46 28 Z" fill="#0e2433" stroke="#3ef2ff" stroke-width="1.4" stroke-linejoin="round"/>
+<path d="M82 40 L78 9 L54 28 Z" fill="#0e2433" stroke="#ff3fa4" stroke-width="1.4" stroke-linejoin="round"/>
+<path d="M24 34 L26 16 L40 28 Z" fill="#ff3fa4" opacity=".8"/>
+<path d="M76 34 L74 16 L60 28 Z" fill="#3ef2ff" opacity=".8"/>
+<path d="M50 25 L74 35 C81 46 79 58 71 66 L50 89 L29 66 C21 58 19 46 26 35 Z" fill="url(#a37g1)" stroke="#2f6d8c" stroke-width="1.2"/>
+<path d="M28 56 L38 58 M72 56 L62 58" stroke="#3ef2ff" stroke-width="1.4" stroke-linecap="round"/>
+<path d="M50 33 L54 39 L50 45 L46 39 Z" fill="none" stroke="#3ef2ff" stroke-width="1.2"/>
+<path d="M50 45 L50 51" stroke="#3ef2ff" stroke-width="1.2"/>
+<path d="M29 50 Q50 43 71 50 L69 58 Q50 53 31 58 Z" fill="url(#a37g2)"/>
+<path d="M32 51 Q50 45.5 68 51" stroke="#fff" stroke-width="1.3" fill="none" opacity=".85" stroke-linecap="round"/>
+<path d="M40 68 L50 72 L60 68" stroke="#0a1119" stroke-width="0" fill="none"/>
+<path d="M50 87 L45 80 Q50 82 55 80 Z" fill="#ff5aa8"/>
+<path d="M50 87 L50 92" stroke="#9ad9ff" stroke-width="1.2" stroke-linecap="round"/>
+<path d="M20 70 l1.1 2.8 2.8 1.1 -2.8 1.1 -1.1 2.8 -1.1 -2.8 -2.8 -1.1 2.8 -1.1z" fill="#3ef2ff" opacity=".9"/>
+<path d="M83 24 l1 2.6 2.6 1 -2.6 1 -1 2.6 -1 -2.6 -2.6 -1 2.6 -1z" fill="#ff8ad8" opacity=".9"/>
+</svg>`,
+
+  a38: `<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
+<defs>
+<radialGradient id="a38g0" cx="52%" cy="42%" r="80%"><stop offset="0" stop-color="#8a3c6e"/><stop offset=".55" stop-color="#431a4c"/><stop offset="1" stop-color="#1c0a26"/></radialGradient>
+<radialGradient id="a38g1" cx="50%" cy="44%" r="58%"><stop offset="0" stop-color="#ffb7d3" stop-opacity=".38"/><stop offset="1" stop-color="#ffb7d3" stop-opacity="0"/></radialGradient>
+<linearGradient id="a38g2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fffafc"/><stop offset="1" stop-color="#f3d5e6"/></linearGradient>
+</defs>
+<rect width="100" height="100" fill="url(#a38g0)"/>
+<circle cx="50" cy="46" r="40" fill="url(#a38g1)"/>
+<g fill="#ffb1cf"><circle cx="15" cy="18" r="4.4"/><circle cx="21" cy="12" r="3.4"/><circle cx="10" cy="27" r="3.8"/><circle cx="24" cy="23" r="3"/><circle cx="86" cy="80" r="4"/><circle cx="91" cy="74" r="3"/><circle cx="80" cy="86" r="3.2"/></g>
+<g fill="#fff0f6"><circle cx="15" cy="18" r="1.4"/><circle cx="21" cy="12" r="1.1"/><circle cx="10" cy="27" r="1.2"/><circle cx="86" cy="80" r="1.3"/><circle cx="91" cy="74" r="1"/></g>
+<path d="M20 42 C18 26 22 14 28 10 L43 28 Z" fill="url(#a38g2)"/>
+<path d="M80 42 C82 26 78 14 72 10 L57 28 Z" fill="url(#a38g2)"/>
+<path d="M25 36 C24 26 26 19 29 16 L37 27 Z" fill="#e2567d"/>
+<path d="M75 36 C76 26 74 19 71 16 L63 27 Z" fill="#e2567d"/>
+<path d="M50 26 C66 26 78 38 78 54 C78 68 66 80 50 92 C34 80 22 68 22 54 C22 38 34 26 50 26 Z" fill="url(#a38g2)"/>
+<path d="M50 31 C53.5 36.5 53.5 41 50 45 C46.5 41 46.5 36.5 50 31 Z" fill="#e0476f"/>
+<path d="M33 53 Q40 47.5 48 53 Q40 58.5 33 53 Z" fill="#dd3a68"/>
+<path d="M67 53 Q60 47.5 52 53 Q60 58.5 67 53 Z" fill="#dd3a68"/>
+<path d="M36 53 Q40 50.5 45 53 Q40 55.5 36 53 Z" fill="#ffd76a"/>
+<path d="M64 53 Q60 50.5 55 53 Q60 55.5 64 53 Z" fill="#ffd76a"/>
+<ellipse cx="40.5" cy="53" rx=".9" ry="2.2" fill="#3a1220"/>
+<ellipse cx="59.5" cy="53" rx=".9" ry="2.2" fill="#3a1220"/>
+<path d="M28 60 L38 62 M29 66 L38 66 M72 60 L62 62 M71 66 L62 66" stroke="#e0476f" stroke-width="1.5" stroke-linecap="round"/>
+<path d="M47 79 L50 77 L53 79 L50 82 Z" fill="#3a1f2c"/>
+<path d="M43 84 Q50 88 57 84" stroke="#c0385c" stroke-width="1.4" fill="none" stroke-linecap="round"/>
+<circle cx="50" cy="90" r="3.4" fill="#ffd76a" stroke="#a8731c" stroke-width="1"/>
+<path d="M36 92 L40 96 M64 92 L60 96" stroke="#c9204a" stroke-width="1.8" stroke-linecap="round"/>
+<path d="M30 20 C26 30 25 40 26 48" stroke="#ffd0e2" stroke-width="1.2" fill="none" opacity=".6"/>
+<path d="M80 28 l1.1 2.8 2.8 1.1 -2.8 1.1 -1.1 2.8 -1.1 -2.8 -2.8 -1.1 2.8 -1.1z" fill="#ffe6f2" opacity=".85"/>
+</svg>`,
+
+  a39: `<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
+<defs>
+<radialGradient id="a39g0" cx="50%" cy="42%" r="80%"><stop offset="0" stop-color="#1e5f44"/><stop offset=".55" stop-color="#0c3325"/><stop offset="1" stop-color="#04160f"/></radialGradient>
+<radialGradient id="a39g1" cx="42%" cy="32%" r="70%"><stop offset="0" stop-color="#ffef9e"/><stop offset=".5" stop-color="#e5ac34"/><stop offset="1" stop-color="#9c6a12"/></radialGradient>
+<radialGradient id="a39g2" cx="50%" cy="40%" r="55%"><stop offset="0" stop-color="#ffd76a" stop-opacity=".34"/><stop offset="1" stop-color="#ffd76a" stop-opacity="0"/></radialGradient>
+<linearGradient id="a39g3" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff3c0"/><stop offset=".5" stop-color="#f2c552"/><stop offset="1" stop-color="#b57d1e"/></linearGradient>
+</defs>
+<rect width="100" height="100" fill="url(#a39g0)"/>
+<circle cx="50" cy="52" r="42" fill="url(#a39g2)"/>
+<circle cx="50" cy="52" r="32" fill="none" stroke="#ffd76a" stroke-width="1" opacity=".35"/>
+<path d="M18 78 C13 59 28 42 50 42 C72 42 87 59 82 78 C80 90 66 95 50 95 C34 95 20 90 18 78 Z" fill="url(#a39g1)"/>
+<ellipse cx="50" cy="79" rx="25" ry="13" fill="#fff0ad" opacity=".55"/>
+<circle cx="33" cy="46" r="11" fill="#e8b23e"/>
+<circle cx="67" cy="46" r="11" fill="#e8b23e"/>
+<circle cx="33" cy="46" r="7" fill="#2a1a0c"/>
+<circle cx="67" cy="46" r="7" fill="#2a1a0c"/>
+<circle cx="33" cy="46" r="3.8" fill="#ff7556"/>
+<circle cx="67" cy="46" r="3.8" fill="#ff7556"/>
+<circle cx="34.4" cy="44.4" r="1.3" fill="#fff"/>
+<circle cx="68.4" cy="44.4" r="1.3" fill="#fff"/>
+<path d="M26 66 Q50 79 74 66" stroke="#7a4a12" stroke-width="2.6" fill="none" stroke-linecap="round"/>
+<path d="M30 68 Q50 82 70 68 Q50 74 30 68 Z" fill="#7a3a12" opacity=".55"/>
+<g fill="#b37a18" opacity=".65"><circle cx="42" cy="54" r="1.8"/><circle cx="58" cy="54" r="1.8"/><circle cx="50" cy="50" r="1.6"/><circle cx="27" cy="64" r="1.6"/><circle cx="73" cy="64" r="1.6"/></g>
+<g fill="#fff0ad" opacity=".8"><circle cx="41.4" cy="53.4" r=".7"/><circle cx="57.4" cy="53.4" r=".7"/><circle cx="49.4" cy="49.4" r=".6"/></g>
+<path d="M50 32 L54 37 L50 43 L46 37 Z" fill="#e0394f" stroke="#ffe08a" stroke-width="1.2"/>
+<path d="M22 89 C18 83 24 77 31 80 L37 94 Z" fill="#c98f22"/>
+<path d="M78 89 C82 83 76 77 69 80 L63 94 Z" fill="#c98f22"/>
+<circle cx="50" cy="86" r="10.5" fill="url(#a39g3)" stroke="#8a5c12" stroke-width="1.3"/>
+<rect x="46" y="82" width="8" height="8" rx="1" fill="#14523a"/>
+<path d="M16 26 l1 2.6 2.6 1 -2.6 1 -1 2.6 -1 -2.6 -2.6 -1 2.6 -1z" fill="#ffe6a6" opacity=".9"/>
+<path d="M84 30 l.8 2 2 .8 -2 .8 -.8 2 -.8 -2 -2 -.8 2 -.8z" fill="#ffe6a6" opacity=".75"/>
+<circle cx="82" cy="16" r="1.2" fill="#ffe6a6" opacity=".7"/>
+</svg>`,
+
+  a40: `<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
+<defs>
+<radialGradient id="a40g0" cx="50%" cy="40%" r="80%"><stop offset="0" stop-color="#2f5486"/><stop offset=".55" stop-color="#12274a"/><stop offset="1" stop-color="#060f20"/></radialGradient>
+<radialGradient id="a40g1" cx="42%" cy="34%" r="72%"><stop offset="0" stop-color="#ffffff"/><stop offset=".55" stop-color="#d6e3f5"/><stop offset="1" stop-color="#8ea7c7"/></radialGradient>
+<radialGradient id="a40g2" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#ffd76a" stop-opacity=".55"/><stop offset="1" stop-color="#ffd76a" stop-opacity="0"/></radialGradient>
+</defs>
+<rect width="100" height="100" fill="url(#a40g0)"/>
+<circle cx="50" cy="44" r="33" fill="#d7e9ff" opacity=".13"/>
+<circle cx="50" cy="44" r="33" fill="none" stroke="#a9d4ff" stroke-width="1.2" opacity=".35"/>
+<path d="M8 74 C18 70 24 72 30 76 C22 78 16 78 8 74 Z M84 26 C92 24 96 26 98 30 C92 30 88 30 84 26 Z" fill="#bcd9ff" opacity=".3"/>
+<path d="M22 38 L26 13 L45 28 Z" fill="url(#a40g1)"/>
+<path d="M25 33 L27.5 20 L38 28 Z" fill="#5a6f93"/>
+<path d="M78 38 L74 13 L55 28 Z" fill="url(#a40g1)"/>
+<path d="M75 33 L72.5 20 L62 28 Z" fill="#5a6f93"/>
+<path d="M50 24 C68 24 82 38 82 56 C82 74 67 86 50 86 C33 86 18 74 18 56 C18 38 32 24 50 24 Z" fill="url(#a40g1)"/>
+<path d="M42 31 h16 M40 37 h20 M50 31 v11" stroke="#1b3055" stroke-width="2.6" stroke-linecap="round" fill="none"/>
+<path d="M20 50 l10 2 M18 58 l11 2 M22 67 l9 0 M80 50 l-10 2 M82 58 l-11 2 M78 67 l-9 0" stroke="#1b3055" stroke-width="2.4" stroke-linecap="round" fill="none"/>
+<path d="M30 52 l6 -3 M30 60 l7 0" stroke="#1b3055" stroke-width="0" fill="none"/>
+<circle cx="38" cy="52" r="9" fill="url(#a40g2)"/>
+<circle cx="62" cy="52" r="9" fill="url(#a40g2)"/>
+<path d="M32 52 Q39 45.5 46 52 Q39 58.5 32 52 Z" fill="#ffd15a" stroke="#6e4600" stroke-width=".8"/>
+<path d="M68 52 Q61 45.5 54 52 Q61 58.5 68 52 Z" fill="#ffd15a" stroke="#6e4600" stroke-width=".8"/>
+<ellipse cx="39" cy="52" rx="1.7" ry="4.4" fill="#141414"/>
+<ellipse cx="61" cy="52" rx="1.7" ry="4.4" fill="#141414"/>
+<path d="M30 48 L46 53 M70 48 L54 53" stroke="#162b4c" stroke-width="2.6" stroke-linecap="round"/>
+<ellipse cx="50" cy="68" rx="15" ry="11" fill="#f8fbff"/>
+<path d="M46 63 Q50 61 54 63 L50 68 Z" fill="#e07a8a"/>
+<path d="M38 70.5 Q50 83 62 70.5 Q50 76 38 70.5 Z" fill="#4a1018"/>
+<path d="M40.5 71.5 L42.4 79.5 L46.5 74 Z M59.5 71.5 L57.6 79.5 L53.5 74 Z" fill="#fff"/>
+<path d="M50 68 Q46 72 41 70 M50 68 Q54 72 59 70" stroke="#22314a" stroke-width="1.4" fill="none" stroke-linecap="round"/>
+<path d="M26 64 L12 60 M26 68 L13 70 M74 64 L88 60 M74 68 L87 70" stroke="#eaf3ff" stroke-width="1" opacity=".55" stroke-linecap="round"/>
+<path d="M80 18 l1.2 3 3 1.2 -3 1.2 -1.2 3 -1.2 -3 -3 -1.2 3 -1.2z" fill="#bfe2ff" opacity=".9"/>
+<path d="M16 36 l.8 2 2 .8 -2 .8 -.8 2 -.8 -2 -2 -.8 2 -.8z" fill="#bfe2ff" opacity=".7"/>
+</svg>`,
+
+  a41: `<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
+<defs>
+<radialGradient id="a41g0" cx="50%" cy="22%" r="88%"><stop offset="0" stop-color="#0b5a72"/><stop offset=".5" stop-color="#05283a"/><stop offset="1" stop-color="#010b14"/></radialGradient>
+<linearGradient id="a41g1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4a9ab4"/><stop offset=".55" stop-color="#25617e"/><stop offset="1" stop-color="#12314a"/></linearGradient>
+<linearGradient id="a41g2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3b86a3"/><stop offset="1" stop-color="#15405a"/></linearGradient>
+<radialGradient id="a41g3" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#ffd76a"/><stop offset=".6" stop-color="#ff9d3c"/><stop offset="1" stop-color="#c9551c"/></radialGradient>
+</defs>
+<rect width="100" height="100" fill="url(#a41g0)"/>
+<path d="M28 0 L38 0 L52 42 L44 44 Z M62 0 L70 0 L58 40 L50 42 Z" fill="#7af0ff" opacity=".1"/>
+<g fill="none" stroke="#8fe9ff" opacity=".4"><circle cx="18" cy="30" r="3"/><circle cx="24" cy="16" r="1.8"/><circle cx="82" cy="46" r="2.4"/><circle cx="86" cy="22" r="1.6"/><circle cx="12" cy="58" r="2"/></g>
+<path d="M24 68 C10 74 4 60 10 48 C13 42 20 44 18 52 C15 60 22 64 30 62 Z" fill="url(#a41g2)"/>
+<path d="M76 68 C90 74 96 60 90 48 C87 42 80 44 82 52 C85 60 78 64 70 62 Z" fill="url(#a41g2)"/>
+<path d="M28 72 C14 82 8 92 16 98 C22 94 24 86 36 78 Z" fill="url(#a41g2)"/>
+<path d="M72 72 C86 82 92 92 84 98 C78 94 76 86 64 78 Z" fill="url(#a41g2)"/>
+<path d="M44 74 C40 84 46 92 52 98 C58 94 56 84 56 74 Z" fill="url(#a41g2)"/>
+<path d="M12 50 C12 48 14 48 15 51 M11 55 C12 53 14 53 15 56" stroke="#9edfff" stroke-width="1.2" fill="none" opacity=".5"/>
+<path d="M88 50 C88 48 86 48 85 51 M89 55 C88 53 86 53 85 56" stroke="#9edfff" stroke-width="1.2" fill="none" opacity=".5"/>
+<g fill="#a6e8ff" opacity=".55"><circle cx="20" cy="86" r="1.4"/><circle cx="26" cy="80" r="1.2"/><circle cx="80" cy="86" r="1.4"/><circle cx="74" cy="80" r="1.2"/><circle cx="50" cy="90" r="1.3"/></g>
+<path d="M50 15 C72 15 84 33 82 53 C80 67 66 74 50 74 C34 74 20 67 18 53 C16 33 28 15 50 15 Z" fill="url(#a41g1)"/>
+<path d="M30 30 C34 22 42 18 50 18" stroke="#9edfff" stroke-width="2" fill="none" opacity=".55" stroke-linecap="round"/>
+<g fill="#bfe9ff" opacity=".35"><circle cx="40" cy="28" r="2"/><circle cx="58" cy="24" r="1.4"/><circle cx="68" cy="34" r="2.2"/><circle cx="26" cy="42" r="1.6"/><circle cx="74" cy="52" r="1.5"/><circle cx="30" cy="62" r="1.6"/></g>
+<circle cx="37" cy="49" r="12" fill="#ffe08a" opacity=".22"/>
+<circle cx="63" cy="49" r="12" fill="#ffe08a" opacity=".22"/>
+<circle cx="37" cy="49" r="8.2" fill="#fff3c4"/>
+<circle cx="63" cy="49" r="8.2" fill="#fff3c4"/>
+<ellipse cx="37" cy="49" rx="2" ry="6.2" fill="#0b2a35"/>
+<ellipse cx="63" cy="49" rx="2" ry="6.2" fill="#0b2a35"/>
+<path d="M26 42 Q37 37 48 44" stroke="#0e3a4e" stroke-width="2.8" fill="none" stroke-linecap="round"/>
+<path d="M74 42 Q63 37 52 44" stroke="#0e3a4e" stroke-width="2.8" fill="none" stroke-linecap="round"/>
+<circle cx="34.2" cy="45.8" r="1.4" fill="#fff" opacity=".9"/>
+<circle cx="60.2" cy="45.8" r="1.4" fill="#fff" opacity=".9"/>
+<path d="M34 63 Q50 73 66 63" stroke="#0e2a3d" stroke-width="2.2" fill="none" stroke-linecap="round"/>
+<path d="M50 30 C53 34 53 38 50 41 C47 38 47 34 50 30 Z" fill="#7af0ff" opacity=".65"/>
+<path d="M84 12 l1 2.6 2.6 1 -2.6 1 -1 2.6 -1 -2.6 -2.6 -1 2.6 -1z" fill="#8fe9ff" opacity=".85"/>
+<circle cx="14" cy="16" r="1.3" fill="#8fe9ff" opacity=".7"/>
+</svg>`,
+
+  a42: `<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
+<defs>
+<radialGradient id="a42g0" cx="50%" cy="36%" r="82%"><stop offset="0" stop-color="#402458"/><stop offset=".55" stop-color="#1a0e2b"/><stop offset="1" stop-color="#07040f"/></radialGradient>
+<linearGradient id="a42g1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4a465c"/><stop offset=".55" stop-color="#262232"/><stop offset="1" stop-color="#0e0b15"/></linearGradient>
+<linearGradient id="a42g2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff6a75"/><stop offset="1" stop-color="#8e1029"/></linearGradient>
+<linearGradient id="a42g3" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe08a"/><stop offset="1" stop-color="#b37d1e"/></linearGradient>
+<radialGradient id="a42g4" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#ff4b5c" stop-opacity=".55"/><stop offset="1" stop-color="#ff4b5c" stop-opacity="0"/></radialGradient>
+</defs>
+<rect width="100" height="100" fill="url(#a42g0)"/>
+<g fill="#ffd98a" opacity=".45"><circle cx="14" cy="20" r="1.2"/><circle cx="86" cy="26" r="1.4"/><circle cx="78" cy="10" r="1"/><circle cx="20" cy="40" r="1"/></g>
+<path d="M8 100 C14 80 30 72 50 72 C70 72 86 80 92 100 Z" fill="#17121f"/>
+<path d="M8 100 C12 86 22 78 34 75 C28 84 24 92 24 100 Z" fill="#3a0f1c" opacity=".85"/>
+<path d="M92 100 C88 86 78 78 66 75 C72 84 76 92 76 100 Z" fill="#3a0f1c" opacity=".85"/>
+<path d="M14 98 C20 84 34 77 50 77 C66 77 80 84 86 98" stroke="#c9a24a" stroke-width="2" fill="none"/>
+<path d="M50 20 C56 7 74 2 84 13 C74 11 64 15 58 25 Z" fill="url(#a42g2)"/>
+<path d="M50 20 C62 12 76 12 88 20 C78 20 66 22 56 28 Z" fill="#a3172f"/>
+<path d="M28 56 C26 34 36 20 50 20 C64 20 74 34 72 56 C72 68 62 76 50 76 C38 76 28 68 28 56 Z" fill="url(#a42g1)"/>
+<path d="M50 20 C42 28 40 44 42 60 C42 68 46 74 50 76" stroke="#5c5770" stroke-width="1.6" fill="none" opacity=".7"/>
+<path d="M50 20 L50 42" stroke="#c9a24a" stroke-width="2.2" stroke-linecap="round"/>
+<path d="M50 28 L55 35 L50 42 L45 35 Z" fill="url(#a42g3)" stroke="#6e4a12" stroke-width="1"/>
+<path d="M30 46 C40 42 60 42 70 46 L68 56 C58 53 42 53 32 56 Z" fill="#08060d"/>
+<circle cx="40" cy="50" r="8" fill="url(#a42g4)"/>
+<circle cx="60" cy="50" r="8" fill="url(#a42g4)"/>
+<path d="M34 49 L46 47.5 L46 51.4 L34 52.6 Z" fill="#ff5566"/>
+<path d="M66 49 L54 47.5 L54 51.4 L66 52.6 Z" fill="#ff5566"/>
+<path d="M41 49 L43.5 48.4 L43.5 51 L41 51.6 Z M59 49 L56.5 48.4 L56.5 51 L59 51.6 Z" fill="#fff3c4"/>
+<path d="M40 60 v5 M46 60 v5 M54 60 v5 M60 60 v5" stroke="#c9a24a" stroke-width="1.4" stroke-linecap="round" opacity=".85"/>
+<path d="M29 54 C29 66 36 74 46 77 C40 70 36 62 35 55 Z" fill="#17121f"/>
+<path d="M71 54 C71 66 64 74 54 77 C60 70 64 62 65 55 Z" fill="#17121f"/>
+<path d="M30 56 C30 66 36 73 44 76" stroke="#c9a24a" stroke-width="1.3" fill="none" opacity=".8"/>
+<path d="M70 56 C70 66 64 73 56 76" stroke="#c9a24a" stroke-width="1.3" fill="none" opacity=".8"/>
+<path d="M84 72 l1.1 2.8 2.8 1.1 -2.8 1.1 -1.1 2.8 -1.1 -2.8 -2.8 -1.1 2.8 -1.1z" fill="#ffe6a6" opacity=".85"/>
+<path d="M14 74 l.8 2 2 .8 -2 .8 -.8 2 -.8 -2 -2 -.8 2 -.8z" fill="#ff8a95" opacity=".8"/>
+</svg>`,
+
+  a43: `<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
+<defs>
+<radialGradient id="a43g0" cx="50%" cy="40%" r="82%"><stop offset="0" stop-color="#3f2987"/><stop offset=".55" stop-color="#1a1048"/><stop offset="1" stop-color="#080520"/></radialGradient>
+<linearGradient id="a43g1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6548d6"/><stop offset="1" stop-color="#241357"/></linearGradient>
+<linearGradient id="a43g2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff6fb"/><stop offset="1" stop-color="#f2dcec"/></linearGradient>
+<linearGradient id="a43g3" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff3c4"/><stop offset="1" stop-color="#e0a93a"/></linearGradient>
+</defs>
+<rect width="100" height="100" fill="url(#a43g0)"/>
+<g fill="#e8e0ff" opacity=".75"><circle cx="14" cy="20" r="1.2"/><circle cx="84" cy="18" r="1.1"/><circle cx="90" cy="54" r="1.3"/><circle cx="12" cy="56" r="1"/><circle cx="24" cy="42" r=".9"/><circle cx="76" cy="66" r="1"/></g>
+<path d="M16 26 L24 42 L42 44" stroke="#b7a6ff" stroke-width=".9" fill="none" opacity=".35"/>
+<path d="M84 62 A11 11 0 1 0 95 78 A9 9 0 1 1 84 62 Z" fill="url(#a43g3)" opacity=".9"/>
+<path d="M36 40 C28 20 30 8 36 6 C42 8 44 24 46 40 Z" fill="url(#a43g2)"/>
+<path d="M37 36 C33 22 34 13 37 11 C40 14 41 24 42 36 Z" fill="#ffc0d8"/>
+<path d="M54 40 C56 22 62 10 68 8 C74 12 68 28 64 40 Z" fill="url(#a43g2)"/>
+<path d="M58 36 C60 24 63 15 67 13 C70 17 66 28 62 36 Z" fill="#ffc0d8"/>
+<ellipse cx="50" cy="60" rx="19" ry="17.5" fill="url(#a43g2)"/>
+<ellipse cx="50" cy="36" rx="29" ry="6.5" fill="#2a1d63"/>
+<path d="M50 5 C57 13 65 27 69 35 L31 35 C35 26 44 13 50 5 Z" fill="url(#a43g1)"/>
+<path d="M33 32 C42 35 58 35 67 32 L69 35 C58 38 42 38 31 35 Z" fill="#f2c552"/>
+<path d="M48 22 A5 5 0 1 0 54 27 A4 4 0 1 1 48 22 Z" fill="#ffe08a"/>
+<g fill="#ffe08a"><circle cx="55" cy="17" r="1.1"/><circle cx="45" cy="26" r=".9"/><circle cx="58" cy="27" r=".9"/></g>
+<path d="M50 5 l1 2.6 2.6 1 -2.6 1 -1 2.6 -1 -2.6 -2.6 -1 2.6 -1z" fill="#fff0b8"/>
+<ellipse cx="34" cy="65" rx="4" ry="2.4" fill="#ffb3c8" opacity=".55"/>
+<ellipse cx="66" cy="65" rx="4" ry="2.4" fill="#ffb3c8" opacity=".55"/>
+<ellipse cx="42" cy="59" rx="5" ry="6" fill="#3a2a6e"/>
+<ellipse cx="58" cy="59" rx="5" ry="6" fill="#3a2a6e"/>
+<circle cx="43.4" cy="57.2" r="1.8" fill="#fff"/>
+<circle cx="59.4" cy="57.2" r="1.8" fill="#fff"/>
+<circle cx="40.8" cy="61.4" r=".9" fill="#ffe6a6"/>
+<circle cx="56.8" cy="61.4" r=".9" fill="#ffe6a6"/>
+<path d="M47.5 65 L50 63.5 L52.5 65 L50 67.5 Z" fill="#ff9ab8"/>
+<path d="M50 67.5 Q47 71 44 69 M50 67.5 Q53 71 56 69" stroke="#7a4f7a" stroke-width="1.3" fill="none" stroke-linecap="round"/>
+<path d="M26 100 C30 86 40 80 50 80 C60 80 70 86 74 100 Z" fill="#3b2a80"/>
+<path d="M30 98 C34 88 42 83 50 83 C58 83 66 88 70 98" stroke="#f2c552" stroke-width="1.4" fill="none"/>
+<circle cx="50" cy="85" r="4" fill="url(#a43g3)"/>
+<path d="M50 82.6 l.9 1.7 1.9 .3 -1.4 1.4 .3 1.9 -1.7 -.9 -1.7 .9 .3 -1.9 -1.4 -1.4 1.9 -.3z" fill="#3b2a80"/>
+<path d="M82 34 l1 2.6 2.6 1 -2.6 1 -1 2.6 -1 -2.6 -2.6 -1 2.6 -1z" fill="#ffe8a8" opacity=".9"/>
+<path d="M16 74 l.8 2 2 .8 -2 .8 -.8 2 -.8 -2 -2 -.8 2 -.8z" fill="#b9a8ff" opacity=".8"/>
+</svg>`,
+
+  a44: `<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
+<defs>
+<radialGradient id="a44g0" cx="50%" cy="36%" r="82%"><stop offset="0" stop-color="#274d43"/><stop offset=".55" stop-color="#0e211d"/><stop offset="1" stop-color="#040b0a"/></radialGradient>
+<radialGradient id="a44g1" cx="48%" cy="42%" r="60%"><stop offset="0" stop-color="#d93a44"/><stop offset=".7" stop-color="#8e1626"/><stop offset="1" stop-color="#4a0a14"/></radialGradient>
+<linearGradient id="a44g2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e6c485"/><stop offset="1" stop-color="#7c5a2c"/></linearGradient>
+<linearGradient id="a44g3" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset=".5" stop-color="#cfd9e2"/><stop offset="1" stop-color="#7c8f9e"/></linearGradient>
+</defs>
+<rect width="100" height="100" fill="url(#a44g0)"/>
+<circle cx="52" cy="42" r="29" fill="url(#a44g1)" opacity=".92"/>
+<circle cx="52" cy="42" r="29" fill="none" stroke="#ffb3a8" stroke-width="1" opacity=".35"/>
+<path d="M86 78 C82 68 74 62 66 60" stroke="#2e1c12" stroke-width="2.4" fill="none" stroke-linecap="round"/>
+<path d="M76 64 L72 55 M80 72 L90 68" stroke="#2e1c12" stroke-width="1.8" fill="none" stroke-linecap="round"/>
+<g fill="#ff9fbf"><circle cx="70" cy="57" r="3.8"/><circle cx="66" cy="52" r="2.8"/><circle cx="78" cy="62" r="3.2"/><circle cx="88" cy="66" r="3"/></g>
+<g fill="#ffe28a"><circle cx="70" cy="57" r="1.2"/><circle cx="66" cy="52" r=".9"/><circle cx="78" cy="62" r="1"/><circle cx="88" cy="66" r="1"/></g>
+<path d="M34 46 C34 62 40 72 50 72 C60 72 66 62 66 46 C58 50 42 50 34 46 Z" fill="#ecc39e"/>
+<path d="M34 46 C36 58 38 64 42 68 C40 60 40 53 41 48 Z" fill="#cf9d76" opacity=".6"/>
+<path d="M30 46 C28 54 28 60 31 66 L36 56 Z" fill="#14161a"/>
+<path d="M70 46 C72 54 72 60 69 66 L64 56 Z" fill="#14161a"/>
+<path d="M39 54 Q43.5 51.5 48 54.5" stroke="#2a1c16" stroke-width="1.7" fill="none" stroke-linecap="round"/>
+<path d="M61 54 Q56.5 51.5 52 54.5" stroke="#2a1c16" stroke-width="1.7" fill="none" stroke-linecap="round"/>
+<ellipse cx="43.5" cy="56" rx="2.6" ry="1.7" fill="#fff"/>
+<ellipse cx="56.5" cy="56" rx="2.6" ry="1.7" fill="#fff"/>
+<circle cx="44" cy="56" r="1.5" fill="#7a4a1a"/>
+<circle cx="56" cy="56" r="1.5" fill="#7a4a1a"/>
+<circle cx="44" cy="56" r=".6" fill="#1a1008"/>
+<circle cx="56" cy="56" r=".6" fill="#1a1008"/>
+<path d="M32 60 C40 58 60 58 68 60 L64 70 C58 76 42 76 36 70 Z" fill="#b02234"/>
+<path d="M36 63 C44 66 56 66 64 63" stroke="#d65463" stroke-width="1.2" fill="none" opacity=".7"/>
+<path d="M32 64 C20 66 12 74 8 82 C18 78 26 74 36 72 Z" fill="#8e1828"/>
+<path d="M50 12 L88 45 C70 53 30 53 12 45 Z" fill="url(#a44g2)"/>
+<path d="M50 12 L22 45 M50 12 L36 46 M50 12 L50 47 M50 12 L64 46 M50 12 L78 45" stroke="#6e4e24" stroke-width="1" opacity=".5"/>
+<ellipse cx="50" cy="46" rx="38" ry="6" fill="#3a2a12" opacity=".7"/>
+<path d="M22 45 C36 49 64 49 78 45" stroke="#eccf92" stroke-width="1.2" fill="none" opacity=".5"/>
+<g transform="rotate(-40 78 80)"><rect x="54" y="77.5" width="34" height="6" rx="1.4" fill="url(#a44g3)"/><path d="M88 77.5 L94 79 L94 82 L88 83.5 Z" fill="#eef4fa"/><rect x="46" y="77" width="10" height="7" rx="1.5" fill="#1a1418"/><rect x="47" y="77.4" width="2" height="6.2" fill="#c9a24a"/><rect x="51" y="77.4" width="2" height="6.2" fill="#c9a24a"/><circle cx="56" cy="80.5" r="4.4" fill="#c9a24a" opacity="0"/></g>
+<g fill="#ffb1cf" opacity=".85"><path d="M20 30 q3 -4 5 0 q-2 4 -5 0z"/><path d="M82 26 q3 -4 5 0 q-2 4 -5 0z"/><path d="M14 56 q3 -4 5 0 q-2 4 -5 0z"/></g>
+<path d="M84 14 l1 2.6 2.6 1 -2.6 1 -1 2.6 -1 -2.6 -2.6 -1 2.6 -1z" fill="#ffd98a" opacity=".8"/>
+</svg>`,
+
+  a45: `<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
+<defs>
+<radialGradient id="a45g0" cx="50%" cy="44%" r="80%"><stop offset="0" stop-color="#8a3414"/><stop offset=".5" stop-color="#4a0f12"/><stop offset="1" stop-color="#1a0508"/></radialGradient>
+<radialGradient id="a45g1" cx="50%" cy="46%" r="55%"><stop offset="0" stop-color="#ffd76a" stop-opacity=".55"/><stop offset="1" stop-color="#ffd76a" stop-opacity="0"/></radialGradient>
+<linearGradient id="a45g2" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff3b0"/><stop offset=".45" stop-color="#ffb23e"/><stop offset="1" stop-color="#e2381f"/></linearGradient>
+<linearGradient id="a45g3" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff8a3c"/><stop offset="1" stop-color="#b3141c"/></linearGradient>
+<linearGradient id="a45g4" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe693"/><stop offset=".55" stop-color="#ff9a2e"/><stop offset="1" stop-color="#d3221c"/></linearGradient>
+</defs>
+<rect width="100" height="100" fill="url(#a45g0)"/>
+<circle cx="50" cy="46" r="40" fill="url(#a45g1)"/>
+<circle cx="50" cy="42" r="31" fill="none" stroke="#ffe08a" stroke-width="1.6" opacity=".7"/>
+<circle cx="50" cy="42" r="35" fill="none" stroke="#ffe08a" stroke-width=".8" opacity=".35"/>
+<path d="M48 56 C36 44 22 32 4 18 C8 30 12 40 20 50 C12 52 6 58 4 66 C12 62 20 62 26 64 C20 68 16 74 14 82 C24 72 36 66 48 66 Z" fill="url(#a45g2)"/>
+<path d="M46 58 C34 48 22 38 12 28 C18 40 26 50 38 60 Z" fill="#fff0b0" opacity=".62"/>
+<path d="M44 64 C32 62 22 62 12 66 C22 68 32 70 44 70 Z" fill="#ffd15a" opacity=".85"/>
+<path d="M52 56 C64 44 78 32 96 18 C92 30 88 40 80 50 C88 52 94 58 96 66 C88 62 80 62 74 64 C80 68 84 74 86 82 C76 72 64 66 52 66 Z" fill="url(#a45g2)"/>
+<path d="M54 58 C66 48 78 38 88 28 C82 40 74 50 62 60 Z" fill="#fff0b0" opacity=".62"/>
+<path d="M56 64 C68 62 78 62 88 66 C78 68 68 70 56 70 Z" fill="#ffd15a" opacity=".85"/>
+<path d="M50 48 C57 50 60 62 57 74 C54 84 52 90 50 97 C48 90 46 84 43 74 C40 62 43 50 50 48 Z" fill="url(#a45g4)"/>
+<path d="M50 62 C46 74 44 84 43 94 C47 88 50 82 50 118 Z" fill="#b3141c" opacity=".35"/>
+<path d="M50 86 C43 92 38 96 33 100 C42 98 46 96 50 94 C54 96 58 98 67 100 C62 96 57 92 50 86 Z" fill="url(#a45g3)"/>
+<path d="M50 90 C47 94 44 97 42 100 C47 99 49 97 50 95 Z M50 90 C53 94 56 97 58 100 C53 99 51 97 50 95 Z" fill="#ffd15a" opacity=".8"/>
+<path d="M50 27 C48 17 54 9 62 7 C57 13 56 20 57 28 Z" fill="url(#a45g3)"/>
+<path d="M46 27 C41 18 43 10 47 5 C48 12 50 19 52 26 Z" fill="#ffc552"/>
+<path d="M52 27 C56 18 63 13 71 13 C65 17 61 22 59 28 Z" fill="#ffc552"/>
+<circle cx="50" cy="36" r="9.5" fill="url(#a45g4)"/>
+<path d="M51 36.5 L61 39 L51 42.5 Z" fill="#ffd15a"/>
+<path d="M50 36.5 L60 39" stroke="#8a4a12" stroke-width=".9"/>
+<circle cx="47" cy="34" r="1.4" fill="#2a1408"/>
+<circle cx="46.7" cy="33.2" r=".55" fill="#fff"/>
+<path d="M41 39 Q45 44 51 44.5" stroke="#b3141c" stroke-width="1.3" fill="none" opacity=".6"/>
+<path d="M83 14 l1.3 3.2 3.2 1.3 -3.2 1.3 -1.3 3.2 -1.3 -3.2 -3.2 -1.3 3.2 -1.3z" fill="#fff3c4"/>
+<path d="M15 20 l1.1 2.8 2.8 1.1 -2.8 1.1 -1.1 2.8 -1.1 -2.8 -2.8 -1.1 2.8 -1.1z" fill="#fff3c4" opacity=".9"/>
+<path d="M14 84 l1 2.6 2.6 1 -2.6 1 -1 2.6 -1 -2.6 -2.6 -1 2.6 -1z" fill="#ffe08a" opacity=".8"/>
+<circle cx="86" cy="82" r="1.5" fill="#ffe08a" opacity=".8"/>
+<circle cx="72" cy="70" r="1.2" fill="#fff3c4" opacity=".8"/>
+</svg>`,
+
+  a46: `<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
+<defs>
+<radialGradient id="a46g0" cx="50%" cy="44%" r="82%"><stop offset="0" stop-color="#7a2c10"/><stop offset=".5" stop-color="#3d0d0a"/><stop offset="1" stop-color="#150404"/></radialGradient>
+<radialGradient id="a46g1" cx="50%" cy="46%" r="55%"><stop offset="0" stop-color="#ffd76a" stop-opacity=".5"/><stop offset="1" stop-color="#ffd76a" stop-opacity="0"/></radialGradient>
+<linearGradient id="a46g2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff0a8"/><stop offset=".5" stop-color="#ecac2e"/><stop offset="1" stop-color="#9a6212"/></linearGradient>
+<linearGradient id="a46g3" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffb23e"/><stop offset="1" stop-color="#b3141c"/></linearGradient>
+<radialGradient id="a46g4" cx="42%" cy="38%" r="65%"><stop offset="0" stop-color="#fff8d8"/><stop offset=".45" stop-color="#ffb23e"/><stop offset="1" stop-color="#c2231c"/></radialGradient>
+</defs>
+<rect width="100" height="100" fill="url(#a46g0)"/>
+<circle cx="50" cy="46" r="42" fill="url(#a46g1)"/>
+<g fill="none" stroke="#ffcb6b" opacity=".28"><path d="M14 22 q8 -6 16 0 q-8 6 -16 0z M70 22 q8 -6 16 0 q-8 6 -16 0z M8 72 q8 -6 16 0 q-8 6 -16 0z M78 74 q8 -6 16 0 q-8 6 -16 0z"/></g>
+<path d="M28 32 C14 26 8 14 10 6 C18 12 26 18 32 26 Z" fill="url(#a46g3)"/>
+<path d="M72 32 C86 26 92 14 90 6 C82 12 74 18 68 26 Z" fill="url(#a46g3)"/>
+<path d="M20 36 C10 34 4 28 2 20 C10 24 18 28 24 32 Z" fill="#ffbe4a"/>
+<path d="M80 36 C90 34 96 28 98 20 C90 24 82 28 76 32 Z" fill="#ffbe4a"/>
+<path d="M36 24 C27 16 22 8 24 2 C30 8 34 14 39 21" stroke="#ffe2a0" stroke-width="3.8" fill="none" stroke-linecap="round"/>
+<path d="M29 11 L19 8 M32 17 L21 21 M25 6 L19 2" stroke="#ffe2a0" stroke-width="2.8" stroke-linecap="round"/>
+<path d="M64 24 C73 16 78 8 76 2 C70 8 66 14 61 21" stroke="#ffe2a0" stroke-width="3.8" fill="none" stroke-linecap="round"/>
+<path d="M71 11 L81 8 M68 17 L79 21 M75 6 L81 2" stroke="#ffe2a0" stroke-width="2.8" stroke-linecap="round"/>
+<path d="M50 22 C68 22 82 36 80 54 C79 64 72 68 66 68 C64 78 58 85 50 85 C42 85 36 78 34 68 C28 68 21 64 20 54 C18 36 32 22 50 22 Z" fill="url(#a46g2)"/>
+<path d="M30 36 C26 44 25 54 28 61" stroke="#fff3c4" stroke-width="2" fill="none" opacity=".6" stroke-linecap="round"/>
+<ellipse cx="50" cy="66" rx="17" ry="11.5" fill="#d99422"/>
+<ellipse cx="43" cy="64" rx="2.2" ry="1.4" fill="#5a3608"/>
+<ellipse cx="57" cy="64" rx="2.2" ry="1.4" fill="#5a3608"/>
+<path d="M30 46 Q38 39.5 46 46 Q38 52.5 30 46 Z" fill="#fff3c4"/>
+<path d="M70 46 Q62 39.5 54 46 Q62 52.5 70 46 Z" fill="#fff3c4"/>
+<ellipse cx="38" cy="46" rx="1.6" ry="4.6" fill="#1a0e04"/>
+<ellipse cx="62" cy="46" rx="1.6" ry="4.6" fill="#1a0e04"/>
+<path d="M29 40 L46 45 M71 40 L54 45" stroke="#7a4008" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M42 30 q3 2 6 0 M50 34 q3 2 6 0 M46 38 q4 2 8 0" stroke="#b97a18" stroke-width="1.3" fill="none" stroke-linecap="round" opacity=".7"/>
+<path d="M38 74 Q50 83 62 74 Q50 77 38 74 Z" fill="#5a1010"/>
+<path d="M41 74 L41.5 80 L45 76 Z M59 74 L58.5 80 L55 76 Z" fill="#fff6e2"/>
+<path d="M36 68 C24 64 16 72 8 66" stroke="#ffe08a" stroke-width="2.2" fill="none" stroke-linecap="round"/>
+<path d="M64 68 C76 64 84 72 92 66" stroke="#ffe08a" stroke-width="2.2" fill="none" stroke-linecap="round"/>
+<path d="M34 60 C24 56 20 60 12 56" stroke="#ffe08a" stroke-width="1.6" fill="none" stroke-linecap="round" opacity=".8"/>
+<path d="M66 60 C76 56 80 60 88 56" stroke="#ffe08a" stroke-width="1.6" fill="none" stroke-linecap="round" opacity=".8"/>
+<circle cx="50" cy="93" r="8" fill="url(#a46g4)"/>
+<circle cx="50" cy="93" r="10.5" fill="none" stroke="#ffd76a" stroke-width="1" opacity=".6"/>
+<path d="M47.5 90 Q50 87 52.5 90" stroke="#fff8d8" stroke-width="1.4" fill="none" opacity=".8"/>
+<path d="M14 20 l1.1 2.8 2.8 1.1 -2.8 1.1 -1.1 2.8 -1.1 -2.8 -2.8 -1.1 2.8 -1.1z" fill="#ffe6a6" opacity=".9"/>
+<path d="M88 44 l.9 2.3 2.3 .9 -2.3 .9 -.9 2.3 -.9 -2.3 -2.3 -.9 2.3 -.9z" fill="#ffe6a6" opacity=".8"/>
+<path d="M80 86 l.9 2.3 2.3 .9 -2.3 .9 -.9 2.3 -.9 -2.3 -2.3 -.9 2.3 -.9z" fill="#ffe6a6" opacity=".75"/>
+</svg>`,
+
+  a47: `<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
+<defs>
+<radialGradient id="a47g0" cx="50%" cy="40%" r="82%"><stop offset="0" stop-color="#2f2280"/><stop offset=".55" stop-color="#120c3d"/><stop offset="1" stop-color="#050317"/></radialGradient>
+<linearGradient id="a47g1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6a4fe0"/><stop offset=".55" stop-color="#3a2690"/><stop offset="1" stop-color="#1a1050"/></linearGradient>
+<linearGradient id="a47g2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff6ee"/><stop offset="1" stop-color="#e7c9c0"/></linearGradient>
+<linearGradient id="a47g3" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#eafcff"/><stop offset=".5" stop-color="#b9dcff"/><stop offset="1" stop-color="#cfc2ff"/></linearGradient>
+</defs>
+<rect width="100" height="100" fill="url(#a47g0)"/>
+<ellipse cx="50" cy="58" rx="46" ry="22" fill="none" stroke="url(#a47g3)" stroke-width="1.2" opacity=".35" transform="rotate(-16 50 58)"/>
+<g fill="#e9e2ff"><circle cx="12" cy="18" r="1.2"/><circle cx="88" cy="22" r="1.1"/><circle cx="80" cy="12" r=".9"/><circle cx="16" cy="66" r="1"/><circle cx="90" cy="60" r="1.2"/><circle cx="72" cy="42" r=".8"/><circle cx="26" cy="30" r=".8"/></g>
+<g>
+<circle cx="40" cy="26" r="8" fill="#b07bff" opacity=".28"/>
+<circle cx="58" cy="20" r="6" fill="#7ad8ff" opacity=".26"/>
+<circle cx="52" cy="34" r="5" fill="#ff9ad8" opacity=".22"/>
+</g>
+<path d="M50 3 C57 10 60 20 62 28 C67 32 72 36 74 40 L26 40 C28 36 33 32 38 28 C40 20 43 10 50 3 Z" fill="url(#a47g1)"/>
+<path d="M44 24 C46 15 50 8 56 5 C52 12 50 19 49 26 Z" fill="#b98cff" opacity=".5"/>
+<ellipse cx="50" cy="40.5" rx="30" ry="7" fill="#2a1a70"/>
+<path d="M27 38 C38 42 62 42 73 38 L74 41 C62 45 38 45 26 41 Z" fill="#f2c552"/>
+<path d="M44 30 l1 2.6 2.6 1 -2.6 1 -1 2.6 -1 -2.6 -2.6 -1 2.6 -1z" fill="#ffe08a"/>
+<circle cx="57" cy="33" r="1.3" fill="#ffe08a"/>
+<path d="M54 18 A4 4 0 1 0 59 23 A3.2 3.2 0 1 1 54 18 Z" fill="#ffe08a"/>
+<circle cx="63" cy="14" r="1.2" fill="#ffe08a"/>
+<ellipse cx="50" cy="60" rx="15.5" ry="16" fill="url(#a47g2)"/>
+<ellipse cx="34" cy="64" rx="4" ry="2.4" fill="#f0a0b8" opacity=".45"/>
+<ellipse cx="66" cy="64" rx="4" ry="2.4" fill="#f0a0b8" opacity=".45"/>
+<path d="M37 52 Q42 49.5 47 52.5 M63 52 Q58 49.5 53 52.5" stroke="#f4f2ff" stroke-width="2.4" fill="none" stroke-linecap="round"/>
+<circle cx="42" cy="58" r="6" fill="#bff6ff" opacity=".25"/>
+<circle cx="58" cy="58" r="6" fill="#bff6ff" opacity=".25"/>
+<path d="M37.5 58 Q42 54.5 46.5 58 Q42 61.5 37.5 58 Z" fill="#d8fbff"/>
+<path d="M62.5 58 Q58 54.5 53.5 58 Q58 61.5 62.5 58 Z" fill="#d8fbff"/>
+<ellipse cx="42" cy="58" rx="1.3" ry="2.4" fill="#1a3c6e"/>
+<ellipse cx="58" cy="58" rx="1.3" ry="2.4" fill="#1a3c6e"/>
+<path d="M49.5 62 L50.5 62 L50 65 Z" fill="#d99a8a"/>
+<path d="M36 69 C33 84 41 96 50 99 C59 96 67 84 64 69 C57 74 43 74 36 69 Z" fill="url(#a47g3)"/>
+<path d="M44 77 C46 88 48 94 50 98 M56 77 C54 88 52 94 50 98" stroke="#b9c2e6" stroke-width="1.1" fill="none"/>
+<path d="M37 69 C42 73 46 72 50 70 C54 72 58 73 63 69" stroke="#ffffff" stroke-width="1.8" fill="none"/>
+<path d="M42 70 C38 76 33 78 28 78 C34 81 41 80 46 75 Z" fill="#f7fbff"/>
+<path d="M58 70 C62 76 67 78 72 78 C66 81 59 80 54 75 Z" fill="#f7fbff"/>
+<path d="M14 100 C20 84 34 76 50 76 C66 76 80 84 86 100 Z" fill="#2c2380"/>
+<path d="M19 98 C24 86 36 80 50 80 C64 80 76 86 81 98" stroke="#f2c552" stroke-width="1.5" fill="none"/>
+<circle cx="50" cy="86" r="4.4" fill="#f2c552"/>
+<path d="M50 83.4 l.9 1.9 2.1 .3 -1.5 1.5 .4 2.1 -1.9 -1 -1.9 1 .4 -2.1 -1.5 -1.5 2.1 -.3z" fill="#2c2380"/>
+<path d="M84 34 l1.2 3 3 1.2 -3 1.2 -1.2 3 -1.2 -3 -3 -1.2 3 -1.2z" fill="#e9e2ff" opacity=".9"/>
+<path d="M12 52 l.8 2 2 .8 -2 .8 -.8 2 -.8 -2 -2 -.8 2 -.8z" fill="#e9e2ff" opacity=".75"/>
+</svg>`,
+
+  a48: `<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
+<defs>
+<radialGradient id="a48g0" cx="50%" cy="42%" r="82%"><stop offset="0" stop-color="#3a0f1e"/><stop offset=".55" stop-color="#170711"/><stop offset="1" stop-color="#050203"/></radialGradient>
+<linearGradient id="a48g1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4a405e"/><stop offset=".5" stop-color="#221a30"/><stop offset="1" stop-color="#0c0814"/></linearGradient>
+<linearGradient id="a48g2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe08a"/><stop offset="1" stop-color="#b37d1e"/></linearGradient>
+<radialGradient id="a48g3" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#ff3b55" stop-opacity=".7"/><stop offset="1" stop-color="#ff3b55" stop-opacity="0"/></radialGradient>
+</defs>
+<rect width="100" height="100" fill="url(#a48g0)"/>
+<circle cx="50" cy="46" r="34" fill="url(#a48g3)"/>
+<g fill="#ff6a4d" opacity=".55"><circle cx="14" cy="22" r="1.2"/><circle cx="86" cy="28" r="1.4"/><circle cx="80" cy="14" r="1"/><circle cx="18" cy="64" r="1"/><circle cx="88" cy="66" r="1.1"/></g>
+<path d="M6 100 L16 78 L36 72 L50 82 L64 72 L84 78 L94 100 Z" fill="#19141f"/>
+<path d="M6 100 L16 78 L36 72 L38 100 Z" fill="#2b2338"/>
+<path d="M94 100 L84 78 L64 72 L62 100 Z" fill="#241d30"/>
+<path d="M16 78 L36 72 L50 82 L64 72 L84 78" stroke="#c9a24a" stroke-width="1.6" fill="none" opacity=".85"/>
+<path d="M18 92 L28 84 M82 92 L72 84" stroke="#ff5a45" stroke-width="1.2" opacity=".7"/>
+<path d="M50 22 L70 32 L76 52 L68 70 L50 82 L32 70 L24 52 L30 32 Z" fill="url(#a48g1)"/>
+<path d="M50 22 L30 32 L24 52 L32 70 L50 82 Z" fill="#2e2640" opacity=".7"/>
+<path d="M50 22 L70 32 L76 52 L68 70 L50 82" stroke="#5f5478" stroke-width="1" fill="none" opacity=".6"/>
+<path d="M28 28 L24 7 L36 17 L42 3 L50 15 L58 3 L64 17 L76 7 L72 28 Z" fill="#17111f" stroke="#d4a441" stroke-width="2" stroke-linejoin="round"/>
+<circle cx="50" cy="13" r="3.4" fill="#ff3b55"/>
+<circle cx="50" cy="13" r="6" fill="url(#a48g3)"/>
+<circle cx="34" cy="14" r="1.8" fill="#ff3b55"/>
+<circle cx="66" cy="14" r="1.8" fill="#ff3b55"/>
+<path d="M33 32 L50 26 L67 32" stroke="#d4a441" stroke-width="1.8" fill="none"/>
+<circle cx="34" cy="49" r="9" fill="url(#a48g3)"/>
+<circle cx="66" cy="49" r="9" fill="url(#a48g3)"/>
+<path d="M33 50 L46 47 L46 52.4 L35 54 Z" fill="#ff3b55"/>
+<path d="M67 50 L54 47 L54 52.4 L65 54 Z" fill="#ff3b55"/>
+<path d="M38 49 L42 48 L42 51 L38 52 Z M62 49 L58 48 L58 51 L62 52 Z" fill="#fff0d8"/>
+<path d="M44 57 L40 65 L43 72 M56 57 L60 65 L57 72 M50 58 L50 68" stroke="#ff6a4d" stroke-width="1.2" fill="none" opacity=".85" stroke-linecap="round"/>
+<path d="M42 69 L58 69 L54 74 L46 74 Z" fill="#0a0610"/>
+<path d="M45 70 v3 M50 70 v3.4 M55 70 v3" stroke="#c9a24a" stroke-width="1" opacity=".8"/>
+<path d="M26 54 L30 60 M74 54 L70 60" stroke="#d4a441" stroke-width="1.4" opacity=".8"/>
+<path d="M84 42 l1.1 2.8 2.8 1.1 -2.8 1.1 -1.1 2.8 -1.1 -2.8 -2.8 -1.1 2.8 -1.1z" fill="#ff8a75" opacity=".9"/>
+<path d="M12 42 l.8 2 2 .8 -2 .8 -.8 2 -.8 -2 -2 -.8 2 -.8z" fill="#ff8a75" opacity=".8"/>
+</svg>`,
+
+  a49: `<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
+<defs>
+<linearGradient id="a49g0" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1c1048"/><stop offset=".55" stop-color="#5a1c52"/><stop offset="1" stop-color="#b05022"/></linearGradient>
+<radialGradient id="a49g1" cx="50%" cy="54%" r="56%"><stop offset="0" stop-color="#ffe08a" stop-opacity=".5"/><stop offset="1" stop-color="#ffe08a" stop-opacity="0"/></radialGradient>
+<linearGradient id="a49g2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffb23e"/><stop offset="1" stop-color="#fff0c4"/></linearGradient>
+<linearGradient id="a49g3" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fffbf0"/><stop offset="1" stop-color="#f2d9a8"/></linearGradient>
+</defs>
+<rect width="100" height="100" fill="url(#a49g0)"/>
+<circle cx="50" cy="56" r="42" fill="url(#a49g1)"/>
+<g transform="rotate(-64 50 86)"><path d="M50 86 C36 78 24 54 27 20 C42 34 49 54 50 80 Z" fill="url(#a49g2)"/><path d="M50 86 C43 70 36 50 34 30" stroke="#fff0c4" stroke-width="2" fill="none" opacity=".55"/></g>
+<g transform="rotate(-42 50 86)"><path d="M50 86 C36 78 24 54 27 20 C42 34 49 54 50 80 Z" fill="url(#a49g2)"/><path d="M50 86 C43 70 36 50 34 30" stroke="#fff0c4" stroke-width="2" fill="none" opacity=".55"/></g>
+<g transform="rotate(-21 50 86)"><path d="M50 86 C36 78 24 54 27 20 C42 34 49 54 50 80 Z" fill="url(#a49g2)"/><path d="M50 86 C43 70 36 50 34 30" stroke="#fff0c4" stroke-width="2" fill="none" opacity=".55"/></g>
+<path d="M50 86 C36 78 24 54 27 16 C42 32 49 54 50 80 Z" fill="url(#a49g2)"/>
+<path d="M50 86 C43 70 36 50 34 28" stroke="#fff0c4" stroke-width="2" fill="none" opacity=".55"/>
+<g transform="rotate(21 50 86)"><path d="M50 86 C36 78 24 54 27 20 C42 34 49 54 50 80 Z" fill="url(#a49g2)"/><path d="M50 86 C43 70 36 50 34 30" stroke="#fff0c4" stroke-width="2" fill="none" opacity=".55"/></g>
+<g transform="rotate(42 50 86)"><path d="M50 86 C36 78 24 54 27 20 C42 34 49 54 50 80 Z" fill="url(#a49g2)"/><path d="M50 86 C43 70 36 50 34 30" stroke="#fff0c4" stroke-width="2" fill="none" opacity=".55"/></g>
+<g transform="rotate(64 50 86)"><path d="M50 86 C36 78 24 54 27 20 C42 34 49 54 50 80 Z" fill="url(#a49g2)"/><path d="M50 86 C43 70 36 50 34 30" stroke="#fff0c4" stroke-width="2" fill="none" opacity=".55"/></g>
+<g fill="#ffe6a6" opacity=".8"><circle cx="14" cy="20" r="1.2"/><circle cx="86" cy="24" r="1.3"/><circle cx="90" cy="42" r=".9"/><circle cx="10" cy="48" r="1"/><circle cx="20" cy="70" r="1.1"/></g>
+<path d="M22 44 L26 13 L46 30 Z" fill="url(#a49g3)"/>
+<path d="M25 39 L27.5 20 L40 30 Z" fill="#e8402f"/>
+<path d="M78 44 L74 13 L54 30 Z" fill="url(#a49g3)"/>
+<path d="M75 39 L72.5 20 L60 30 Z" fill="#e8402f"/>
+<path d="M50 27 C66 27 78 39 78 54 C78 70 66 82 50 94 C34 82 22 70 22 54 C22 39 34 27 50 27 Z" fill="url(#a49g3)"/>
+<path d="M50 32 C54 38.5 54 43.5 50 47.5 C46 43.5 46 38.5 50 32 Z" fill="#e8402f"/>
+<path d="M33 54 Q40.5 48 49 54 Q40.5 60.5 33 54 Z" fill="#ffe07a" stroke="#c9202e" stroke-width="1.8"/>
+<path d="M67 54 Q59.5 48 51 54 Q59.5 60.5 67 54 Z" fill="#ffe07a" stroke="#c9202e" stroke-width="1.8"/>
+<ellipse cx="41" cy="54" rx="1.5" ry="4.2" fill="#1a1008"/>
+<ellipse cx="59" cy="54" rx="1.5" ry="4.2" fill="#1a1008"/>
+<path d="M26 60 L37 62 M27 66 L37 66 M74 60 L63 62 M73 66 L63 66" stroke="#e8402f" stroke-width="1.5" stroke-linecap="round"/>
+<path d="M46.5 79 L50 77 L53.5 79 L50 82.5 Z" fill="#3a1f14"/>
+<path d="M43 84 Q50 88.5 57 84" stroke="#b0562a" stroke-width="1.4" fill="none" stroke-linecap="round"/>
+<circle cx="50" cy="91" r="3.6" fill="#ffd76a" stroke="#a8731c" stroke-width="1"/>
+<path d="M14 84 l1.1 2.8 2.8 1.1 -2.8 1.1 -1.1 2.8 -1.1 -2.8 -2.8 -1.1 2.8 -1.1z" fill="#ffe6a6" opacity=".9"/>
+<path d="M88 70 l.9 2.3 2.3 .9 -2.3 .9 -.9 2.3 -.9 -2.3 -2.3 -.9 2.3 -.9z" fill="#ffe6a6" opacity=".85"/>
+</svg>`,
+};
+
+  /* v2.27.0 — 🖼️ 아바타 일러스트 렌더링 도우미
+     · a0 기본 아바타는 닉네임 첫 글자로 만드는 금빛 이니셜 메달
+     · AVATAR_ART 에 없는 기존 이모지 아바타(a1~a21)는 그대로 이모지로 표시 */
+  const AVATAR_GRADE_ORDER = ['common', 'advanced', 'rare', 'legend'];
+  function defaultAvatarSVG(nick) {
+    const ch = escapeHTML(avatarInitial(nick));
+    return `<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
+<defs><radialGradient id="av0g0" cx="50%" cy="34%" r="78%"><stop offset="0" stop-color="#2a5a46"/><stop offset=".6" stop-color="#123326"/><stop offset="1" stop-color="#06140f"/></radialGradient><linearGradient id="av0g1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff0bc"/><stop offset="1" stop-color="#c9922c"/></linearGradient></defs>
+<rect width="100" height="100" fill="url(#av0g0)"/>
+<circle cx="50" cy="50" r="37" fill="none" stroke="url(#av0g1)" stroke-width="1.8" opacity=".55"/>
+<circle cx="50" cy="50" r="31" fill="rgba(255,255,255,.055)"/>
+<path d="M50 17 l2.2 5.8 5.8 2.2 -5.8 2.2 -2.2 5.8 -2.2 -5.8 -5.8 -2.2 5.8 -2.2z" fill="#ffe6a6" opacity=".85"/>
+<text x="50" y="69" text-anchor="middle" font-size="44" font-weight="900" font-family="'Noto Sans KR',system-ui,-apple-system,'Apple SD Gothic Neo',sans-serif" fill="url(#av0g1)">${ch}</text>
+<path d="M24 79 H76" stroke="#ffe6a6" stroke-width="1.2" opacity=".32"/>
+</svg>`;
+  }
+  function avatarInitial(nick) {
+    const arr = Array.from(String(nick || '').trim());
+    return arr.length ? arr[0].toUpperCase() : '?';
+  }
+  function avatarSvgOf(id, nick) {
+    if (id === 'a0') return defaultAvatarSVG(nick);
+    return AVATAR_ART[id] || '';
+  }
+  function avatarHasArt(id) { return id === 'a0' || !!AVATAR_ART[id]; }
+  function avatarInnerHTML(id, nick, emoji) {
+    const svg = avatarSvgOf(id, nick);
+    return svg || escapeHTML(emoji || '');
+  }
+  /** 아바타 컨테이너 span — 일러스트면 has-art 를 붙여 SVG 가 꽉 차게 */
+  function avatarSpan(avId, nick, emoji, baseCls) {
+    const cls = String(baseCls || '').trim();
+    return `<span class="${cls}${avatarHasArt(avId) ? ' has-art' : ''}">${avatarInnerHTML(avId, nick, emoji)}</span>`;
+  }
+  function avatarGradeOf(it) {
+    const g = it && it.rarity ? it.rarity : 'basic';
+    return CARD_SKIN_GRADE[g] ? g : 'basic';
+  }
+  function avatarTagOf(it) {
+    if (it && it.rarity && CARD_SKIN_GRADE[it.rarity]) return { cls: 'g-' + it.rarity, txt: CARD_SKIN_GRADE[it.rarity] };
+    if (it && it.admin) return { cls: 'g-basic', txt: '관리자' };
+    if (it && it.ch) return { cls: 'g-rare', txt: '챕터 보상' };
+    if (it && it.req && !it.free) return { cls: 'g-common', txt: '업적' };
+    return { cls: 'g-basic', txt: '기본' };
+  }
+
   /* ---- 꾸미기 목록 (free = 처음부터 열림 · req = 필요한 업적) ---- */
   const AVATARS = [
     { id: 'a0', e: '🙂', name: '새내기', free: true },
@@ -6546,6 +7306,34 @@
     /* 관리자 전용 — 비밀코드로 인증한 계정만 열린다 */
     { id: 'a20', e: '🛡️', name: '운영자', admin: true },
     { id: 'a21', e: '👑', name: 'GM', admin: true },
+    /* ===== v2.27.0 — 🖼️ 상점 아바타 20종 (고퀄리티 인라인 SVG 일러스트 · 등급별) =====
+       · rarity: common 일반 · advanced 고급 · rare 희귀 · legend 전설
+       · price = 쩐 · gem = 💎 보석 · note = 상세 설명
+       · 상점 「🖼️ 아바타」 탭에서 쩐/보석으로 사고, 꾸미기 「🙂 아바타」 탭에서 장착/해제 */
+    /* 일반 — 소액 쩐 */
+    { id: 'a30', e: '🃏', name: '타짜', price: 50000, rarity: 'common', note: '펠트 위 오늘의 주인공 — 모자와 넥타이의 클래식 타짜' },
+    { id: 'a31', e: '🧧', name: '복주머니', price: 90000, rarity: 'common', note: '금화가 넘치는 복주머니 — 행운 한 보따리' },
+    { id: 'a32', e: '🕊️', name: '화투 학', price: 140000, rarity: 'common', note: '붉은 해와 매화 사이를 나는 송학 한 마리' },
+    { id: 'a33', e: '🐕', name: '시바 타짜', price: 200000, rarity: 'common', note: '금화를 문 시바 — 귀여움이 곧 승률' },
+    { id: 'a34', e: '🌙', name: '달빛 도박사', price: 280000, rarity: 'common', note: '초승달 아래 금눈 고양이와 카드 한 장' },
+    /* 고급 — 적정 쩐 · 보석 */
+    { id: 'a35', e: '😎', name: '쿨캣', price: 600000, rarity: 'advanced', note: '네온 선글라스 고양이 — 시선은 쿨하게, 판은 뜨겁게' },
+    { id: 'a36', e: '🎓', name: '갓 선비', price: 1200000, rarity: 'advanced', note: '갓과 한복 차림의 선비 — 담담한 눈빛으로 판을 읽는다' },
+    { id: 'a37', e: '🦊', name: '사이버 여우', gem: 220, rarity: 'advanced', note: '네온 회로를 두른 사이버 여우 — 바이저가 반짝인다' },
+    { id: 'a38', e: '🌸', name: '벚꽃 키츠네', price: 2800000, rarity: 'advanced', note: '흩날리는 벚꽃 속 흰여우 — 붉은 눈선의 키츠네' },
+    { id: 'a39', e: '🐸', name: '황금 두꺼비', price: 4000000, rarity: 'advanced', note: '금화를 품은 황금 두꺼비 — 재물운 한가득' },
+    /* 희귀 — 고액 쩐 · 보석 */
+    { id: 'a40', e: '🐯', name: '백호 수호신', price: 7000000, rarity: 'rare', note: '푸른 달 아래 백호 — 이마의 王, 금빛 눈의 수호신' },
+    { id: 'a41', e: '🐙', name: '심해 크라켄', gem: 420, rarity: 'rare', note: '촉수를 뻗치는 심해의 크라켄 — 노란 눈빛이 빛난다' },
+    { id: 'a42', e: '🛡️', name: '다크 나이트', price: 14000000, rarity: 'rare', note: '붉은 깃털과 진홍 바이저의 로열 다크 나이트' },
+    { id: 'a43', e: '🐰', name: '달토끼 술사', gem: 560, rarity: 'rare', note: '초승달 마법모자를 쓴 달토끼 점성술사' },
+    { id: 'a44', e: '⚔️', name: '매화 검객', price: 24000000, rarity: 'rare', note: '삿갓 아래 붉은 스카프 — 매화가 흩날리는 검객' },
+    /* 전설 — 보석 · 초고액 쩐 */
+    { id: 'a45', e: '🔥', name: '천상 불사조', gem: 920, rarity: 'legend', note: '불꽃날개를 펼친 천상의 불사조 — 금빛 후광' },
+    { id: 'a46', e: '🐉', name: '황금 용왕', price: 42000000, rarity: 'legend', note: '여의주를 문 황금 용왕 — 뿔과 수염이 번쩍인다' },
+    { id: 'a47', e: '🧙', name: '은하 마법사', gem: 1080, rarity: 'legend', note: '은하수를 이고 있는 대마법사 — 별빛 수염' },
+    { id: 'a48', e: '👑', name: '흑요석 제왕', price: 65000000, rarity: 'legend', note: '흑요석 왕관과 붉은 균열 — 어둠의 제왕' },
+    { id: 'a49', e: '🦊', name: '황혼 구미호', gem: 1250, rarity: 'legend', note: '아홉 꼬리가 황혼을 물들인다 — 황금빛 구미호' },
   ];
   const FRAMES = [
     { id: 'f0', name: '기본', free: true },
@@ -7797,7 +8585,7 @@
     const tb = pick(TABLE_SKINS, c && c.tb, TABLE_SKINS[0]);
     return {
       av: av.id, fr: fr.id, ti: ti.id, bd: bd.id, bdName: bd.name, nt: nt.id, cs: cs.id, tb: tb.id,
-      tbName: tb.name,
+      tbName: tb.name, frName: fr.name, avName: av.name, avRarity: av.rarity || '',
       emoji: av.e, frameCls: fr.id, title: ti.id ? ti.name : '',
       /* v2.16.0 — 반짝이는 칭호 클래스 */
       tiCls: ti.id ? 'ti-' + ti.id : '', shine: !!ti.shine,
@@ -7826,6 +8614,52 @@
       return cosInfo({ av: c.av, fr: c.fr, ti: c.ti, bd: c.bd, nt: c.nt, cs: c.cs, tb: c.tb, admin: !!loc.isAdmin });
     }
     return cosInfo({ admin: adminOfNick(n) });
+  }
+  /* =========================================================
+     v2.27.0 — 🖼️ 아바타 · 테두리 온라인 동기화 도우미
+     · 방 상태(join·room·state)에 av/fr 를 실어, 순위표(lb)에 아직
+       반영되지 않은 순간에도 온라인 상대의 아바타·테두리가 좌석에 보인다
+     · 구버전 데이터(av 없음)는 순위/접속 기록 → 없으면 기본 a0 로 안전 호환
+     ========================================================= */
+  function normAvatarId(id) {
+    const s = String(id || '');
+    return AVATARS.some((a) => a.id === s) ? s : 'a0';
+  }
+  function normFrameId(id) {
+    const s = String(id || '');
+    return FRAMES.some((f) => f.id === s) ? s : 'f0';
+  }
+  function myAvatarId() {
+    try { return normAvatarId(cosOf().av); } catch (e) { return 'a0'; }
+  }
+  function myFrameId() {
+    try { return normFrameId(cosOf().fr); } catch (e) { return 'f0'; }
+  }
+  /** 자리(플레이어)의 아바타 id — 내 자리는 내 장착, 남의 자리는 방이 실어 보낸 av → 순위/접속 기록 */
+  function avatarOfPlayer(p) {
+    if (!p) return 'a0';
+    if (p.id === VIEW.myId) return myAvatarId();
+    if (p.isBot) return 'a0';
+    if (p.av) return normAvatarId(p.av);
+    try { return cosOfNick(p.nick).av; } catch (e) { return 'a0'; }
+  }
+  function frameOfPlayer(p) {
+    if (!p) return 'f0';
+    if (p.id === VIEW.myId) return myFrameId();
+    if (p.isBot) return 'f0';
+    if (p.fr) return normFrameId(p.fr);
+    try { return cosOfNick(p.nick).fr; } catch (e) { return 'f0'; }
+  }
+  /** 좌석용 종합 꾸미기 — 방이 실어 보낸 av/fr 를 우선하되 나머지는 순위/접속 기록에서 */
+  function cosOfPlayer(p) {
+    if (!p) return cosInfo({ admin: false });
+    if (p.id === VIEW.myId) return cosInfo(Object.assign(cosOf(), { admin: adminActive() }));
+    if (p.isBot) return cosInfo({ admin: false });
+    const base = cosOfNick(p.nick);
+    const av = p.av ? normAvatarId(p.av) : base.av;
+    const fr = p.fr ? normFrameId(p.fr) : base.fr;
+    if (av === base.av && fr === base.fr) return base;
+    return cosInfo({ av, fr, ti: base.ti, bd: base.bd, nt: base.nt, cs: base.cs, tb: base.tb, admin: !!(p.isAdmin || adminOfNick(p.nick)) });
   }
 
   /* ---- v2.17.0 — 🃏 카드 스킨 도우미 ---- */
@@ -8373,7 +9207,7 @@
       return `<li class="rk-row${r.mine ? ' me' : ''}" data-id="${escapeHTML(String(r.id || ''))}" data-nick="${escapeHTML(r.nick)}" tabindex="0" role="button">
         <span class="rk-no">${i + 1}위</span>
         <span class="rk-who">
-          <span class="rk-av ${info.frameCls}">${info.emoji}</span>
+          ${avatarSpan(info.av, r.nick, info.emoji, 'rk-av ' + info.frameCls)}
           <span class="rk-nm"><span class="rk-nrow"><b class="${info.plateCls}">${escapeHTML(r.nick)}</b>${seen.online ? '<i class="rk-dot" title="지금 접속 중" aria-label="온라인"></i>' : ''}${styleTagHTML(tag, 'sm')}${adminBadgeHTML(r.admin, 'sm')}</span>${info.title ? `<i class="rk-ti ${info.tiCls}">${escapeHTML(info.title)}</i>` : ''}</span>
           ${(!r.mine && r.id && ACC && !isFriend(r.id, r.nick)) ? `<button class="rk-addfr" type="button" data-addfr="${escapeHTML(String(r.id))}" data-nick="${escapeHTML(r.nick)}" title="${escapeHTML(r.nick)}님 친구 추가" aria-label="${escapeHTML(r.nick)}님 친구 추가">＋</button>` : ''}
         </span>
@@ -8605,7 +9439,7 @@
     const heroBd = BACKDROPS.some((b) => b.id === r.bd) && r.bd !== 'b0' ? ` bd-surface bd-${r.bd}` : '';
     return `
       <div class="uhero${heroBd}">
-        <span class="rk-av ${info.frameCls}">${info.emoji}</span>
+        ${avatarSpan(info.av, r.nick, info.emoji, 'rk-av ' + info.frameCls)}
         <span class="uhero-txt">
           <b>${escapeHTML(r.nick || '?')}${adminBadgeHTML(isAdm)}</b>
           ${info.title ? `<i class="rk-ti ${info.tiCls}">${escapeHTML(info.title)}</i>` : ''}
@@ -8941,7 +9775,7 @@
         : kind === 'find' ? liveChipHTML(seenOfPerson(rec), 'fr')
           : liveChipHTML(seenOfPerson(rec), 'fr') + (sent ? (acked ? ' · 💎 받음 ✓' : ' \u00b7 \ud83d\udc8e \ubcf4\ub0c8') : '');
     return `<div class="fr-row">
-      <span class="rk-av ${info.frameCls}">${info.emoji}</span>
+      ${avatarSpan(info.av, rec.nick, info.emoji, 'rk-av ' + info.frameCls)}
       <span class="fr-who"><b>${escapeHTML(rec.nick)}</b><i class="${online ? 'on' : ''}">${status}</i></span>
       <span class="fr-btns">${btns}</span>
     </div>`;
@@ -9296,7 +10130,7 @@
       const sent = sentAt && Date.now() - sentAt < 15000;
       const label = here ? '같은 방' : sent ? '다시 초대' : '초대';
       return `<div class="inv-row">
-        <span class="rk-av ${info.frameCls}">${info.emoji}</span>
+        ${avatarSpan(info.av, f.nick, info.emoji, 'rk-av ' + info.frameCls)}
         <span class="inv-who"><b>${escapeHTML(f.nick)}</b><i class="${on ? 'on' : ''}">${on ? '● 접속 중' : '○ 오프라인 — 접속하면 받습니다'}</i></span>
         <button class="inv-send${sent && !here ? ' sent' : ''}" type="button" data-inv="${escapeHTML(f.id)}" data-nick="${escapeHTML(f.nick)}" ${here ? 'disabled' : ''}>${label}</button>
       </div>`;
@@ -9329,7 +10163,7 @@
         const info = cosOfNick(p.nick);
         const canAdd = !p.me && ACC && p.accId && !isFriend(p.accId, p.nick);
         return `<div class="live-row${p.me ? ' me' : ''}" data-nick="${escapeHTML(p.nick)}" data-acc="${escapeHTML(String(p.accId || ''))}" tabindex="0" role="button">
-          <span class="rk-av ${info.frameCls}">${info.emoji}</span>
+          ${avatarSpan(info.av, p.nick, info.emoji, 'rk-av ' + info.frameCls)}
           <span class="live-nm"><span class="${info.plateCls}">${escapeHTML(p.nick)}</span>${styleTagHTML(liveTagOf(p), 'sm')}${adminBadgeHTML(!!p.admin || adminOfNick(p.nick), 'sm')}${p.me ? ' <span class="dim">(나)</span>' : ''}</span>
           ${canAdd ? `<button class="fr-mini" type="button" data-addfr="${escapeHTML(p.accId)}" data-nick="${escapeHTML(p.nick)}" title="${escapeHTML(p.nick)}님 친구 추가" aria-label="${escapeHTML(p.nick)}님 친구 추가">＋친구</button>` : ''}
           <span class="live-tag on">● 접속 중</span>
@@ -9670,7 +10504,7 @@
     const xmasClosed = xmasItem(it) && xmasOver() && !owned;
     /* 부를 수 있는 것: 쩐·💎 가격 / 이미 보유한 상자 한정. 나머지는 잠금 */
     const locked = xmasClosed || (!owned && !price && !gemP);
-    const cls = `cos-item${kind === 'cs' ? ' cs-item cs-rar-' + cardSkinGradeOf(it) : ''}${price || gemP ? ' shop' : ''}${gemP ? ' gemshop' : ''}${gachaOnly ? ' gacha-only rar-' + (it.rarity || 'common') : ''}${on ? ' on' : ''}${locked ? ' lock' : ''}${owned ? ' owned' : ''}${off && !xmasClosed ? ' on-sale' : ''}${xmasItem(it) ? ' xmas-item' : ''}`;
+    const cls = `cos-item${kind === 'cs' ? ' cs-item cs-rar-' + cardSkinGradeOf(it) : kind === 'av' ? ' av-item' + (it.rarity ? ' av-rar-' + avatarGradeOf(it) : '') : ''}${price || gemP ? ' shop' : ''}${gemP ? ' gemshop' : ''}${gachaOnly ? ' gacha-only rar-' + (it.rarity || 'common') : ''}${on ? ' on' : ''}${locked ? ' lock' : ''}${owned ? ' owned' : ''}${off && !xmasClosed ? ' on-sale' : ''}${xmasItem(it) ? ' xmas-item' : ''}`;
     let tail;
     if (owned) tail = `<span class="cos-price mine">${on ? '장착 중' : '보유'}</span>`;
     else if (xmasClosed) tail = `<span class="cos-lock xmas-closed">⏳ 판매 종료</span>`;
@@ -9924,6 +10758,12 @@
     return `<div class="psk-pair${o.cls ? ' ' + o.cls : ''}">${cardSkinLabelHTML(csId, { cls: 'psk-half' })}${tableSkinLabelHTML(tbId, { cls: 'psk-half' })}</div>`;
   }
 
+  /** v2.27.0 — 🖼️ 아바타 카드 그림 (인라인 SVG 일러스트 + 등급/출처 배지) */
+  function avatarItemInner(it, frameCls) {
+    const tag = avatarTagOf(it);
+    return `${avatarSpan(it.id, W.nick, it.e, 'cos-av av-art' + (frameCls ? ' ' + frameCls : ''))}<span class="cs-grade ${tag.cls}">${tag.txt}</span>`;
+  }
+
   function cosEquipCellHTML(kind, it, cur, info) {
     const on = cur[kind] === it.id;
     let inner;
@@ -9950,8 +10790,19 @@
         ${isGrantedItem(it.id) ? '<span class="cos-granted">지급템 (되팔기 불가)</span>' : ''}
       </button>`;
     }
-    if (kind === 'av') inner = `<span class="cos-av ${on ? info.frameCls : ''}">${it.e}</span>`;
-    else if (kind === 'fr') inner = `<span class="cos-av ${it.id}">${info.emoji}</span>`;
+    if (kind === 'av') {
+      /* v2.27.0 — 🖼️ 아바타: 일러스트 + 등급/출처 배지 */
+      const tag = avatarTagOf(it);
+      const rar = it.rarity ? ' av-rar-' + avatarGradeOf(it) : '';
+      return `<button type="button" class="cos-item av-item${rar} owned${on ? ' on' : ''}${isNewCos(it.id) ? ' has-new' : ''}" data-cos="${kind}" data-id="${it.id}" title="${escapeHTML(it.name)}${it.note ? ' — ' + escapeHTML(it.note) : ''}">
+        ${avatarSpan(it.id, W.nick, it.e, 'cos-av av-art' + (on ? ' ' + info.frameCls : ''))}
+        ${isNewCos(it.id) ? '<em class="cos-new">NEW</em>' : ''}
+        <span class="cos-nm">${escapeHTML(it.name)}</span>
+        <span class="cs-grade ${tag.cls}">${tag.txt}</span>
+        ${isGrantedItem(it.id) ? '<span class="cos-granted">지급템 (되팔기 불가)</span>' : ''}
+      </button>`;
+    }
+    if (kind === 'fr') inner = avatarSpan(info.av, W.nick, info.emoji, 'cos-av ' + it.id);
     else if (kind === 'ti') inner = `<span class="cos-av">${it.admin ? '👑' : '🏷️'}</span>`;
     else if (kind === 'nt') inner = `<span class="cos-av nt-prev"><b class="${it.id === 'nt0' ? '' : 'nm-plate nt-' + it.id}">닉네임</b></span>`;
     else inner = `<span class="cos-bd-prev bd-surface ${it.id === 'b0' ? 'b0' : 'bd-' + it.id}"></span>`;
@@ -10014,13 +10865,13 @@
     }
     if (kind === 'av') {
       return `<div class="cv-stage cv-stage-one">
-        <span class="cv-av ${info.frameCls}">${it.e || info.emoji}</span>
-        <span class="cv-stage-lab">지금 테두리 · ${escapeHTML(info.fr)}</span>
+        ${avatarSpan(it.id, W.nick, it.e || info.emoji, 'cv-av ' + info.frameCls)}
+        <span class="cv-stage-lab">지금 테두리 · ${escapeHTML(info.frName || info.fr)}</span>
       </div>`;
     }
     if (kind === 'fr') {
       return `<div class="cv-stage cv-stage-one">
-        <span class="cv-av ${it.id}">${info.emoji}</span>
+        ${avatarSpan(info.av, W.nick, info.emoji, 'cv-av ' + it.id)}
         <span class="cv-stage-lab">지금 아바타에 두른 모습</span>
       </div>`;
     }
@@ -10135,7 +10986,7 @@
     if (kind === 'ti') return '🏷️ 업적·챕터·상점으로 여는 칭호입니다 — 장착하면 닉네임 아래에 표시됩니다.';
     if (kind === 'bd') return '🖼️ 홈 배경·프로필 카드·방 안 내 자리에 함께 적용됩니다.';
     if (kind === 'fr') return '💫 아바타 둘레에 두르는 테두리입니다 — 순위표·좌석·내 통계에 함께 보입니다.';
-    if (kind === 'av') return '🙂 순위표·좌석·내 통계에 보이는 내 얼굴입니다.';
+    if (kind === 'av') return '🖼️ 순위표·게임 좌석·친구 목록·내 통계·프로필에 보이는 내 얼굴입니다 — 장착 해제하면 닉네임 첫 글자 기본 아바타로 돌아갑니다.';
     return '😀 게임 중 😀 버튼(팔레트)에서 골라 내 자리 위에 띄웁니다.';
   }
   function renderCosView() {
@@ -10147,7 +10998,7 @@
     const cur = cosOf();
     const owned = kind === 'em' ? emoteOwned(it) : cosOwned(it.id);
     const on = kind !== 'em' && cur[kind] === it.id;
-    const grade = kind === 'cs' ? cardSkinGradeOf(it) : (kind === 'tb' ? tableSkinGradeOf(it) : '');
+    const grade = kind === 'cs' ? cardSkinGradeOf(it) : (kind === 'tb' ? tableSkinGradeOf(it) : (kind === 'av' && it.rarity ? avatarGradeOf(it) : ''));
     const desc = kind === 'cs' ? (it.note || '') : (kind === 'tb' ? tableSkinDescOf(it) : (it.note || ''));
     const title = $('#cosViewTitle');
     if (title) title.textContent = `🔍 ${COS_KIND_LABEL[kind] || '상품'} 상세보기`;
@@ -10325,7 +11176,8 @@
     const list = isEm ? [] : cosEquipList(tab);
     const cells = isEm ? emoteFavGridHTML() : list.map((it) => `<div class="cos-cell">${cosEquipCellHTML(tab, it, cur, info)}${cosQuickChipHTML(tab, it, cur)}</div>`).join('');
     const equippedId = isEm ? '' : cur[tab];
-    const canUnequip = !isEm && tab !== 'av' && !!equippedId && equippedId !== COS_DEFAULT[tab];
+    /* v2.27.0 — 아바타 탭도 장착 해제(기본 이니셜 아바타 복귀) 지원 */
+    const canUnequip = !isEm && !!equippedId && equippedId !== COS_DEFAULT[tab];
     const emoteN = myEmotes().length;
     const emFavN = favEmotes().length;
 
@@ -10337,7 +11189,7 @@
         }).join('')}
       </div>
       <div class="cos-hero bd-surface ${cur.bd === 'b0' ? '' : 'bd-' + cur.bd}">
-        <span class="rk-av ${info.frameCls}">${info.emoji}</span>
+        ${avatarSpan(info.av, W.nick, info.emoji, 'rk-av ' + info.frameCls)}
         <span class="cos-hero-txt">
           <b><span class="${info.plateCls}">${escapeHTML(W.nick || '—')}</span>${adminBadgeHTML(adminActive())}</b>
           <i class="${cur.ti ? 'ti-' + cur.ti : ''}">${info.title ? escapeHTML(info.title) : '칭호 없음'}</i>
@@ -10358,14 +11210,16 @@
         ${canUnequip ? '<div class="rowbtns narrow"><button class="btn ghost sm" id="cosUnequip" type="button">장착 해제</button></div>' : ''}
         ${isEm
         ? cells
-        : (cells ? `<div class="cos-grid ${tab === 'cs' ? 'cs-grid' : tab === 'tb' ? 'tb-grid' : 'bd-grid'}">${cells}</div>` : '<p class="cos-hint">아직 이 종류로 가진 것이 없습니다 — 🛒 상점에서 사거나 업적을 깨면 열립니다.</p>')}
+        : (cells ? `<div class="cos-grid ${tab === 'cs' ? 'cs-grid' : tab === 'tb' ? 'tb-grid' : tab === 'av' ? 'av-grid' : 'bd-grid'}">${cells}</div>` : '<p class="cos-hint">아직 이 종류로 가진 것이 없습니다 — 🛒 상점에서 사거나 업적을 깨면 열립니다.</p>')}
         <p class="cos-hint">${isEm
           ? '⭐ 는 게임 중 이모티콘 팔레트와 <b>같은 저장값</b>입니다 — 여기서 담으면 게임에서도 바로 ⭐ 탭 맨 앞에 뜨고, 24개까지 담깁니다.'
           : tab === 'cs'
           ? '🃏 카드 스킨은 게임 테이블에서 <b>내 카드 앞·뒷면에만</b> 적용됩니다. 온라인 대전에서는 상대 화면에서도 <b>내 자리 카드만</b> 이 스킨으로 보입니다.'
           : tab === 'tb'
             ? '🎴 게임 판은 카드가 놓이는 <b>중앙 테이블 펠트</b>입니다 — 고른 판이 AI·보스·온라인 모든 게임 화면에 바로 깔립니다. 카드 스킨(tb1~4)과 같은 결로 맞추면 한 세트처럼 보입니다.'
-            : '🔒 업적·챕터 보상으로 열리는 장식도 여기에 함께 나옵니다. 안 산 유료 상품은 <b>🛒 상점</b>에 있습니다.'}</p>
+            : tab === 'av'
+              ? '🖼️ 아바타를 누르면 크게 미리 보고 장착할 수 있습니다 — 순위표·게임 좌석·친구 목록·프로필에 모두 보입니다. 새 일러스트 아바타 20종은 <b>🛒 상점 › 아바타</b>에서 쩐·💎으로 살 수 있고, <b>장착 해제</b>하면 닉네임 첫 글자 기본 아바타로 돌아갑니다.'
+              : '🔒 업적·챕터 보상으로 열리는 장식도 여기에 함께 나옵니다. 안 산 유료 상품은 <b>🛒 상점</b>에 있습니다.'}</p>
       </div>
       <div class="cos-sec">
         <h3>😀 내 이모티콘 <span>게임 중 😀 버튼에서 사용</span>${newCosOfKind('em').length ? `<em class="cos-tab-new inline">새 임티 ${newCosOfKind('em').length}</em>` : ''}</h3>
@@ -10496,6 +11350,29 @@
         </span>
       </div>`;
   }
+  /** v2.27.0 — 🖼️ 상점 › 아바타 탭 — 일반·고급·희귀·전설 등급별 20종 */
+  function avatarShopHTML() {
+    const sale = shopOffPct() ? `<em class="cos-sale">전체 ${shopOffPct()}% 할인</em>` : '';
+    const all = AVATARS.filter((it) => it && it.id && !it.admin && shopSells(it));
+    const mine = all.filter((it) => cosOwned(it.id)).length;
+    const cur = cosOf();
+    const info = cosInfo(Object.assign({}, cur, { admin: adminActive() }));
+    const secs = AVATAR_GRADE_ORDER.map((g) => {
+      const list = all.filter((it) => avatarGradeOf(it) === g);
+      if (!list.length) return '';
+      const ownedN = list.filter((it) => cosOwned(it.id)).length;
+      const cells = list.map((it) => shopCellHTML('av', it, avatarItemInner(it, cur.av === it.id ? info.frameCls : ''))).join('');
+      return `<div class="cos-sec av-grade-sec av-sec-${g}" id="shopSecAv-${g}">
+        <h3><i class="av-grade-dot g-${g}" aria-hidden="true"></i>${CARD_SKIN_GRADE[g] || ''} 아바타 <span>${list.length}종 · 보유 ${ownedN}/${list.length}</span>${g === 'legend' ? '<em class="cos-sale av-legend-tag">✦ 전설</em>' : ''}</h3>
+        <div class="cos-grid av-grid">${cells}</div>
+      </div>`;
+    }).join('');
+    return `<div class="cos-sec av-intro" id="shopSecAv">
+      <h3>🖼️ 아바타 상점 <span>내 얼굴로 쓰는 ${all.length}종 · 순위표·좌석·프로필에 모두 보입니다</span>${sale}</h3>
+      <p class="cos-hint">🖼️ <b>일반 5종 · 고급 5종 · 희귀 5종 · 전설 5종</b> — 쩐 또는 💎 보석으로 사면 영구 소장하고 바로 장착됩니다. 산 아바타는 <b>🎨 꾸미기 › 아바타</b>에서 언제든 바꾸거나 기본 아바타로 해제할 수 있습니다 · 보유 <b>${mine}/${all.length}</b></p>
+    </div>${secs}
+    <div class="cos-sec"><p class="cos-hint">♻️ 산 아바타를 되팔면 기준가의 <b>50%</b>가 돌아오고, 장착 중이었다면 기본 아바타로 돌아갑니다. 아바타는 상자 뽑기가 아니라 <b>상점에서 직접</b> 사는 꾸미기입니다.</p></div>`;
+  }
   /** 상점 카드 — 살 수 있는 것(구매) / 이미 산 것(되팔기) */
   function shopCellHTML(kind, it, inner) {
     const owned = cosOwned(it.id);
@@ -10504,7 +11381,7 @@
       const sellable = sellableItem(it);
       const v = sellValueOf(it);
       return `<div class="cos-cell">
-        <div class="cos-item${kind === 'cs' ? ' cs-item cs-rar-' + cardSkinGradeOf(it) : kind === 'tb' ? ' tb-item tb-rar-' + tableSkinGradeOf(it) : ''} shop owned${on ? ' on' : ''}${xmasItem(it) ? ' xmas-item' : ''}">
+        <div class="cos-item${kind === 'cs' ? ' cs-item cs-rar-' + cardSkinGradeOf(it) : kind === 'tb' ? ' tb-item tb-rar-' + tableSkinGradeOf(it) : kind === 'av' ? ' av-item' + (it.rarity ? ' av-rar-' + avatarGradeOf(it) : '') : ''} shop owned${on ? ' on' : ''}${xmasItem(it) ? ' xmas-item' : ''}">
           ${inner}
           ${xmasBadgeHTML(it)}
           <span class="cos-nm">${escapeHTML(it.name || it.text || '')}</span>
@@ -10546,6 +11423,8 @@
     let content = '';
     if (tab === 'deal') {
       content = dealShopHTML();
+    } else if (tab === 'av') {
+      content = avatarShopHTML();
     } else if (tab === 'em') {
       content = emoteShopHTML();
     } else if (tab === 'gacha') {
@@ -10592,8 +11471,8 @@
       const skinInner = (it) => `${cardSkinPreviewHTML(it.id)}<span class="cs-grade g-${cardSkinGradeOf(it)}">${CARD_SKIN_GRADE[cardSkinGradeOf(it)] || ''}</span>${cardSkinWinNoteHTML(it)}`;
       const cells = list.map((it) => {
         let inner;
-        if (tab === 'av') inner = `<span class="cos-av ${it.id === cur.av ? info.frameCls : ''}">${it.e}</span>`;
-        else if (tab === 'fr') inner = `<span class="cos-av ${it.id}">${info.emoji}</span>`;
+        if (tab === 'av') inner = avatarItemInner(it, it.id === cur.av ? info.frameCls : '');
+        else if (tab === 'fr') inner = avatarSpan(info.av, W.nick, info.emoji, 'cos-av ' + it.id);
         else if (tab === 'ti') inner = `<span class="cos-av">🏷️</span>`;
         else if (tab === 'nt') inner = `<span class="cos-av nt-prev"><b class="nm-plate nt-${it.id}">닉네임</b></span>`;
         else if (tab === 'cs') inner = skinInner(it);
@@ -12352,8 +13231,8 @@
   function shopInnerHTML(kind, it) {
     const cur = cosOf();
     const info = cosInfo(Object.assign({}, cur, { admin: adminActive() }));
-    if (kind === 'av') return `<span class="cos-av ${it.id === cur.av ? info.frameCls : ''}">${it.e}</span>`;
-    if (kind === 'fr') return `<span class="cos-av ${it.id}">${info.emoji}</span>`;
+    if (kind === 'av') return avatarItemInner(it, it.id === cur.av ? info.frameCls : '');
+    if (kind === 'fr') return avatarSpan(info.av, W.nick, info.emoji, 'cos-av ' + it.id);
     if (kind === 'ti') return `<span class="cos-av">🏷️</span>`;
     if (kind === 'nt') return `<span class="cos-av nt-prev"><b class="nm-plate nt-${it.id}">닉네임</b></span>`;
     if (kind === 'em') return emoteFaceHTML(it, 'shop');
@@ -12419,7 +13298,10 @@
   function renderHomeCos() {
     const info = cosInfo(Object.assign(cosOf(), { admin: adminActive() }));
     const av = $('#homeAv');
-    if (av) { av.className = 'pm-av ' + info.frameCls; av.textContent = info.emoji; }
+    if (av) {
+      av.className = 'pm-av ' + info.frameCls + (avatarHasArt(info.av) ? ' has-art' : '');
+      av.innerHTML = avatarInnerHTML(info.av, W.nick, info.emoji);
+    }
     const nk = $('#homeNick');
     if (nk) nk.className = info.plateCls || '';
     const ti = $('#homeTitle');
@@ -14205,6 +15087,11 @@
     if (st) o.streak = st;
     const skin = cardSkinOfPlayer(p);
     if (skin && skin !== 'cs0') o.cardSkin = skin;      /* 기본 스킨(cs0)은 빼고 보낸다 */
+    /* v2.27.0 — 🖼️ 아바타 · 테두리도 방 상태에 실어 온라인 상대 좌석에 그대로 보이게 */
+    const avId = avatarOfPlayer(p);
+    if (avId && avId !== 'a0') o.av = avId;
+    const frId = frameOfPlayer(p);
+    if (frId && frId !== 'f0') o.fr = frId;
     if (p.hw) o.hw = p.hw | 0;
     if (p.hd) o.hd = p.hd | 0;
     if (p.revealed) o.revealed = true;
@@ -15829,6 +16716,7 @@
       cards: padCards(Array.isArray(p.cards) ? p.cards.slice(0, maxCards) : p.cards, Math.min(Number(p.n) || 0, maxCards)),
       final: padCards(p.final, p.fn, 2),
       cardSkin: p.cardSkin ? normCardSkin(p.cardSkin) : '',
+      av: p.av ? normAvatarId(p.av) : '', fr: p.fr ? normFrameId(p.fr) : '',
     })));
     /* v2.26.5 — 새 턴이면 남은 시간을 제한시간 전체로 맞춰 옛 턴의 숫자가 남지 않게 한다 */
     if (s.phase === 'betting' && s.turnId && (!prev || prev.turnId !== s.turnId || Number(prev.turnSeq) !== Number(s.turnSeq))) {
@@ -16044,10 +16932,11 @@
       id: ROOM.id, name: ROOM.name, mode: ROOM.mode, max: ROOM.max,
       locked: ROOM.locked, status: ROOM.status, hostId: ROOM.hostId, host: ROOM.host,
       specAllow: !!ROOM.specAllow, specMax: SPEC_MAX, banned: ROOM.banned.slice(0, 40),
-      queue: ROOM.queue.map((q) => ({ id: q.id, nick: q.nick })),
+      queue: ROOM.queue.map((q) => ({ id: q.id, nick: q.nick, av: q.av || '', fr: q.fr || '' })),
       players: ROOM.players.map((p) => ({
         id: p.id, nick: p.nick, chips: p.chips, ready: !!p.ready, connected: p.connected !== false,
         isAdmin: !!p.isAdmin, cardSkin: normCardSkin(p.cardSkin),
+        av: p.av ? normAvatarId(p.av) : '', fr: p.fr ? normFrameId(p.fr) : '',
       })),
       specs: ROOM.specs.map((s) => ({ id: s.id, nick: s.nick, connected: s.connected !== false, pending: !!s.pending, isAdmin: !!s.isAdmin })),
       rev: ++roomRev,
@@ -16067,10 +16956,11 @@
     ROOM.players = (r.players || []).map((p) => ({
       id: p.id, nick: p.nick, chips: p.chips, ready: !!p.ready, connected: p.connected !== false,
       isAdmin: !!p.isAdmin, cardSkin: normCardSkin(p.cardSkin),
+      av: p.av ? normAvatarId(p.av) : '', fr: p.fr ? normFrameId(p.fr) : '',
     }));
     ROOM.specs = (r.specs || []).map((s) => ({ id: s.id, nick: s.nick, connected: s.connected !== false, pending: !!s.pending, isAdmin: !!s.isAdmin }));
     if (Array.isArray(r.queue)) {
-      ROOM.queue = r.queue.map((q) => ({ id: q.id, nick: q.nick }));
+      ROOM.queue = r.queue.map((q) => ({ id: q.id, nick: q.nick, av: q.av ? normAvatarId(q.av) : '', fr: q.fr ? normFrameId(q.fr) : '' }));
     }
     {
       const meS = ROOM.specs.find((s) => s.id === VIEW.myId);
@@ -16113,9 +17003,9 @@
     const nick = String(msg.nick || '익명').slice(0, 10);
     const chips = Math.max(100, Number(msg.chips) || 20000);
     ROOM.queue = ROOM.queue.filter((q) => q.id !== from);
-    ROOM.queue.push({ id: from, nick, chips, at: Date.now(), isAdmin: !!msg.isAdmin, cardSkin: normCardSkin(msg.cardSkin) });
+    ROOM.queue.push({ id: from, nick, chips, at: Date.now(), isAdmin: !!msg.isAdmin, cardSkin: normCardSkin(msg.cardSkin), av: normAvatarId(msg.av), fr: normFrameId(msg.fr) });
     ROOM.specs = ROOM.specs.filter((s) => s.id !== from);
-    ROOM.specs.push({ id: from, nick, connected: true, lostAt: 0, at: Date.now(), pending: true, isAdmin: !!msg.isAdmin, cardSkin: normCardSkin(msg.cardSkin) });
+    ROOM.specs.push({ id: from, nick, connected: true, lostAt: 0, at: Date.now(), pending: true, isAdmin: !!msg.isAdmin, cardSkin: normCardSkin(msg.cardSkin), av: normAvatarId(msg.av), fr: normFrameId(msg.fr) });
     syncRoom();
     Net.sendRoom({ t: 'joined', to: from, as: 'spec', pending: true, roomId: ROOM.id, room: roomPayload() });
     logSys(`${nick} 중도 참가 대기 — 다음 판부터`);
@@ -16139,9 +17029,9 @@
     for (const q of seated) {
       const nick = q.nick || '참가자';
       const chips = Math.max(100, Number(q.chips) || 20000);
-      ROOM.players.push({ id: q.id, nick, chips, ready: false, connected: true, isAdmin: !!q.isAdmin, cardSkin: normCardSkin(q.cardSkin) });
+      ROOM.players.push({ id: q.id, nick, chips, ready: false, connected: true, isAdmin: !!q.isAdmin, cardSkin: normCardSkin(q.cardSkin), av: normAvatarId(q.av), fr: normFrameId(q.fr) });
       ROOM.specs = ROOM.specs.filter((s) => s.id !== q.id);
-      if (T) T.players.push(newPlayer({ id: q.id, nick, chips, cardSkin: normCardSkin(q.cardSkin) }));
+      if (T) T.players.push(newPlayer({ id: q.id, nick, chips, cardSkin: normCardSkin(q.cardSkin), av: normAvatarId(q.av), fr: normFrameId(q.fr) }));
       Net.sendRoom({ t: 'joined', to: q.id, as: 'player', roomId: ROOM.id, room: roomPayload() });
       chatSys(`${nick}님 다음 판부터 참가합니다`, true);
       logSys(`${nick} 합류 — ${fmt(chips)}쩐`);
@@ -16341,7 +17231,7 @@
     Net.enterRoom(room.id);
     pendingJoin = { id: room.id, at: Date.now() };
     /* 진행 중인 방이면 방장이 '다음 판 대기'로 받아 준다 — 이번 판은 관전, 다음 판부터 참가 */
-    const joinMsg = { t: 'join', from: Net.SID, nick: W.nick, chips: W.chips, pw: pw || '', inv: inv || '', queue: true, isAdmin: adminActive(), cardSkin: myCardSkin() };
+    const joinMsg = { t: 'join', from: Net.SID, nick: W.nick, chips: W.chips, pw: pw || '', inv: inv || '', queue: true, isAdmin: adminActive(), cardSkin: myCardSkin(), av: myAvatarId(), fr: myFrameId() };
     Net.sendRoom(joinMsg);
     /* v2.20.1 — 방에서 막 나왔거나 추방당한 직후에는 방 구독이 갓 붙은 순간이라
        방장의 「joined」 답이 유실될 수 있다. 대기실에 들어올 때까지 몇 번 다시 청한다
@@ -16418,7 +17308,7 @@
     ROOM.specAllow = true;
     ROOM.banned = [];
     ROOM.at = Date.now();
-    ROOM.players = [{ id: Net.SID, nick: W.nick, chips: W.chips, ready: true, connected: true, isAdmin: adminActive(), cardSkin: myCardSkin() }];
+    ROOM.players = [{ id: Net.SID, nick: W.nick, chips: W.chips, ready: true, connected: true, isAdmin: adminActive(), cardSkin: myCardSkin(), av: myAvatarId(), fr: myFrameId() }];
     Net.enterRoom(ROOM.id);
     VIEW.room = { id: ROOM.id, name: ROOM.name, mode: ROOM.mode };
     startRoomHeartbeat();
@@ -16552,6 +17442,7 @@
       id: p.id, nick: p.nick, chips: Math.max(100, p.chips), ready: true, sel: null,
       isAdmin: !!p.isAdmin || (String(p.nick).toLowerCase() === String(W.nick).toLowerCase() && adminActive()),
       cardSkin: normCardSkin(p.cardSkin),
+      av: p.av ? normAvatarId(p.av) : '', fr: p.fr ? normFrameId(p.fr) : '',
     }));
     G.stop = false;
     newTable(players, ROOM.mode, SD.baseStakeFor(players.map((p) => p.chips)));
@@ -17887,6 +18778,8 @@
         already.nick = nick;
         already.isAdmin = !!msg.isAdmin;
         if (msg.cardSkin) already.cardSkin = normCardSkin(msg.cardSkin);
+        if (msg.av) already.av = normAvatarId(msg.av);
+        if (msg.fr) already.fr = normFrameId(msg.fr);
       } else if (ghostSeat) {
         /* 유령 자리 회수 — 좌석을 새 접속의 것으로 바꾼다 */
         ghostSeat.id = from;
@@ -17896,11 +18789,14 @@
         ghostSeat.ready = false;
         ghostSeat.isAdmin = !!msg.isAdmin;
         ghostSeat.cardSkin = normCardSkin(msg.cardSkin);
+        ghostSeat.av = normAvatarId(msg.av);
+        ghostSeat.fr = normFrameId(msg.fr);
         if (T) logSys(nick + ' 재입장');
       } else {
         ROOM.players.push({
           id: from, nick, chips: Math.max(100, Number(msg.chips) || 20000),
           ready: false, connected: true, isAdmin: !!msg.isAdmin, cardSkin: normCardSkin(msg.cardSkin),
+          av: normAvatarId(msg.av), fr: normFrameId(msg.fr),
         });
         if (T) logSys(nick + ' 입장');
       }
@@ -20399,6 +21295,7 @@
     const keep = alive.map((q) => ({
       id: q.id, nick: q.nick || '참가자', chips: Math.max(100, Number(q.chips) || 20000),
       ready: q.id === VIEW.myId, connected: true, cardSkin: normCardSkin(q.cardSkin),
+      av: q.av ? normAvatarId(q.av) : (q.id === VIEW.myId ? myAvatarId() : ''), fr: q.fr ? normFrameId(q.fr) : (q.id === VIEW.myId ? myFrameId() : ''),
     }));
     ROOM.hostId = VIEW.myId;
     ROOM.host = W.nick;
@@ -21546,14 +22443,14 @@
     room: () => ({
       id: ROOM.id, name: ROOM.name, mode: ROOM.mode, status: ROOM.status,
       role: VIEW.role, locked: !!ROOM.locked,
-      players: ROOM.players.map((p) => ({ id: p.id, nick: p.nick, chips: p.chips, cardSkin: normCardSkin(p.cardSkin) })),
+      players: ROOM.players.map((p) => ({ id: p.id, nick: p.nick, chips: p.chips, cardSkin: normCardSkin(p.cardSkin), av: p.av || '', fr: p.fr || '' })),
       specs: ROOM.specs.map((s) => ({ id: s.id, nick: s.nick })),
       tokens: (ROOM.invTokens || []).length,
     }),
     screen: () => screen,
     table: () => (T ? T.players.map((p) => ({
       id: p.id, nick: p.nick, chips: p.chips, committed: p.committed || 0, bot: !!p.isBot,
-      cardSkin: cardSkinOfPlayer(p), ownSkin: p.cardSkin || '',
+      cardSkin: cardSkinOfPlayer(p), ownSkin: p.cardSkin || '', av: avatarOfPlayer(p), fr: frameOfPlayer(p), ownAv: p.av || '', ownFr: p.fr || '',
     })) : []),
     handPhase: () => (T ? T.phase : null),
     get boss() { return T && T.boss ? Object.assign({}, T.boss) : null; },

@@ -8041,3 +8041,54 @@ body.cutin-on .cskin-cs22 .jg-back::before{animation-play-state:paused!important
   .c2all-rew .c2ar-tx small{font-size:10px}
 }
 
+
+/* =========================================================
+   v2.27.0 — 🖼️ 고퀄리티 아바타 일러스트 20종 · 상점 아바타 등급 컬렉션
+   · 인라인 SVG 가 컨테이너를 꽉 채우고, 테두리(프레임)의 배경·그림자는
+     padding 링으로 남아 아바타와 어우러진다 (fx1 금관·무지개·홀로그램 등)
+   · 애니메이션 없음 — 정적인 선명한 SVG + 기존 테두리 효과만 사용
+   ========================================================= */
+.has-art{background-clip:padding-box}
+.rk-av.has-art,.seat-av.has-art,.me-av.has-art{padding:1.5px;background-color:rgba(255,255,255,.06)}
+.pm-av.has-art{padding:2px;background-color:rgba(255,255,255,.06)}
+.cos-av.has-art{padding:2px;background-color:rgba(255,255,255,.06)}
+.cv-av.has-art{padding:3px;background-color:rgba(255,255,255,.06)}
+.am-av.has-art{padding:2px;background-color:rgba(255,255,255,.06)}
+.has-art > svg{display:block;width:100%;height:100%;border-radius:inherit;overflow:hidden;flex:0 0 auto}
+/* 아바타 카드 — 일러스트가 또렷하게 보이도록 조금 더 크게 */
+.cos-item.av-item .cos-av{width:46px;height:46px;border-radius:13px;font-size:24px}
+/* 5종씩 한 줄 — 모바일 5칸·데스크톱은 넓은 컬렉션 그리드로 꽉 차게 */
+.av-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;align-items:start}
+.av-grid > .cos-cell{width:100%;min-width:0;display:flex;flex-direction:column;gap:3px}
+.av-grid .cos-item.av-item{width:100%;min-width:0;padding:10px 4px 8px;gap:4px}
+.av-grid .cos-item.av-item .cos-av{width:60px;height:60px;border-radius:16px}
+.av-grid .cos-item.av-item .cos-nm{font-size:10px}
+@media (max-width:640px){
+  .av-grid{gap:5px}
+  .av-grid .cos-item.av-item{padding:7px 2px 6px;gap:3px}
+  .av-grid .cos-item.av-item .cos-av{width:42px;height:42px;border-radius:12px}
+  .av-grid .cos-item.av-item .cos-nm{font-size:9px}
+  .av-grid .cos-item.av-item .cs-grade{font-size:6.5px;padding:1px 4px}
+}
+/* 등급별 카드 테두리 — 일반 / 고급 / 희귀 / 전설 */
+.cos-item.av-item.av-rar-common{border-color:rgba(220,232,226,.22)}
+.cos-item.av-item.av-rar-advanced{border-color:rgba(110,225,165,.5);background:linear-gradient(165deg,rgba(80,220,150,.10),rgba(255,255,255,.03))}
+.cos-item.av-item.av-rar-rare{border-color:rgba(160,190,255,.58);background:linear-gradient(165deg,rgba(120,150,255,.14),rgba(255,255,255,.03));box-shadow:0 0 14px rgba(120,160,255,.18)}
+.cos-item.av-item.av-rar-legend{border-color:rgba(255,210,120,.7);background:linear-gradient(165deg,rgba(255,196,90,.18),rgba(255,120,80,.06));box-shadow:0 0 18px rgba(255,190,90,.24)}
+.cos-item.av-item.on{border-color:rgba(242,214,139,.85)!important;box-shadow:0 0 0 1px rgba(242,214,139,.35),0 0 14px rgba(242,214,139,.22)}
+.cos-item.av-item.av-rar-legend .cs-grade.g-legend{box-shadow:0 0 8px rgba(255,190,90,.35)}
+/* 상점 아바타 등급 헤딩 */
+.av-grade-dot{width:8px;height:8px;border-radius:50%;display:inline-block;flex:0 0 auto}
+.av-grade-dot.g-common{background:#cfd8d2}
+.av-grade-dot.g-advanced{background:#6fe0a8;box-shadow:0 0 6px rgba(90,230,160,.5)}
+.av-grade-dot.g-rare{background:#9ab8ff;box-shadow:0 0 6px rgba(140,170,255,.6)}
+.av-grade-dot.g-legend{background:#ffd76a;box-shadow:0 0 8px rgba(255,210,120,.9)}
+.av-legend-tag{color:#ffe6ab}
+.av-intro .cos-hint{font-size:10.5px;line-height:1.6}
+/* 아바타 상세 미리보기 — 테두리와 어우러진 큰 일러스트 */
+.cv-stage-one .cv-av{width:112px;height:112px;border-radius:30px}
+@media (max-width:430px){ .cv-stage-one .cv-av{width:96px;height:96px;border-radius:26px} }
+.cv-stage-one .cv-av.av-art{box-shadow:0 10px 26px rgba(0,0,0,.35)}
+@media (prefers-reduced-motion:reduce){
+  .av-item .cos-av.av-art{animation:none}
+}
