@@ -3107,13 +3107,13 @@
       noiseFx({ dur: 0.2, vol: 0.075, f: 6200, to: 1400, q: 1.4, delay: t - 0.02, curve: 1.2 });
       bell(1568, 1.2, 0.02, t + 0.1, 2.01, 1.4);
     },
-    /* 샌안토니오 스퍼스 카운터 컷인 — 라이저 → 덩크 임팩트(1.43초) + 은빛 박차 클랭 + 그물 */
+    /* 샌안토니오 스퍼스 카운터 컷인 — 라이저 → 덩크 임팩트(1.60초) + 은빛 박차 클랭 + 그물 */
     spursOpen: () => {
       if (W.muted) return;
-      noiseFx({ dur: 1.38, vol: 0.036, f: 240, to: 4800, q: 2.2, curve: 1.3 });
-      voice({ f: 62, to: 176, dur: 1.38, type: 'sawtooth', vol: 0.02, lp: 500, lpTo: 2400, attack: 0.36 });
-      rumble(1.38, 0.045, 44, 38, 0);
-      [0, 0.36, 0.68, 0.92, 1.1, 1.24].forEach((d, i) => {
+      noiseFx({ dur: 1.56, vol: 0.036, f: 240, to: 4800, q: 2.2, curve: 1.3 });
+      voice({ f: 62, to: 176, dur: 1.56, type: 'sawtooth', vol: 0.02, lp: 500, lpTo: 2400, attack: 0.36 });
+      rumble(1.56, 0.045, 44, 38, 0);
+      [0, 0.4, 0.76, 1.04, 1.26, 1.42].forEach((d, i) => {
         voice({ f: 64 - i * 2, to: 40, dur: 0.15, type: 'sine', vol: 0.08 + i * 0.012, delay: d });
         noiseFx({ dur: 0.07, vol: 0.026, f: 480, q: 0.7, delay: d });
       });
@@ -8166,7 +8166,9 @@
   const SHARINGAN_CUT_MS = 4000;
   /* 움짤이 눈을 뜨는 프레임(20번째)의 시점 — 타이포·충격음이 여기서 터진다 */
   const SHARINGAN_OPEN_MS = 2050;
-  /* v2.28.0 — 🏀 NBA 농구 컬렉션 — 카운터 컷인 스킨 (히트 르브론 덩크 2.56초 · 스퍼스 덩크 2.33초) */
+  /* v2.28.0 — 🏀 NBA 농구 컬렉션 — 카운터 컷인 스킨 (히트 르브론 덩크 2.57초 · 스퍼스 덩크 3.60초)
+     v2.28.1 — 두 영상 모두 720px 폭 H.264(High · CRF 21 · 30fps · 무음 · faststart)로 다시 인코딩해
+     화질을 살렸다. 스퍼스는 새 덩크 영상(3.60초)으로 교체 — 덩크 충격 플래시가 1.60초에 터진다. */
   const HEAT_SKIN = 'cs23';
   const SPURS_SKIN = 'cs24';
   const NBA_FX_THEMES = ['heat', 'spurs', 'bulls', 'lakers', 'celtics', 'warriors', 'cavs', 'clippers'];
@@ -8174,10 +8176,10 @@
     cs22: { cutCls: 'cut-sharingan', media: 'gif', src: 'assets/skins/sharingan.gif?v=2241', ms: SHARINGAN_CUT_MS, open: SHARINGAN_OPEN_MS,
       em: '역전 개안', aria: '역전 개안 — 카운터', icon: '🩸', sfx: 'sharinganOpen', alt: '사륜안 각성',
       hint: '암행어사·땡잡이·구사·무승부·끗으로 역전했을 때 나오는 사륜안 각성 연출입니다.' },
-    cs23: { cutCls: 'cut-heat', media: 'video', src: 'assets/skins/heat_counter.mp4?v=2280', ms: 3400, open: 1560,
+    cs23: { cutCls: 'cut-heat', media: 'video', src: 'assets/skins/heat_counter.mp4?v=2281', ms: 3400, open: 1560,
       em: '역전 덩크', aria: '역전 덩크 — 마이애미 히트 카운터', icon: '🏀', sfx: 'heatOpen', alt: '르브론 덩크',
       hint: '암행어사·땡잡이·구사·무승부·끗으로 역전했을 때 르브론의 불꽃 덩크 컷인이 재생됩니다.' },
-    cs24: { cutCls: 'cut-spurs', media: 'video', src: 'assets/skins/spurs_counter.mp4?v=2280', ms: 3200, open: 1430,
+    cs24: { cutCls: 'cut-spurs', media: 'video', src: 'assets/skins/spurs_counter.mp4?v=2281', ms: 3900, open: 1600,
       em: '역전 피니시', aria: '역전 피니시 — 샌안토니오 스퍼스 카운터', icon: '🏀', sfx: 'spursOpen', alt: '스퍼스 덩크',
       hint: '암행어사·땡잡이·구사·무승부·끗으로 역전했을 때 스퍼스의 강력한 덩크 컷인이 재생됩니다.' },
   };
@@ -10555,8 +10557,8 @@
       return counterCutPlay({
         pid: '', nick: W.nick || '나', skin, type: 'amhaeng', hand: '',
         label: meta.tag, sub: meta.sub, line: meta.tag,
-        ms: 3200, at: Date.now(),
-      }, 3200);
+        ms: cfg.ms, at: Date.now(),
+      });
     }
     if (!cardSkinHasWinFx(it)) return false;
     const layer = $('#cvStage') || document.querySelector('#cosViewBody .cv-stage');
@@ -14401,9 +14403,12 @@
       CUTIN.till = Date.now() + ms;
       CUTIN.last = Object.assign({}, c, { skin, remainMs: ms, seq: ++CUTIN.seq });
       const openAt = Math.round(cfg.open * (ms / cfg.ms));
+      /* v2.28.1 — 덩크 영상(히트·스퍼스) 효과음은 라이저가 들어 있어 컷인 시작과 동시에 틀어야
+         임팩트가 open(영상의 덩크 충격 프레임) 순간에 정확히 터진다. 사륜안(움짤)은 기존처럼 open 에 낸다 */
+      if (cfg.media === 'video') { try { if (!W.muted && sfx[cfg.sfx]) sfx[cfg.sfx](); } catch (e) { /* ignore */ } }
       CUTIN.timers.push(setTimeout(() => {
         el.classList.add('open');
-        try { if (!W.muted && sfx[cfg.sfx]) sfx[cfg.sfx](); } catch (e) { /* ignore */ }
+        try { if (cfg.media !== 'video' && !W.muted && sfx[cfg.sfx]) sfx[cfg.sfx](); } catch (e) { /* ignore */ }
         if (vid) { try { const p = vid.play(); if (p && p.catch) p.catch(() => {}); } catch (e) { /* ignore */ } }
       }, openAt));
       /* 결과창이 올라오기 전에 어두운 막부터 걷는다 (움짤이 한 바퀴 돌기 전에 끝난다) */
