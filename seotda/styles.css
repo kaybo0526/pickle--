@@ -8092,3 +8092,562 @@ body.cutin-on .cskin-cs22 .jg-back::before{animation-play-state:paused!important
 @media (prefers-reduced-motion:reduce){
   .av-item .cos-av.av-art{animation:none}
 }
+
+/* =========================================================
+   v2.28.0 — 🏀 NBA 농구 컬렉션 8종 (cs23~cs30) · 버저비터 「섯다!」 · 덩크 카운터 컷인
+   · 상점 「🏀 농구 컬렉션」 묶음 · 팀 컬러 전용 카드 앞면 + 첨부 이미지 뒷면(WebP)
+   · 모든 움직임은 transform·opacity 만 사용 (60fps · 모바일 Safari 경량)
+   ========================================================= */
+
+/* ---------- 상점 · 카드 스킨 칸「🏀 농구 컬렉션」배지 · 묶음 섹션 ---------- */
+.cs-nba{display:block;font-size:6.5px;font-weight:900;letter-spacing:-.02em;line-height:1.2;
+  padding:1px 5px;border-radius:999px;white-space:nowrap;font-style:normal;
+  color:#ffe6c4;background:linear-gradient(120deg,rgba(255,130,40,.34),rgba(120,90,240,.26));
+  border:1px solid rgba(255,170,90,.45);box-shadow:0 0 8px rgba(255,140,50,.2)}
+.cos-sec.cs-nba-sec{position:relative;border-color:rgba(255,150,60,.42);
+  background:
+    radial-gradient(120% 90% at 10% -10%,rgba(255,120,30,.16),transparent 60%),
+    radial-gradient(120% 90% at 90% 0%,rgba(120,100,255,.14),transparent 60%),
+    linear-gradient(180deg,rgba(255,255,255,.035),rgba(255,255,255,.012))}
+.cos-sec.cs-nba-sec h3{color:#ffe0b8}
+.cos-sec.cs-nba-sec h3 span{color:#c2d3ca}
+.cos-sec.cs-nba-sec .cos-hint{color:#cfe0d5}
+.cs-sale.nba-tag{color:#ffe9c4;border-color:rgba(255,170,90,.55);background:rgba(255,140,50,.16)}
+.nba-grid .cos-item.cs-item{background:linear-gradient(180deg,rgba(255,255,255,.05),rgba(255,255,255,.015))}
+.nba-grid .cos-item.cs-rar-chroma{box-shadow:0 0 12px rgba(255,120,170,.4),0 0 22px rgba(120,180,255,.26),0 0 30px rgba(200,120,255,.18)}
+@media (max-width:400px){
+  .nba-grid .cos-item,.nba-grid > .cos-cell{width:96px}
+}
+
+/* ---------- 공통 뒷면 뼈대 — 팀 이미지 위에 팀 컬러 테두리·광택·‘섯’ ---------- */
+.cskin-cs23 .cs-bk.b,.cskin-cs24 .cs-bk.b,.cskin-cs25 .cs-bk.b,.cskin-cs26 .cs-bk.b,
+.cskin-cs27 .cs-bk.b,.cskin-cs28 .cs-bk.b,.cskin-cs29 .cs-bk.b,.cskin-cs30 .cs-bk.b{
+  display:block;inset:0;opacity:.14;z-index:2;will-change:transform;
+  background:linear-gradient(116deg,transparent 30%,rgba(255,255,255,.6) 47%,rgba(255,255,255,.4) 51%,transparent 68%);
+  animation:cs-xmas-sheen 6s ease-in-out infinite}
+.cskin-cs23 .face.back,.cskin-cs24 .face.back,.cskin-cs25 .face.back,.cskin-cs26 .face.back,
+.cskin-cs27 .face.back,.cskin-cs28 .face.back,.cskin-cs29 .face.back,.cskin-cs30 .face.back,
+.cskin-cs23 .jg-back,.cskin-cs24 .jg-back,.cskin-cs25 .jg-back,.cskin-cs26 .jg-back,
+.cskin-cs27 .jg-back,.cskin-cs28 .jg-back,.cskin-cs29 .jg-back,.cskin-cs30 .jg-back{
+  background-position:center;background-size:cover;background-repeat:no-repeat}
+.cskin-cs23 .face.back::before,.cskin-cs24 .face.back::before,.cskin-cs25 .face.back::before,.cskin-cs26 .face.back::before,
+.cskin-cs27 .face.back::before,.cskin-cs28 .face.back::before,.cskin-cs29 .face.back::before,.cskin-cs30 .face.back::before,
+.cskin-cs23 .jg-back::before,.cskin-cs24 .jg-back::before,.cskin-cs25 .jg-back::before,.cskin-cs26 .jg-back::before,
+.cskin-cs27 .jg-back::before,.cskin-cs28 .jg-back::before,.cskin-cs29 .jg-back::before,.cskin-cs30 .jg-back::before{
+  content:"";position:absolute;inset:5.5%;border-radius:calc(var(--cw)*.05);z-index:3;pointer-events:none;border:1px solid rgba(255,255,255,.4)}
+.cskin-cs23 .face.back::after,.cskin-cs24 .face.back::after,.cskin-cs25 .face.back::after,.cskin-cs26 .face.back::after,
+.cskin-cs27 .face.back::after,.cskin-cs28 .face.back::after,.cskin-cs29 .face.back::after,.cskin-cs30 .face.back::after,
+.cskin-cs23 .jg-back::after,.cskin-cs24 .jg-back::after,.cskin-cs25 .jg-back::after,.cskin-cs26 .jg-back::after,
+.cskin-cs27 .jg-back::after,.cskin-cs28 .jg-back::after,.cskin-cs29 .jg-back::after,.cskin-cs30 .jg-back::after{
+  content:"";position:absolute;inset:0;border:0;border-radius:inherit;z-index:1;pointer-events:none;
+  background:linear-gradient(180deg,transparent 58%,rgba(0,0,0,.78))}
+.cskin-cs23 .face.back span,.cskin-cs24 .face.back span,.cskin-cs25 .face.back span,.cskin-cs26 .face.back span,
+.cskin-cs27 .face.back span,.cskin-cs28 .face.back span,.cskin-cs29 .face.back span,.cskin-cs30 .face.back span,
+.cskin-cs23 .jg-back span,.cskin-cs24 .jg-back span,.cskin-cs25 .jg-back span,.cskin-cs26 .jg-back span,
+.cskin-cs27 .jg-back span,.cskin-cs28 .jg-back span,.cskin-cs29 .jg-back span,.cskin-cs30 .jg-back span{
+  position:absolute;left:0;right:0;bottom:4%;top:auto;z-index:4;text-align:center;
+  font-size:calc(var(--cw)*.16);opacity:.92;letter-spacing:.3em}
+
+/* ---------- cs23 마이애미 히트 (블랙·크림슨·오렌지 골드 + 불꽃) ---------- */
+.cskin-cs23 .card-face{
+  background:
+    radial-gradient(circle at 50% 82%,rgba(255,130,25,.52) 0 10%,rgba(200,30,30,.26) 30%,transparent 58%),
+    repeating-linear-gradient(112deg,rgba(255,140,40,.09) 0 3%,transparent 3% 9%),
+    radial-gradient(130% 105% at 50% -12%,#2a1410 0%,#160708 44%,#070203 100%);
+  color:#fff4e4;
+  box-shadow:inset 0 0 0 1px rgba(255,150,50,.62),inset 0 0 0 3px rgba(10,2,2,.85),inset 0 0 calc(var(--cw)*.3) rgba(255,90,10,.25)}
+.cskin-cs23 .cs-fx.a{display:block;inset:0;opacity:.78;
+  background:radial-gradient(circle at 50% 108%,rgba(255,176,44,.92) 0 12%,rgba(255,84,12,.58) 24%,rgba(200,20,20,.28) 40%,transparent 62%)}
+.cskin-cs23 .cs-fx.b{display:block;inset:0;opacity:.22;will-change:transform;
+  background:linear-gradient(116deg,transparent 28%,rgba(255,170,80,.55) 46%,rgba(255,90,30,.4) 53%,rgba(255,220,150,.4) 58%,transparent 74%);
+  animation:cs-xmas-sheen 5.6s ease-in-out infinite}
+.cskin-cs23 .cf-num{color:#fff6e8;text-shadow:0 2px 10px rgba(20,2,0,.85),0 0 calc(var(--cw)*.18) rgba(255,120,30,.9)}
+.cskin-cs23 .cf-name{color:#ffd7a8;opacity:.95;letter-spacing:.2em;text-shadow:0 0 calc(var(--cw)*.1) rgba(255,100,20,.6)}
+.cskin-cs23 .card-face.gwang{box-shadow:inset 0 0 0 calc(var(--cw)*.038) #ffb64a,inset 0 0 0 calc(var(--cw)*.062) rgba(20,2,2,.9),inset 0 0 0 calc(var(--cw)*.072) rgba(255,120,30,.6),inset 0 0 calc(var(--cw)*.3) rgba(255,100,20,.4)}
+.cskin-cs23 .cf-gwang{background:radial-gradient(circle at 35% 30%,#ff9a3a,#8a1408 74%);box-shadow:0 0 0 calc(var(--cw)*.014) #ffe0a8,0 0 calc(var(--cw)*.12) rgba(255,110,20,.85)}
+.cskin-cs23 .cf-gwang b{color:#fff6e4;text-shadow:0 0 6px rgba(255,180,90,.95)}
+.cskin-cs23 .cf-tti{background:rgba(60,8,4,.88);color:#ffd9b0;box-shadow:inset 0 0 0 1px rgba(255,140,60,.5)}
+.cskin-cs23 .cf-sheen{opacity:.5}
+.cskin-cs23 .face.back,.cskin-cs23 .jg-back{background-color:#0a0504;background-image:url("assets/skins/cs23_heat.webp?v=2280");
+  border:1px solid rgba(255,150,60,.78);
+  box-shadow:inset 0 0 0 2px rgba(8,2,0,.82),inset 0 0 0 3px rgba(255,150,50,.55),inset 0 0 20px rgba(0,0,0,.45),0 0 13px rgba(255,110,25,.45),0 6px 16px rgba(0,0,0,.45)}
+.cskin-cs23 .face.back::before,.cskin-cs23 .jg-back::before{border-color:rgba(255,190,110,.6)}
+.cskin-cs23 .face.back span,.cskin-cs23 .jg-back span{color:#ffe0b4;text-shadow:0 0 10px rgba(255,110,25,.85),0 1px 3px rgba(0,0,0,.9)}
+.mini-face.cskin-cs23{background:radial-gradient(circle at 50% 74%,#ff8a2e,#c0201c 44%,#0c0404 86%);color:#fff6e8;box-shadow:0 4px 10px rgba(0,0,0,.34),inset 0 0 0 1px rgba(255,160,70,.8),0 0 10px rgba(255,100,30,.42)}
+
+/* ---------- cs24 샌안토니오 스퍼스 (블랙·실버 메탈릭 스트라이프) ---------- */
+.cskin-cs24 .card-face{
+  background:
+    repeating-linear-gradient(118deg,transparent 0 12%,rgba(214,224,240,.28) 12% 16%,transparent 16% 29%),
+    radial-gradient(circle at 50% 30%,rgba(200,215,235,.24) 0 10%,transparent 46%),
+    linear-gradient(160deg,#2a2f36 0%,#12151a 50%,#06080a 100%);
+  color:#f2f6fc;
+  box-shadow:inset 0 0 0 1px rgba(210,222,238,.65),inset 0 0 0 3px rgba(6,8,10,.9),inset 0 0 calc(var(--cw)*.28) rgba(180,200,230,.2)}
+.cskin-cs24 .cs-fx.a{display:block;inset:-20% -40%;opacity:.5;will-change:transform;
+  background:linear-gradient(112deg,transparent 38%,rgba(235,244,255,.65) 48%,rgba(150,170,195,.35) 53%,transparent 62%);
+  animation:cs-xmas-sheen 6s ease-in-out infinite}
+.cskin-cs24 .cs-fx.b{display:block;inset:0;opacity:.26;
+  background:repeating-linear-gradient(90deg,transparent 0 22%,rgba(220,232,248,.28) 22% 23%,transparent 23% 44%)}
+.cskin-cs24 .cf-num{color:#fff;text-shadow:0 2px 10px rgba(0,0,0,.85),0 0 calc(var(--cw)*.16) rgba(190,215,250,.75)}
+.cskin-cs24 .cf-name{color:#d6e0ee;opacity:.95;letter-spacing:.2em}
+.cskin-cs24 .card-face.gwang{box-shadow:inset 0 0 0 calc(var(--cw)*.038) #e6eef8,inset 0 0 0 calc(var(--cw)*.062) rgba(6,8,10,.92),inset 0 0 0 calc(var(--cw)*.072) rgba(190,210,235,.55),inset 0 0 calc(var(--cw)*.3) rgba(180,205,240,.3)}
+.cskin-cs24 .cf-gwang{background:radial-gradient(circle at 35% 30%,#e8f0fa,#4a5768 76%);box-shadow:0 0 0 calc(var(--cw)*.014) #fff,0 0 calc(var(--cw)*.12) rgba(190,215,250,.7)}
+.cskin-cs24 .cf-gwang b{color:#141a22;text-shadow:0 1px 0 rgba(255,255,255,.6)}
+.cskin-cs24 .cf-tti{background:rgba(20,24,30,.88);color:#d6e0ee;box-shadow:inset 0 0 0 1px rgba(200,215,235,.45)}
+.cskin-cs24 .cf-sheen{opacity:.42}
+.cskin-cs24 .face.back,.cskin-cs24 .jg-back{background-color:#0a0c10;background-image:url("assets/skins/cs24_spurs.webp?v=2280");
+  border:1px solid rgba(210,224,242,.8);
+  box-shadow:inset 0 0 0 2px rgba(4,6,10,.85),inset 0 0 0 3px rgba(205,220,240,.55),inset 0 0 20px rgba(0,0,0,.45),0 0 13px rgba(190,210,240,.4),0 6px 16px rgba(0,0,0,.45)}
+.cskin-cs24 .face.back::before,.cskin-cs24 .jg-back::before{border-color:rgba(222,234,250,.55)}
+.cskin-cs24 .face.back span,.cskin-cs24 .jg-back span{color:#e8f0fa;text-shadow:0 0 10px rgba(190,214,250,.85),0 1px 3px rgba(0,0,0,.9)}
+.mini-face.cskin-cs24{background:linear-gradient(135deg,#e8f0fa,#8a98aa 42%,#222830 60%,#0a0c10);color:#f4f8ff;text-shadow:0 1px 3px rgba(0,0,0,.8);box-shadow:0 4px 10px rgba(0,0,0,.34),inset 0 0 0 1px rgba(230,240,255,.7)}
+
+/* ---------- cs25 시카고 불스 (레드·블랙 핀스트라이프) ---------- */
+.cskin-cs25 .card-face{
+  background:
+    radial-gradient(circle at 50% 78%,rgba(230,30,36,.46) 0 12%,rgba(150,10,16,.25) 32%,transparent 60%),
+    repeating-linear-gradient(90deg,rgba(255,255,255,.075) 0 1px,transparent 1px 10%),
+    radial-gradient(130% 105% at 50% -12%,#2a0e10 0%,#130607 46%,#050202 100%);
+  color:#fff2f0;
+  box-shadow:inset 0 0 0 1px rgba(232,44,48,.62),inset 0 0 0 3px rgba(8,2,2,.88),inset 0 0 calc(var(--cw)*.3) rgba(220,30,36,.24)}
+.cskin-cs25 .cs-fx.a{display:block;inset:0;opacity:.72;
+  background:radial-gradient(circle at 50% 106%,rgba(255,70,60,.85) 0 12%,rgba(220,26,32,.5) 26%,transparent 56%)}
+.cskin-cs25 .cs-fx.b{display:block;inset:0;opacity:.2;will-change:transform;
+  background:linear-gradient(116deg,transparent 28%,rgba(255,190,180,.55) 46%,rgba(255,70,60,.42) 53%,transparent 70%);
+  animation:cs-xmas-sheen 5.8s ease-in-out infinite}
+.cskin-cs25 .cf-num{color:#fff6f2;text-shadow:0 2px 10px rgba(20,2,2,.85),0 0 calc(var(--cw)*.18) rgba(255,60,50,.88)}
+.cskin-cs25 .cf-name{color:#ffc6bc;opacity:.95;letter-spacing:.2em}
+.cskin-cs25 .card-face.gwang{box-shadow:inset 0 0 0 calc(var(--cw)*.038) #ff6a5a,inset 0 0 0 calc(var(--cw)*.062) rgba(16,2,2,.9),inset 0 0 0 calc(var(--cw)*.072) rgba(232,44,48,.6),inset 0 0 calc(var(--cw)*.3) rgba(255,50,40,.36)}
+.cskin-cs25 .cf-gwang{background:radial-gradient(circle at 35% 30%,#ff5a4a,#7a0c12 74%);box-shadow:0 0 0 calc(var(--cw)*.014) #ffe0d8,0 0 calc(var(--cw)*.12) rgba(255,60,50,.85)}
+.cskin-cs25 .cf-gwang b{color:#fff4f0;text-shadow:0 0 6px rgba(255,150,130,.95)}
+.cskin-cs25 .cf-tti{background:rgba(70,6,10,.88);color:#ffd6d0;box-shadow:inset 0 0 0 1px rgba(255,90,80,.5)}
+.cskin-cs25 .cf-sheen{opacity:.45}
+.cskin-cs25 .face.back,.cskin-cs25 .jg-back{background-color:#080607;background-image:url("assets/skins/cs25_bulls.webp?v=2280");
+  border:1px solid rgba(232,44,48,.82);
+  box-shadow:inset 0 0 0 2px rgba(6,2,2,.85),inset 0 0 0 3px rgba(232,44,48,.55),inset 0 0 20px rgba(0,0,0,.45),0 0 13px rgba(232,44,48,.45),0 6px 16px rgba(0,0,0,.45)}
+.cskin-cs25 .face.back::before,.cskin-cs25 .jg-back::before{border-color:rgba(255,150,140,.55)}
+.cskin-cs25 .face.back span,.cskin-cs25 .jg-back span{color:#ffdcd6;text-shadow:0 0 10px rgba(255,60,50,.85),0 1px 3px rgba(0,0,0,.9)}
+.mini-face.cskin-cs25{background:repeating-linear-gradient(90deg,rgba(255,255,255,.09) 0 1px,transparent 1px 12%),radial-gradient(circle at 50% 76%,#e0282c,#5a0a10 78%);color:#fff4f0;box-shadow:0 4px 10px rgba(0,0,0,.34),inset 0 0 0 1px rgba(255,110,100,.8),0 0 10px rgba(232,44,48,.42)}
+
+/* ---------- cs26 LA 레이커스 (퍼플·골드 쇼타임) ---------- */
+.cskin-cs26 .card-face{
+  background:
+    radial-gradient(circle at 50% 78%,rgba(255,200,70,.42) 0 10%,rgba(140,80,220,.28) 32%,transparent 60%),
+    repeating-linear-gradient(118deg,rgba(255,210,90,.1) 0 3%,transparent 3% 11%),
+    radial-gradient(130% 105% at 50% -12%,#3a1a7e 0%,#1c0c44 46%,#080318 100%);
+  color:#fff6dc;
+  box-shadow:inset 0 0 0 1px rgba(255,206,90,.68),inset 0 0 0 3px rgba(12,4,30,.9),inset 0 0 calc(var(--cw)*.3) rgba(255,190,70,.24)}
+.cskin-cs26 .cs-fx.a{display:block;inset:0;opacity:.78;
+  background:radial-gradient(circle at 50% 106%,rgba(255,214,90,.85) 0 12%,rgba(250,170,40,.5) 26%,rgba(150,80,230,.22) 46%,transparent 64%)}
+.cskin-cs26 .cs-fx.b{display:block;inset:0;opacity:.24;will-change:transform;
+  background:linear-gradient(116deg,transparent 28%,rgba(255,225,140,.6) 46%,rgba(180,120,255,.45) 53%,rgba(255,240,190,.45) 58%,transparent 72%);
+  animation:cs-xmas-sheen 5.4s ease-in-out infinite}
+.cskin-cs26 .cf-num{color:#fff8e6;text-shadow:0 2px 10px rgba(16,4,40,.85),0 0 calc(var(--cw)*.18) rgba(255,200,80,.9)}
+.cskin-cs26 .cf-name{color:#ffe4a8;opacity:.95;letter-spacing:.2em;text-shadow:0 0 calc(var(--cw)*.1) rgba(180,110,255,.6)}
+.cskin-cs26 .card-face.gwang{box-shadow:inset 0 0 0 calc(var(--cw)*.038) #ffd35a,inset 0 0 0 calc(var(--cw)*.062) rgba(14,4,34,.92),inset 0 0 0 calc(var(--cw)*.072) rgba(255,200,80,.6),inset 0 0 calc(var(--cw)*.3) rgba(180,110,255,.34)}
+.cskin-cs26 .cf-gwang{background:radial-gradient(circle at 35% 30%,#b06cff,#3a1470 76%);box-shadow:0 0 0 calc(var(--cw)*.014) #ffe28a,0 0 calc(var(--cw)*.12) rgba(255,200,80,.85)}
+.cskin-cs26 .cf-gwang b{color:#fff4cc;text-shadow:0 0 6px rgba(255,200,90,.95)}
+.cskin-cs26 .cf-tti{background:rgba(30,10,70,.88);color:#ffe4a8;box-shadow:inset 0 0 0 1px rgba(255,200,90,.5)}
+.cskin-cs26 .cf-sheen{opacity:.48}
+.cskin-cs26 .face.back,.cskin-cs26 .jg-back{background-color:#08040e;background-image:url("assets/skins/cs26_lakers.webp?v=2280");
+  border:1px solid rgba(255,206,90,.82);
+  box-shadow:inset 0 0 0 2px rgba(10,4,20,.86),inset 0 0 0 3px rgba(255,200,80,.55),inset 0 0 20px rgba(0,0,0,.45),0 0 13px rgba(255,190,70,.45),0 6px 16px rgba(0,0,0,.45)}
+.cskin-cs26 .face.back::before,.cskin-cs26 .jg-back::before{border-color:rgba(255,220,130,.55)}
+.cskin-cs26 .face.back span,.cskin-cs26 .jg-back span{color:#ffe8bc;text-shadow:0 0 10px rgba(255,190,70,.85),0 1px 3px rgba(0,0,0,.9)}
+.mini-face.cskin-cs26{background:radial-gradient(circle at 50% 76%,#ffcf4a,#7a3ae0 48%,#24104e 88%);color:#fff6dc;box-shadow:0 4px 10px rgba(0,0,0,.34),inset 0 0 0 1px rgba(255,220,130,.8),0 0 10px rgba(160,100,240,.42)}
+
+/* ---------- cs27 보스턴 셀틱스 (네온 그린 클로버) ---------- */
+.cskin-cs27 .card-face{
+  background:
+    radial-gradient(circle at 50% 78%,rgba(50,255,130,.36) 0 10%,rgba(10,120,60,.22) 32%,transparent 58%),
+    radial-gradient(130% 105% at 50% -12%,#0c2a18 0%,#06160e 46%,#020805 100%);
+  color:#eafff2;
+  box-shadow:inset 0 0 0 1px rgba(80,255,150,.62),inset 0 0 0 3px rgba(2,8,5,.9),inset 0 0 calc(var(--cw)*.3) rgba(60,255,140,.24)}
+.cskin-cs27 .cs-fx.a{display:block;inset:0;opacity:.6;
+  background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cg fill='none' stroke='%2339ff7a' stroke-width='4' stroke-linejoin='round'%3E%3Ccircle cx='36' cy='36' r='15'/%3E%3Ccircle cx='64' cy='36' r='15'/%3E%3Ccircle cx='50' cy='60' r='15'/%3E%3Cpath d='M50 70 C52 82 57 90 66 95' stroke-linecap='round'/%3E%3C/g%3E%3C/svg%3E") no-repeat center 46%/56% auto}
+.cskin-cs27 .cs-fx.b{display:block;inset:0;opacity:.18;will-change:transform;
+  background:linear-gradient(116deg,transparent 28%,rgba(150,255,190,.55) 46%,rgba(50,255,130,.4) 53%,transparent 70%);
+  animation:cs-xmas-sheen 5.6s ease-in-out infinite}
+.cskin-cs27 .cf-num{color:#f2fff6;text-shadow:0 2px 10px rgba(0,14,6,.88),0 0 calc(var(--cw)*.18) rgba(70,255,140,.88)}
+.cskin-cs27 .cf-name{color:#b6ffd2;opacity:.95;letter-spacing:.2em}
+.cskin-cs27 .card-face.gwang{box-shadow:inset 0 0 0 calc(var(--cw)*.038) #6cffa8,inset 0 0 0 calc(var(--cw)*.062) rgba(2,10,6,.92),inset 0 0 0 calc(var(--cw)*.072) rgba(70,255,140,.6),inset 0 0 calc(var(--cw)*.3) rgba(60,255,140,.34)}
+.cskin-cs27 .cf-gwang{background:radial-gradient(circle at 35% 30%,#6cffa8,#0c5a2c 76%);box-shadow:0 0 0 calc(var(--cw)*.014) #d6ffe4,0 0 calc(var(--cw)*.12) rgba(70,255,140,.85)}
+.cskin-cs27 .cf-gwang b{color:#f2fff6;text-shadow:0 0 6px rgba(120,255,170,.95)}
+.cskin-cs27 .cf-tti{background:rgba(6,40,20,.88);color:#b6ffd2;box-shadow:inset 0 0 0 1px rgba(80,255,150,.5)}
+.cskin-cs27 .cf-sheen{opacity:.4}
+.cskin-cs27 .face.back,.cskin-cs27 .jg-back{background-color:#040a06;background-image:url("assets/skins/cs27_celtics.webp?v=2280");
+  border:1px solid rgba(70,255,140,.72);
+  box-shadow:inset 0 0 0 2px rgba(2,8,4,.85),inset 0 0 0 3px rgba(70,255,140,.5),inset 0 0 20px rgba(0,0,0,.45),0 0 13px rgba(60,255,140,.45),0 6px 16px rgba(0,0,0,.45)}
+.cskin-cs27 .face.back::before,.cskin-cs27 .jg-back::before{border-color:rgba(120,255,170,.5)}
+.cskin-cs27 .face.back span,.cskin-cs27 .jg-back span{color:#c8ffdc;text-shadow:0 0 10px rgba(70,255,140,.85),0 1px 3px rgba(0,0,0,.9)}
+.mini-face.cskin-cs27{background:radial-gradient(circle at 50% 74%,#1e8a4c,#062a16 78%);color:#c8ffdc;box-shadow:0 4px 10px rgba(0,0,0,.34),inset 0 0 0 1px rgba(90,255,155,.8),0 0 10px rgba(60,255,140,.42)}
+
+/* ---------- cs28 골든스테이트 워리어스 (로열 블루·골드) ---------- */
+.cskin-cs28 .card-face{
+  background:
+    radial-gradient(circle at 50% 78%,rgba(255,206,80,.36) 0 10%,rgba(40,110,240,.28) 32%,transparent 60%),
+    radial-gradient(130% 105% at 50% -12%,#12408c 0%,#0a2458 46%,#030c22 100%);
+  color:#fff8e2;
+  box-shadow:inset 0 0 0 1px rgba(255,206,90,.65),inset 0 0 0 3px rgba(4,12,34,.9),inset 0 0 calc(var(--cw)*.3) rgba(80,150,255,.22)}
+.cskin-cs28 .cs-fx.a{display:block;inset:0;opacity:.8;
+  background:
+    radial-gradient(circle at 50% 42%,transparent 0 34%,rgba(255,206,70,.62) 35% 38%,transparent 39% 100%),
+    radial-gradient(circle at 50% 106%,rgba(255,214,90,.7) 0 12%,rgba(60,140,255,.42) 34%,transparent 60%)}
+.cskin-cs28 .cs-fx.b{display:block;inset:0;opacity:.2;will-change:transform;
+  background:linear-gradient(116deg,transparent 28%,rgba(255,230,150,.55) 46%,rgba(110,170,255,.45) 53%,transparent 70%);
+  animation:cs-xmas-sheen 5.6s ease-in-out infinite}
+.cskin-cs28 .cf-num{color:#fffbe8;text-shadow:0 2px 10px rgba(2,10,30,.88),0 0 calc(var(--cw)*.18) rgba(255,200,70,.88)}
+.cskin-cs28 .cf-name{color:#ffe4a6;opacity:.95;letter-spacing:.2em}
+.cskin-cs28 .card-face.gwang{box-shadow:inset 0 0 0 calc(var(--cw)*.038) #ffd35a,inset 0 0 0 calc(var(--cw)*.062) rgba(4,12,34,.92),inset 0 0 0 calc(var(--cw)*.072) rgba(255,200,80,.6),inset 0 0 calc(var(--cw)*.3) rgba(70,150,255,.34)}
+.cskin-cs28 .cf-gwang{background:radial-gradient(circle at 35% 30%,#ffd35a,#1a56b0 76%);box-shadow:0 0 0 calc(var(--cw)*.014) #fff0b8,0 0 calc(var(--cw)*.12) rgba(255,200,80,.85)}
+.cskin-cs28 .cf-gwang b{color:#fff8e2;text-shadow:0 0 6px rgba(255,210,100,.95)}
+.cskin-cs28 .cf-tti{background:rgba(8,30,76,.88);color:#ffe4a6;box-shadow:inset 0 0 0 1px rgba(255,200,90,.5)}
+.cskin-cs28 .cf-sheen{opacity:.45}
+.cskin-cs28 .face.back,.cskin-cs28 .jg-back{background-color:#04102a;background-image:url("assets/skins/cs28_warriors.webp?v=2280");
+  border:1px solid rgba(255,206,90,.78);
+  box-shadow:inset 0 0 0 2px rgba(4,10,28,.85),inset 0 0 0 3px rgba(255,200,80,.5),inset 0 0 20px rgba(0,0,0,.45),0 0 13px rgba(255,190,70,.42),0 6px 16px rgba(0,0,0,.45)}
+.cskin-cs28 .face.back::before,.cskin-cs28 .jg-back::before{border-color:rgba(255,220,130,.52)}
+.cskin-cs28 .face.back span,.cskin-cs28 .jg-back span{color:#ffe8bc;text-shadow:0 0 10px rgba(255,190,70,.85),0 1px 3px rgba(0,0,0,.9)}
+.mini-face.cskin-cs28{background:radial-gradient(circle at 50% 44%,#0e3a84,#061a44 78%);color:#ffe8b0;box-shadow:0 4px 10px rgba(0,0,0,.34),inset 0 0 0 2px rgba(255,206,90,.7),0 0 10px rgba(255,190,70,.38)}
+
+/* ---------- cs29 클리블랜드 캐벌리어스 (와인·골드 검) ---------- */
+.cskin-cs29 .card-face{
+  background:
+    radial-gradient(circle at 50% 78%,rgba(255,200,80,.34) 0 10%,rgba(150,20,36,.28) 32%,transparent 60%),
+    linear-gradient(118deg,transparent 36%,rgba(255,208,90,.24) 44%,rgba(255,236,180,.4) 47%,rgba(255,208,90,.2) 50%,transparent 58%),
+    radial-gradient(130% 105% at 50% -12%,#52101e 0%,#2a0810 46%,#0e0306 100%);
+  color:#fff4e2;
+  box-shadow:inset 0 0 0 1px rgba(230,184,74,.68),inset 0 0 0 3px rgba(14,3,6,.9),inset 0 0 calc(var(--cw)*.3) rgba(230,170,60,.22)}
+.cskin-cs29 .cs-fx.a{display:block;inset:0;opacity:.7;
+  background:linear-gradient(118deg,transparent 40%,rgba(255,222,130,.5) 48%,rgba(255,246,210,.65) 50%,rgba(255,222,130,.45) 52%,transparent 60%)}
+.cskin-cs29 .cs-fx.b{display:block;inset:0;opacity:.2;will-change:transform;
+  background:linear-gradient(116deg,transparent 28%,rgba(255,225,150,.55) 46%,rgba(230,170,60,.42) 53%,transparent 70%);
+  animation:cs-xmas-sheen 5.8s ease-in-out infinite}
+.cskin-cs29 .cf-num{color:#fff8ea;text-shadow:0 2px 10px rgba(20,2,6,.88),0 0 calc(var(--cw)*.18) rgba(230,170,60,.85)}
+.cskin-cs29 .cf-name{color:#f0d08a;opacity:.95;letter-spacing:.2em}
+.cskin-cs29 .card-face.gwang{box-shadow:inset 0 0 0 calc(var(--cw)*.038) #e6b84a,inset 0 0 0 calc(var(--cw)*.062) rgba(16,3,6,.92),inset 0 0 0 calc(var(--cw)*.072) rgba(230,184,74,.6),inset 0 0 calc(var(--cw)*.3) rgba(230,170,60,.34)}
+.cskin-cs29 .cf-gwang{background:radial-gradient(circle at 35% 30%,#e6b84a,#6a1a1e 76%);box-shadow:0 0 0 calc(var(--cw)*.014) #fff0c0,0 0 calc(var(--cw)*.12) rgba(230,170,60,.85)}
+.cskin-cs29 .cf-gwang b{color:#fff8e8;text-shadow:0 0 6px rgba(255,210,120,.95)}
+.cskin-cs29 .cf-tti{background:rgba(60,10,18,.88);color:#f0d08a;box-shadow:inset 0 0 0 1px rgba(230,184,74,.5)}
+.cskin-cs29 .cf-sheen{opacity:.45}
+.cskin-cs29 .face.back,.cskin-cs29 .jg-back{background-color:#0c0508;background-image:url("assets/skins/cs29_cavs.webp?v=2280");
+  border:1px solid rgba(230,184,74,.78);
+  box-shadow:inset 0 0 0 2px rgba(12,3,5,.86),inset 0 0 0 3px rgba(230,184,74,.5),inset 0 0 20px rgba(0,0,0,.45),0 0 13px rgba(230,170,60,.42),0 6px 16px rgba(0,0,0,.45)}
+.cskin-cs29 .face.back::before,.cskin-cs29 .jg-back::before{border-color:rgba(255,222,130,.52)}
+.cskin-cs29 .face.back span,.cskin-cs29 .jg-back span{color:#f4d896;text-shadow:0 0 10px rgba(230,170,60,.85),0 1px 3px rgba(0,0,0,.9)}
+.mini-face.cskin-cs29{background:linear-gradient(118deg,transparent 40%,rgba(255,236,180,.5) 48%,transparent 58%),radial-gradient(circle at 50% 74%,#7a1622,#2a0810 80%);color:#f4d896;box-shadow:0 4px 10px rgba(0,0,0,.34),inset 0 0 0 1px rgba(240,200,100,.8),0 0 10px rgba(230,170,60,.4)}
+
+/* ---------- cs30 LA 클리퍼스 (네이비·레드·블루 해상) ---------- */
+.cskin-cs30 .card-face{
+  background:
+    radial-gradient(120% 60% at 50% 112%,rgba(60,130,255,.44) 0 26%,rgba(230,40,60,.22) 44%,transparent 68%),
+    radial-gradient(130% 105% at 50% -12%,#12306a 0%,#0a1a3e 46%,#030816 100%);
+  color:#f2f7ff;
+  box-shadow:inset 0 0 0 1px rgba(90,150,255,.62),inset 0 0 0 3px rgba(4,10,24,.9),inset 0 0 calc(var(--cw)*.3) rgba(230,50,70,.22)}
+.cskin-cs30 .cs-fx.a{display:block;inset:0;opacity:.75;
+  background:
+    radial-gradient(60% 28% at 30% 104%,rgba(255,80,100,.62) 0 40%,transparent 70%),
+    radial-gradient(60% 28% at 70% 106%,rgba(80,150,255,.66) 0 40%,transparent 70%),
+    radial-gradient(circle at 50% 34%,rgba(255,255,255,.14) 0 8%,transparent 26%)}
+.cskin-cs30 .cs-fx.b{display:block;inset:0;opacity:.2;will-change:transform;
+  background:linear-gradient(116deg,transparent 28%,rgba(170,215,255,.55) 46%,rgba(255,120,140,.42) 53%,transparent 70%);
+  animation:cs-xmas-sheen 5.6s ease-in-out infinite}
+.cskin-cs30 .cf-num{color:#f6faff;text-shadow:0 2px 10px rgba(2,8,22,.88),0 0 calc(var(--cw)*.18) rgba(90,160,255,.85)}
+.cskin-cs30 .cf-name{color:#b8d6ff;opacity:.95;letter-spacing:.2em}
+.cskin-cs30 .card-face.gwang{box-shadow:inset 0 0 0 calc(var(--cw)*.038) #ff6a7a,inset 0 0 0 calc(var(--cw)*.062) rgba(4,10,26,.92),inset 0 0 0 calc(var(--cw)*.072) rgba(90,150,255,.55),inset 0 0 calc(var(--cw)*.3) rgba(230,50,70,.3)}
+.cskin-cs30 .cf-gwang{background:radial-gradient(circle at 35% 30%,#ff6a7a,#1a3a8a 76%);box-shadow:0 0 0 calc(var(--cw)*.014) #d6e6ff,0 0 calc(var(--cw)*.12) rgba(230,50,70,.8)}
+.cskin-cs30 .cf-gwang b{color:#fff4f6;text-shadow:0 0 6px rgba(255,130,150,.95)}
+.cskin-cs30 .cf-tti{background:rgba(8,24,60,.88);color:#b8d6ff;box-shadow:inset 0 0 0 1px rgba(90,150,255,.5)}
+.cskin-cs30 .cf-sheen{opacity:.42}
+.cskin-cs30 .face.back,.cskin-cs30 .jg-back{background-color:#05112a;background-image:url("assets/skins/cs30_clippers.webp?v=2280");
+  border:1px solid rgba(240,70,90,.78);
+  box-shadow:inset 0 0 0 2px rgba(4,10,24,.86),inset 0 0 0 3px rgba(90,150,255,.5),inset 0 0 20px rgba(0,0,0,.45),0 0 13px rgba(230,50,70,.42),0 6px 16px rgba(0,0,0,.45)}
+.cskin-cs30 .face.back::before,.cskin-cs30 .jg-back::before{border-color:rgba(160,205,255,.55)}
+.cskin-cs30 .face.back span,.cskin-cs30 .jg-back span{color:#cfe2ff;text-shadow:0 0 10px rgba(90,160,255,.85),0 1px 3px rgba(0,0,0,.9)}
+.mini-face.cskin-cs30{background:radial-gradient(120% 60% at 50% 110%,#3a7aff 0 26%,#e0344a 44%,transparent 68%),linear-gradient(160deg,#12306a,#0a1a3e);color:#f2f7ff;box-shadow:0 4px 10px rgba(0,0,0,.34),inset 0 0 0 1px rgba(120,170,255,.75),0 0 10px rgba(230,50,70,.36)}
+
+/* ---------- 컷인 동안 NBA 카드 장식 정지 · 모션 줄이기 ---------- */
+@media (prefers-reduced-motion:reduce){
+  .cskin-cs23 .cs-fx.b,.cskin-cs24 .cs-fx.a,.cskin-cs25 .cs-fx.b,.cskin-cs26 .cs-fx.b,
+  .cskin-cs27 .cs-fx.b,.cskin-cs28 .cs-fx.b,.cskin-cs29 .cs-fx.b,.cskin-cs30 .cs-fx.b,
+  .cskin-cs23 .cs-bk.b,.cskin-cs24 .cs-bk.b,.cskin-cs25 .cs-bk.b,.cskin-cs26 .cs-bk.b,
+  .cskin-cs27 .cs-bk.b,.cskin-cs28 .cs-bk.b,.cskin-cs29 .cs-bk.b,.cskin-cs30 .cs-bk.b{animation:none!important}
+}
+
+/* =========================================================
+   v2.28.0 — 🏀 NBA 농구 컬렉션 전용 이펙트
+   · 「섯다!」 8종 공통 — 버저비터 백보드 빨간불 (.sk-buzzer)
+   · 승리 — 팀별 8종: heat·spurs·bulls·lakers·celtics·warriors·cavs·clippers
+   ========================================================= */
+.skinfx.sk-buzzer{--sp:#ff5a4a}
+.sk-buzzer .sk-bz-flash{left:0;top:0;inset:0;width:auto;height:auto;
+  background:radial-gradient(circle at var(--sx) var(--sy),rgba(255,70,50,.45),rgba(180,16,16,.26) 30%,transparent 68%);
+  animation:skflash 1.3s ease-out forwards}
+.sk-buzzer .sk-bz-halo{width:210px;height:210px;margin:-105px 0 0 -105px;border-radius:50%;
+  background:radial-gradient(circle,rgba(255,60,40,.55) 0 20%,rgba(255,40,20,.22) 44%,transparent 70%);
+  animation:skbzHalo 1.5s ease-out forwards}
+.sk-buzzer .sk-bz-board{width:112px;height:78px;margin:-80px 0 0 -56px;border-radius:6px;border:4px solid #f4f7fb;
+  background:rgba(8,10,14,.42);box-shadow:inset 0 0 0 2px rgba(255,255,255,.25);
+  animation:skbzBoard 1.55s ease-out forwards}
+.sk-buzzer .sk-bz-box{width:38px;height:28px;margin:-51px 0 0 -19px;border:3px solid #f4f7fb;border-radius:2px;
+  animation:skbzBoard 1.55s ease-out forwards}
+.sk-buzzer .sk-bz-rim{width:64px;height:22px;margin:-20px 0 0 -32px;border-radius:50%;border:4px solid #ff7a22;
+  box-shadow:0 0 12px rgba(255,120,30,.85),inset 0 0 8px rgba(255,90,20,.6);
+  animation:skbzBoard 1.55s ease-out forwards}
+.sk-buzzer .sk-bz-led{width:128px;height:94px;margin:-88px 0 0 -64px;border-radius:9px;border:4px solid #ff2e22;
+  box-shadow:0 0 18px #ff2e22,0 0 42px rgba(255,40,20,.8),inset 0 0 16px rgba(255,40,20,.8);opacity:0;
+  animation:skbzLed 1s steps(1,end) forwards}
+.sk-buzzer .sk-bz-led.b{animation-delay:.16s;border-color:#ff8a6a}
+.sk-buzzer .sk-bz-ring{width:84px;height:30px;margin:-28px 0 0 -42px;border-radius:50%;border:2px solid rgba(255,240,220,.9);opacity:0;
+  animation:skbzRing 1.05s ease-out .1s forwards}
+@keyframes skbzHalo{0%{opacity:0;transform:scale(.5)}20%{opacity:1}100%{opacity:0;transform:scale(1.5)}}
+@keyframes skbzBoard{0%{opacity:0;transform:scale(.55) translateY(-10px)}22%{opacity:1;transform:scale(1.05) translateY(0)}35%{transform:scale(1)}100%{opacity:0;transform:scale(1)}}
+@keyframes skbzLed{0%{opacity:0}8%{opacity:1}20%{opacity:.25}32%{opacity:1}46%{opacity:.35}60%{opacity:1}82%{opacity:.85}100%{opacity:0}}
+@keyframes skbzRing{0%{opacity:.9;transform:scale(.5)}100%{opacity:0;transform:scale(2.6)}}
+
+/* cs23 Heat 승리 — 불타는 농구공 + 플레임 림 */
+.skinfx.sk-heat{--sp:#ffb04a}
+.sk-heat .sk-flash{background:radial-gradient(circle at var(--sx) var(--sy),rgba(255,170,60,.65),rgba(255,70,20,.42) 26%,rgba(120,10,10,.2) 50%,transparent 72%)}
+.sk-heat .sk-core{background:radial-gradient(circle,#fff3c0 0%,#ff9a2e 34%,rgba(226,60,20,.58) 62%,transparent 78%)}
+.sk-heat .sk-ring{border-color:rgba(255,180,80,.95);box-shadow:0 0 22px rgba(255,110,30,.85),0 0 48px rgba(180,30,10,.5)}
+.sk-heat .sk-ring.b{border-color:rgba(255,90,50,.92)}
+.sk-heat .sk-rays{background:conic-gradient(from 0deg,transparent 0 4%,rgba(255,170,60,.78) 5% 6%,transparent 7% 15%,rgba(255,80,30,.65) 16% 17%,transparent 18% 29%,rgba(255,210,110,.72) 30% 31%,transparent 32% 44%,rgba(255,100,30,.68) 45% 46%,transparent 47% 60%,rgba(255,180,70,.7) 61% 62%,transparent 63% 76%,rgba(255,90,30,.65) 77% 78%,transparent 79% 100%)}
+.sk-heat .sk-wave.a{background:linear-gradient(90deg,transparent,rgba(255,110,30,.82),rgba(180,20,10,.5),transparent)}
+.sk-heat .sk-wave.b{background:radial-gradient(ellipse,rgba(255,150,50,.55),rgba(120,20,6,.4) 55%,transparent 76%)}
+.sk-heat .sk-p{background:#ffd48a;box-shadow:0 0 10px #ff9a2e,0 0 22px #d0340e}
+.sk-heat .sk-hoop{width:128px;height:128px;margin:-64px 0 0 -64px;border-radius:50%;border:8px solid #ff7a1e;opacity:0;
+  box-shadow:0 0 18px rgba(255,120,30,.95),0 0 42px rgba(220,50,10,.65),inset 0 0 16px rgba(255,160,60,.55);
+  animation:skheatHoop 1.4s cubic-bezier(.16,.74,.26,1) forwards}
+@keyframes skheatHoop{0%{opacity:0;transform:scale(.25) rotate(-18deg)}28%{opacity:1;transform:scale(1.06) rotate(0deg)}55%{transform:scale(1)}100%{opacity:0;transform:scale(1.28)}}
+.sk-heat .sk-ball{width:52px;height:52px;margin:-26px 0 0 -26px;border-radius:50%;opacity:0;border:2px solid rgba(60,14,2,.85);
+  background:
+    linear-gradient(90deg,transparent 46%,rgba(46,10,2,.9) 46% 54%,transparent 54%),
+    linear-gradient(0deg,transparent 46%,rgba(46,10,2,.9) 46% 54%,transparent 54%),
+    radial-gradient(circle at 34% 30%,#ffe0a0 0 8%,#ff9a2e 34%,#d8480e 72%,#7a1e06 100%);
+  box-shadow:0 0 18px rgba(255,150,50,.95),0 0 40px rgba(255,80,20,.55);
+  animation:skheatBall 1.35s cubic-bezier(.2,.72,.3,1) forwards}
+@keyframes skheatBall{0%{opacity:0;transform:translateY(-70px) scale(.55) rotate(-60deg)}24%{opacity:1}42%{transform:translateY(0) scale(1.24) rotate(0deg)}60%{transform:translateY(6px) scale(1) rotate(10deg)}100%{opacity:0;transform:translateY(24px) scale(.7) rotate(24deg)}}
+.sk-heat .sk-flame,.sk-bulls .sk-flame{width:12px;height:24px;margin:-6px 0 0 -6px;border-radius:50% 50% 50% 50%/62% 62% 38% 38%;
+  background:linear-gradient(180deg,#fff3c0,#ffb23e 45%,#e0340e);box-shadow:0 0 12px rgba(255,140,40,.85);
+  transform-origin:50% 82%;opacity:0;
+  animation:skflame 1.15s cubic-bezier(.2,.7,.3,1) var(--fdl,0ms) forwards}
+@keyframes skflame{0%{opacity:0;transform:rotate(var(--fa,0deg)) translateY(0) scale(.4)}20%{opacity:1}100%{opacity:0;transform:rotate(var(--fa,0deg)) translateY(calc(var(--fdist,70px) * -1)) scale(1.25)}}
+
+/* cs24 Spurs 승리 — 은빛 박차 회전 + 메탈릭 플래시 */
+.skinfx.sk-spurs{--sp:#e8f2ff}
+.sk-spurs .sk-flash{background:radial-gradient(circle at var(--sx) var(--sy),rgba(245,250,255,.85),rgba(190,205,225,.42) 26%,rgba(110,130,160,.18) 48%,transparent 72%)}
+.sk-spurs .sk-core{background:radial-gradient(circle,rgba(255,255,255,.95),rgba(170,190,215,.55) 44%,transparent 72%)}
+.sk-spurs .sk-ring{border-color:rgba(235,244,255,.95);box-shadow:0 0 22px rgba(200,220,245,.85),0 0 48px rgba(140,165,200,.5),inset 0 0 16px rgba(255,255,255,.55)}
+.sk-spurs .sk-ring.b{border-color:rgba(160,185,220,.92)}
+.sk-spurs .sk-rays{background:conic-gradient(from 0deg,transparent 0 4%,rgba(240,248,255,.82) 5% 6%,transparent 7% 14%,rgba(170,190,215,.68) 15% 16%,transparent 17% 27%,rgba(255,255,255,.78) 28% 29%,transparent 30% 41%,rgba(180,200,225,.66) 42% 43%,transparent 44% 56%,rgba(240,248,255,.78) 57% 58%,transparent 59% 71%,rgba(170,190,215,.68) 72% 73%,transparent 74% 86%,rgba(255,255,255,.75) 87% 88%,transparent 89% 100%)}
+.sk-spurs .sk-wave.a{background:linear-gradient(90deg,transparent,rgba(220,235,255,.82),rgba(120,145,180,.5),transparent)}
+.sk-spurs .sk-wave.b{background:radial-gradient(ellipse,rgba(210,228,250,.55),rgba(80,100,130,.4) 55%,transparent 76%)}
+.sk-spurs .sk-p{background:#f4f9ff;box-shadow:0 0 10px #dbe8f8,0 0 22px #7f9cc0}
+.sk-spurs .sk-mflash{width:340px;height:26px;margin:-13px 0 0 -170px;border-radius:50%;opacity:0;
+  background:linear-gradient(90deg,transparent,rgba(255,255,255,.9) 48%,rgba(200,220,250,.55) 55%,transparent);
+  animation:skmflash .95s ease-out .03s forwards}
+@keyframes skmflash{0%{opacity:0;transform:rotate(-28deg) scaleX(.2)}28%{opacity:1;transform:rotate(-28deg) scaleX(1)}100%{opacity:0;transform:rotate(-28deg) scaleX(1.35)}}
+.sk-spurs .sk-mflash.b{animation-delay:.2s;animation-name:skmflashb}
+@keyframes skmflashb{0%{opacity:0;transform:rotate(24deg) scaleX(.2)}28%{opacity:.9;transform:rotate(24deg) scaleX(1)}100%{opacity:0;transform:rotate(24deg) scaleX(1.3)}}
+.sk-spurs .sk-spur{width:130px;height:130px;margin:-65px 0 0 -65px;border-radius:50%;opacity:0;
+  background:repeating-conic-gradient(from 0deg,#eaf4ff 0 5deg,transparent 5deg 30deg);
+  -webkit-mask-image:radial-gradient(circle,#000 0 66%,transparent 70%);mask-image:radial-gradient(circle,#000 0 66%,transparent 70%);
+  animation:skspurSpin 1.45s cubic-bezier(.16,.74,.26,1) forwards}
+.sk-spurs .sk-spur.b{width:204px;height:204px;margin:-102px 0 0 -102px;opacity:0;
+  animation:skspurSpinB 1.6s cubic-bezier(.16,.74,.26,1) .05s forwards}
+@keyframes skspurSpin{0%{opacity:0;transform:scale(.25) rotate(-160deg)}22%{opacity:1}70%{opacity:1}100%{opacity:0;transform:scale(1) rotate(400deg)}}
+@keyframes skspurSpinB{0%{opacity:0;transform:scale(.25) rotate(160deg)}22%{opacity:.55}70%{opacity:.5}100%{opacity:0;transform:scale(1) rotate(-360deg)}}
+.sk-spurs .sk-spur-core{width:62px;height:62px;margin:-31px 0 0 -31px;border-radius:50%;opacity:0;
+  background:radial-gradient(circle,#ffffff 0 24%,#c8d8ee 44%,#6a84a8 74%,#243248 100%);
+  box-shadow:0 0 18px rgba(220,238,255,.9),0 0 40px rgba(140,170,210,.55),inset 0 0 10px #fff;
+  animation:skspurCore 1.3s ease-out forwards}
+@keyframes skspurCore{0%{opacity:0;transform:scale(.2)}28%{opacity:1;transform:scale(1.1)}60%{opacity:.9;transform:scale(.95)}100%{opacity:0;transform:scale(1.5)}}
+
+/* cs25 Bulls 승리 — 불타는 황소 뿔 + 아레나 스포트라이트 */
+.skinfx.sk-bulls{--sp:#ff5a4a}
+.sk-bulls .sk-flash{background:radial-gradient(circle at var(--sx) var(--sy),rgba(255,80,60,.62),rgba(200,20,24,.42) 26%,rgba(80,6,10,.22) 50%,transparent 72%)}
+.sk-bulls .sk-core{background:radial-gradient(circle,#fff0e0 0%,#ff4a3a 34%,rgba(180,16,20,.6) 62%,transparent 78%)}
+.sk-bulls .sk-ring{border-color:rgba(255,110,90,.95);box-shadow:0 0 22px rgba(255,60,40,.85),0 0 48px rgba(150,10,14,.5)}
+.sk-bulls .sk-ring.b{border-color:rgba(255,225,215,.92)}
+.sk-bulls .sk-rays{background:conic-gradient(from 0deg,transparent 0 4%,rgba(255,100,80,.78) 5% 6%,transparent 7% 15%,rgba(255,235,225,.68) 16% 17%,transparent 18% 29%,rgba(255,70,50,.72) 30% 31%,transparent 32% 44%,rgba(255,240,230,.66) 45% 46%,transparent 47% 60%,rgba(255,100,80,.7) 61% 62%,transparent 63% 76%,rgba(255,225,215,.66) 77% 78%,transparent 79% 100%)}
+.sk-bulls .sk-wave.a{background:linear-gradient(90deg,transparent,rgba(255,60,40,.82),rgba(140,10,12,.52),transparent)}
+.sk-bulls .sk-wave.b{background:radial-gradient(ellipse,rgba(255,90,70,.55),rgba(90,8,10,.4) 55%,transparent 76%)}
+.sk-bulls .sk-p{background:#ffd8d0;box-shadow:0 0 10px #ff5a3a,0 0 22px #a8141a}
+.sk-bulls .sk-spot{width:240px;height:250px;margin:-250px 0 0 -120px;transform-origin:50% 100%;opacity:0;
+  background:linear-gradient(180deg,rgba(255,236,220,.6),rgba(255,60,40,.14) 60%,transparent);
+  clip-path:polygon(42% 0,58% 0,100% 100%,0 100%);mix-blend-mode:screen}
+.sk-bulls .sk-spot.a{animation:skspotA 1.5s ease-out forwards}
+.sk-bulls .sk-spot.b{animation:skspotB 1.5s ease-out forwards}
+@keyframes skspotA{0%{opacity:0;transform:rotate(-34deg) scaleY(.3)}25%{opacity:.9}100%{opacity:0;transform:rotate(-12deg) scaleY(1)}}
+@keyframes skspotB{0%{opacity:0;transform:rotate(34deg) scaleY(.3)}25%{opacity:.9}100%{opacity:0;transform:rotate(12deg) scaleY(1)}}
+.sk-bulls .sk-horn{width:74px;height:92px;border-radius:100% 0 0 0;border-left:11px solid #ffe8e0;border-top:11px solid #ffe8e0;opacity:0;
+  filter:drop-shadow(0 0 8px rgba(255,80,40,.9))}
+.sk-bulls .sk-horn.a{margin:-52px 0 0 -86px;animation:skhornA 1.25s cubic-bezier(.16,.74,.26,1) forwards}
+.sk-bulls .sk-horn.b{margin:-52px 0 0 12px;animation:skhornB 1.25s cubic-bezier(.16,.74,.26,1) forwards}
+@keyframes skhornA{0%{opacity:0;transform:translate(20px,20px) rotate(10deg) scale(.4)}30%{opacity:1}100%{opacity:0;transform:translate(-14px,-12px) rotate(-14deg) scale(1.1)}}
+@keyframes skhornB{0%{opacity:0;transform:scaleX(-1) translate(20px,20px) rotate(10deg) scale(.4)}30%{opacity:1}100%{opacity:0;transform:scaleX(-1) translate(-14px,-12px) rotate(-14deg) scale(1.1)}}
+
+/* cs26 Lakers 승리 — 보라·금빛 챔피언 컨페티 + 레이저 */
+.skinfx.sk-lakers{--sp:#ffd35a}
+.sk-lakers .sk-flash{background:radial-gradient(circle at var(--sx) var(--sy),rgba(255,236,170,.72),rgba(180,110,255,.4) 26%,rgba(80,30,160,.24) 50%,transparent 74%)}
+.sk-lakers .sk-core{background:radial-gradient(circle,#fff8dc 0%,#ffd35a 34%,rgba(170,90,255,.56) 62%,transparent 78%)}
+.sk-lakers .sk-ring{border-color:rgba(255,215,100,.95);box-shadow:0 0 22px rgba(255,190,70,.85),0 0 48px rgba(150,80,240,.5)}
+.sk-lakers .sk-ring.b{border-color:rgba(190,130,255,.92)}
+.sk-lakers .sk-rays{background:conic-gradient(from 0deg,transparent 0 4%,rgba(255,215,100,.8) 5% 6%,transparent 7% 15%,rgba(180,120,255,.68) 16% 17%,transparent 18% 29%,rgba(255,240,180,.74) 30% 31%,transparent 32% 44%,rgba(170,100,255,.68) 45% 46%,transparent 47% 60%,rgba(255,215,100,.72) 61% 62%,transparent 63% 76%,rgba(190,130,255,.66) 77% 78%,transparent 79% 100%)}
+.sk-lakers .sk-wave.a{background:linear-gradient(90deg,transparent,rgba(255,210,90,.82),rgba(150,80,240,.52),transparent)}
+.sk-lakers .sk-wave.b{background:radial-gradient(ellipse,rgba(200,140,255,.52),rgba(90,40,160,.4) 55%,transparent 76%)}
+.sk-lakers .sk-p{background:#fff2c0;box-shadow:0 0 10px #ffd35a,0 0 22px #b07cff}
+.sk-lakers .sk-p:nth-child(3n){background:#c79cff;box-shadow:0 0 10px #b07cff,0 0 22px #6a3ae0}
+.sk-lakers .sk-laser{width:360px;height:14px;margin:-7px 0 0 -180px;border-radius:99px;mix-blend-mode:screen;opacity:0;
+  background:linear-gradient(90deg,transparent,rgba(255,215,90,.95) 30%,#fff 50%,rgba(180,120,255,.9) 70%,transparent);
+  animation:sklaser 1.1s ease-out forwards}
+.sk-lakers .sk-laser.b{animation-delay:.14s;animation-name:sklaserB}
+.sk-lakers .sk-laser.c{animation-delay:.26s;animation-name:sklaserC}
+@keyframes sklaser{0%{opacity:0;transform:rotate(-32deg) scaleX(.2)}25%{opacity:1;transform:rotate(-32deg) scaleX(1)}100%{opacity:0;transform:rotate(-32deg) scaleX(1.3)}}
+@keyframes sklaserB{0%{opacity:0;transform:rotate(28deg) scaleX(.2)}25%{opacity:.95;transform:rotate(28deg) scaleX(1)}100%{opacity:0;transform:rotate(28deg) scaleX(1.3)}}
+@keyframes sklaserC{0%{opacity:0;transform:rotate(0deg) scaleX(.2)}25%{opacity:.85;transform:rotate(0deg) scaleX(1)}100%{opacity:0;transform:rotate(0deg) scaleX(1.2)}}
+.sk-lakers .sk-conf{left:var(--cx);top:-8%;width:8px;height:12px;margin:0;border-radius:2px;background:#ffd35a;opacity:0;
+  animation:skconf 1.9s linear var(--cd,0ms) forwards}
+.sk-lakers .sk-conf:nth-child(3n){background:#b07cff;width:7px;height:10px}
+.sk-lakers .sk-conf:nth-child(3n+1){background:#fff2c0;width:6px;height:14px}
+@keyframes skconf{0%{opacity:0;transform:translateY(0) rotate(0deg)}10%{opacity:1}82%{opacity:1}100%{opacity:0;transform:translateY(360px) translateX(26px) rotate(var(--cr,180deg))}}
+
+/* cs27 Celtics 승리 — 에메랄드 네온 클로버 버스트 */
+.skinfx.sk-celtics{--sp:#4dff8a}
+.sk-celtics .sk-flash{background:radial-gradient(circle at var(--sx) var(--sy),rgba(120,255,170,.6),rgba(30,200,100,.4) 26%,rgba(4,80,40,.22) 50%,transparent 72%)}
+.sk-celtics .sk-core{background:radial-gradient(circle,#eafff2 0%,#3dff86 34%,rgba(10,150,70,.58) 62%,transparent 78%)}
+.sk-celtics .sk-ring{border-color:rgba(100,255,160,.95);box-shadow:0 0 22px rgba(60,255,130,.85),0 0 48px rgba(10,120,60,.5)}
+.sk-celtics .sk-ring.b{border-color:rgba(210,255,225,.92)}
+.sk-celtics .sk-rays{background:conic-gradient(from 0deg,transparent 0 4%,rgba(90,255,150,.8) 5% 6%,transparent 7% 15%,rgba(20,190,90,.68) 16% 17%,transparent 18% 29%,rgba(200,255,220,.74) 30% 31%,transparent 32% 44%,rgba(70,255,140,.68) 45% 46%,transparent 47% 60%,rgba(150,255,190,.72) 61% 62%,transparent 63% 76%,rgba(20,190,90,.66) 77% 78%,transparent 79% 100%)}
+.sk-celtics .sk-wave.a{background:linear-gradient(90deg,transparent,rgba(70,255,140,.82),rgba(8,120,60,.52),transparent)}
+.sk-celtics .sk-wave.b{background:radial-gradient(ellipse,rgba(90,255,160,.52),rgba(6,70,36,.4) 55%,transparent 76%)}
+.sk-celtics .sk-p{background:#c8ffdc;box-shadow:0 0 10px #4dff8a,0 0 22px #0e8a48}
+.sk-celtics .sk-p.leaf{width:10px;height:10px;border-radius:50% 0 50% 50%;background:#4dff8a;box-shadow:0 0 10px #3dff80,0 0 22px #18a04a}
+.sk-celtics .sk-clover{width:162px;height:162px;margin:-81px 0 0 -81px;opacity:0;
+  background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cg fill='none' stroke='%234dff8a' stroke-width='5' stroke-linejoin='round'%3E%3Ccircle cx='36' cy='36' r='15'/%3E%3Ccircle cx='64' cy='36' r='15'/%3E%3Ccircle cx='50' cy='60' r='15'/%3E%3Cpath d='M50 70 C52 82 57 90 66 95' stroke-linecap='round'/%3E%3C/g%3E%3C/svg%3E") center/contain no-repeat;
+  animation:skclover 1.4s cubic-bezier(.16,.74,.26,1) forwards}
+.sk-celtics .sk-clover.b{width:100px;height:100px;margin:-50px 0 0 -50px;animation-delay:.12s;animation-duration:1.5s}
+.sk-celtics .sk-neon{width:170px;height:170px;margin:-85px 0 0 -85px;border-radius:50%;border:2px solid rgba(120,255,170,.85);
+  box-shadow:0 0 18px rgba(70,255,140,.8),inset 0 0 18px rgba(70,255,140,.25);opacity:0;animation:skneon 1.2s ease-out forwards}
+.sk-celtics .sk-neon.b{width:230px;height:230px;margin:-115px 0 0 -115px;animation-delay:.16s}
+@keyframes skclover{0%{opacity:0;transform:scale(.2) rotate(-40deg)}28%{opacity:1;transform:scale(1.06) rotate(0deg)}60%{opacity:.92;transform:scale(1)}100%{opacity:0;transform:scale(1.3) rotate(14deg)}}
+@keyframes skneon{0%{opacity:0;transform:scale(.3)}30%{opacity:1;transform:scale(1)}100%{opacity:0;transform:scale(1.5)}}
+
+/* cs28 Warriors 승리 — 스플래시 골든 3점 파동 */
+.skinfx.sk-warriors{--sp:#ffd35a}
+.sk-warriors .sk-flash{background:radial-gradient(circle at var(--sx) var(--sy),rgba(255,236,170,.7),rgba(80,150,255,.42) 26%,rgba(14,50,140,.24) 50%,transparent 74%)}
+.sk-warriors .sk-core{background:radial-gradient(circle,#fff8dc 0%,#ffd35a 34%,rgba(60,130,255,.56) 62%,transparent 78%)}
+.sk-warriors .sk-ring{border-color:rgba(255,215,100,.95);box-shadow:0 0 22px rgba(255,190,70,.85),0 0 48px rgba(50,110,230,.5)}
+.sk-warriors .sk-ring.b{border-color:rgba(110,170,255,.92)}
+.sk-warriors .sk-rays{background:conic-gradient(from 0deg,transparent 0 4%,rgba(255,215,100,.8) 5% 6%,transparent 7% 15%,rgba(90,160,255,.68) 16% 17%,transparent 18% 29%,rgba(255,240,180,.74) 30% 31%,transparent 32% 44%,rgba(80,150,255,.68) 45% 46%,transparent 47% 60%,rgba(255,215,100,.72) 61% 62%,transparent 63% 76%,rgba(110,170,255,.66) 77% 78%,transparent 79% 100%)}
+.sk-warriors .sk-wave.a{background:linear-gradient(90deg,transparent,rgba(255,210,90,.82),rgba(60,130,255,.52),transparent)}
+.sk-warriors .sk-wave.b{background:radial-gradient(ellipse,rgba(100,170,255,.52),rgba(10,40,120,.4) 55%,transparent 76%)}
+.sk-warriors .sk-p{background:#fff2c0;box-shadow:0 0 10px #ffd35a,0 0 22px #4a9aff}
+.sk-warriors .sk-p:nth-child(3n){background:#9fc8ff;box-shadow:0 0 10px #4a9aff,0 0 22px #1e4ec0}
+.sk-warriors .sk-splash{width:120px;height:120px;margin:-60px 0 0 -60px;border-radius:50%;border:4px solid rgba(255,215,90,.95);opacity:0;
+  box-shadow:0 0 18px rgba(255,200,80,.75),inset 0 0 12px rgba(255,210,90,.45);
+  animation:sksplash 1.3s cubic-bezier(.16,.74,.26,1) forwards}
+.sk-warriors .sk-splash.b{animation-delay:.14s;border-color:rgba(90,170,255,.95);box-shadow:0 0 18px rgba(80,160,255,.75),inset 0 0 12px rgba(90,170,255,.45)}
+.sk-warriors .sk-splash.c{animation-delay:.28s}
+@keyframes sksplash{0%{opacity:0;transform:scale(.18)}24%{opacity:1;transform:scale(1)}100%{opacity:0;transform:scale(3.1)}}
+.sk-warriors .sk-arc{width:190px;height:190px;margin:-95px 0 0 -95px;border-radius:50%;opacity:0;
+  background:conic-gradient(from 200deg,rgba(255,215,90,.95) 0 10%,transparent 10% 16%,rgba(90,170,255,.9) 16% 26%,transparent 26% 34%,rgba(255,215,90,.9) 34% 42%,transparent 42% 100%);
+  -webkit-mask-image:radial-gradient(circle,transparent 0 62%,#000 64% 76%,transparent 78%);
+  mask-image:radial-gradient(circle,transparent 0 62%,#000 64% 76%,transparent 78%);
+  animation:skarc 1.35s ease-out forwards}
+@keyframes skarc{0%{opacity:0;transform:scale(.4) rotate(-60deg)}25%{opacity:1}100%{opacity:0;transform:scale(1.35) rotate(40deg)}}
+.sk-warriors .sk-drop{width:11px;height:14px;margin:-7px 0 0 -5.5px;border-radius:50% 50% 50% 50%/64% 64% 36% 36%;opacity:0;
+  background:linear-gradient(180deg,#fff2b0,#ffc23a 52%,#e08a1a);box-shadow:0 0 10px rgba(255,200,90,.8);
+  animation:skdrop 1.05s cubic-bezier(.2,.7,.3,1) var(--dl,0ms) forwards}
+.sk-warriors .sk-drop:nth-child(2n){background:linear-gradient(180deg,#bfe0ff,#4a9aff 55%,#1e4ec0);box-shadow:0 0 10px rgba(90,160,255,.85)}
+@keyframes skdrop{0%{opacity:0;transform:rotate(var(--da,0deg)) translateY(10px) scale(.5)}22%{opacity:1}100%{opacity:0;transform:rotate(var(--da,0deg)) translateY(calc(var(--dd,70px) * -1)) scale(1)}}
+
+/* cs29 Cavaliers 승리 — 황금 검광 슬래시 */
+.skinfx.sk-cavs{--sp:#ffd35a}
+.sk-cavs .sk-flash{background:radial-gradient(circle at var(--sx) var(--sy),rgba(255,240,190,.72),rgba(230,170,60,.42) 26%,rgba(120,20,30,.24) 50%,transparent 74%)}
+.sk-cavs .sk-core{background:radial-gradient(circle,#fff8dc 0%,#ffd35a 34%,rgba(180,60,30,.56) 62%,transparent 78%)}
+.sk-cavs .sk-ring{border-color:rgba(255,225,140,.95);box-shadow:0 0 22px rgba(255,200,90,.85),0 0 48px rgba(150,40,20,.5)}
+.sk-cavs .sk-ring.b{border-color:rgba(255,250,220,.92)}
+.sk-cavs .sk-rays{background:conic-gradient(from 0deg,transparent 0 4%,rgba(255,225,140,.82) 5% 6%,transparent 7% 15%,rgba(200,70,40,.62) 16% 17%,transparent 18% 29%,rgba(255,245,210,.76) 30% 31%,transparent 32% 44%,rgba(230,170,60,.68) 45% 46%,transparent 47% 60%,rgba(255,225,140,.72) 61% 62%,transparent 63% 76%,rgba(200,70,40,.62) 77% 78%,transparent 79% 100%)}
+.sk-cavs .sk-wave.a{background:linear-gradient(90deg,transparent,rgba(255,220,120,.82),rgba(150,40,30,.52),transparent)}
+.sk-cavs .sk-wave.b{background:radial-gradient(ellipse,rgba(255,220,130,.52),rgba(90,20,16,.4) 55%,transparent 76%)}
+.sk-cavs .sk-p{background:#ffe6a0;box-shadow:0 0 10px #ffd35a,0 0 22px #b8481a}
+.sk-cavs .sk-slash{width:380px;height:12px;margin:-6px 0 0 -190px;border-radius:99px;mix-blend-mode:screen;opacity:0;
+  background:linear-gradient(90deg,transparent,rgba(255,220,120,.5) 22%,#fff6d0 48%,#ffd35a 55%,transparent);
+  box-shadow:0 0 16px rgba(255,210,100,.85);
+  animation:skslash .95s cubic-bezier(.16,.8,.24,1) forwards}
+.sk-cavs .sk-slash.b{animation-delay:.16s;height:6px;margin-top:-3px}
+@keyframes skslash{0%{opacity:0;transform:rotate(-38deg) translateX(-150px) scaleX(.25)}22%{opacity:1}55%{opacity:.95;transform:rotate(-38deg) translateX(0) scaleX(1)}100%{opacity:0;transform:rotate(-38deg) translateX(140px) scaleX(1.15)}}
+.sk-cavs .sk-blade{width:14px;height:170px;margin:-85px 0 0 -7px;border-radius:7px 7px 2px 2px;opacity:0;
+  background:linear-gradient(180deg,#fff8d8 0 12%,#ffd35a 30%,#c98a1e 70%,#6a3a0e 100%);
+  box-shadow:0 0 16px rgba(255,210,110,.9),0 0 36px rgba(220,160,50,.5);
+  animation:skblade 1.25s cubic-bezier(.16,.74,.26,1) forwards}
+@keyframes skblade{0%{opacity:0;transform:rotate(-38deg) scaleY(.2)}24%{opacity:1;transform:rotate(-38deg) scaleY(1.05)}60%{opacity:.9;transform:rotate(-38deg) scaleY(1.1)}100%{opacity:0;transform:rotate(-38deg) scaleY(1.2) scaleX(.4)}}
+
+/* cs30 Clippers 승리 — 해상 항해 파도 + 스파크 */
+.skinfx.sk-clippers{--sp:#ff5a6e}
+.sk-clippers .sk-flash{background:radial-gradient(circle at var(--sx) var(--sy),rgba(255,120,140,.58),rgba(60,130,255,.4) 26%,rgba(8,30,100,.24) 50%,transparent 74%)}
+.sk-clippers .sk-core{background:radial-gradient(circle,#eaf3ff 0%,#5aa0ff 34%,rgba(230,50,70,.52) 62%,transparent 78%)}
+.sk-clippers .sk-ring{border-color:rgba(255,110,130,.95);box-shadow:0 0 22px rgba(230,50,70,.85),0 0 48px rgba(50,110,230,.5)}
+.sk-clippers .sk-ring.b{border-color:rgba(130,180,255,.92)}
+.sk-clippers .sk-rays{background:conic-gradient(from 0deg,transparent 0 4%,rgba(255,110,130,.78) 5% 6%,transparent 7% 15%,rgba(90,160,255,.68) 16% 17%,transparent 18% 29%,rgba(200,225,255,.74) 30% 31%,transparent 32% 44%,rgba(230,50,70,.68) 45% 46%,transparent 47% 60%,rgba(90,160,255,.72) 61% 62%,transparent 63% 76%,rgba(255,110,130,.66) 77% 78%,transparent 79% 100%)}
+.sk-clippers .sk-wave.a{background:linear-gradient(90deg,transparent,rgba(70,140,255,.82),rgba(20,40,120,.52),transparent)}
+.sk-clippers .sk-wave.b{background:radial-gradient(ellipse,rgba(255,90,110,.52),rgba(10,24,80,.4) 55%,transparent 76%)}
+.sk-clippers .sk-p{background:#cfe4ff;box-shadow:0 0 10px #5aa0ff,0 0 22px #e0324a}
+.sk-clippers .sk-p.drop{width:7px;height:11px;border-radius:50% 50% 50% 50%/64% 64% 36% 36%;background:#8fc6ff;box-shadow:0 0 10px rgba(90,160,255,.85)}
+.sk-clippers .sk-wheel{width:120px;height:120px;margin:-60px 0 0 -60px;opacity:0;
+  background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cg fill='none' stroke='%23a8d4ff' stroke-width='4' stroke-linecap='round'%3E%3Ccircle cx='50' cy='50' r='24'/%3E%3Ccircle cx='50' cy='50' r='7'/%3E%3Cpath d='M50 12V26M50 74V88M12 50H26M74 50H88M23 23l10 10M67 67l10 10M77 23L67 33M33 67L23 77'/%3E%3C/g%3E%3Ccircle cx='50' cy='50' r='4' fill='%23ff5a6e'/%3E%3C/svg%3E") center/contain no-repeat;
+  animation:skwheel 1.5s cubic-bezier(.16,.74,.26,1) forwards}
+.sk-clippers .sk-wheel.b{width:180px;height:180px;margin:-90px 0 0 -90px;animation-duration:1.7s;animation-delay:.06s}
+@keyframes skwheel{0%{opacity:0;transform:rotate(-90deg) scale(.3)}26%{opacity:1}100%{opacity:0;transform:rotate(180deg) scale(1.15)}}
+.sk-clippers .sk-ocean{left:0;top:auto;bottom:-10px;width:100%;height:120px;margin:0;opacity:0;
+  background:radial-gradient(ellipse at 50% 100%,rgba(70,140,255,.55) 0 30%,transparent 62%);
+  animation:skocean 1.5s ease-out forwards}
+.sk-clippers .sk-ocean.b{height:90px;bottom:-20px;background:radial-gradient(ellipse at 50% 100%,rgba(255,90,110,.5) 0 26%,transparent 58%);animation-delay:.1s}
+@keyframes skocean{0%{opacity:0;transform:translateY(40px) scaleX(.7)}30%{opacity:1}100%{opacity:0;transform:translateY(-30px) scaleX(1.15)}}
+
+@media (prefers-reduced-motion:reduce){
+  .sk-buzzer i,.sk-heat i,.sk-spurs i,.sk-bulls i,.sk-lakers i,.sk-celtics i,.sk-warriors i,.sk-cavs i,.sk-clippers i{animation:none!important;opacity:.65}
+}
+
+/* ---------- 🏀 덩크 카운터 컷인 — 마이애미 히트 · 샌안토니오 스퍼스 ---------- */
+.cutin .ct-vid{object-fit:cover;background:#000;pointer-events:none}
+.cut-heat .ct-veil{background:radial-gradient(circle at 50% 50%,rgba(24,4,0,.68) 0 36%,rgba(12,2,0,.92) 66%,#050100 100%)}
+.cut-heat .ct-frame{width:min(92vw,540px);aspect-ratio:480/434;border-color:rgba(255,130,40,.92);
+  box-shadow:0 0 0 1px rgba(255,230,180,.22),0 0 20px rgba(255,110,30,.8),0 0 50px rgba(220,50,10,.55),0 0 100px rgba(160,30,0,.45),0 24px 60px rgba(0,0,0,.72)}
+.cut-heat .ct-speed{background:repeating-linear-gradient(78deg,rgba(255,255,255,0) 0 5px,rgba(255,150,60,.55) 5px 6px,rgba(255,255,255,0) 6px 15px)}
+.cut-heat .ct-shock{border-color:rgba(255,170,70,.95);box-shadow:0 0 20px rgba(255,110,30,.9),inset 0 0 18px rgba(255,150,60,.6)}
+.cut-heat .ct-shock.b{border-color:rgba(255,230,180,.9)}
+.cut-heat .ct-ring{background:conic-gradient(from 0deg,rgba(255,90,20,0) 0 5%,rgba(255,150,50,.95) 9% 14%,rgba(150,30,0,0) 18% 36%,rgba(255,150,50,.95) 41% 46%,rgba(150,30,0,0) 50% 68%,rgba(255,150,50,.95) 73% 78%,rgba(150,30,0,0) 82% 100%);
+  box-shadow:0 0 18px rgba(255,110,30,.6),0 0 38px rgba(160,30,0,.4)}
+.cut-heat .ct-name{color:#ffe6c4;border-color:rgba(255,140,50,.6);box-shadow:0 0 12px rgba(255,100,30,.45)}
+.cut-heat .ct-typo b{color:#fff;text-shadow:0 0 2px #fff,0 2px 0 #7a2400,0 0 14px rgba(255,120,30,.95),0 0 34px rgba(255,70,10,.85),0 0 60px rgba(160,40,0,.7);-webkit-text-stroke:1.5px rgba(255,130,40,.6)}
+.cut-heat .ct-typo em{color:#ffe8cc;text-shadow:0 0 10px rgba(255,110,30,.95),0 2px 8px rgba(0,0,0,.9)}
+.cut-heat .ct-typo small{color:#ffc9a0}
+.cut-heat .ct-spark{position:absolute;top:-6%;left:var(--cx,50%);width:3.2vh;height:3.2vh;border-radius:50%;z-index:2;
+  background:radial-gradient(circle,#fff3c0,#ff8a2e 55%,transparent 72%);opacity:0;
+  animation:ctSpark 1.8s cubic-bezier(.3,.2,.6,1) var(--cd,0ms) forwards}
+@keyframes ctSpark{0%{opacity:0;transform:translateY(-10px) rotate(0deg) scale(var(--cs,1))}12%{opacity:.95}100%{opacity:0;transform:translateY(112vh) rotate(var(--cr,90deg)) translateX(5vw) scale(var(--cs,1))}}
+
+.cut-spurs .ct-veil{background:radial-gradient(circle at 50% 50%,rgba(8,10,14,.68) 0 36%,rgba(5,7,10,.92) 66%,#020305 100%)}
+.cut-spurs .ct-frame{width:min(94vw,760px);aspect-ratio:16/9;border-color:rgba(210,226,248,.92);
+  box-shadow:0 0 0 1px rgba(255,255,255,.22),0 0 20px rgba(200,220,250,.8),0 0 50px rgba(120,150,190,.5),0 0 100px rgba(40,60,90,.5),0 24px 60px rgba(0,0,0,.72)}
+.cut-spurs .ct-speed{background:repeating-linear-gradient(78deg,rgba(255,255,255,0) 0 5px,rgba(220,235,255,.5) 5px 6px,rgba(255,255,255,0) 6px 15px)}
+.cut-spurs .ct-shock{border-color:rgba(225,240,255,.95);box-shadow:0 0 20px rgba(190,215,250,.9),inset 0 0 18px rgba(230,242,255,.6)}
+.cut-spurs .ct-shock.b{border-color:rgba(160,190,230,.9)}
+.cut-spurs .ct-ring{background:conic-gradient(from 0deg,rgba(180,205,235,0) 0 5%,rgba(235,245,255,.95) 9% 14%,rgba(70,90,120,0) 18% 36%,rgba(235,245,255,.95) 41% 46%,rgba(70,90,120,0) 50% 68%,rgba(235,245,255,.95) 73% 78%,rgba(70,90,120,0) 82% 100%);
+  box-shadow:0 0 18px rgba(190,215,250,.55),0 0 38px rgba(70,90,120,.4)}
+.cut-spurs .ct-name{color:#eaf2ff;border-color:rgba(200,220,248,.6);box-shadow:0 0 12px rgba(180,205,245,.45)}
+.cut-spurs .ct-typo b{color:#fff;text-shadow:0 0 2px #fff,0 2px 0 #1a2430,0 0 14px rgba(200,225,255,.95),0 0 34px rgba(140,170,210,.85),0 0 60px rgba(40,60,90,.7);-webkit-text-stroke:1.5px rgba(200,220,250,.6)}
+.cut-spurs .ct-typo em{color:#eef5ff;text-shadow:0 0 10px rgba(190,215,250,.95),0 2px 8px rgba(0,0,0,.9)}
+.cut-spurs .ct-typo small{color:#cfe0f6}
+.cut-spurs .ct-spark{position:absolute;top:-6%;left:var(--cx,50%);width:2.8vh;height:.9vh;border-radius:2px;z-index:2;
+  background:linear-gradient(90deg,#fff,#bcd4f4);box-shadow:0 0 8px rgba(220,238,255,.8);opacity:0;
+  animation:ctSpark 1.8s cubic-bezier(.3,.2,.6,1) var(--cd,0ms) forwards}
+@media (max-width:520px){
+  .cut-heat .ct-frame{width:94vw;border-radius:8px}
+  .cut-spurs .ct-frame{width:96vw;border-radius:8px}
+}
+@media (prefers-reduced-motion:reduce){
+  .cut-heat .ct-spark,.cut-spurs .ct-spark{animation:none!important;display:none}
+}

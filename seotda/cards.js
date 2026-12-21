@@ -25,10 +25,10 @@
     return byMonth.get(card.month) || MONTHS[0];
   }
 
-  /** v2.17.0 — 카드 스킨 클래스 (기본 cs0 은 클래스 없음) · v2.23.0 — 연말 한정 cs12~cs21 · v2.24.0 — 크로마 cs22 */
+  /** v2.17.0 — 카드 스킨 클래스 (기본 cs0 은 클래스 없음) · v2.23.0 — 연말 한정 cs12~cs21 · v2.24.0 — 크로마 cs22 · v2.28.0 — 🏀 NBA 농구 컬렉션 cs23~cs30 */
   function skinCls(skin) {
     const s = String(skin || '');
-    return /^cs(?:[1-9]|1[0-9]|2[0-2])$/.test(s) ? ' cskin-' + s : '';
+    return /^cs(?:[1-9]|[1-9][0-9])$/.test(s) ? ' cskin-' + s : '';
   }
 
   /** 앞면 HTML — 그라데이션 + 월 숫자 (+광 배지 / 띠 표시). 스킨 장식 레이어 포함 */
