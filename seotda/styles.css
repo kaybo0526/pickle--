@@ -8724,3 +8724,70 @@ body.cutin-on .cskin-cs22 .jg-back::before{animation-play-state:paused!important
   .pause-aux .btn{height:38px;font-size:12px}
   .pause-key{display:none}
 }
+
+/* =========================================================
+   v2.29.0 — 🖼️ 전설 아바타(a45~a49) 미세 모션
+   · 데이터 0B · 인라인 SVG 내부 그룹에 GPU 가속 transform / opacity 만 사용
+     (filter · blur · box-shadow · drop-shadow 애니메이션 전혀 없음)
+   · "엄청 조금" 은은하게 — 2~5° 이내 흔들림 / 1~2.5px 부유 / opacity 미세 변화
+   · 게임 좌석(#scGame · .seat-av · .me-av)에서는 완전히 고정하고,
+     상점 · 꾸미기 · 상세 미리보기 · 프로필/통계 · 순위표/친구 목록에서만 움직인다
+   · 컷인 중(body.cutin-on)에는 기존 규칙대로 일시정지
+   ========================================================= */
+/* a45 천상 불사조 — 날개 깃털 숨쉬듯 일렁임 · 후광 천천히 회전 · 불꽃 티끌 부유 */
+@keyframes av45WingL{0%,100%{transform:rotate(0deg) scale(1)}50%{transform:rotate(-1.8deg) scale(1.014)}}
+@keyframes av45Halo{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}
+@keyframes av45Float{0%,100%{transform:translateY(0px);opacity:.95}50%{transform:translateY(-2.4px);opacity:.55}}
+.av45-wl{transform-box:fill-box;transform-origin:92% 86%;animation:av45WingL 4.8s ease-in-out infinite}
+.av45-halo{transform-box:fill-box;transform-origin:center;animation:av45Halo 120s linear infinite}
+.av45-em1{animation:av45Float 5.2s ease-in-out infinite}
+.av45-em2{animation:av45Float 6.4s ease-in-out -2.6s infinite}
+
+/* a46 황금 용왕 — 여의주 부유 · 수염 흔들림 · 갈기 미세 일렁임 */
+@keyframes av46Pearl{0%,100%{transform:translateY(-2px)}50%{transform:translateY(1.2px)}}
+@keyframes av46Whisk{0%,100%{transform:rotate(-2deg)}50%{transform:rotate(2.2deg)}}
+@keyframes av46Mane{0%,100%{transform:rotate(0deg) scale(1)}50%{transform:rotate(1.6deg) scale(1.015)}}
+.av46-pearl{animation:av46Pearl 3.4s ease-in-out infinite}
+.av46-whisk{transform-box:fill-box;transform-origin:88% 50%;animation:av46Whisk 4.2s ease-in-out infinite}
+.av46-mane{transform-box:fill-box;transform-origin:8% 50%;animation:av46Mane 4.8s ease-in-out infinite}
+
+/* a47 은하 마법사 — 별자리 마법진 천천히 회전 · 눈빛/별 반짝임 */
+@keyframes av47Ring{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}
+@keyframes av47Twinkle{0%,100%{opacity:1}50%{opacity:.3}}
+@keyframes av47Eyes{0%,100%{opacity:1}50%{opacity:.7}}
+.av47-ring{transform-box:fill-box;transform-origin:center;animation:av47Ring 150s linear infinite}
+.av47-eyes{animation:av47Eyes 4.2s ease-in-out infinite}
+.av47-star1{transform-box:fill-box;transform-origin:center;animation:av47Twinkle 3.4s ease-in-out infinite}
+.av47-star2{transform-box:fill-box;transform-origin:center;animation:av47Twinkle 4.6s ease-in-out -1.5s infinite}
+.av47-star3{transform-box:fill-box;transform-origin:center;animation:av47Twinkle 5.4s ease-in-out -2.8s infinite}
+
+/* a48 흑요석 제왕 — 왕관 보석 반짝임 · 어둠 오라 미세 맥동 · 불티 부유 */
+@keyframes av48Aura{0%,100%{transform:scale(1);opacity:.55}50%{transform:scale(1.03);opacity:.95}}
+@keyframes av48Gem{0%,100%{opacity:1}50%{opacity:.5}}
+@keyframes av48Emb{0%,100%{transform:translateY(0px);opacity:.95}50%{transform:translateY(-2.2px);opacity:.5}}
+.av48-aura{transform-box:fill-box;transform-origin:center;animation:av48Aura 4.4s ease-in-out infinite}
+.av48-gem{animation:av48Gem 2.8s ease-in-out infinite}
+.av48-emb{animation:av48Emb 5.2s ease-in-out infinite}
+
+/* a49 황혼 구미호 — 아홉 꼬리 부채꼴 우아한 살랑임 · 여우불 부유 */
+@keyframes av49Tail{0%,100%{transform:rotate(-1.3deg)}50%{transform:rotate(1.5deg)}}
+@keyframes av49Fire{0%,100%{transform:translateY(-1.6px);opacity:1}50%{transform:translateY(1.6px);opacity:.6}}
+.av49-tail{transform-box:fill-box;transform-origin:50% 100%;animation:av49Tail 5.2s ease-in-out infinite}
+.av49-fire1{animation:av49Fire 4.2s ease-in-out infinite}
+.av49-fire2{animation:av49Fire 5.4s ease-in-out -1.8s infinite}
+
+/* 🎮 게임 테이블 좌석에서는 전설 아바타를 완전히 고정 — 구경하는 화면(상점·꾸미기·상세·프로필·순위표·친구)에서만 움직인다 */
+#game .av-live,
+#scGame .av-live,
+#scGame .av-live *,
+.seat-av .av-live,
+.me-av .av-live,
+.seat-av .av-live *,
+.me-av .av-live *{animation:none!important}
+/* 🎬 역전 컷인 재생 중에는 일시정지 */
+body.cutin-on .av-live,
+body.cutin-on .av-live *{animation-play-state:paused!important}
+/* 🧘 움직임 줄이기 설정에서는 완전히 정지 */
+@media (prefers-reduced-motion:reduce){
+  .av-live,.av-live *{animation:none!important}
+}
