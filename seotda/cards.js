@@ -25,7 +25,7 @@
     return byMonth.get(card.month) || MONTHS[0];
   }
 
-  /** v2.17.0 — 카드 스킨 클래스 (기본 cs0 은 클래스 없음) · v2.23.0 — 연말 한정 cs12~cs21 · v2.24.0 — 크로마 cs22 · v2.28.0 — 🏀 NBA 농구 컬렉션 cs23~cs30 */
+  /** v2.17.0 — 카드 스킨 클래스 (기본 cs0 은 클래스 없음) · v2.23.0 — 연말 한정 cs12~cs21 · v2.24.0 — 크로마 cs22 · v2.28.0 — 🏀 NBA 농구 컬렉션 cs23~cs30 · v2.30.0 — 크로마 cs31 (네온 인법) */
   function skinCls(skin) {
     const s = String(skin || '');
     return /^cs(?:[1-9]|[1-9][0-9])$/.test(s) ? ' cskin-' + s : '';
