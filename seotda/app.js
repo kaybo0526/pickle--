@@ -10496,6 +10496,14 @@
   function closeCosView() {
     COS_VIEW = null;
     try { counterCutClear(); } catch (e) { /* ignore */ }
+    /* v2.29.1 — 농구 컬렉션 버저비터 테두리 미리보기 정리 */
+    try {
+      document.querySelectorAll('#cosViewBody .cv-stage.nba-glow').forEach((el) => {
+        el.classList.remove('nba-glow');
+        try { delete el.dataset.nbaSeq; } catch (e) { /* ignore */ }
+        el.querySelectorAll(':scope > .nba-hoop').forEach((h) => { if (h.parentNode) h.parentNode.removeChild(h); });
+      });
+    } catch (e) { /* ignore */ }
     closeModal('modalCosView');
   }
   /** 미리보기 무대 — 상품 종류별로 실제 모습 그대로 */
@@ -10620,6 +10628,9 @@
     if (kind === 'cs' && cardSkinHasWinFx(it)) {
       out.push('<button class="btn fx sm" type="button" data-cvdone="fx">✨ 이펙트 미리보기</button>');
     }
+    if (kind === 'cs' && nbaItem(it)) {
+      out.push('<button class="btn fx sm" type="button" data-cvdone="buzzer">🏀 버저비터 테두리</button>');
+    }
     if (kind === 'tb') {
       out.push('<button class="btn fx sm" type="button" data-cvdone="tbfx">✨ 판 연출 미리보기</button>');
     }
@@ -10634,6 +10645,7 @@
       const fx = cardSkinHasWinFx(it);
       return `🃏 게임 테이블에서 <b>내 카드 앞·뒷면에만</b> 적용됩니다 · 상대 화면에서도 내 자리 카드만 이 스킨으로 보입니다.
         ${fx ? '<br>✨ <b>이펙트 미리보기</b>는 실제 승리 순간과 같은 연출을 이 창 위에서 그대로 재생합니다(소리 포함 · 음소거 중이면 소리만 꺼집니다).' : ''}
+        ${nbaItem(it) ? '<br>🏀 <b>버저비터 테두리</b>는 「섯다!」 순간 테이블과 내 자리 테두리에 빨간 백보드 불빛이 들어오는 연출과 버저 소리를 미리 재생합니다.' : ''}
         ${cardSkinHasCounter(it) ? (() => { const cc = COUNTER_SKINS[normCardSkin(it.id)] || COUNTER_SKINS[SHARINGAN_SKIN]; return `<br>${cc.icon} <b>카운터 컷인</b>은 ${escapeHTML(cc.hint)}`; })() : ''}`;
     }
     if (kind === 'tb') return '🎴 카드가 놓이는 <b>중앙 테이블 펠트</b>입니다 — 사면 AI·보스·온라인 모든 화면에 바로 깔립니다.';
@@ -10729,6 +10741,12 @@
       });
     }
     if (!cardSkinHasWinFx(it)) return false;
+    if (which === 'buzzer') {
+      if (!nbaItem(it)) return false;
+      const layer = document.querySelector('#cosViewBody .cv-stage');
+      if (!layer) return false;
+      return skinWinFx('seotda', { skin: it.id, layer });
+    }
     const layer = $('#cvStage') || document.querySelector('#cosViewBody .cv-stage');
     const anchor = $('#cvFxAnchor');
     return skinWinFx('win', { skin: it.id, layer, anchor });
@@ -10740,6 +10758,7 @@
     if (!it) { closeCosView(); return; }
     if (what === 'close') { closeCosView(); return; }
     if (what === 'fx') { cosViewPlayFx('win'); return; }
+    if (what === 'buzzer') { cosViewPlayFx('buzzer'); return; }
     if (what === 'counter') { cosViewPlayFx('counter'); return; }
     if (what === 'tbfx') { cosViewPlayFx('tbfx'); return; }
     if (what === 'sellask') { COS_VIEW.sellAsk = true; renderCosView(); return; }
@@ -13467,13 +13486,18 @@
       return;
     }
     if (grade === 'ttaeng') {
+      /* v2.29.1 — 🏀 농구 컬렉션 장착 시 「섯다!」 테두리 불빛을 빨간 백보드 림으로 */
+      const nbaFx = !!(p && p.id === VIEW.myId && nbaBuzzerSkin());
       bigBanner('섯다!', h.name + ' · ' + h.sub, 'ttaeng');
-      if (p && p.id === VIEW.myId) skinWinFx('seotda');
-      flashBoard('gold');
+      if (p && p.id === VIEW.myId && !nbaFx) skinWinFx('seotda');
+      flashBoard(nbaFx ? 'nba' : 'gold');
       sfx.seotda();
       shakeFelt(h.kind === 'gwangttaeng' ? 'strong' : 'soft');
-      glowZone(el, 'jjogi-glow', 4800);
-      if (felt) glowZone(felt, 'glow', 4800);
+      if (nbaFx) nbaBuzzerBorder();
+      else {
+        glowZone(el, 'jjogi-glow', 4800);
+        if (felt) glowZone(felt, 'glow', 4800);
+      }
       for (let i = 0; i < 14; i++) sparkAt(el, i);
     } else if (grade === 'special') {
       bigBanner('특수패!', h.name + ' · ' + h.sub, 'special');
@@ -13493,7 +13517,7 @@
       sfx.sigh();
       sfx.thick();
       if (el) {
-        el.classList.remove('jjogi-glow', 'jjogi-special');
+        el.classList.remove('jjogi-glow', 'jjogi-special', 'nba-rim');
         el.classList.add('jjogi-drop');
         setTimeout(() => el.classList.remove('jjogi-drop'), 3600);
       }
@@ -13517,15 +13541,18 @@
   function sdShowFx(p, h) {
     const el = zoneOf(p);
     const who = p.id === VIEW.myId ? '내 패' : p.nick;
+    /* v2.29.1 — 내 농구 컬렉션 스킨이면 쇼다운 「섯다!」도 빨간 백보드 테두리로 */
+    const nbaFx = !!(p && p.id === VIEW.myId && nbaBuzzerSkin());
     bigBanner('섯다!', `${who} · ${h.name} · ${h.sub}`, 'ttaeng');
-    if (p && p.id === VIEW.myId) skinWinFx('seotda');
-    flashBoard('gold');
+    if (p && p.id === VIEW.myId && !nbaFx) skinWinFx('seotda');
+    flashBoard(nbaFx ? 'nba' : 'gold');
     sfx.seotda();
     shakeFelt(h.kind === 'gwangttaeng' ? 'strong' : 'soft');
     if (el) {
-      glowZone(el, 'sdflash', 1800);
+      if (!nbaFx) glowZone(el, 'sdflash', 1800);
       for (let i = 0; i < 14; i++) sparkAt(el, i);
     }
+    if (nbaFx) nbaBuzzerBorder({ ms: 2300 });
   }
 
   function shineShowFx(p, h) {
@@ -14242,6 +14269,59 @@
      내 카드 스킨이 cs8~cs11 일 때 「섯다!」·승리 순간 내 자리 중심으로 1회 재생.
      --------------------------------------------------------- */
   const SKINFXL = { last: null, seq: 0 };
+  /* ---------------------------------------------------------
+     v2.29.1 — 🏀 NBA 농구 컬렉션(cs23~cs30) 「섯다!」 빨간 백보드 테두리
+     · v2.28.0 의 따로 뜨던 백보드 오버레이를 없애고, 원래 「섯다!」 순간
+       테이블(#felt)과 내 자리(#meZone) 테두리에 들어오던 황금색 불빛을
+       빨간 백보드 LED 불빛으로 바꾼다(상세보기 미리보기 무대 .cv-stage 도 동일).
+     · Web Audio 버저비터 「삐—」 — sfx.buzzerWin('seotda') · 음소거 존중
+     --------------------------------------------------------- */
+  function nbaBuzzerSkin(skinId) {
+    const id = normCardSkin(skinId == null ? myCardSkin() : skinId);
+    return NBA_FX_THEMES.indexOf(cardSkinFxKind(id)) >= 0;
+  }
+  const NBA_RIM = { seq: 0 };
+  function nbaBuzzerBorder(opts) {
+    try {
+      const o = opts || {};
+      const skin = normCardSkin(o.skin || myCardSkin());
+      if (!nbaBuzzerSkin(skin)) return false;
+      const stage = o.layer || null;
+      const felt = stage || $('#felt');
+      const zone = stage ? null : $('#meZone');
+      if (!felt) return false;
+      const seq = ++NBA_RIM.seq;
+      const ms = Math.max(900, Math.round(Number(o.ms) || 4700));
+      const n = Math.max(1, Math.min(6, Math.round(ms / 1150) || 4));
+      const arm = (el, cls) => {
+        if (!el) return;
+        el.classList.remove(cls);
+        void el.offsetWidth;
+        el.style.setProperty('--nba-n', String(n));
+        el.dataset.nbaSeq = String(seq);
+        el.classList.add(cls);
+        let ho = el.querySelector(':scope > .nba-hoop');
+        if (!ho && el !== zone) {
+          ho = document.createElement('i');
+          ho.className = 'nba-hoop';
+          ho.setAttribute('aria-hidden', 'true');
+          el.appendChild(ho);
+        }
+        setTimeout(() => {
+          if (!el.dataset || el.dataset.nbaSeq !== String(seq)) return;
+          el.classList.remove(cls);
+          delete el.dataset.nbaSeq;
+          const h = el.querySelector(':scope > .nba-hoop');
+          if (h && h.parentNode === el) h.parentNode.removeChild(h);
+        }, ms);
+      };
+      arm(felt, 'nba-glow');
+      if (zone) arm(zone, 'nba-rim');
+      if (o.sound !== false) { try { sfx.buzzerWin('seotda'); } catch (e) { /* ignore */ } }
+      SKINFXL.last = { skin, theme: 'buzzer-rim', kind: 'seotda', at: Date.now(), seq: ++SKINFXL.seq };
+      return true;
+    } catch (e) { return false; }
+  }
   /* v2.25.0 — opts 로 재생 무대를 바꿔 끼울 수 있다(상품 상세보기의 이펙트 미리보기)
      opts = { skin: 카드 스킨 id, layer: 이펙트를 그릴 컨테이너, anchor: 중심을 잡을 요소 } */
   function skinWinFx(kind, opts) {
@@ -14253,8 +14333,9 @@
       const felt = o.layer || $('#felt');
       if (!felt) return false;
       const k = kind === 'seotda' ? 'seotda' : 'win';
-      /* v2.28.0 — 🏀 NBA 농구 컬렉션 8종은 「섯다!」 순간에 공통으로 버저비터 백보드 빨간불 연출 */
-      if (k === 'seotda' && NBA_FX_THEMES.indexOf(theme) >= 0) theme = 'buzzer';
+      /* v2.29.1 — 🏀 NBA 농구 컬렉션 8종은 「섯다!」 순간에 따로 뜨는 오버레이 대신
+         기존 테두리 불빛을 빨간 백보드 림으로 바꾼다(felt · mezone / 미리보기 무대) */
+      if (k === 'seotda' && NBA_FX_THEMES.indexOf(theme) >= 0) return nbaBuzzerBorder({ skin, layer: o.layer || null });
       /* v2.23.0 — 화면 전체로 번지는 연출(오로라·불꽃놀이)은 화면 단위 레이어를 따로 띄운다 */
       const full = (theme === 'snowaurora' || theme === 'fireworks');
       const host = o.anchor || (o.layer ? null : $('#meZone'));
@@ -14324,11 +14405,6 @@
           const ang2 = Math.round((360 / FN) * i + (i % 3) * 11);
           parts.push(`<i class="sk-feather${i % 4 === 0 ? ' ember' : ''}" style="--fax:${ang2}deg;--fdist:${88 + (i % 5) * 26}px;--frot:${(i * 47) % 360}deg;--fdl:${(i * 63) % 520}ms;--fsc:${(0.7 + (i % 4) * 0.16).toFixed(2)}"></i>`);
         }
-      } else if (theme === 'buzzer') {
-        /* v2.28.0 — 🏀 NBA 농구 컬렉션 8종 공통 「섯다!」 — 버저비터 백보드 빨간불 */
-        parts.push('<i class="sk-bz-flash"></i><i class="sk-bz-halo"></i>');
-        parts.push('<i class="sk-bz-board"></i><i class="sk-bz-box"></i><i class="sk-bz-rim"></i>');
-        parts.push('<i class="sk-bz-led a"></i><i class="sk-bz-led b"></i><i class="sk-bz-ring"></i>');
       } else if (theme === 'heat') {
         /* v2.28.0 — 마이애미 히트: 불타는 농구공 + 플레임 림 */
         parts.push('<i class="sk-crimson a"></i><i class="sk-crimson b"></i>');
@@ -14384,13 +14460,12 @@
           if (theme === 'bell') sfx.xmasBell();
           else if (theme === 'fireworks') sfx.xmasFire();
           else if (theme === 'sharingan') sfx.sharinganWin(k);
-          else if (theme === 'buzzer') sfx.buzzerWin(k);
           else if (NBA_FX_THEMES.indexOf(theme) >= 0) sfx.nbaWin(theme, k);
         } catch (e) { /* ignore */ }
       }
       SKINFXL.last = { skin, theme, kind: k, at: Date.now(), seq: ++SKINFXL.seq };
       const life = theme === 'sharingan' ? (k === 'win' ? 2900 : 2350)
-        : (theme === 'buzzer' ? 1700 : (NBA_FX_THEMES.indexOf(theme) >= 0 ? (theme === 'lakers' ? 2800 : k === 'win' ? 2500 : 2100) : (k === 'win' ? 2100 : 1700)));
+        : (NBA_FX_THEMES.indexOf(theme) >= 0 ? (theme === 'lakers' ? 2800 : k === 'win' ? 2500 : 2100) : (k === 'win' ? 2100 : 1700));
       setTimeout(() => { if (el.parentNode) el.parentNode.removeChild(el); }, life);
       return true;
     } catch (e) { return false; }
@@ -22373,6 +22448,21 @@
     /* v2.18.0 — 희귀·전설 스킨 이펙트 검증 훅 */
     skinFx: (kind) => skinWinFx(kind || 'win'),
     skinFxLast: () => (SKINFXL.last ? Object.assign({}, SKINFXL.last) : null),
+    /* v2.29.1 — 🏀 농구 컬렉션 「섯다!」 빨간 백보드 테두리 검증 훅 — 실제 peekVerdict 경로 */
+    peekProbe: (hand) => {
+      const me = myPlayer();
+      if (!me) return null;
+      const h = Object.assign({ name: '7땡', kind: 'ttaeng', sub: '7월 두 장', value: 1070 }, hand || {});
+      peekVerdict(me, h, { dull: true });
+      return { me: String($('#meZone') ? $('#meZone').className : ''), felt: String($('#felt') ? $('#felt').className : '') };
+    },
+    sdProbe: (hand) => {
+      const me = myPlayer();
+      if (!me) return null;
+      const h = Object.assign({ name: '7땡', kind: 'ttaeng', sub: '7월 두 장', value: 1070 }, hand || {});
+      sdShowFx(me, h);
+      return { me: String($('#meZone') ? $('#meZone').className : ''), felt: String($('#felt') ? $('#felt').className : '') };
+    },
     skinFxDom: () => [...document.querySelectorAll('#felt .skinfx')].map((el) => ({
       skin: el.dataset.skin || '', kind: el.dataset.kind || '', theme: el.dataset.theme || '',
       cls: String(el.className), parts: el.children.length,
