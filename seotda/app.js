@@ -3155,6 +3155,64 @@
       bell(2349.32, 1.1, 0.017, t + 0.16, 2.01, 1.4);
     },
 
+    /* =========================================================
+       v2.30.0 — 🟣 크로마 「네온 인법」 전용 효과음
+       · neonWin : 승리·섯다 순간 — 일렉트릭 퍼플 펄스 + 네온 블루 아르페지오 + 스파크
+       · neonOpen: 카운터 컷인 — 길게 조여 오는 라이저(3.26초) → 결인이 깨어나는 섬광·저음 폭발
+       ========================================================= */
+    neonWin: (kind) => {
+      if (W.muted) return;
+      const seotda = kind === 'seotda';
+      const strong = seotda ? 1.16 : 1;
+      voice({ f: 84, to: 44, dur: 0.5, type: 'sine', vol: 0.18 * strong });
+      noiseFx({ dur: 0.34, vol: 0.055, f: 480, to: 3400, q: 0.9, curve: 1.4, delay: 0.02 });
+      /* 일렉트릭 퍼플 아르페지오 — 단조 상승 */
+      [164.81, 196.0, 246.94, 329.63, 392.0, 493.88].forEach((f, i) => voice({ f, dur: 0.24, type: 'sawtooth', vol: 0.032 * strong, lp: 1500, lpTo: 4800, delay: 0.03 + i * 0.055, attack: 0.006 }));
+      [1318.51, 1567.98, 1975.53, 2637.02].forEach((f, i) => bell(f, 0.85, 0.02 * strong, 0.06 + i * 0.06, 2.01, 1.4));
+      gong(98.0, 1.6, 0.055, 0.03);
+      noiseFx({ dur: 0.28, vol: 0.05, f: 4200, to: 1100, q: 1.3, delay: 0.14 });
+      /* 네온 스파크 — 짧게 튀는 고음 전기 잡음 */
+      for (let i = 0; i < 8; i++) noiseFx({ dur: 0.045, vol: 0.024, f: 3600 + Math.random() * 3600, q: 2.6, delay: 0.1 + Math.random() * 0.7, curve: 2.8 });
+      if (seotda) {
+        voice({ f: 49, to: 28, dur: 0.85, type: 'sine', vol: 0.12, delay: 0.05 });
+        [523.25, 659.25, 987.77, 1318.51].forEach((f, i) => voice({ f, dur: 0.3, type: 'triangle', vol: 0.026, delay: 0.2 + i * 0.07, attack: 0.004 }));
+        coinCascade(10, 0.018, 0.2, 0.7, 1900, 4400);
+      }
+    },
+    neonOpen: () => {
+      if (W.muted) return;
+      const t = COUNTER_SKINS.cs31.open / 1000;   /* 3.26초 */
+      /* ① 3.26초 긴장 라이저 — 고주파로 조여들며 상승 */
+      noiseFx({ dur: t, vol: 0.036, f: 180, to: 5200, q: 2.4, curve: 1.25 });
+      voice({ f: 46, to: 196, dur: t, type: 'sawtooth', vol: 0.022, lp: 420, lpTo: 3000, attack: 0.5 });
+      voice({ f: 92, to: 392, dur: t, type: 'triangle', vol: 0.012, delay: 0.8, attack: 0.4 });
+      rumble(t, 0.055, 46, 36, 0);
+      /* ② 점점 빨라지는 결인 박동 */
+      [0, 0.5, 0.92, 1.26, 1.54, 1.78, 1.98, 2.16, 2.32, 2.46, 2.58, 2.7, 2.82, 2.94, 3.04, 3.12].forEach((d, i) => {
+        voice({ f: 62 - i * 0.5, to: 40, dur: 0.14, type: 'sine', vol: 0.06 + i * 0.005, delay: d });
+        noiseFx({ dur: 0.055, vol: 0.022, f: 460, q: 0.7, delay: d });
+      });
+      /* ③ 결인이 깨어나는 순간 — 전기 갈라짐 + 대형 저음 폭발 */
+      noiseFx({ dur: 0.17, vol: 0.13, f: 7600, to: 850, q: 1.4, delay: t - 0.03, curve: 1.2 });
+      voice({ f: 2400, to: 280, dur: 0.2, type: 'square', vol: 0.014, delay: t - 0.01, attack: 0.002 });
+      voice({ f: 62, to: 26, dur: 0.95, type: 'sine', vol: 0.25, delay: t });
+      noiseFx({ dur: 0.38, vol: 0.15, f: 1050, q: 0.55, delay: t });
+      gong(65.4, 2.4, 0.07, t + 0.02);
+      gong(98.0, 1.6, 0.035, t + 0.06);
+      /* ④ 보랏빛 화염의 불협화 — 라·도♯·미 + 네온 블루 벨 */
+      [174.61, 207.65, 261.63].forEach((f, i) => {
+        voice({ f, dur: 1.4, type: 'sawtooth', vol: 0.024, lp: 1700, lpTo: 640, delay: t + 0.05 + i * 0.025, attack: 0.02 });
+        bell(f * 4, 1.25, 0.013, t + 0.08 + i * 0.05, 1.41, 1.3);
+      });
+      [1318.51, 1975.53, 2637.02].forEach((f, i) => bell(f, 1.1, 0.016, t + 0.12 + i * 0.06, 2.01, 1.4));
+      noiseFx({ dur: 0.34, vol: 0.065, f: 3800, to: 900, q: 1.2, delay: t + 0.09 });
+      /* ⑤ 화면을 가르는 전기 스파크 */
+      for (let i = 0; i < 9; i++) noiseFx({ dur: 0.07, vol: 0.032, f: 3200 + Math.random() * 3600, q: 2.2, delay: t + 0.1 + Math.random() * 0.9, curve: 2.6 });
+      /* ⑥ 낮게 사라지는 보랏빛 여운 */
+      bell(130.81, 2.2, 0.02, t + 0.34, 2.01, 1.2);
+      noiseFx({ dur: 1.2, vol: 0.014, f: 6800, q: 0.8, delay: t + 0.34, type: 'highpass' });
+    },
+
     /* 특수패 등장 · 구사 이월 등에 쓰는 짧은 상승 라이저 */
     special: () => {
       if (W.muted) return;
@@ -7122,6 +7180,12 @@
        · counter: true → 설명 문구가 「승리 & 카운터 이펙트 포함」이 된다 */
     { id: 'cs22', name: '우치하 사륜안', price: 80000000, rarity: 'chroma', winFx: true, counter: true,
       note: '우치하 부채 문양 · 사륜안 토모에 · 크로마 홀로그램' },
+    /* ===== v2.30.0 — 🟣 크로마 「네온 인법」(cs31) — 우치하 사륜안 바로 옆 =====
+       · 딥 블랙 + 일렉트릭 퍼플 + 네온 블루 · 첨부 카운터 영상(GIF → H.264 MP4 498×282 · 4.44초)
+       · 앞면: 네온 인디고 결인 마법진 · 뒷면: 거대한 합장 손 + 보랏빛 화염 + 네온 야경(cs31_neon.webp)
+       · 전용 승리 이펙트 + 암행어사·땡잡이·구사·무승부·끗 역전 카운터 컷인 */
+    { id: 'cs31', name: '네온 인법', price: 80000000, rarity: 'chroma', winFx: true, counter: true,
+      note: '보랏빛 결인 마법진 · 거대한 합장 영수 · 네온 인디고 폭염' },
     /* ===== v2.28.0 — 🏀 NBA 농구 컬렉션 8종 (상점 「🏀 농구 컬렉션」 묶음 · nba: true) =====
        · 첨부 팀 이미지를 카드 뒷면(WebP 최적화 · assets/skins/cs23~cs30_*.webp)으로 사용
        · 앞면은 팀 컬러 전용 프레임 · 8종 모두 전용 승리 이펙트(팀별 상이)
@@ -8323,6 +8387,8 @@
     cs8: 'chrome', cs9: 'aurora', cs10: 'rainbow', cs11: 'void',
     cs18: 'champagne', cs19: 'snowaurora', cs20: 'bell', cs21: 'fireworks',
     cs22: 'sharingan',
+    /* v2.30.0 — 🟣 크로마 「네온 인법」 전용 승리 이펙트 */
+    cs31: 'neon',
     /* v2.28.0 — 🏀 NBA 농구 컬렉션 8종 전용 승리 이펙트 */
     cs23: 'heat', cs24: 'spurs', cs25: 'bulls', cs26: 'lakers',
     cs27: 'celtics', cs28: 'warriors', cs29: 'cavs', cs30: 'clippers',
@@ -8350,6 +8416,11 @@
     cs24: { cutCls: 'cut-spurs', media: 'video', src: 'assets/skins/spurs_counter.mp4?v=2281', ms: 3900, open: 1600,
       em: '역전 피니시', aria: '역전 피니시 — 샌안토니오 스퍼스 카운터', icon: '🏀', sfx: 'spursOpen', alt: '스퍼스 덩크',
       hint: '암행어사·땡잡이·구사·무승부·끗으로 역전했을 때 스퍼스의 강력한 덩크 컷인이 재생됩니다.' },
+    /* v2.30.0 — 🟣 크로마 「네온 인법」(cs31) — 첨부 결인·각성 영상(4.44초 · 498×282 H.264 CRF 21)
+       프레임 밝기 분석으로 확인한 보랏빛 폭발(각성) 순간이 3.26초 — 타이포·충격음이 그 순간에 터진다 */
+    cs31: { cutCls: 'cut-neon', media: 'video', src: 'assets/skins/neon_counter.mp4?v=2300', ms: 4700, open: 3260,
+      em: '역전 결인', aria: '역전 결인 — 네온 인법 카운터', icon: '🟣', sfx: 'neonOpen', alt: '네온 인법 각성',
+      hint: '암행어사·땡잡이·구사·무승부·끗으로 역전했을 때 거대한 합장 손이 깨어나는 보랏빛 컷인이 재생됩니다.' },
   };
 
   function cardSkinFxKind(id) { return CARD_SKIN_FX[normCardSkin(id)] || ''; }
@@ -14439,6 +14510,16 @@
         /* LA 클리퍼스: 해상 항해 파도 + 스파크 */
         parts.push('<i class="sk-ocean a"></i><i class="sk-ocean b"></i><i class="sk-wheel b"></i><i class="sk-wheel"></i>');
         for (let i = 0; i < 12; i++) parts.push(`<i class="sk-p drop" style="--ang:${Math.round((360 / 12) * i + 15)}deg;--dist:${62 + (i % 5) * 18}px;--dl:${(i * 34) % 240}ms"></i>`);
+      } else if (theme === 'neon') {
+        /* v2.30.0 — 네온 인법: 보랏빛 결인 마법진 + 네온 블루 에너지 파동 + 일렉트릭 스파크 */
+        parts.push('<i class="sk-veil a"></i><i class="sk-veil b"></i>');
+        parts.push('<i class="sk-seal b"></i><i class="sk-seal"></i><i class="sk-seal-core"></i>');
+        for (let i = 0; i < 6; i++) {
+          parts.push(`<i class="sk-bolt" style="--ba:${Math.round((360 / 6) * i + (i % 2 ? 16 : 0))}deg;--bdl:${(i * 70) % 360}ms"></i>`);
+        }
+        for (let i = 0; i < 14; i++) {
+          parts.push(`<i class="sk-p${i % 3 === 0 ? ' star' : ''}" style="--ang:${Math.round((360 / 14) * i + (i % 2 ? 11 : 0))}deg;--dist:${66 + (i % 5) * 20}px;--dl:${(i * 42) % 420}ms"></i>`);
+        }
       }
       el.innerHTML = parts.join('');
       felt.appendChild(el);
@@ -14460,11 +14541,13 @@
           if (theme === 'bell') sfx.xmasBell();
           else if (theme === 'fireworks') sfx.xmasFire();
           else if (theme === 'sharingan') sfx.sharinganWin(k);
+          else if (theme === 'neon') sfx.neonWin(k);
           else if (NBA_FX_THEMES.indexOf(theme) >= 0) sfx.nbaWin(theme, k);
         } catch (e) { /* ignore */ }
       }
       SKINFXL.last = { skin, theme, kind: k, at: Date.now(), seq: ++SKINFXL.seq };
       const life = theme === 'sharingan' ? (k === 'win' ? 2900 : 2350)
+        : theme === 'neon' ? (k === 'win' ? 2900 : 2400)
         : (NBA_FX_THEMES.indexOf(theme) >= 0 ? (theme === 'lakers' ? 2800 : k === 'win' ? 2500 : 2100) : (k === 'win' ? 2100 : 1700));
       setTimeout(() => { if (el.parentNode) el.parentNode.removeChild(el); }, life);
       return true;

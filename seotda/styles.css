@@ -8859,3 +8859,179 @@ body.cutin-on .av-live *{animation-play-state:paused!important}
 @media (prefers-reduced-motion:reduce){
   .av-live,.av-live *{animation:none!important}
 }
+
+/* =========================================================
+   v2.30.0 — 🟣 크로마(CHROMA) 「네온 인법」(cs31) — 우치하 사륜안(cs22) 바로 옆
+   · 딥 블랙 + 일렉트릭 퍼플 + 네온 블루/인디고 글로우 + 에너지 라인
+   · 앞면: 네온 인디고 결인 마법진(회전 SVG) + 크로마 프리즘 시머
+   · 뒷면: 거대한 합장 손 + 보랏빛 화염 + 네온 야경 (assets/skins/cs31_neon.webp 23KB)
+   · 전용 승리 이펙트(.sk-neon) · 역전 카운터 컷인(.cut-neon — H.264 MP4 498×282 · 4.44초)
+   · 모든 움직임은 transform·opacity 만 사용 (모바일 Safari 경량 · drop-shadow/blur/mix-blend 애니메이션 없음)
+   ========================================================= */
+
+/* ---------- cs31 앞면 — 딥 인디고 + 보랏빛 결인 마법진 ---------- */
+.cskin-cs31 .card-face{
+  background:
+    radial-gradient(circle at 50% 42%,rgba(124,88,255,.46) 0 13%,rgba(64,40,180,.3) 30%,transparent 60%),
+    repeating-linear-gradient(118deg,rgba(150,120,255,.06) 0 2%,transparent 2% 9%),
+    radial-gradient(135% 105% at 50% -12%,#161034 0%,#0a0620 44%,#03010a 100%);
+  color:#f0e9ff;
+  box-shadow:inset 0 0 0 1px rgba(170,140,255,.55),inset 0 0 0 3px rgba(6,3,18,.88),
+             inset 0 0 calc(var(--cw)*.3) rgba(90,60,220,.3);
+}
+/* 결인 마법진 — 천천히 회전 (빛은 SVG 안에 미리 그려 둔다 · 필터 없음) */
+.cskin-cs31 .cs-fx.a{
+  display:block;inset:0;opacity:.9;
+  background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cg fill='none' stroke='%23a98bff' stroke-width='2'%3E%3Ccircle cx='50' cy='50' r='36'/%3E%3Ccircle cx='50' cy='50' r='28' stroke='%236b8bff' stroke-width='1.4'/%3E%3Cpath d='M50 20 L76 65 L24 65 Z'/%3E%3Cpath d='M50 80 L24 35 L76 35 Z' stroke='%236b8bff'/%3E%3C/g%3E%3Cg fill='%23d6b8ff'%3E%3Ccircle cx='50' cy='14' r='2.2'/%3E%3Ccircle cx='81' cy='32' r='1.8'/%3E%3Ccircle cx='81' cy='68' r='1.8'/%3E%3Ccircle cx='50' cy='86' r='2.2'/%3E%3Ccircle cx='19' cy='68' r='1.8'/%3E%3Ccircle cx='19' cy='32' r='1.8'/%3E%3C/g%3E%3C/svg%3E") no-repeat center 44%/72% auto;
+  animation:cs-eye-spin 18s linear infinite;
+  will-change:transform;transform:translateZ(0);
+  contain:layout style paint;
+}
+/* 크로마 프리즘 시머 — 보라·네온 블루 광택이 부드럽게 지나간다 */
+.cskin-cs31 .cs-fx.b{
+  display:block;inset:0;opacity:.22;
+  background:linear-gradient(116deg,transparent 28%,rgba(190,154,255,.55) 45%,rgba(110,150,255,.45) 51%,rgba(226,150,255,.38) 57%,transparent 75%);
+  animation:cs-xmas-sheen 6s ease-in-out infinite;
+  will-change:transform;
+}
+.cskin-cs31 .cf-num{
+  color:#fff;letter-spacing:-.03em;
+  text-shadow:0 2px 10px rgba(10,2,40,.85),0 0 calc(var(--cw)*.18) rgba(160,120,255,.88),0 0 calc(var(--cw)*.32) rgba(80,100,255,.6);
+}
+.cskin-cs31 .cf-name{color:#ddd0ff;opacity:.95;letter-spacing:.2em;text-shadow:0 0 calc(var(--cw)*.1) rgba(150,110,255,.6)}
+.cskin-cs31 .card-face.gwang{
+  box-shadow:inset 0 0 0 calc(var(--cw)*.038) #d9c8ff,inset 0 0 0 calc(var(--cw)*.062) rgba(8,4,24,.9),
+             inset 0 0 0 calc(var(--cw)*.072) rgba(160,128,255,.62),inset 0 0 calc(var(--cw)*.3) rgba(100,80,255,.4);
+}
+.cskin-cs31 .cf-gwang{background:radial-gradient(circle at 35% 30%,#a98bff,#2a1270 74%);box-shadow:0 0 0 calc(var(--cw)*.014) #e4d8ff,0 0 calc(var(--cw)*.12) rgba(140,110,255,.85)}
+.cskin-cs31 .cf-gwang b{color:#f8f4ff;text-shadow:0 0 6px rgba(196,170,255,.95)}
+.cskin-cs31 .cf-tti{background:rgba(18,10,54,.88);color:#ddd0ff;box-shadow:inset 0 0 0 1px rgba(160,132,255,.5)}
+.cskin-cs31 .cf-sheen{opacity:.45}
+
+/* ---------- cs31 뒷면 — 합장 영수 + 보랏빛 화염 + 네온 야경 (WebP) + 네온 홀로그램 테두리 ---------- */
+.cskin-cs31 .face.back,.cskin-cs31 .jg-back{
+  background:
+    radial-gradient(circle at 50% 42%,rgba(104,70,255,.24) 0 18%,transparent 52%),
+    repeating-linear-gradient(45deg,rgba(180,160,255,.03) 0 5px,transparent 5px 11px),
+    linear-gradient(160deg,#151033 0%,#090520 58%,#03010a 100%);
+  border:1px solid rgba(160,130,255,.6);
+  box-shadow:inset 0 0 0 2px rgba(4,2,14,.9),inset 0 0 0 3px rgba(150,120,255,.5),
+             inset 0 0 26px rgba(0,0,0,.6),0 0 13px rgba(140,110,255,.45),0 6px 16px rgba(0,0,0,.45);
+}
+.cskin-cs31 .cs-bk.a{
+  display:block;inset:0;
+  background:url("assets/skins/cs31_neon.webp?v=2300") no-repeat center 44%/cover;
+  animation:cs-fan-breathe 5s ease-in-out infinite alternate;
+  will-change:transform,opacity;
+}
+.cskin-cs31 .cs-bk.b{
+  display:block;inset:0;opacity:.14;
+  background:linear-gradient(116deg,transparent 30%,rgba(196,168,255,.45) 45%,rgba(120,160,255,.36) 51%,rgba(224,160,255,.3) 56%,transparent 74%);
+  animation:cs-xmas-sheen 6s ease-in-out infinite;
+  will-change:transform;
+}
+/* 네온 테두리 — 보라·네온 블루·마젠타가 카드 테두리를 돈다 (회전 레이어는 transform 만) */
+.cskin-cs31 .face.back::before,.cskin-cs31 .jg-back::before{
+  content:"";position:absolute;inset:-1px;border-radius:inherit;pointer-events:none;z-index:0;
+  background:conic-gradient(from 0deg,#8a5cff,#5a86ff,#d47cff,#6b5cff,#9ad0ff,#c06bff,#8a5cff);
+  animation:cs-chroma-turn 8.5s linear infinite;
+  will-change:transform;opacity:.82;
+}
+.cskin-cs31 .face.back::after,.cskin-cs31 .jg-back::after{
+  content:"";position:absolute;inset:1px;border-radius:inherit;pointer-events:none;z-index:1;border:0;
+  transform:translateZ(0);will-change:transform;
+  background:
+    radial-gradient(circle at 50% 42%,rgba(104,70,255,.2) 0 18%,transparent 52%),
+    linear-gradient(160deg,#110c2c 0%,#08051c 58%,#03010a 100%);
+  box-shadow:inset 0 0 0 1px rgba(170,140,255,.28);
+}
+.cskin-cs31 .cs-bk.a,.cskin-cs31 .cs-bk.b{z-index:2}
+.cskin-cs31 .face.back span,.cskin-cs31 .jg-back span{
+  position:absolute;left:0;right:0;bottom:5%;top:auto;z-index:2;text-align:center;
+  font-size:calc(var(--cw)*.17);color:#e2d4ff;opacity:.9;letter-spacing:.3em;
+  text-shadow:0 0 10px rgba(150,110,255,.8),0 1px 3px rgba(0,0,0,.8);
+}
+
+/* 족보 패널 미니 카드 */
+.mini-face.cskin-cs31{
+  background:radial-gradient(circle at 50% 42%,#c9a6ff 0 18%,#6a44d8 40%,#1a0f4a 72%,#070314 100%);
+  color:#f4ecff;
+  box-shadow:0 4px 10px rgba(0,0,0,.34),inset 0 0 0 1px rgba(180,150,255,.8),0 0 10px rgba(120,90,255,.45);
+}
+
+/* ---------- 네온 인법 승리 이펙트(.sk-neon) — 보랏빛 결인 마법진 · 네온 블루 파동 · 일렉트릭 스파크 ---------- */
+.skinfx.sk-neon{--sp:#c9a6ff}
+.sk-neon .sk-flash{background:radial-gradient(circle at var(--sx) var(--sy),rgba(214,170,255,.65),rgba(124,92,255,.42) 24%,rgba(60,86,255,.26) 48%,transparent 74%)}
+.sk-neon .sk-core{background:radial-gradient(circle,#f4ecff 0%,#a98bff 30%,rgba(110,86,255,.6) 58%,transparent 78%);filter:blur(7px);animation:skcorevoid 1.3s ease-out forwards}
+.sk-neon .sk-ring{border-color:rgba(186,150,255,.95);box-shadow:0 0 22px rgba(140,110,255,.85),0 0 52px rgba(70,100,255,.55),inset 0 0 18px rgba(190,160,255,.42)}
+.sk-neon .sk-ring.b{border-color:rgba(130,180,255,.92);box-shadow:0 0 22px rgba(100,150,255,.75),0 0 48px rgba(190,110,255,.5)}
+.sk-neon .sk-rays{
+  background:conic-gradient(from 0deg,transparent 0 3%,rgba(170,120,255,.72) 5% 6%,transparent 8% 14%,rgba(110,160,255,.6) 16% 17%,transparent 19% 26%,rgba(214,150,255,.68) 28% 29%,transparent 31% 40%,rgba(120,220,255,.52) 42% 43%,transparent 45% 54%,rgba(170,120,255,.7) 56% 57%,transparent 59% 70%,rgba(130,160,255,.6) 72% 73%,transparent 75% 86%,rgba(224,230,255,.6) 88% 89%,transparent 91% 100%);
+  filter:blur(2.5px)}
+.sk-neon .sk-wave.a{background:linear-gradient(90deg,transparent,rgba(170,120,255,.82),rgba(70,90,255,.55),transparent)}
+.sk-neon .sk-wave.b{background:radial-gradient(ellipse,rgba(110,140,255,.5),rgba(50,20,120,.4) 55%,transparent 76%)}
+.sk-neon .sk-p{background:#e2d0ff;box-shadow:0 0 10px #b48cff,0 0 22px #5a6bff}
+.sk-neon .sk-p:nth-child(3n){background:#a8c8ff;box-shadow:0 0 10px #7aa8ff,0 0 22px #a040ff}
+/* 퍼지는 보랏빛·네온 블루 파동 (화면 전체 레이어) */
+.sk-neon .sk-veil{left:0;top:0;inset:0;width:auto;height:auto;mix-blend-mode:screen;opacity:0;
+  background:radial-gradient(circle at var(--sx,50%) var(--sy,50%),rgba(170,120,255,.42),rgba(50,30,140,.36) 36%,transparent 68%);
+  animation:skcrimson 1.7s ease-out forwards}
+.sk-neon .sk-veil.b{animation-delay:.18s;background:radial-gradient(circle at var(--sx,50%) var(--sy,50%),transparent 22%,rgba(110,150,255,.32) 46%,transparent 70%)}
+/* 회전하는 결인 마법진 고리 — transform·opacity 만 */
+.sk-neon .sk-seal{width:210px;height:210px;margin:-105px 0 0 -105px;border-radius:50%;opacity:0;mix-blend-mode:screen;
+  background:conic-gradient(from 0deg,rgba(170,120,255,0) 0 4%,rgba(206,176,255,.95) 8% 13%,rgba(80,60,200,0) 17% 32%,rgba(120,170,255,.95) 36% 41%,rgba(60,60,200,0) 45% 62%,rgba(206,176,255,.95) 66% 71%,rgba(80,60,200,0) 75% 92%,rgba(120,170,255,.95) 96% 100%);
+  -webkit-mask-image:radial-gradient(circle,transparent 0 58%,#000 62% 86%,transparent 92%);
+  mask-image:radial-gradient(circle,transparent 0 58%,#000 62% 86%,transparent 92%);
+  animation:skneonSeal 1.5s ease-out forwards,skeye-rot 5.6s linear infinite}
+.sk-neon .sk-seal.b{width:310px;height:310px;margin:-155px 0 0 -155px;animation-delay:.1s,.1s;animation-duration:1.7s,8.4s;animation-direction:normal,reverse}
+@keyframes skneonSeal{0%{opacity:0}18%{opacity:.95}72%{opacity:.8}100%{opacity:0}}
+.sk-neon .sk-seal-core{width:120px;height:120px;margin:-60px 0 0 -60px;border-radius:50%;opacity:0;
+  border:3px solid rgba(224,204,255,.95);box-shadow:0 0 20px rgba(160,120,255,.9),inset 0 0 18px rgba(140,110,255,.5);
+  animation:skneonCore 1.3s cubic-bezier(.15,.7,.2,1) forwards}
+@keyframes skneonCore{0%{opacity:0;transform:scale(.25) rotate(0deg)}22%{opacity:1}100%{opacity:0;transform:scale(1.9) rotate(140deg)}}
+/* 일렉트릭 스파크 — 가운데서 여섯 방향으로 번쩍 */
+.sk-neon .sk-bolt{width:130px;height:3px;margin:-1.5px 0 0 0;border-radius:2px;transform-origin:0 50%;opacity:0;
+  background:linear-gradient(90deg,#f6efff,#b494ff 42%,rgba(110,150,255,.6) 74%,transparent);
+  box-shadow:0 0 12px rgba(170,130,255,.9);
+  animation:skneonBolt 1s cubic-bezier(.16,.8,.24,1) var(--bdl,0ms) forwards}
+@keyframes skneonBolt{0%{opacity:0;transform:rotate(var(--ba,0deg)) scaleX(.08)}16%{opacity:1}56%{opacity:.95;transform:rotate(var(--ba,0deg)) scaleX(1)}100%{opacity:0;transform:rotate(var(--ba,0deg)) scaleX(1.28)}}
+
+/* ---------- 🟣 네온 인법 카운터 컷인 — 합장 영수 각성 (H.264 MP4 · 498×282) ---------- */
+.cut-neon .ct-veil{background:radial-gradient(circle at 50% 50%,rgba(10,4,32,.68) 0 36%,rgba(6,2,22,.92) 66%,#02010a 100%)}
+.cut-neon .ct-frame{width:min(94vw,640px);aspect-ratio:498/282;border-color:rgba(168,132,255,.92);
+  box-shadow:0 0 0 1px rgba(232,222,255,.22),0 0 20px rgba(140,100,255,.8),0 0 50px rgba(80,80,230,.55),0 0 100px rgba(40,20,120,.5),0 24px 60px rgba(0,0,0,.72)}
+.cut-neon .ct-speed{background:repeating-linear-gradient(78deg,rgba(255,255,255,0) 0 5px,rgba(176,146,255,.55) 5px 6px,rgba(255,255,255,0) 6px 15px)}
+.cut-neon .ct-shock{border-color:rgba(196,168,255,.95);box-shadow:0 0 20px rgba(150,110,255,.9),inset 0 0 18px rgba(190,160,255,.6)}
+.cut-neon .ct-shock.b{border-color:rgba(150,196,255,.92)}
+.cut-neon .ct-ring{background:conic-gradient(from 0deg,rgba(140,100,255,0) 0 5%,rgba(196,168,255,.95) 9% 14%,rgba(60,50,180,0) 18% 36%,rgba(130,176,255,.95) 41% 46%,rgba(60,50,180,0) 50% 68%,rgba(196,168,255,.95) 73% 78%,rgba(60,50,180,0) 82% 100%);
+  box-shadow:0 0 18px rgba(150,110,255,.6),0 0 38px rgba(60,50,170,.4)}
+.cut-neon .ct-name{color:#ebe2ff;border-color:rgba(170,140,255,.6);box-shadow:0 0 12px rgba(140,110,255,.45)}
+.cut-neon .ct-typo b{color:#fff;text-shadow:0 0 2px #fff,0 2px 0 #24105e,0 0 14px rgba(170,120,255,.95),0 0 34px rgba(100,110,255,.85),0 0 60px rgba(60,30,150,.7);-webkit-text-stroke:1.5px rgba(170,136,255,.6)}
+.cut-neon .ct-typo em{color:#efe7ff;text-shadow:0 0 10px rgba(160,120,255,.95),0 2px 8px rgba(0,0,0,.9)}
+.cut-neon .ct-typo small{color:#c9bfff}
+.cut-neon .ct-spark{position:absolute;top:-6%;left:var(--cx,50%);width:3.2vh;height:3.2vh;border-radius:50%;z-index:2;
+  background:radial-gradient(circle,#fff0ff,#b07cff 55%,transparent 72%);box-shadow:0 0 8px rgba(170,120,255,.75);opacity:0;
+  animation:ctSpark 1.8s cubic-bezier(.3,.2,.6,1) var(--cd,0ms) forwards}
+
+/* 컷인 동안(cutin-on) 네온 인법 카드 장식 일시정지 */
+body.cutin-on .cskin-cs31 .cs-fx.a,
+body.cutin-on .cskin-cs31 .cs-fx.b,
+body.cutin-on .cskin-cs31 .cs-bk.a,
+body.cutin-on .cskin-cs31 .cs-bk.b,
+body.cutin-on .cskin-cs31 .face.back::before,
+body.cutin-on .cskin-cs31 .jg-back::before{animation-play-state:paused!important}
+
+@media (max-width:520px){
+  .cut-neon .ct-frame{width:96vw;border-radius:8px}
+  /* v2.30.0 — 휴대폰에서는 영상(네온 인법) 위에 mix-blend-mode 회전 링·속도선·스파크를 계속 다시 그리지 않는다
+     (히트·스퍼스와 동일: 링은 한 번 나타난 뒤 정지, 속도선은 정적 띠, 스파크는 숨김) */
+  .cut-neon .ct-ring{animation:ctRing .9s ease-out .1s both!important;mix-blend-mode:normal;opacity:.42}
+  .cut-neon .ct-speed{animation:none!important;opacity:.2}
+  .cut-neon .ct-spark{animation:none!important;display:none}
+}
+@media (prefers-reduced-motion:reduce){
+  .sk-neon i{animation:none!important;opacity:.65}
+  .cut-neon .ct-spark{animation:none!important;display:none}
+  .cskin-cs31 .cs-fx.a,.cskin-cs31 .cs-fx.b,.cskin-cs31 .cs-bk.a,.cskin-cs31 .cs-bk.b,
+  .cskin-cs31 .face.back::before,.cskin-cs31 .jg-back::before{animation:none!important}
+}
