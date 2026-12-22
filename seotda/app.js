@@ -10567,14 +10567,7 @@
   function closeCosView() {
     COS_VIEW = null;
     try { counterCutClear(); } catch (e) { /* ignore */ }
-    /* v2.29.1 — 농구 컬렉션 버저비터 테두리 미리보기 정리 */
-    try {
-      document.querySelectorAll('#cosViewBody .cv-stage.nba-glow').forEach((el) => {
-        el.classList.remove('nba-glow');
-        try { delete el.dataset.nbaSeq; } catch (e) { /* ignore */ }
-        el.querySelectorAll(':scope > .nba-hoop').forEach((h) => { if (h.parentNode) h.parentNode.removeChild(h); });
-      });
-    } catch (e) { /* ignore */ }
+    /* v2.30.1 — 농구 컬렉션 버저비터 테두리는 상세 미리보기 없이 실제 게임 「섯다!」 순간에만 재생 */
     closeModal('modalCosView');
   }
   /** 미리보기 무대 — 상품 종류별로 실제 모습 그대로 */
@@ -10699,9 +10692,6 @@
     if (kind === 'cs' && cardSkinHasWinFx(it)) {
       out.push('<button class="btn fx sm" type="button" data-cvdone="fx">✨ 이펙트 미리보기</button>');
     }
-    if (kind === 'cs' && nbaItem(it)) {
-      out.push('<button class="btn fx sm" type="button" data-cvdone="buzzer">🏀 버저비터 테두리</button>');
-    }
     if (kind === 'tb') {
       out.push('<button class="btn fx sm" type="button" data-cvdone="tbfx">✨ 판 연출 미리보기</button>');
     }
@@ -10716,7 +10706,7 @@
       const fx = cardSkinHasWinFx(it);
       return `🃏 게임 테이블에서 <b>내 카드 앞·뒷면에만</b> 적용됩니다 · 상대 화면에서도 내 자리 카드만 이 스킨으로 보입니다.
         ${fx ? '<br>✨ <b>이펙트 미리보기</b>는 실제 승리 순간과 같은 연출을 이 창 위에서 그대로 재생합니다(소리 포함 · 음소거 중이면 소리만 꺼집니다).' : ''}
-        ${nbaItem(it) ? '<br>🏀 <b>버저비터 테두리</b>는 「섯다!」 순간 테이블과 내 자리 테두리에 빨간 백보드 불빛이 들어오는 연출과 버저 소리를 미리 재생합니다.' : ''}
+        ${nbaItem(it) ? '<br>🏀 <b>버저비터 테두리</b>는 「섯다!」 순간 게임 테이블에 백보드·골대·0.0 LED 불빛과 버저 소리가 터지는 연출입니다.' : ''}
         ${cardSkinHasCounter(it) ? (() => { const cc = COUNTER_SKINS[normCardSkin(it.id)] || COUNTER_SKINS[SHARINGAN_SKIN]; return `<br>${cc.icon} <b>카운터 컷인</b>은 ${escapeHTML(cc.hint)}`; })() : ''}`;
     }
     if (kind === 'tb') return '🎴 카드가 놓이는 <b>중앙 테이블 펠트</b>입니다 — 사면 AI·보스·온라인 모든 화면에 바로 깔립니다.';
@@ -10812,12 +10802,6 @@
       });
     }
     if (!cardSkinHasWinFx(it)) return false;
-    if (which === 'buzzer') {
-      if (!nbaItem(it)) return false;
-      const layer = document.querySelector('#cosViewBody .cv-stage');
-      if (!layer) return false;
-      return skinWinFx('seotda', { skin: it.id, layer });
-    }
     const layer = $('#cvStage') || document.querySelector('#cosViewBody .cv-stage');
     const anchor = $('#cvFxAnchor');
     return skinWinFx('win', { skin: it.id, layer, anchor });
@@ -10829,7 +10813,6 @@
     if (!it) { closeCosView(); return; }
     if (what === 'close') { closeCosView(); return; }
     if (what === 'fx') { cosViewPlayFx('win'); return; }
-    if (what === 'buzzer') { cosViewPlayFx('buzzer'); return; }
     if (what === 'counter') { cosViewPlayFx('counter'); return; }
     if (what === 'tbfx') { cosViewPlayFx('tbfx'); return; }
     if (what === 'sellask') { COS_VIEW.sellAsk = true; renderCosView(); return; }
@@ -11234,7 +11217,7 @@
       const nbaOwnedN = tab === 'cs' ? nbaList.filter((it) => cosOwned(it.id)).length : 0;
       const nbaSec = tab === 'cs' ? `<div class="cos-sec cs-nba-sec" id="shopSecNba">
         <h3>🏀 농구 컬렉션 <span>NBA 8팀 · 크로마 2종 · 전설 2종 · 희귀 2종 · 고급 2종</span><em class="cos-sale nba-tag">NEW 8종</em></h3>
-        <p class="cos-hint">🏀 8종 모두 <b>전용 승리 이펙트</b>와 「섯다!」 순간 <b>버저비터 백보드 빨간불</b> 연출이 터집니다. <b>마이애미 히트·샌안토니오 스퍼스</b>(크로마)는 <b>암행어사·땡잡이·구사·무승부·끗 역전 시 덩크 카운터 컷인</b>까지 · <b>보유 ${nbaOwnedN}/8</b></p>
+        <p class="cos-hint">🏀 8종 모두 <b>전용 승리 이펙트</b>와 「섯다!」 순간 <b>백보드·골대·0.0 LED 버저비터</b> 연출이 터집니다. <b>마이애미 히트·샌안토니오 스퍼스</b>(크로마)는 <b>암행어사·땡잡이·구사·무승부·끗 역전 시 덩크 카운터 컷인</b>까지 · <b>보유 ${nbaOwnedN}/8</b></p>
         <div class="cos-grid cs-grid nba-grid">${nbaCells}</div>
       </div>` : '';
       /* v2.23.0 — 🎄 연말 한정 묶음 (카드 스킨 탭 맨 위) */
@@ -14341,10 +14324,12 @@
      --------------------------------------------------------- */
   const SKINFXL = { last: null, seq: 0 };
   /* ---------------------------------------------------------
-     v2.29.1 — 🏀 NBA 농구 컬렉션(cs23~cs30) 「섯다!」 빨간 백보드 테두리
-     · v2.28.0 의 따로 뜨던 백보드 오버레이를 없애고, 원래 「섯다!」 순간
-       테이블(#felt)과 내 자리(#meZone) 테두리에 들어오던 황금색 불빛을
-       빨간 백보드 LED 불빛으로 바꾼다(상세보기 미리보기 무대 .cv-stage 도 동일).
+     v2.30.1 — 🏀 NBA 농구 컬렉션(cs23~cs30) 「섯다!」 과감한 백보드 + 골대 + 0.0 LED 버저비터
+     · v2.29.1 의 빨간 백보드 LED 테두리를 유지하면서, 투명 아크릴 백보드
+       (화이트 아우터 라인 · 반사 하이라이트 · LED 세그먼트 스트립)와
+       크게 매달린 골대(백보드 슛 스퀘어 · 오렌지 림 · 촘촘한 그물 네트 스위시 ·
+       상단 빨간 디지털 LED 「0.0」)로 「농구 골대/백보드 버저비터」를 한눈에 살린다.
+     · 실제 게임 「섯다!」 순간에만 재생한다(상세보기 미리보기 없음).
      · Web Audio 버저비터 「삐—」 — sfx.buzzerWin('seotda') · 음소거 존중
      --------------------------------------------------------- */
   function nbaBuzzerSkin(skinId) {
@@ -14352,14 +14337,14 @@
     return NBA_FX_THEMES.indexOf(cardSkinFxKind(id)) >= 0;
   }
   const NBA_RIM = { seq: 0 };
+  const NBA_HOOP_HTML = '<i class="nba-board"></i><i class="nba-rim"></i><i class="nba-net"></i><b class="nba-clock">0.0</b>';
   function nbaBuzzerBorder(opts) {
     try {
       const o = opts || {};
       const skin = normCardSkin(o.skin || myCardSkin());
       if (!nbaBuzzerSkin(skin)) return false;
-      const stage = o.layer || null;
-      const felt = stage || $('#felt');
-      const zone = stage ? null : $('#meZone');
+      const felt = $('#felt');
+      const zone = $('#meZone');
       if (!felt) return false;
       const seq = ++NBA_RIM.seq;
       const ms = Math.max(900, Math.round(Number(o.ms) || 4700));
@@ -14376,6 +14361,7 @@
           ho = document.createElement('i');
           ho.className = 'nba-hoop';
           ho.setAttribute('aria-hidden', 'true');
+          ho.innerHTML = NBA_HOOP_HTML;
           el.appendChild(ho);
         }
         setTimeout(() => {
@@ -14404,9 +14390,9 @@
       const felt = o.layer || $('#felt');
       if (!felt) return false;
       const k = kind === 'seotda' ? 'seotda' : 'win';
-      /* v2.29.1 — 🏀 NBA 농구 컬렉션 8종은 「섯다!」 순간에 따로 뜨는 오버레이 대신
-         기존 테두리 불빛을 빨간 백보드 림으로 바꾼다(felt · mezone / 미리보기 무대) */
-      if (k === 'seotda' && NBA_FX_THEMES.indexOf(theme) >= 0) return nbaBuzzerBorder({ skin, layer: o.layer || null });
+      /* v2.30.1 — 🏀 NBA 농구 컬렉션 8종은 「섯다!」 순간에 따로 뜨는 오버레이 없이
+         게임 테이블(#felt)과 내 자리(#meZone)에 백보드 + 골대 + 0.0 LED 버저비터를 터뜨린다 */
+      if (k === 'seotda' && NBA_FX_THEMES.indexOf(theme) >= 0) return nbaBuzzerBorder({ skin });
       /* v2.23.0 — 화면 전체로 번지는 연출(오로라·불꽃놀이)은 화면 단위 레이어를 따로 띄운다 */
       const full = (theme === 'snowaurora' || theme === 'fireworks');
       const host = o.anchor || (o.layer ? null : $('#meZone'));
