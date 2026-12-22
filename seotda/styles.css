@@ -8385,35 +8385,103 @@ body.cutin-on .cskin-cs22 .jg-back::before{animation-play-state:paused!important
 }
 
 /* =========================================================
-   v2.28.0 — 🏀 NBA 농구 컬렉션 전용 이펙트
-   · 「섯다!」 8종 공통 — 버저비터 백보드 빨간불 (.sk-buzzer)
+   v2.28.0 — 🏀 NBA 농구 컬렉션 전용 승리 이펙트
    · 승리 — 팀별 8종: heat·spurs·bulls·lakers·celtics·warriors·cavs·clippers
    ========================================================= */
-.skinfx.sk-buzzer{--sp:#ff5a4a}
-.sk-buzzer .sk-bz-flash{left:0;top:0;inset:0;width:auto;height:auto;
-  background:radial-gradient(circle at var(--sx) var(--sy),rgba(255,70,50,.45),rgba(180,16,16,.26) 30%,transparent 68%);
-  animation:skflash 1.3s ease-out forwards}
-.sk-buzzer .sk-bz-halo{width:210px;height:210px;margin:-105px 0 0 -105px;border-radius:50%;
-  background:radial-gradient(circle,rgba(255,60,40,.55) 0 20%,rgba(255,40,20,.22) 44%,transparent 70%);
-  animation:skbzHalo 1.5s ease-out forwards}
-.sk-buzzer .sk-bz-board{width:112px;height:78px;margin:-80px 0 0 -56px;border-radius:6px;border:4px solid #f4f7fb;
-  background:rgba(8,10,14,.42);box-shadow:inset 0 0 0 2px rgba(255,255,255,.25);
-  animation:skbzBoard 1.55s ease-out forwards}
-.sk-buzzer .sk-bz-box{width:38px;height:28px;margin:-51px 0 0 -19px;border:3px solid #f4f7fb;border-radius:2px;
-  animation:skbzBoard 1.55s ease-out forwards}
-.sk-buzzer .sk-bz-rim{width:64px;height:22px;margin:-20px 0 0 -32px;border-radius:50%;border:4px solid #ff7a22;
-  box-shadow:0 0 12px rgba(255,120,30,.85),inset 0 0 8px rgba(255,90,20,.6);
-  animation:skbzBoard 1.55s ease-out forwards}
-.sk-buzzer .sk-bz-led{width:128px;height:94px;margin:-88px 0 0 -64px;border-radius:9px;border:4px solid #ff2e22;
-  box-shadow:0 0 18px #ff2e22,0 0 42px rgba(255,40,20,.8),inset 0 0 16px rgba(255,40,20,.8);opacity:0;
-  animation:skbzLed 1s steps(1,end) forwards}
-.sk-buzzer .sk-bz-led.b{animation-delay:.16s;border-color:#ff8a6a}
-.sk-buzzer .sk-bz-ring{width:84px;height:30px;margin:-28px 0 0 -42px;border-radius:50%;border:2px solid rgba(255,240,220,.9);opacity:0;
-  animation:skbzRing 1.05s ease-out .1s forwards}
-@keyframes skbzHalo{0%{opacity:0;transform:scale(.5)}20%{opacity:1}100%{opacity:0;transform:scale(1.5)}}
-@keyframes skbzBoard{0%{opacity:0;transform:scale(.55) translateY(-10px)}22%{opacity:1;transform:scale(1.05) translateY(0)}35%{transform:scale(1)}100%{opacity:0;transform:scale(1)}}
-@keyframes skbzLed{0%{opacity:0}8%{opacity:1}20%{opacity:.25}32%{opacity:1}46%{opacity:.35}60%{opacity:1}82%{opacity:.85}100%{opacity:0}}
-@keyframes skbzRing{0%{opacity:.9;transform:scale(.5)}100%{opacity:0;transform:scale(2.6)}}
+
+/* =========================================================
+   v2.29.1 — 🏀 NBA 농구 컬렉션 「섯다!」 — 빨간 백보드 테두리 불빛
+   · v2.28.0 의 따로 뜨던 백보드 오버레이를 없애고, 「섯다!」 순간
+     기존 황금색 테두리 불빛(.felt.glow · .mezone.jjogi-glow · .sdflash)을
+     농구 백보드처럼 선명한 빨간 LED 불빛으로 바꾼다
+   · .felt.nba-glow — 테이블 둘레 빨간 백보드 LED 프레임 + 네 모서리 브래킷 + 우상단 골대/네트
+   · .mezone.nba-rim — 내 자리 테두리 빨간 림 + 네 모서리 브래킷
+   · .cv-stage.nba-glow — 상세보기 미리보기 무대에도 같은 연출
+   · box-shadow·opacity 위주 경량 CSS · prefers-reduced-motion 정지
+   ========================================================= */
+.flashfx.nba{background:radial-gradient(circle at 50% 50%,rgba(255,78,56,.5),rgba(190,22,18,.24) 34%,transparent 66%)}
+
+.felt.nba-glow{
+  border-color:rgba(255,84,62,.92);
+  animation:nbaFeltEdge 1.15s ease-in-out var(--nba-n,4);
+}
+@keyframes nbaFeltEdge{
+  0%,100%{box-shadow:inset 0 0 60px rgba(0,0,0,.55),0 0 0 1px rgba(255,70,50,.1),0 18px 60px rgba(0,0,0,.45)}
+  18%,74%{box-shadow:inset 0 0 120px rgba(255,44,26,.26),inset 0 0 0 2px rgba(255,96,72,.72),0 0 0 2px rgba(255,64,44,.78),0 0 54px rgba(255,48,28,.62),0 0 120px rgba(180,14,10,.4)}
+  50%{box-shadow:inset 0 0 90px rgba(255,40,24,.2),inset 0 0 0 2px rgba(255,90,66,.6),0 0 0 1px rgba(255,64,44,.5),0 0 36px rgba(255,48,28,.45),0 0 90px rgba(180,14,10,.28)}
+}
+.cv-stage.nba-glow{
+  border-color:rgba(255,84,62,.92);
+  animation:nbaStageEdge 1.15s ease-in-out var(--nba-n,4);
+}
+@keyframes nbaStageEdge{
+  0%,100%{box-shadow:inset 0 0 30px rgba(0,0,0,.55)}
+  18%,74%{box-shadow:inset 0 0 70px rgba(255,44,26,.34),inset 0 0 0 2px rgba(255,96,72,.78),0 0 30px rgba(255,48,28,.5)}
+  50%{box-shadow:inset 0 0 50px rgba(255,40,24,.24),inset 0 0 0 2px rgba(255,90,66,.6),0 0 16px rgba(255,48,28,.34)}
+}
+/* 백보드 LED 프레임 + 네 모서리 화이트 브래킷 — opacity만 움직여 가볍다 */
+.felt.nba-glow::after,.cv-stage.nba-glow::after{
+  content:"";position:absolute;inset:7px;border-radius:19px;pointer-events:none;
+  border:1px solid rgba(255,96,72,.55);
+  box-shadow:inset 0 0 0 1px rgba(255,96,72,.28),inset 0 0 24px rgba(255,48,28,.22);
+  background:
+    linear-gradient(#fff5f0,#fff5f0) left top/26px 3px no-repeat,
+    linear-gradient(#fff5f0,#fff5f0) left top/3px 26px no-repeat,
+    linear-gradient(#fff5f0,#fff5f0) right top/26px 3px no-repeat,
+    linear-gradient(#fff5f0,#fff5f0) right top/3px 26px no-repeat,
+    linear-gradient(#fff5f0,#fff5f0) left bottom/26px 3px no-repeat,
+    linear-gradient(#fff5f0,#fff5f0) left bottom/3px 26px no-repeat,
+    linear-gradient(#fff5f0,#fff5f0) right bottom/26px 3px no-repeat,
+    linear-gradient(#fff5f0,#fff5f0) right bottom/3px 26px no-repeat;
+  opacity:0;animation:nbaBoardLed 1.15s ease-in-out var(--nba-n,4);
+}
+.cv-stage.nba-glow::after{inset:5px;border-radius:11px;background-size:18px 2px,2px 18px,18px 2px,2px 18px,18px 2px,2px 18px,18px 2px,2px 18px}
+@keyframes nbaBoardLed{
+  0%,100%{opacity:0}
+  16%{opacity:1}32%{opacity:.55}48%{opacity:1}68%{opacity:.7}84%{opacity:.95}
+}
+/* 우상단 골대·네트 미세 디테일 (인라인 SVG data URI · 요소 1개) */
+.nba-hoop{
+  position:absolute;right:14px;top:12px;width:58px;height:50px;pointer-events:none;z-index:3;
+  background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 56'%3E%3Crect x='15' y='3' width='34' height='25' rx='3' fill='%23090d12' fill-opacity='.35' stroke='%23fff5f0' stroke-width='2.5'/%3E%3Crect x='25' y='9' width='14' height='11' fill='none' stroke='%23fff5f0' stroke-width='2'/%3E%3Cellipse cx='32' cy='30' rx='13' ry='4' fill='none' stroke='%23ff7a22' stroke-width='3'/%3E%3Cpath d='M21 32 L25 48 M26 33.5 L29 51 M32 34 L32 52 M38 33.5 L35 51 M43 32 L39 48 M23 40 Q32 44 41 40 M25 46 Q32 49 39 46' fill='none' stroke='%23ffe9e2' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E") center/contain no-repeat;
+  filter:drop-shadow(0 0 7px rgba(255,66,42,.85));
+  opacity:0;animation:nbaHoop 1.15s ease-in-out var(--nba-n,4);
+}
+.cv-stage .nba-hoop{right:6px;top:6px;width:36px;height:31px}
+@keyframes nbaHoop{
+  0%,100%{opacity:0;transform:translateY(-4px) scale(.94)}
+  16%{opacity:1;transform:none}40%{opacity:.62}60%{opacity:1}84%{opacity:.9}
+}
+/* 내 자리 — 빨간 백보드 림 + 모서리 브래킷 */
+.mezone.nba-rim,.seat.nba-rim{
+  border-color:rgba(255,84,62,.96);
+  animation:nbaRimPulse 1.15s ease-in-out var(--nba-n,4);
+}
+@keyframes nbaRimPulse{
+  0%,100%{box-shadow:0 0 0 1px rgba(255,84,62,.28),0 0 18px rgba(255,48,28,.24)}
+  18%,74%{box-shadow:0 0 0 3px rgba(255,120,96,.96),0 0 56px rgba(255,52,32,.86),0 0 104px rgba(180,14,10,.42),inset 0 0 26px rgba(255,48,28,.2)}
+  50%{box-shadow:0 0 0 2px rgba(255,96,72,.7),0 0 30px rgba(255,48,28,.5),inset 0 0 14px rgba(255,48,28,.12)}
+}
+.mezone.nba-rim::before,.seat.nba-rim::before{
+  content:"";position:absolute;inset:-4px;border-radius:inherit;pointer-events:none;
+  background:
+    linear-gradient(#fff5f0,#fff5f0) left top/20px 3px no-repeat,
+    linear-gradient(#fff5f0,#fff5f0) left top/3px 20px no-repeat,
+    linear-gradient(#fff5f0,#fff5f0) right top/20px 3px no-repeat,
+    linear-gradient(#fff5f0,#fff5f0) right top/3px 20px no-repeat,
+    linear-gradient(#fff5f0,#fff5f0) left bottom/20px 3px no-repeat,
+    linear-gradient(#fff5f0,#fff5f0) left bottom/3px 20px no-repeat,
+    linear-gradient(#fff5f0,#fff5f0) right bottom/20px 3px no-repeat,
+    linear-gradient(#fff5f0,#fff5f0) right bottom/3px 20px no-repeat;
+  filter:drop-shadow(0 0 5px rgba(255,60,38,.9));
+  opacity:0;animation:nbaCornerLed 1.15s ease-in-out var(--nba-n,4);
+}
+@keyframes nbaCornerLed{0%,100%{opacity:0}18%{opacity:1}40%{opacity:.6}60%{opacity:1}84%{opacity:.9}}
+@media (prefers-reduced-motion:reduce){
+  .felt.nba-glow,.cv-stage.nba-glow,.mezone.nba-rim,.seat.nba-rim{animation:none!important;box-shadow:0 0 0 2px rgba(255,84,62,.72),0 0 34px rgba(255,48,28,.5)!important}
+  .felt.nba-glow::after,.cv-stage.nba-glow::after,.mezone.nba-rim::before,.seat.nba-rim::before{animation:none!important;opacity:.85!important}
+  .nba-hoop{animation:none!important;opacity:.9!important}
+}
 
 /* cs23 Heat 승리 — 불타는 농구공 + 플레임 림 */
 .skinfx.sk-heat{--sp:#ffb04a}
@@ -8617,7 +8685,7 @@ body.cutin-on .cskin-cs22 .jg-back::before{animation-play-state:paused!important
 @keyframes skocean{0%{opacity:0;transform:translateY(40px) scaleX(.7)}30%{opacity:1}100%{opacity:0;transform:translateY(-30px) scaleX(1.15)}}
 
 @media (prefers-reduced-motion:reduce){
-  .sk-buzzer i,.sk-heat i,.sk-spurs i,.sk-bulls i,.sk-lakers i,.sk-celtics i,.sk-warriors i,.sk-cavs i,.sk-clippers i{animation:none!important;opacity:.65}
+  .sk-heat i,.sk-spurs i,.sk-bulls i,.sk-lakers i,.sk-celtics i,.sk-warriors i,.sk-cavs i,.sk-clippers i{animation:none!important;opacity:.65}
 }
 
 /* ---------- 🏀 덩크 카운터 컷인 — 마이애미 히트 · 샌안토니오 스퍼스 ---------- */
