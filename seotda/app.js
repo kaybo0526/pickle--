@@ -3134,17 +3134,18 @@
       noiseFx({ dur: 0.2, vol: 0.075, f: 6200, to: 1400, q: 1.4, delay: t - 0.02, curve: 1.2 });
       bell(1568, 1.2, 0.02, t + 0.1, 2.01, 1.4);
     },
-    /* 샌안토니오 스퍼스 카운터 컷인 — 라이저 → 덩크 임팩트(1.60초) + 은빛 박차 클랭 + 그물 */
+    /* 샌안토니오 스퍼스 카운터 컷인 — 3.16초 라이저 → 포스터 덩크 임팩트(화이트 버스트) + 은빛 박차 클랭 + 그물
+       v2.30.2 — 새 포스터 덩크 영상(3.27초)에 맞춰 라이저를 open(3.16초)까지 늘렸다 */
     spursOpen: () => {
       if (W.muted) return;
-      noiseFx({ dur: 1.56, vol: 0.036, f: 240, to: 4800, q: 2.2, curve: 1.3 });
-      voice({ f: 62, to: 176, dur: 1.56, type: 'sawtooth', vol: 0.02, lp: 500, lpTo: 2400, attack: 0.36 });
-      rumble(1.56, 0.045, 44, 38, 0);
-      [0, 0.4, 0.76, 1.04, 1.26, 1.42].forEach((d, i) => {
-        voice({ f: 64 - i * 2, to: 40, dur: 0.15, type: 'sine', vol: 0.08 + i * 0.012, delay: d });
+      const t = COUNTER_SKINS.cs24.open / 1000;   /* 3.16초 */
+      noiseFx({ dur: t - 0.04, vol: 0.036, f: 240, to: 4800, q: 2.2, curve: 1.3 });
+      voice({ f: 62, to: 176, dur: t - 0.04, type: 'sawtooth', vol: 0.02, lp: 500, lpTo: 2400, attack: 0.36 });
+      rumble(t - 0.04, 0.045, 44, 38, 0);
+      [0, 0.5, 0.92, 1.26, 1.54, 1.78, 1.98, 2.16, 2.32, 2.46, 2.58, 2.7, 2.8, 2.89, 2.97, 3.04, 3.1].forEach((d, i) => {
+        voice({ f: 64 - i * 0.6, to: 40, dur: 0.15, type: 'sine', vol: 0.08 + i * 0.005, delay: d });
         noiseFx({ dur: 0.07, vol: 0.026, f: 480, q: 0.7, delay: d });
       });
-      const t = COUNTER_SKINS.cs24.open / 1000;
       voice({ f: 74, to: 32, dur: 0.8, type: 'sine', vol: 0.23, delay: t });
       noiseFx({ dur: 0.3, vol: 0.13, f: 1000, q: 0.6, delay: t });
       gong(146.83, 2.0, 0.07, t + 0.01);
@@ -8402,7 +8403,10 @@
   const SHARINGAN_OPEN_MS = 2050;
   /* v2.28.0 — 🏀 NBA 농구 컬렉션 — 카운터 컷인 스킨 (히트 르브론 덩크 2.57초 · 스퍼스 덩크 3.60초)
      v2.28.1 — 두 영상 모두 720px 폭 H.264(High · CRF 21 · 30fps · 무음 · faststart)로 다시 인코딩해
-     화질을 살렸다. 스퍼스는 새 덩크 영상(3.60초)으로 교체 — 덩크 충격 플래시가 1.60초에 터진다. */
+     화질을 살렸다. 스퍼스는 새 덩크 영상(3.60초)으로 교체 — 덩크 충격 플래시가 1.60초에 터진다.
+     v2.30.2 — 스퍼스를 새 포스터 덩크 영상으로 다시 교체: 1280×720 16:9 원본(레터박스 없음)을
+     720×406 H.264(High · CRF 23 · 30fps · 무음 · faststart · 995KB)으로 인코딩, 길이 3.27초.
+     흰 버스트(덩크 임팩트)가 시작되는 3.16초에 open 을 맞추고, ms 는 영상 끝+0.3초인 3570ms. */
   const HEAT_SKIN = 'cs23';
   const SPURS_SKIN = 'cs24';
   const NBA_FX_THEMES = ['heat', 'spurs', 'bulls', 'lakers', 'celtics', 'warriors', 'cavs', 'clippers'];
@@ -8413,7 +8417,7 @@
     cs23: { cutCls: 'cut-heat', media: 'video', src: 'assets/skins/heat_counter.mp4?v=2281', ms: 3400, open: 1560,
       em: '역전 덩크', aria: '역전 덩크 — 마이애미 히트 카운터', icon: '🏀', sfx: 'heatOpen', alt: '르브론 덩크',
       hint: '암행어사·땡잡이·구사·무승부·끗으로 역전했을 때 르브론의 불꽃 덩크 컷인이 재생됩니다.' },
-    cs24: { cutCls: 'cut-spurs', media: 'video', src: 'assets/skins/spurs_counter.mp4?v=2281', ms: 3900, open: 1600,
+    cs24: { cutCls: 'cut-spurs', media: 'video', src: 'assets/skins/spurs_counter.mp4?v=2302', ms: 3570, open: 3160,
       em: '역전 피니시', aria: '역전 피니시 — 샌안토니오 스퍼스 카운터', icon: '🏀', sfx: 'spursOpen', alt: '스퍼스 덩크',
       hint: '암행어사·땡잡이·구사·무승부·끗으로 역전했을 때 스퍼스의 강력한 덩크 컷인이 재생됩니다.' },
     /* v2.30.0 — 🟣 크로마 「네온 인법」(cs31) — 첨부 결인·각성 영상(4.44초 · 498×282 H.264 CRF 21)

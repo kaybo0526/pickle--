@@ -1,6 +1,6 @@
 /* ==========================================================================
    update.js — 섯다 · 새 버전 알림 + 화면 내 「업데이트」 버튼 + 📋 패치 노트
-   v2.30.1 (2026-12-22)
+   v2.30.2 (2026-12-23)
 
    · 50초마다 + 탭 복귀(visibilitychange · focus · online) 시 version.json 을
      캐시 없이(no-store) 확인한다.
@@ -16,8 +16,8 @@
   /* ---------- 지금 이 화면의 버전 (index.html 의 meta 로 주입) ---------- */
   const metaV = document.querySelector('meta[name="app-version"]');
   const metaB = document.querySelector('meta[name="app-build"]');
-  const APP_VERSION = (metaV && metaV.content ? metaV.content : '2.30.1').trim();
-  const APP_BUILD = (metaB && metaB.content ? metaB.content : '20261222c0').trim();
+  const APP_VERSION = (metaV && metaV.content ? metaV.content : '2.30.2').trim();
+  const APP_BUILD = (metaB && metaB.content ? metaB.content : '20261223a0').trim();
 
   const VERSION_URL = 'version.json';
   const POLL_MS = 50000;          // 50초마다
@@ -27,7 +27,16 @@
   /* ---------- 패치 노트 (최신이 맨 위) ---------- */
   const NOTES = [
     {
-      v: '2.30.1', latest: true,
+      v: '2.30.2', latest: true,
+      items: [
+        "🏀 샌안토니오 스퍼스 스킨의 카운터 컷인 영상이 새 포스터 덩크 영상으로 바뀌었습니다 — 1280×720(16:9) 원본을 720×406 H.264(High · 30fps · 무음 · faststart)로 뽑은 3.27초 경량 영상(약 995KB)이라 휴대폰에서도 끊김 없이 재생됩니다",
+        "💥 영상이 레터박스 없는 16:9 풀 화면이라 컷인 프레임 틀도 720:406 비율에 맞췄습니다 — 덩크가 터지며 화면이 흰 버스트로 폭발하는 3.16초 순간에 「COUNTER! · 역전 피니시」 타이포 · 충격파 · 은빛 박차 클랭 효과음이 정확히 맞물립니다",
+        "🔊 카운터 효과음의 라이저(상승음 · 박동)가 3.16초 동안 점점 빨라지다 덩크 임팩트에서 터지도록 새 영상 길이에 맞춰 정렬했습니다",
+        "🔍 상세보기의 「🏀 카운터 컷인」 미리보기와 게임 중 암행어사 · 땡잡이 · 구사 · 무승부 · 끗 역전 컷인 모두 새 영상으로 바로 재생됩니다 (캐시버스터 갱신)"
+      ]
+    },
+    {
+      v: '2.30.1', latest: false,
       items: [
         "🏀 농구 컬렉션 8종(마이애미 히트 · 샌안토니오 스퍼스 · 시카고 불스 · LA 레이커스 · 보스턴 셀틱스 · 골든스테이트 워리어스 · 클리블랜드 캐벌리어스 · LA 클리퍼스)의 「섯다!」 순간이 훨씬 과감해졌습니다 — 게임 테이블 전체가 투명 아크릴 백보드처럼 변합니다: 화이트 백보드 아우터 라인 + 대각선 반사 하이라이트 + 두꺼운 빨간 LED 세그먼트 스트립 프레임 + 네 모서리 화이트 브래킷이 켜지고 테두리 불빛이 맥동합니다",
         "🗑️ 테이블 상단 중앙(휴대폰은 우상단)에 백보드와 골대가 크게 매달려 내려옵니다 — 화이트 슛 스퀘어가 그려진 백보드, 촘촘한 흰색 그물이 달린 오렌지 쇠 림, 그리고 경기 종료를 알리는 빨간 디지털 LED 「0.0」 버저비터 배지가 함께 깜빡입니다",

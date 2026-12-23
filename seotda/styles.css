@@ -8765,7 +8765,7 @@ body.cutin-on .cskin-cs22 .jg-back::before{animation-play-state:paused!important
 @keyframes ctSpark{0%{opacity:0;transform:translateY(-10px) rotate(0deg) scale(var(--cs,1))}12%{opacity:.95}100%{opacity:0;transform:translateY(112vh) rotate(var(--cr,90deg)) translateX(5vw) scale(var(--cs,1))}}
 
 .cut-spurs .ct-veil{background:radial-gradient(circle at 50% 50%,rgba(8,10,14,.68) 0 36%,rgba(5,7,10,.92) 66%,#020305 100%)}
-.cut-spurs .ct-frame{width:min(94vw,720px);aspect-ratio:720/400;border-color:rgba(210,226,248,.92);
+.cut-spurs .ct-frame{width:min(94vw,720px);aspect-ratio:720/406;border-color:rgba(210,226,248,.92);
   box-shadow:0 0 0 1px rgba(255,255,255,.22),0 0 20px rgba(200,220,250,.8),0 0 50px rgba(120,150,190,.5),0 0 100px rgba(40,60,90,.5),0 24px 60px rgba(0,0,0,.72)}
 .cut-spurs .ct-speed{background:repeating-linear-gradient(78deg,rgba(255,255,255,0) 0 5px,rgba(220,235,255,.5) 5px 6px,rgba(255,255,255,0) 6px 15px)}
 .cut-spurs .ct-shock{border-color:rgba(225,240,255,.95);box-shadow:0 0 20px rgba(190,215,250,.9),inset 0 0 18px rgba(230,242,255,.6)}
