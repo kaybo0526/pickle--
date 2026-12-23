@@ -1,6 +1,6 @@
 /* ==========================================================================
    update.js — 섯다 · 새 버전 알림 + 화면 내 「업데이트」 버튼 + 📋 패치 노트
-   v2.30.2 (2026-12-23)
+   v2.30.3 (2026-12-23)
 
    · 50초마다 + 탭 복귀(visibilitychange · focus · online) 시 version.json 을
      캐시 없이(no-store) 확인한다.
@@ -16,8 +16,8 @@
   /* ---------- 지금 이 화면의 버전 (index.html 의 meta 로 주입) ---------- */
   const metaV = document.querySelector('meta[name="app-version"]');
   const metaB = document.querySelector('meta[name="app-build"]');
-  const APP_VERSION = (metaV && metaV.content ? metaV.content : '2.30.2').trim();
-  const APP_BUILD = (metaB && metaB.content ? metaB.content : '20261223a0').trim();
+  const APP_VERSION = (metaV && metaV.content ? metaV.content : '2.30.3').trim();
+  const APP_BUILD = (metaB && metaB.content ? metaB.content : '20261223b0').trim();
 
   const VERSION_URL = 'version.json';
   const POLL_MS = 50000;          // 50초마다
@@ -27,7 +27,16 @@
   /* ---------- 패치 노트 (최신이 맨 위) ---------- */
   const NOTES = [
     {
-      v: '2.30.2', latest: true,
+      v: '2.30.3', latest: true,
+      items: [
+        "🔊 스퍼스 카운터 컷인 영상에 원본 포스터 영상의 효과음과 음원이 그대로 들어갔습니다 — 무음이던 영상을 다시 인코딩해 덩크 영상 자체의 사운드가 재생됩니다(용량은 약 977KB 그대로)",
+        "🐺 영상이 흑백으로 「멈칫」하는 0.73초 순간에 맞춰 「COUNTER! · 역전 피니시」 타이포가 은백색 섬광과 함께 크게 터져 나오고, 약 1.6초에 부드럽게 사라집니다",
+        "🏀 타이포가 사라진 뒤에는 화면이 깨끗해져 덩크 클라이맥스(1.6~3.27초)와 마지막 흰 버스트를 타이포 없이 온전히 볼 수 있습니다",
+        "🔇 게임 음소거 설정을 그대로 따르고, 휴대폰 브라우저가 소리 포함 자동재생을 막으면 영상이 멈추지 않도록 무음으로 자동 전환됩니다"
+      ]
+    },
+    {
+      v: '2.30.2', latest: false,
       items: [
         "🏀 샌안토니오 스퍼스 스킨의 카운터 컷인 영상이 새 포스터 덩크 영상으로 바뀌었습니다 — 1280×720(16:9) 원본을 720×406 H.264(High · 30fps · 무음 · faststart)로 뽑은 3.27초 경량 영상(약 995KB)이라 휴대폰에서도 끊김 없이 재생됩니다",
         "💥 영상이 레터박스 없는 16:9 풀 화면이라 컷인 프레임 틀도 720:406 비율에 맞췄습니다 — 덩크가 터지며 화면이 흰 버스트로 폭발하는 3.16초 순간에 「COUNTER! · 역전 피니시」 타이포 · 충격파 · 은빛 박차 클랭 효과음이 정확히 맞물립니다",

@@ -3135,7 +3135,8 @@
       bell(1568, 1.2, 0.02, t + 0.1, 2.01, 1.4);
     },
     /* 샌안토니오 스퍼스 카운터 컷인 — 3.16초 라이저 → 포스터 덩크 임팩트(화이트 버스트) + 은빛 박차 클랭 + 그물
-       v2.30.2 — 새 포스터 덩크 영상(3.27초)에 맞춰 라이저를 open(3.16초)까지 늘렸다 */
+       v2.30.2 — 새 포스터 덩크 영상(3.27초)에 맞춰 라이저를 open(3.16초)까지 늘렸다
+       v2.30.3 — 컷인은 영상 자체 오디오(vidSound)를 쓰므로 이 합성음은 더 이상 재생하지 않는다(함수는 호환용으로 유지) */
     spursOpen: () => {
       if (W.muted) return;
       const t = COUNTER_SKINS.cs24.open / 1000;   /* 3.16초 */
@@ -8406,7 +8407,11 @@
      화질을 살렸다. 스퍼스는 새 덩크 영상(3.60초)으로 교체 — 덩크 충격 플래시가 1.60초에 터진다.
      v2.30.2 — 스퍼스를 새 포스터 덩크 영상으로 다시 교체: 1280×720 16:9 원본(레터박스 없음)을
      720×406 H.264(High · CRF 23 · 30fps · 무음 · faststart · 995KB)으로 인코딩, 길이 3.27초.
-     흰 버스트(덩크 임팩트)가 시작되는 3.16초에 open 을 맞추고, ms 는 영상 끝+0.3초인 3570ms. */
+     흰 버스트(덩크 임팩트)가 시작되는 3.16초에 open 을 맞추고, ms 는 영상 끝+0.3초인 3570ms.
+     v2.30.3 — 스퍼스 영상에 원본의 효과음·음원을 AAC(96k · 44.1kHz · 스테레오)로 다시 넣었다.
+     합성 spursOpen 대신 영상 자체 오디오를 재생(vidSound, W.muted 를 따름). 타이포는 덩크 끝이
+     아니라 영상이 흑백 VS 카드로 멈칫하는 0.73초 순간(open 0.70초)에 웅장하게 터졌다가 약 1.6초에
+     사라지고, 그 뒤 덩크 클라이맥스는 타이포 없이 깨끗하게 진행된다(ctSpursTypo · .92초). */
   const HEAT_SKIN = 'cs23';
   const SPURS_SKIN = 'cs24';
   const NBA_FX_THEMES = ['heat', 'spurs', 'bulls', 'lakers', 'celtics', 'warriors', 'cavs', 'clippers'];
@@ -8417,8 +8422,8 @@
     cs23: { cutCls: 'cut-heat', media: 'video', src: 'assets/skins/heat_counter.mp4?v=2281', ms: 3400, open: 1560,
       em: '역전 덩크', aria: '역전 덩크 — 마이애미 히트 카운터', icon: '🏀', sfx: 'heatOpen', alt: '르브론 덩크',
       hint: '암행어사·땡잡이·구사·무승부·끗으로 역전했을 때 르브론의 불꽃 덩크 컷인이 재생됩니다.' },
-    cs24: { cutCls: 'cut-spurs', media: 'video', src: 'assets/skins/spurs_counter.mp4?v=2302', ms: 3570, open: 3160,
-      em: '역전 피니시', aria: '역전 피니시 — 샌안토니오 스퍼스 카운터', icon: '🏀', sfx: 'spursOpen', alt: '스퍼스 덩크',
+    cs24: { cutCls: 'cut-spurs', media: 'video', src: 'assets/skins/spurs_counter.mp4?v=2303', ms: 3570, open: 700,
+      em: '역전 피니시', aria: '역전 피니시 — 샌안토니오 스퍼스 카운터', icon: '🏀', sfx: null, vidSound: true, alt: '스퍼스 덩크',
       hint: '암행어사·땡잡이·구사·무승부·끗으로 역전했을 때 스퍼스의 강력한 덩크 컷인이 재생됩니다.' },
     /* v2.30.0 — 🟣 크로마 「네온 인법」(cs31) — 첨부 결인·각성 영상(4.44초 · 498×282 H.264 CRF 21)
        프레임 밝기 분석으로 확인한 보랏빛 폭발(각성) 순간이 3.26초 — 타이포·충격음이 그 순간에 터진다 */
@@ -14714,7 +14719,30 @@
       `;
       document.body.appendChild(el);
       const vid = el.querySelector('video');
-      if (vid) { try { vid.muted = true; vid.currentTime = 0; const p = vid.play(); if (p && p.catch) p.catch(() => {}); } catch (e) { /* ignore */ } }
+      /* v2.30.3 — 스퍼스(cs24)는 영상 자체에 효과음·음원이 들어 있다(vidSound)
+         · 게임 음소거(W.muted)가 켜져 있으면 muted = true, 꺼져 있으면 muted = false · volume 0.9
+         · iOS Safari 자동재생 정책으로 소리 포함 play() 가 거절(NotAllowedError 등)되면
+           muted = true 로 자동 폴백해 영상이 멈추지 않게 방어한다.
+         · 다른 영상 스킨(히트·네온)은 지금처럼 무음으로 재생한다 */
+      if (vid) {
+        try {
+          const wantSound = !!cfg.vidSound && !W.muted;
+          vid.currentTime = 0;
+          vid.muted = !wantSound;
+          if (wantSound) { try { vid.volume = 0.9; } catch (e) { /* ignore */ } }
+          const p = vid.play();
+          if (p && p.catch) {
+            p.catch(() => {
+              try {
+                if (!vid.isConnected || vid.muted) return;
+                vid.muted = true;
+                const p2 = vid.play();
+                if (p2 && p2.catch) p2.catch(() => {});
+              } catch (e2) { /* ignore */ }
+            });
+          }
+        } catch (e) { /* ignore */ }
+      }
       /* v2.24.1 — 컷인이 떠 있는 동안 뒤 카드 장식은 잠시 멈춘다(움짤 디코딩과 겹치면 가장 버벅인다) */
       try { document.body.classList.add('cutin-on'); } catch (e) { /* ignore */ }
       CUTIN.on = true;
@@ -14723,7 +14751,7 @@
       const openAt = Math.round(cfg.open * (ms / cfg.ms));
       /* v2.28.1 — 덩크 영상(히트·스퍼스) 효과음은 라이저가 들어 있어 컷인 시작과 동시에 틀어야
          임팩트가 open(영상의 덩크 충격 프레임) 순간에 정확히 터진다. 사륜안(움짤)은 기존처럼 open 에 낸다 */
-      if (cfg.media === 'video') { try { if (!W.muted && sfx[cfg.sfx]) sfx[cfg.sfx](); } catch (e) { /* ignore */ } }
+      if (cfg.media === 'video' && !cfg.vidSound) { try { if (!W.muted && sfx[cfg.sfx]) sfx[cfg.sfx](); } catch (e) { /* ignore */ } }
       CUTIN.timers.push(setTimeout(() => {
         el.classList.add('open');
         try { if (cfg.media !== 'video' && !W.muted && sfx[cfg.sfx]) sfx[cfg.sfx](); } catch (e) { /* ignore */ }
