@@ -8776,6 +8776,41 @@ body.cutin-on .cskin-cs22 .jg-back::before{animation-play-state:paused!important
 .cut-spurs .ct-typo b{color:#fff;text-shadow:0 0 2px #fff,0 2px 0 #1a2430,0 0 14px rgba(200,225,255,.95),0 0 34px rgba(140,170,210,.85),0 0 60px rgba(40,60,90,.7);-webkit-text-stroke:1.5px rgba(200,220,250,.6)}
 .cut-spurs .ct-typo em{color:#eef5ff;text-shadow:0 0 10px rgba(190,215,250,.95),0 2px 8px rgba(0,0,0,.9)}
 .cut-spurs .ct-typo small{color:#cfe0f6}
+/* v2.30.3 — 「COUNTER! · 역전 피니시」 타이포는 영상이 흑백 VS 카드로 멈칫하는 0.73초 순간(open 0.70초)에
+   크게 터져 나와 약 1.6초에 부드럽게 사라진다 — 그 뒤 덩크 클라이맥스(1.6~3.27초)는 타이포 없이 깨끗하다 */
+.cut-spurs .ct-typo{background:radial-gradient(ellipse at 50% 100%,rgba(4,8,14,.84) 0 42%,rgba(4,8,14,.46) 68%,transparent 88%)}
+.cut-spurs .ct-typo b{font-size:clamp(32px,8.2vw,76px);letter-spacing:.03em}
+.cut-spurs .ct-typo em{font-size:clamp(15px,4.1vw,32px)}
+.cut-spurs .ct-typo::before{content:'';position:absolute;left:50%;top:54%;width:128%;height:230%;z-index:-1;pointer-events:none;
+  transform:translate(-50%,-50%) scale(.4);opacity:0;border-radius:50%;
+  background:radial-gradient(ellipse at 50% 50%,rgba(236,246,255,.86) 0 14%,rgba(176,208,255,.46) 32%,rgba(80,130,220,0) 66%)}
+.cut-spurs.open .ct-typo{animation:ctSpursTypo .92s cubic-bezier(.16,.92,.22,1) both}
+.cut-spurs.open .ct-typo::before{animation:ctSpursGlow .92s ease-out both}
+@keyframes ctSpursTypo{
+  0%{opacity:0;transform:translateY(26px) scale(.46)}
+  13%{opacity:1;transform:translateY(0) scale(1.34)}
+  24%{transform:translateY(0) scale(1.02)}
+  33%{transform:translateY(0) scale(1.1)}
+  42%{transform:translateY(0) scale(1.02)}
+  50%{transform:translateY(0) scale(1)}
+  72%{opacity:1;transform:translateY(0) scale(1)}
+  100%{opacity:0;transform:translateY(-12px) scale(1.16)}
+}
+@keyframes ctSpursGlow{
+  0%{opacity:0;transform:translate(-50%,-50%) scale(.35)}
+  12%{opacity:1;transform:translate(-50%,-50%) scale(1.18)}
+  28%{opacity:.6;transform:translate(-50%,-50%) scale(1)}
+  72%{opacity:.42;transform:translate(-50%,-50%) scale(1)}
+  100%{opacity:0;transform:translate(-50%,-50%) scale(1.35)}
+}
+/* 멈칫 순간의 은백색 플래시 — 프레임 위로 잠깐 번쩍하고 사라진다(타이포 아래 레이어) */
+.cut-spurs .ct-frame::after{content:'';position:absolute;inset:0;z-index:4;pointer-events:none;opacity:0;
+  background:radial-gradient(ellipse at 50% 58%,rgba(240,248,255,.78) 0 8%,rgba(150,196,255,.32) 32%,rgba(20,40,70,0) 70%)}
+.cut-spurs.open .ct-frame::after{animation:ctSpursFlash .62s ease-out both}
+@keyframes ctSpursFlash{0%{opacity:0}12%{opacity:1}100%{opacity:0}}
+/* 충격 링은 멈칫 임팩트에만 번쩍이고 사라진다 — 덩크 구간에는 화면을 덮지 않는다 */
+.cut-spurs.open .ct-ring{animation:ctSpursRing 1.15s ease-out both}
+@keyframes ctSpursRing{0%{opacity:0;transform:scale(.32)}26%{opacity:.95}62%{opacity:.5}100%{opacity:0;transform:scale(1.55)}}
 .cut-spurs .ct-spark{position:absolute;top:-6%;left:var(--cx,50%);width:2.8vh;height:.9vh;border-radius:2px;z-index:2;
   background:linear-gradient(90deg,#fff,#bcd4f4);box-shadow:0 0 8px rgba(220,238,255,.8);opacity:0;
   animation:ctSpark 1.8s cubic-bezier(.3,.2,.6,1) var(--cd,0ms) forwards}
@@ -8784,7 +8819,8 @@ body.cutin-on .cskin-cs22 .jg-back::before{animation-play-state:paused!important
   .cut-spurs .ct-frame{width:96vw;border-radius:8px}
   /* v2.28.1 — 휴대폰에서는 덩크 영상(히트·스퍼스) 위에 mix-blend-mode 회전 링·속도선을 계속 다시 그리지 않는다
      (영상 디코딩과 겹치면 가장 버벅인다). 링은 한 번 나타난 뒤 정지, 속도선은 정적 띠로만 남긴다 */
-  .cut-heat .ct-ring,.cut-spurs .ct-ring{animation:ctRing .9s ease-out .1s both!important;mix-blend-mode:normal;opacity:.42}
+  .cut-heat .ct-ring{animation:ctRing .9s ease-out .1s both!important;mix-blend-mode:normal;opacity:.42}
+  .cut-spurs .ct-ring{animation:ctSpursRing 1.15s ease-out both!important;mix-blend-mode:normal}
   .cut-heat .ct-speed,.cut-spurs .ct-speed{animation:none!important;opacity:.2}
   .cut-heat .ct-spark,.cut-spurs .ct-spark{animation:none!important;display:none}
 }
