@@ -2518,25 +2518,65 @@
   /* ---------------------------------------------------------
      사운드
      --------------------------------------------------------- */
-  let actx = null, master = null, comp = null;
-  const SFX_MASTER = 1.0;
+  let actx = null, master = null, comp = null, limiter = null, revIn = null, revWet = null, conv = null;
+  const SFX_MASTER = 1.08;
+
+  /* 짧은 나무 판 홀 잔향 임펄스 — 큰 금속 울림·엽전 폭포에만 아주 조금 섞는다 (파일 0) */
+  function makeRoomIR(a, sec) {
+    const sr = a.sampleRate || 44100;
+    const len = Math.max(1, Math.floor(sr * (sec || 0.8)));
+    const buf = a.createBuffer(2, len, sr);
+    for (let ch = 0; ch < 2; ch++) {
+      const d = buf.getChannelData(ch);
+      let last = 0;
+      const head = Math.max(1, Math.floor(sr * 0.004));
+      for (let i = 0; i < len; i++) {
+        const t = i / len;
+        const n = (Math.random() * 2 - 1);
+        last = last * 0.62 + n * 0.38;            /* 살짝 어둡게 — 쇳소리보다 판 홀 느낌 */
+        const env = Math.pow(1 - t, 2.6) * (i < head ? i / head : 1);
+        d[i] = last * env * 0.9;
+      }
+    }
+    return buf;
+  }
+
   function ac() {
     if (!actx) {
       const AC = window.AudioContext || window.webkitAudioContext;
       if (!AC) return null;
       actx = new AC();
-      /* 마스터 → 컴프레서 → 출력. 효과음이 여러 겹 겹쳐도 찌그러지지 않게 리미팅한다.
-         문턱을 -7dB로 두어 보통 효과음은 그대로, 가장 센 타격만 부드럽게 눌러 준다. */
+      /* 마스터 → 글루 컴프레서 → 리미터 → 출력.
+         올인·대량 동전이 겹쳐도 찢어짐 없이 풍성하고 단단하게 */
       comp = actx.createDynamicsCompressor();
-      comp.threshold.value = -7;
-      comp.knee.value = 6;
-      comp.ratio.value = 4;
-      comp.attack.value = 0.003;
-      comp.release.value = 0.22;
+      comp.threshold.value = -12;
+      comp.knee.value = 10;
+      comp.ratio.value = 3;
+      comp.attack.value = 0.004;
+      comp.release.value = 0.18;
+      limiter = actx.createDynamicsCompressor();
+      limiter.threshold.value = -1.2;
+      limiter.knee.value = 0;
+      limiter.ratio.value = 20;
+      limiter.attack.value = 0.001;
+      limiter.release.value = 0.08;
       master = actx.createGain();
       master.gain.value = W.muted ? 0 : SFX_MASTER;
       master.connect(comp);
-      comp.connect(actx.destination);
+      comp.connect(limiter);
+      limiter.connect(actx.destination);
+      /* 금속 공명·엽전 쏟아짐용 짧은 판 잔향 */
+      try {
+        conv = actx.createConvolver();
+        conv.buffer = makeRoomIR(actx, 0.8);
+        revIn = actx.createGain();
+        revIn.gain.value = 1;
+        revWet = actx.createGain();
+        revWet.gain.value = 0.22;
+        revIn.connect(conv);
+        conv.connect(revWet);
+        revWet.connect(comp);
+      } catch (e) { conv = null; revIn = null; revWet = null; }
     }
     if (actx.state === 'suspended') { try { const p = actx.resume(); if (p && p.catch) p.catch(() => {}); } catch (e) { /* ignore */ } }
     return actx;
@@ -2555,6 +2595,13 @@
         const s = a.createBufferSource();
         s.buffer = b; s.connect(a.destination); s.start(0);
       } catch (e) { /* ignore */ }
+      /* v2.31.0 — 첫 제스처 직후 한가할 때 엽전·동전 사운드 뱅크를 미리 구워 둔다 */
+      setTimeout(() => {
+        try {
+          if (!actx || W.muted) return;
+          ['yeop', 'coin', 'silver'].forEach((k) => { if (!COIN_BANK[k]) COIN_BANK[k] = bakeCoin(actx, k); });
+        } catch (e) { /* ignore */ }
+      }, 180);
     }
   }
   ['pointerdown', 'touchstart', 'mousedown', 'touchend', 'keydown', 'click'].forEach((ev) => {
@@ -2588,7 +2635,7 @@
   }
 
   /* ---------------------------------------------------------------
-     합성 기본기 — 오실레이터 한 겹 / 잡음 한 덩어리 / FM 벨 / 징
+     합성 기본기 (전용 스킨 사운드 호환용) — 오실레이터 / 잡음 / FM 벨 / 징
      --------------------------------------------------------------- */
   /** 오실레이터 한 겹 (어택·감쇠 · 피치 슬라이드 · 로우패스 · 디튠) */
   function voice(o) {
@@ -2630,7 +2677,7 @@
     } catch (e) { /* ignore */ }
   }
 
-  /** 잡음 한 덩어리 (밴드/하이패스 · 주파수 스윕 · 감쇠 곡선) */
+  /** 잡음 한 덩어리 (밴드/하이패스 · 주파수 스윕 · 감쇠 곡선) — 전용 스킨 사운드용 */
   function noiseFx(o) {
     if (W.muted) return;
     const a = ac(); if (!a) return;
@@ -2663,7 +2710,7 @@
     } catch (e) { /* ignore */ }
   }
 
-  /** FM 벨 — 맑고 영롱한 차임 (반짝임의 주재료) */
+  /** FM 벨 — 맑고 영롱한 차임 (전용 스킨 사운드용) */
   function bell(f, dur, vol, delay, ratio, index) {
     if (W.muted) return;
     const a = ac(); if (!a) return;
@@ -2687,7 +2734,7 @@
     } catch (e) { /* ignore */ }
   }
 
-  /** 징 · 공명 타악 — 불협화 배음이 길게 남는다 */
+  /** 징 · 공명 타악 (전용 스킨 사운드용) — 불협화 배음이 길게 남는다 */
   function gong(f, dur, vol, delay) {
     if (W.muted) return;
     const base = f || 110;
@@ -2701,7 +2748,7 @@
     noiseFx({ dur: D * 0.16, vol: V * 0.8, f: 2400, q: 0.9, delay: d0 + 0.008 });
   }
 
-  /** 저음 럼블 — 판이 커질 때 깔리는 바닥 */
+  /** 저음 럼블 (전용 스킨 사운드용) */
   function rumble(dur, vol, f0, f1, delay) {
     const D = dur == null ? 0.9 : dur;
     const V = vol == null ? 0.08 : vol;
@@ -2709,7 +2756,7 @@
     voice({ f: (f0 || 46) * 0.5, dur: D * 1.08, type: 'sine', vol: V * 0.8, delay: (delay || 0) + 0.012, attack: 0.05 });
   }
 
-  /** 코인 · 칩이 흩어지는 소리 */
+  /** 코인 · 칩이 흩어지는 소리 (전용 스킨 사운드 호환용) */
   function coinCascade(count, vol, delay, spread, f0, f1) {
     if (W.muted) return;
     const n = Math.max(1, count || 8);
@@ -2724,7 +2771,7 @@
     }
   }
 
-  /** 불꽃놀이 한 발 — 발사 휘슬 → 터짐 → 잔불 크래클 */
+  /** 불꽃놀이 한 발 (전용 스킨 사운드용) */
   function fireworkBurst(delay, vol) {
     if (W.muted) return;
     const V = vol == null ? 0.05 : vol;
@@ -2746,196 +2793,547 @@
     noiseFx({ dur, vol, f: freq, q });
   }
 
+  /* ===============================================================
+     v2.31.0 — 🪙 동전 · 엽전 · 타짜 감성 합성 기본기
+     · 비조화 금속 배음(엽전/동전)을 JS로 구워 AudioBuffer로 재생 → 파일 0 · 노드 적음
+     · 고역 타격 노이즈 + 나무 화투판 울림 + 짧은 판 잔향 + 스테레오 흩어짐
+     =============================================================== */
+
+  /** 판 잔향 버스 — 이 노드를 거치면 master 와 잔향에 함께 실린다 */
+  function revSend(node, amt) {
+    try {
+      if (!revIn || !actx) return;
+      const g = actx.createGain();
+      g.gain.value = amt == null ? 1 : amt;
+      node.connect(g);
+      g.connect(revIn);
+    } catch (e) { /* ignore */ }
+  }
+  function bus(rev) {
+    const a = ac();
+    const g = a.createGain();
+    g.gain.value = 1;
+    g.connect(master);
+    if (rev) revSend(g, rev);
+    return g;
+  }
+
+  /* 캐시된 백색 잡음 2초 — 호출마다 버퍼를 새로 만들지 않는다 */
+  let noiseCache = null;
+  function noiseBuf(a) {
+    if (!noiseCache || noiseCache.sampleRate !== a.sampleRate) {
+      const len = Math.max(1, Math.floor(a.sampleRate * 2));
+      noiseCache = a.createBuffer(1, len, a.sampleRate);
+      const d = noiseCache.getChannelData(0);
+      for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    }
+    return noiseCache;
+  }
+
+  /** 짧은 노이즈 타격 — 캐시된 잡음 조각을 필터·스위프·엔벨로프해 터뜨린다 */
+  function burst(o) {
+    if (W.muted) return;
+    const a = ac(); if (!a) return;
+    const op = o || {};
+    const dur = Math.max(0.008, op.dur == null ? 0.05 : op.dur);
+    const t0 = a.currentTime + Math.max(0, op.delay || 0);
+    try {
+      const src = a.createBufferSource();
+      src.buffer = noiseBuf(a);
+      src.loop = true;
+      const flt = a.createBiquadFilter();
+      flt.type = op.type || 'bandpass';
+      const f0 = Math.max(40, op.f == null ? 2400 : op.f);
+      flt.frequency.setValueAtTime(f0, t0);
+      if (op.to) {
+        try { flt.frequency.exponentialRampToValueAtTime(Math.max(40, op.to), t0 + dur * (op.span == null ? 1 : op.span)); } catch (e) { /* ignore */ }
+      }
+      flt.Q.value = op.q == null ? 1.1 : op.q;
+      const g = a.createGain();
+      const peak = Math.max(0.0004, op.vol == null ? 0.2 : op.vol);
+      const atk = Math.min(dur * 0.35, op.attack == null ? 0.0015 : op.attack);
+      g.gain.setValueAtTime(0.0001, t0);
+      g.gain.linearRampToValueAtTime(peak, t0 + atk);
+      const curve = op.curve == null ? 2.4 : op.curve;
+      const steps = 6;
+      for (let i = 1; i <= steps; i++) {
+        const u = i / steps;
+        g.gain.setValueAtTime(Math.max(0.0001, peak * Math.pow(1 - u, curve)), t0 + atk + (dur - atk) * u);
+      }
+      src.connect(flt); flt.connect(g);
+      g.connect(op.dest || master);
+      if (op.rev) revSend(g, op.rev);
+      src.start(t0, Math.random() * 1.5);
+      src.stop(t0 + dur + 0.05);
+    } catch (e) { /* ignore */ }
+  }
+
+  /** 나무 화투판 · 목판 타격 — 짧은 저역 펀치 + 나무 결 타격 잡음 */
+  function woodHit(o) {
+    if (W.muted) return;
+    const a = ac(); if (!a) return;
+    const op = o || {};
+    const f = op.f == null ? 160 : op.f;
+    const dur = op.dur == null ? 0.09 : op.dur;
+    const vol = op.vol == null ? 0.4 : op.vol;
+    const delay = op.delay || 0;
+    const dest = op.rev ? bus(op.rev) : master;
+    voice({ f, to: Math.max(30, f * 0.55), dur, type: 'sine', vol: vol * 0.85, delay, attack: 0.003, dest });
+    burst({ dur: Math.min(0.055, dur * 0.9), f: Math.max(180, f * 3.2), q: 1.5, vol: vol * 0.5, delay: delay + 0.001, curve: 3.2, dest });
+  }
+
+  /** 징 · 놋쇠 공명 — 불협화 금속 배음이 길게 남는다 */
+  function brass(f, dur, vol, delay, opts) {
+    if (W.muted) return;
+    const a = ac(); if (!a) return;
+    const o = opts || {};
+    const base = f || 130, D = dur == null ? 1.8 : dur, V = vol == null ? 0.35 : vol, d0 = delay || 0;
+    const parts = o.parts || [[1, 1], [1.52, 0.58], [2.24, 0.42], [2.83, 0.3], [3.62, 0.22], [4.71, 0.16], [5.93, 0.1]];
+    const dest = o.rev ? bus(o.rev) : master;
+    const now = a.currentTime;
+    parts.forEach((pt, i) => {
+      const at = now + d0 + i * 0.006;
+      const dd = D * (1 - i * 0.055);
+      const fq = base * pt[0] * (1 + (Math.random() - 0.5) * 0.005);
+      try {
+        const osc = a.createOscillator();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(Math.max(20, fq), at);
+        const g = a.createGain();
+        const pk = Math.max(0.0004, V * pt[1] * 0.52);
+        g.gain.setValueAtTime(0.0001, at);
+        g.gain.linearRampToValueAtTime(pk, at + Math.min(0.012, dd * 0.25));
+        g.gain.exponentialRampToValueAtTime(0.0001, at + dd);
+        osc.connect(g); g.connect(dest);
+        osc.start(at); osc.stop(at + dd + 0.05);
+      } catch (e) { /* ignore */ }
+    });
+    burst({ dur: 0.05, f: Math.min(9000, base * 13), q: 1.6, vol: V * 0.5, delay: d0, curve: 3, dest });
+  }
+
+  /** 북 — 배를 울리는 묵직한 저역 타격 */
+  function buk(vol, delay, rev) {
+    if (W.muted) return;
+    const V = vol == null ? 0.6 : vol, d = delay || 0;
+    const dest = rev ? bus(rev) : master;
+    voice({ f: 98, to: 48, dur: 0.42, type: 'sine', vol: V * 0.8, delay: d, attack: 0.003, dest });
+    voice({ f: 56, to: 34, dur: 0.7, type: 'sine', vol: V * 0.62, delay: d + 0.008, attack: 0.005, dest });
+    burst({ dur: 0.09, f: 260, q: 0.8, vol: V * 0.48, delay: d, curve: 2.6, dest });
+    burst({ dur: 0.03, f: 1400, q: 1.2, vol: V * 0.22, delay: d + 0.003, curve: 3, dest });
+  }
+
+  /** 화투패 종이 타격 — 찰진 '착/탁' (종이 스냅 + 나무판 짧은 울림) */
+  function cardHit(o) {
+    if (W.muted) return;
+    const op = o || {};
+    const v = op.vol == null ? 0.6 : op.vol;
+    const d = op.delay || 0;
+    burst({ dur: 0.036, f: 2500 + (op.hard || 0) * 900, q: 1.3, vol: 0.44 * v, delay: d, curve: 3.2 });
+    burst({ dur: 0.02, f: 5200, q: 1.8, vol: 0.2 * v, delay: d + 0.002, curve: 3.4 });
+    woodHit({ f: op.f || 200, dur: 0.055, vol: 0.32 * v, delay: d + 0.004 });
+  }
+
+  /* ---- 엽전 · 동전 소리 뱅크 (JS 합성 → AudioBuffer) ---- */
+  const COIN_BANK = {};
+  const COIN_VARIANTS = 8;
+  /** 동전 한 닢의 금속 소리를 JS로 합성해 AudioBuffer로 굽는다 (외부 파일 0 · 로딩 0)
+      kind: 'yeop' 놋쇠 엽전(둥글고 묵직) · 'coin' 가벼운 동전(밝고 쨍) · 'silver' 고음 은화(반짝) */
+  function bakeCoin(a, kind) {
+    const sr = a.sampleRate || 44100;
+    const spec = kind === 'yeop'
+      ? { base: 1650, span: 850, dur: 0.30, dec: 0.082, bright: 0.85, noise: 0.42 }
+      : kind === 'silver'
+        ? { base: 3050, span: 1400, dur: 0.22, dec: 0.058, bright: 1.12, noise: 0.3 }
+        : { base: 2250, span: 1550, dur: 0.21, dec: 0.046, bright: 1.0, noise: 0.38 };
+    /* 비조화 금속 배음 — 원판·봉의 휨 모드 비율에 미세 오차를 섞는다 */
+    const ratios = [1, 1.58, 2.31, 2.92, 3.71, 4.62, 5.83];
+    const amps = [1, 0.62, 0.46, 0.34, 0.24, 0.17, 0.11];
+    const decs = [1, 0.78, 0.66, 0.54, 0.44, 0.35, 0.28];
+    const out = [];
+    for (let v = 0; v < COIN_VARIANTS; v++) {
+      const dur = spec.dur * (0.85 + Math.random() * 0.32);
+      const len = Math.max(64, Math.floor(sr * dur));
+      const buf = a.createBuffer(1, len, sr);
+      const d = buf.getChannelData(0);
+      const f0 = spec.base + Math.random() * spec.span;
+      const fr = [], am = [], dc = [], ph = [];
+      for (let k = 0; k < ratios.length; k++) {
+        fr[k] = f0 * ratios[k] * (1 + (Math.random() - 0.5) * 0.04);
+        am[k] = amps[k] * (0.8 + Math.random() * 0.4) * (k === 0 ? 1 : spec.bright);
+        dc[k] = Math.max(0.012, spec.dec * decs[k] * (0.85 + Math.random() * 0.3));
+        ph[k] = Math.random() * Math.PI * 2;
+      }
+      /* 살짝 다른 주파수를 겹쳐 놋쇠의 떨림(비잉)을 만든다 */
+      const beatF = f0 * (1.008 + Math.random() * 0.01);
+      const beatDec = spec.dec * 1.35;
+      const beatPh = Math.random() * Math.PI * 2;
+      const clickN = Math.min(len, Math.floor(sr * 0.007));
+      /* 회전 사인/코사인 + 곱셈 감쇠 재귀 — Math.sin/exp 호출 없이 빠르게 굽는다 */
+      const N = ratios.length;
+      const sn = new Float64Array(N), cs = new Float64Array(N), cw = new Float64Array(N), sw = new Float64Array(N), av = new Float64Array(N), mul = new Float64Array(N);
+      for (let k = 0; k < N; k++) {
+        const w = 2 * Math.PI * fr[k] / sr;
+        cw[k] = Math.cos(w); sw[k] = Math.sin(w);
+        sn[k] = Math.sin(ph[k]); cs[k] = Math.cos(ph[k]);
+        av[k] = am[k];
+        mul[k] = Math.exp(-1 / (sr * dc[k]));
+      }
+      const bw = 2 * Math.PI * beatF / sr, bcw = Math.cos(bw), bsw = Math.sin(bw);
+      let bsn = Math.sin(beatPh), bcs = Math.cos(beatPh), bav = 0.3;
+      const bmul = Math.exp(-1 / (sr * beatDec));
+      const fadeN = sr * 0.006;
+      for (let i = 0; i < len; i++) {
+        let s = 0;
+        for (let k = 0; k < N; k++) {
+          s += sn[k] * av[k];
+          const t = sn[k] * cw[k] + cs[k] * sw[k];
+          cs[k] = cs[k] * cw[k] - sn[k] * sw[k];
+          sn[k] = t;
+          av[k] *= mul[k];
+        }
+        s += bsn * bav;
+        const bt = bsn * bcw + bcs * bsw;
+        bcs = bcs * bcw - bsn * bsw;
+        bsn = bt; bav *= bmul;
+        if (i < clickN) s += (Math.random() * 2 - 1) * spec.noise * (1 - i / clickN);
+        s = Math.tanh(s * 1.05) * 0.7;
+        const fade = Math.min(1, (len - i) / fadeN);
+        d[i] = s * fade;
+      }
+      out.push(buf);
+    }
+    return out;
+  }
+
+  /** 동전 한 닢 재생 — 번들에서 무작위 변주를 꺼내 피치를 살짝 흔들고 좌우로 흩어 놓는다 */
+  function playCoin(kind, o) {
+    if (W.muted) return;
+    const a = ac(); if (!a) return;
+    const op = o || {};
+    try {
+      let bank = COIN_BANK[kind];
+      if (!bank) bank = COIN_BANK[kind] = bakeCoin(a, kind);
+      const buf = bank[(Math.random() * bank.length) | 0];
+      const src = a.createBufferSource();
+      src.buffer = buf;
+      const rate = Math.max(0.5, Math.min(2.4, (op.rate == null ? 1 : op.rate) * (0.92 + Math.random() * 0.16)));
+      src.playbackRate.value = rate;
+      const g = a.createGain();
+      g.gain.value = Math.max(0.0004, op.vol == null ? 0.4 : op.vol);
+      src.connect(g);
+      if (a.createStereoPanner) {
+        const p = a.createStereoPanner();
+        p.pan.value = Math.max(-1, Math.min(1, op.pan == null ? (Math.random() * 2 - 1) * 0.55 : op.pan));
+        g.connect(p);
+        p.connect(master);
+      } else {
+        g.connect(master);
+      }
+      if (op.rev) revSend(g, op.rev);
+      const t0 = a.currentTime + Math.max(0, op.delay || 0);
+      src.start(t0);
+      src.stop(t0 + buf.duration / rate + 0.06);
+    } catch (e) { /* ignore */ }
+  }
+
+  /** 동전 쏟아짐 — 개수 · 확산 시간 · 음량 · 좌우 폭 · 잔향 */
+  function coinPour(o) {
+    if (W.muted) return;
+    const op = o || {};
+    const n = Math.max(1, op.n == null ? 6 : op.n);
+    const t0 = op.delay || 0;
+    const spread = op.spread == null ? 0.3 : op.spread;
+    const vol = op.vol == null ? 0.45 : op.vol;
+    const mix = op.kind || 'mix';
+    const rev = op.rev || 0;
+    /* 쏟아지는 밀도 — density<1 이면 앞이 성기고, >1 이면 앞쪽에 몰렸다가 끝으로 갈수록 드물게 */
+    const dens = op.density == null ? 1.35 : op.density;
+    for (let i = 0; i < n; i++) {
+      const u = n === 1 ? 0 : i / (n - 1);
+      const uu = Math.pow(u, dens);
+      const d = t0 + uu * spread + (Math.random() - 0.5) * (spread / n) * 0.8;
+      let kind = mix;
+      if (mix === 'mix') kind = Math.random() < 0.42 ? 'yeop' : (Math.random() < 0.8 ? 'coin' : 'silver');
+      const amp = vol * (0.55 + Math.random() * 0.7) * (1 - 0.22 * uu);
+      playCoin(kind, {
+        delay: Math.max(0, d),
+        vol: amp,
+        pan: (Math.random() * 2 - 1) * (op.panW == null ? 0.6 : op.panW),
+        rev: (rev && i % 3 === 0) ? rev : 0,
+      });
+    }
+  }
+
+  /** 동전 더미를 판으로 끌어당기거나 쓸어 담는 소리 — 짧은 긁힘 + 연달아 구르는 동전 */
+  function coinScoop(o) {
+    if (W.muted) return;
+    const op = o || {};
+    const d = op.delay || 0, dur = op.dur == null ? 0.26 : op.dur, vol = op.vol == null ? 0.45 : op.vol;
+    burst({ dur, f: 3600, to: 1500, q: 0.9, vol: 0.22 * vol, delay: d, curve: 1.6 });
+    const n = op.n == null ? 5 : op.n;
+    for (let i = 0; i < n; i++) {
+      playCoin(i % 2 ? 'coin' : 'yeop', {
+        delay: d + 0.03 + Math.random() * dur * 0.8,
+        vol: vol * (0.32 + Math.random() * 0.34),
+        pan: (Math.random() * 2 - 1) * 0.5,
+        rev: op.rev || 0,
+      });
+    }
+  }
+
+  /** 베팅 강도 — 0 체크 · 1 삥(소액) · 2 콜/따당 · 3 하프/맥스(큰 레이즈) · 4 올인 */
+  function betLevelOf(key, power, allin) {
+    if (allin || key === 'allin') return 4;
+    if (key === 'check') return 0;
+    if (key === 'half' || key === 'max') return 3;
+    if (key === 'ddadang') return 2;
+    if (key === 'call' || key === 'bing') return (Number(power) >= 2 ? 3 : (Number(power) >= 1 ? 2 : 1));
+    const p = Number(power) || 0;
+    return p >= 3 ? 3 : p >= 2 ? 2 : p >= 1 ? 1 : 0;
+  }
+
   /* ---------------------------------------------------------------
-     효과음 — 이펙트마다 전용 사운드
+     효과음 — 동전 · 쩐 · 엽전 · 타짜 감성 (v2.31.0 전면 개편)
      --------------------------------------------------------------- */
   const sfx = {
-    /* ---- 카드 · 기본 손맛 ---- */
-    deal: () => { noiseFx({ dur: 0.05, vol: 0.085, f: 3000, q: 1.1 }); voice({ f: 520, dur: 0.06, type: 'triangle', vol: 0.024 }); },
-    snap: () => { noiseFx({ dur: 0.045, vol: 0.13, f: 3400, q: 1.2 }); voice({ f: 1500, dur: 0.04, type: 'square', vol: 0.016, attack: 0.003 }); },
-    flip: () => { noiseFx({ dur: 0.05, vol: 0.11, f: 2800, q: 1.15 }); voice({ f: 720, dur: 0.08, type: 'triangle', vol: 0.026 }); },
-    chip: () => { bell(1150 + Math.random() * 260, 0.1, 0.034, 0, 2.02, 0.9); },
-    chips: () => { coinCascade(4, 0.026, 0, 0.16, 1400, 2600); },
-    peel: (k) => { voice({ f: 360 + (k || 0) * 720, dur: 0.05, type: 'triangle', vol: 0.011, attack: 0.003 }); },
-    thick: () => { voice({ f: 140, to: 90, dur: 0.22, type: 'sine', vol: 0.11 }); noiseFx({ dur: 0.12, vol: 0.055, f: 900, q: 0.8 }); },
-    fold: () => { voice({ f: 230, to: 150, dur: 0.2, type: 'sine', vol: 0.026 }); noiseFx({ dur: 0.1, vol: 0.045, f: 1400, q: 0.9 }); },
-    tick: () => { voice({ f: 880, dur: 0.05, type: 'triangle', vol: 0.018, attack: 0.003 }); },
-    whoosh: () => { noiseFx({ dur: 0.16, vol: 0.06, f: 700, to: 2400, q: 0.5 }); },
-    drum: () => { voice({ f: 92, to: 62, dur: 0.4, type: 'sine', vol: 0.16 }); noiseFx({ dur: 0.14, vol: 0.06, f: 400, q: 0.6 }); },
-    sigh: () => { [392, 330, 262].forEach((f, i) => voice({ f, dur: 0.24, type: 'sine', vol: 0.034, delay: i * 0.08 })); },
-    lose: () => {
-      [392, 330, 262, 196].forEach((f, i) => voice({ f, dur: 0.3, type: 'sine', vol: 0.038, delay: i * 0.11 }));
-      noiseFx({ dur: 0.5, vol: 0.026, f: 500, q: 0.5, delay: 0.1 });
-    },
-    boom: () => { voice({ f: 58, to: 34, dur: 0.52, type: 'sine', vol: 0.2 }); noiseFx({ dur: 0.3, vol: 0.14, f: 520, q: 0.6 }); },
-    /* 불꽃이 타오르는 소리 — 판 연출·불꽃놀이 보조 */
-    fire: () => {
+    /* ---- 베팅 강도별: 체크(0) → 삥(1) → 콜·따당(2) → 하프·맥스(3) → 올인(4) ---- */
+    bet: (lvl) => {
       if (W.muted) return;
-      noiseFx({ dur: 0.45, vol: 0.05, f: 880, to: 1600, q: 0.45, curve: 1.4 });
-      voice({ f: 132, to: 82, dur: 0.45, type: 'sawtooth', vol: 0.013, lp: 700, lpTo: 300, attack: 0.03 });
-      for (let i = 0; i < 4; i++) noiseFx({ dur: 0.05, vol: 0.02, f: 2200 + Math.random() * 2400, q: 2.2, delay: 0.1 + Math.random() * 0.3, curve: 3 });
+      const L = Math.max(0, Math.min(4, lvl | 0 || 0));
+      if (L === 0) {
+        /* 체크 — 조용하고 담백한 나무 톡 + 엽전 스침 */
+        woodHit({ f: 300, dur: 0.045, vol: 0.22 });
+        playCoin('yeop', { delay: 0.02, vol: 0.16, rate: 0.95, pan: -0.12 });
+      } else if (L === 1) {
+        /* 삥 — 엽전 1~2닢이 판에 떨어지는 깔끔한 짤랑 */
+        woodHit({ f: 230, dur: 0.055, vol: 0.28 });
+        playCoin('yeop', { delay: 0.015, vol: 0.36, rate: 1.0, pan: -0.2 });
+        playCoin('coin', { delay: 0.075, vol: 0.26, rate: 1.02, pan: 0.22 });
+      } else if (L === 2) {
+        /* 콜 · 따당 — 동전 2~4닢 짤랑짤랑 */
+        woodHit({ f: 190, dur: 0.075, vol: 0.42 });
+        coinPour({ n: 5, delay: 0.01, spread: 0.16, vol: 0.44, panW: 0.5 });
+        playCoin('yeop', { delay: 0.14, vol: 0.3, rate: 1.0, pan: 0.2 });
+        burst({ dur: 0.03, f: 3400, q: 1.6, vol: 0.14, delay: 0.02, curve: 3 });
+      } else if (L === 3) {
+        /* 하프 · 맥스 — 묵직한 한 줌이 판에 쏟아지는 촤르륵—탁! */
+        woodHit({ f: 150, dur: 0.12, vol: 0.6 });
+        burst({ dur: 0.06, f: 520, q: 0.8, vol: 0.26, delay: 0.005, curve: 2.6 });
+        coinScoop({ delay: 0.02, dur: 0.24, vol: 0.42, n: 4 });
+        coinPour({ n: 12, delay: 0.02, spread: 0.36, vol: 0.44, panW: 0.65 });
+        coinPour({ n: 3, delay: 0.42, spread: 0.18, vol: 0.32, kind: 'yeop', panW: 0.5 });
+        brass(98, 0.55, 0.22, 0.01);
+      } else {
+        /* 올인 — 콰앙! 큰 동전 더미 + 수십 닢이 길고 화려하게 쏟아진다 */
+        buk(0.52, 0);
+        woodHit({ f: 112, dur: 0.22, vol: 0.56 });
+        burst({ dur: 0.12, f: 420, q: 0.7, vol: 0.22, delay: 0.005, curve: 2.4 });
+        brass(82, 1.7, 0.33, 0.01, { rev: 0.5 });
+        brass(164, 1.1, 0.14, 0.03, { rev: 0.4 });
+        coinPour({ n: 24, delay: 0.05, spread: 0.95, vol: 0.27, panW: 0.8, rev: 0.22, density: 1.5 });
+        coinScoop({ delay: 0.08, dur: 0.55, vol: 0.25, n: 5 });
+        coinPour({ n: 6, delay: 0.85, spread: 0.4, vol: 0.2, kind: 'silver', panW: 0.7, rev: 0.25 });
+      }
     },
-    ding: () => { bell(1320, 0.18, 0.026, 0, 2.01, 1.2); bell(1760, 0.3, 0.018, 0.05, 2.01, 1.1); },
-    spark: () => { noiseFx({ dur: 0.12, vol: 0.045, f: 4200, q: 1.6 }); bell(2400, 0.1, 0.012, 0, 3.01, 1.2); },
+
+    /* ---- 카드 · 기본 손맛 ---- */
+    deal: () => {
+      burst({ dur: 0.036, f: 2500, q: 1.4, vol: 0.18, curve: 3.1 });
+      woodHit({ f: 420, dur: 0.028, vol: 0.07 });
+    },
+    snap: () => { cardHit({ vol: 0.8, hard: 0.5, f: 190 }); },
+    flip: () => {
+      burst({ dur: 0.04, f: 2800, q: 1.3, vol: 0.22, curve: 3 });
+      burst({ dur: 0.045, f: 1200, q: 0.9, vol: 0.09, delay: 0.025, curve: 1.8 });
+    },
+    /* 체크 · 가벼운 터치 — 엽전 한 닢을 판에 살짝 내려놓는 톡 */
+    chip: () => {
+      playCoin('yeop', { vol: 0.28, rate: 1.0, delay: 0.004 });
+      woodHit({ f: 330, dur: 0.03, vol: 0.09 });
+    },
+    chips: () => { coinPour({ n: 4, spread: 0.13, vol: 0.3, panW: 0.45 }); },
+    /* 쪼기 — 화투패를 문질러 떼는 종이 긁힘 */
+    peel: (k) => {
+      const u = Math.max(0, Math.min(1, Number(k) || 0));
+      burst({ dur: 0.03 + u * 0.02, f: 1500 + u * 1400, to: 2600 + u * 2200, q: 1.1, vol: 0.09 + u * 0.1, curve: 2.2 });
+      if (u > 0.55) woodHit({ f: 500 + u * 200, dur: 0.018, vol: 0.05 + u * 0.06 });
+    },
+    thick: () => {
+      cardHit({ vol: 1.0, hard: 0.2, f: 135 });
+      woodHit({ f: 112, dur: 0.12, vol: 0.42, delay: 0.004 });
+    },
+    fold: () => {
+      burst({ dur: 0.18, f: 1500, to: 600, q: 0.8, vol: 0.15, curve: 1.7 });
+      woodHit({ f: 160, dur: 0.1, vol: 0.2, delay: 0.05 });
+      playCoin('yeop', { delay: 0.12, vol: 0.14, rate: 0.82, pan: 0.2 });
+    },
+    tick: () => { woodHit({ f: 360, dur: 0.022, vol: 0.1 }); },
+    whoosh: () => { burst({ dur: 0.16, f: 700, to: 2400, q: 0.6, vol: 0.11, curve: 1.4 }); },
+    drum: () => {
+      buk(0.5, 0, 0.4);
+      brass(98, 0.9, 0.13, 0.01, { rev: 0.5 });
+    },
+    sigh: () => {
+      woodHit({ f: 140, dur: 0.16, vol: 0.18, delay: 0.02 });
+      burst({ dur: 0.22, f: 700, to: 360, q: 0.7, vol: 0.07, curve: 1.5 });
+      playCoin('yeop', { delay: 0.1, vol: 0.09, rate: 0.78, pan: -0.2 });
+    },
+    lose: () => {
+      buk(0.32, 0, 0.4);
+      cardHit({ vol: 0.45, f: 120, delay: 0.03 });
+      burst({ dur: 0.42, f: 1000, to: 380, q: 0.7, vol: 0.07, delay: 0.06, curve: 1.5 });
+      voice({ f: 118, to: 58, dur: 0.6, type: 'sine', vol: 0.11, delay: 0.06, attack: 0.02 });
+      playCoin('yeop', { delay: 0.16, vol: 0.14, rate: 0.72, pan: 0.15 });
+      playCoin('coin', { delay: 0.3, vol: 0.1, rate: 0.7, pan: -0.25 });
+    },
+    boom: () => {
+      buk(0.58, 0, 0.5);
+      woodHit({ f: 90, dur: 0.22, vol: 0.54 });
+      burst({ dur: 0.14, f: 380, q: 0.6, vol: 0.26, curve: 2.2 });
+      brass(70, 0.9, 0.17, 0.01, { rev: 0.5 });
+    },
+    /* 불꽃 파편 — 짧은 불티 크래클 + 은빛 동전 반짝 */
+    fire: () => {
+      for (let i = 0; i < 5; i++) burst({ dur: 0.04, f: 2600 + Math.random() * 2800, q: 2.4, vol: 0.09, delay: 0.02 + Math.random() * 0.4, curve: 3 });
+      burst({ dur: 0.3, f: 520, to: 1600, q: 0.7, vol: 0.08, curve: 1.4 });
+      playCoin('silver', { delay: 0.1, vol: 0.12, rate: 1.1 });
+    },
+    /* 알림 · 확인 — 엽전 두 닢 짤랑 */
+    ding: () => {
+      playCoin('yeop', { vol: 0.3, rate: 1.05, pan: -0.1 });
+      playCoin('coin', { vol: 0.2, rate: 1.1, delay: 0.06, pan: 0.15 });
+    },
+    spark: () => { playCoin('silver', { vol: 0.18, rate: 1.05 }); },
+    /* 큰 패 등장 — 화투패 착! + 놋쇠 공명 + 엽전 한 줌 */
     big: () => {
-      voice({ f: 78, to: 48, dur: 0.34, type: 'sine', vol: 0.17 });
-      noiseFx({ dur: 0.18, vol: 0.1, f: 700, q: 0.7 });
-      voice({ f: 320, dur: 0.12, type: 'square', vol: 0.02, attack: 0.004 });
+      cardHit({ vol: 0.9, hard: 0.8, f: 150 });
+      buk(0.42, 0.01);
+      brass(146.83, 1.2, 0.3, 0.01, { rev: 0.5 });
+      coinPour({ n: 8, delay: 0.05, spread: 0.35, vol: 0.26, panW: 0.6, rev: 0.2 });
     },
     cheer: () => {
-      [523, 659, 784, 1047].forEach((f, i) => bell(f, 0.28, 0.042, i * 0.055, 2.01, 1.1));
-      noiseFx({ dur: 0.32, vol: 0.04, f: 2600, q: 0.7 });
-      coinCascade(3, 0.018, 0.1, 0.2, 1800, 3400);
+      playCoin('coin', { vol: 0.26, rate: 1.04 });
+      coinPour({ n: 3, delay: 0.05, spread: 0.16, vol: 0.22, panW: 0.5 });
+      woodHit({ f: 250, dur: 0.04, vol: 0.12, delay: 0.01 });
     },
-    /* 이모티콘 — 짧은 풍선 터지는 소리, 비밀은 한 음 더 */
+    /* 이모티콘 — 짧은 나무 톡 + 엽전 틱, 비밀은 은빛 한 닢 더 */
     emote: (secret) => {
       if (W.muted) return;
-      voice({ f: secret ? 980 : 760, to: secret ? 1480 : 1120, dur: 0.11, type: 'triangle', vol: 0.03, attack: 0.004 });
-      bell(secret ? 1560 : 1240, 0.14, 0.016, 0.02, 2.01, 1.1);
-      if (secret) bell(2093, 0.2, 0.012, 0.09, 3.01, 1.2);
+      woodHit({ f: 520, dur: 0.028, vol: 0.12 });
+      playCoin('yeop', { delay: 0.01, vol: 0.2, rate: 1.05 });
+      if (secret) {
+        playCoin('silver', { delay: 0.06, vol: 0.18, rate: 1.12, pan: 0.2 });
+        playCoin('silver', { delay: 0.13, vol: 0.16, rate: 1.18, pan: -0.25 });
+      }
     },
-    /* 일반 승리 — 담백한 5음 상승 + 코인 몇 닢 */
+    /* 일반 승리 — 엽전 뭉치를 끌어모으는 「촤르르~ 짤랑!」 */
     win: () => {
-      [523, 659, 784, 1047, 1319].forEach((f, i) => bell(f, 0.3, 0.04, i * 0.09, 2.01, 1.0));
-      coinCascade(4, 0.02, 0.26, 0.35, 1600, 3200);
+      if (W.muted) return;
+      coinScoop({ dur: 0.28, vol: 0.42, n: 5 });
+      woodHit({ f: 165, dur: 0.09, vol: 0.3, delay: 0.02 });
+      coinPour({ n: 7, delay: 0.12, spread: 0.36, vol: 0.32, panW: 0.55, rev: 0.18 });
+      playCoin('yeop', { delay: 0.46, vol: 0.36, rate: 1.0 });
+      brass(196, 0.6, 0.12, 0.14, { rev: 0.3 });
     },
 
-    /* ---- ① 반짝 — 중간 족보(알리·독사·구삥·장삥·장사·세륙) ---- */
+    /* ---- ① 반짝 — 중간 족보(알리·독사·구삥·장삥·장사·세륙) : 은빛 동전이 반짝 */
     shine: () => {
       if (W.muted) return;
-      /* 맑은 상승 아르페지오 차임 */
-      const notes = [1046.5, 1318.51, 1567.98, 2093.0, 2637.02];
-      notes.forEach((f, i) => bell(f, 0.56 - i * 0.05, 0.05 - i * 0.004, i * 0.045, 2.01, 1.5));
-      /* 위로 흩어지는 글리터 */
-      [3135.96, 3520.0, 4186.01, 4698.63].forEach((f, i) => bell(f, 0.22, 0.015, 0.2 + i * 0.048, 3.01, 1.0));
-      /* 부드러운 하이 패드 */
-      voice({ f: 523.25, dur: 0.6, type: 'triangle', vol: 0.015, attack: 0.05, lp: 3000 });
-      /* 반짝이는 잡음 */
-      noiseFx({ dur: 0.44, vol: 0.016, f: 6000, to: 9000, q: 1.2, type: 'highpass' });
+      playCoin('silver', { vol: 0.28, rate: 1.05, delay: 0.0, pan: -0.2 });
+      playCoin('silver', { vol: 0.24, rate: 1.14, delay: 0.07, pan: 0.2 });
+      playCoin('coin', { vol: 0.19, rate: 1.06, delay: 0.15, pan: 0 });
+      brass(392, 0.7, 0.14, 0.01, { rev: 0.35 });
+      burst({ dur: 0.3, f: 6800, q: 1.0, vol: 0.055, delay: 0.04, curve: 1.8, type: 'highpass' });
     },
 
-    /* ---- ② 「섯다!」 — 땡 이상 (묵직한 징 타격 + 강렬한 화음) ---- */
+    /* ---- ② 「섯다!」 — 땡 이상 : 화투패 내리치는 착! + 은은한 놋쇠 공명 ---- */
     seotda: () => {
       if (W.muted) return;
-      /* 서브 타격 */
-      voice({ f: 62, to: 36, dur: 0.55, type: 'sine', vol: 0.19 });
-      voice({ f: 44, to: 28, dur: 0.7, type: 'sine', vol: 0.12, delay: 0.01 });
-      /* 징 공명 */
-      gong(110, 2.0, 0.072, 0.008);
-      /* 타악 임팩트 */
-      noiseFx({ dur: 0.26, vol: 0.13, f: 900, q: 0.6 });
-      noiseFx({ dur: 0.05, vol: 0.085, f: 5200, q: 1.4, type: 'highpass' });
-      /* 강렬한 화음 (Dm add9) — 톱니 + 삼각 이중 */
-      [293.66, 349.23, 440.0, 587.33, 880.0].forEach((f, i) => {
-        voice({ f, dur: 0.95, type: 'sawtooth', vol: 0.03, delay: 0.015 + i * 0.01, lp: 2600, lpTo: 900, q: 1.1, attack: 0.008 });
-        voice({ f: f * 1.004, dur: 0.9, type: 'triangle', vol: 0.024, delay: 0.02 + i * 0.01, attack: 0.01 });
-      });
-      /* 짧은 상승 샤잉 */
-      voice({ f: 1400, to: 2800, dur: 0.22, type: 'triangle', vol: 0.028, attack: 0.01 });
-      /* 고음 반짝 */
-      [2093.0, 2637.02].forEach((f, i) => bell(f, 0.6, 0.018, 0.13 + i * 0.06, 2.01, 1.2));
+      cardHit({ vol: 1.08, hard: 0.9, f: 140 });
+      buk(0.64, 0.005);
+      woodHit({ f: 105, dur: 0.2, vol: 0.54, delay: 0.004 });
+      brass(123.47, 1.8, 0.42, 0.01, { rev: 0.6 });
+      brass(185, 1.3, 0.2, 0.03, { rev: 0.5 });
+      coinPour({ n: 11, delay: 0.06, spread: 0.45, vol: 0.3, panW: 0.75, rev: 0.25 });
+      coinPour({ n: 5, delay: 0.5, spread: 0.35, vol: 0.22, kind: 'silver', panW: 0.7, rev: 0.25 });
     },
 
-    /* ---- ③ 특수패 적중 — 땡잡이 · 암행어사 · 구사 ---- */
+    /* ---- ③ 특수패 적중 — 땡잡이 · 암행어사 · 구사 : 번쩍 뒤집고 착! 놋쇠가 터진다 ---- */
     specialHit: () => {
       if (W.muted) return;
-      /* 조여 오는 긴장 라이저 */
-      noiseFx({ dur: 0.3, vol: 0.042, f: 400, to: 5200, q: 1.8 });
-      voice({ f: 220, to: 880, dur: 0.26, type: 'sawtooth', vol: 0.024, lp: 1800, lpTo: 4200, attack: 0.02 });
-      /* 역전 슬래시 */
-      noiseFx({ dur: 0.24, vol: 0.12, f: 6400, to: 700, q: 1.3, delay: 0.21, curve: 1.4 });
-      /* 임팩트 */
-      voice({ f: 72, to: 40, dur: 0.38, type: 'sine', vol: 0.16, delay: 0.21 });
-      noiseFx({ dur: 0.07, vol: 0.09, f: 3400, q: 1.5, delay: 0.22 });
-      /* 짜릿한 전기 확정음 */
-      [1, 2, 3].forEach((k) => voice({ f: 1800 / k, to: 240 / k, dur: 0.13, type: 'square', vol: 0.01, delay: 0.3 + k * 0.02, attack: 0.002 }));
-      /* 확정 화음 (E 장 3화음) */
-      [659.25, 830.61, 987.77, 1318.51].forEach((f, i) => bell(f, 0.5, 0.028, 0.33 + i * 0.04, 2.01, 1.3));
-      noiseFx({ dur: 0.5, vol: 0.022, f: 7000, q: 0.9, delay: 0.35, type: 'highpass' });
+      burst({ dur: 0.05, f: 1800, to: 5200, q: 1.4, vol: 0.22, curve: 1.6 });
+      cardHit({ vol: 0.92, hard: 1, f: 155, delay: 0.16 });
+      buk(0.48, 0.16);
+      brass(164.81, 1.5, 0.34, 0.17, { rev: 0.55 });
+      brass(329.63, 1.0, 0.17, 0.19, { rev: 0.5 });
+      playCoin('silver', { delay: 0.2, vol: 0.24, rate: 1.12, pan: -0.3 });
+      playCoin('silver', { delay: 0.26, vol: 0.21, rate: 1.2, pan: 0.3 });
+      coinPour({ n: 9, delay: 0.24, spread: 0.4, vol: 0.24, panW: 0.7, rev: 0.25 });
     },
 
-    /* ---- ④ 판이 커질 때 — 저음 럼블 + 불꽃 점화 + 칩 쏟아짐 ---- */
+    /* ---- ④ 판이 커질 때 — 나무판이 울리고 엽전이 더 많이 쏟아진다 ---- */
     bigPot: (lvl) => {
       if (W.muted) return;
       const L = Math.max(1, Math.min(3, lvl | 0 || 1));
-      /* 저음 럼블 */
-      rumble(0.7 + L * 0.25, 0.065 + L * 0.02, 48, 30, 0);
-      /* 불꽃 점화 — 위로 타오르는 소리 */
-      noiseFx({ dur: 0.45 + L * 0.1, vol: 0.032 + L * 0.012, f: 260, to: 2200 + L * 500, q: 0.6, curve: 1.5 });
-      voice({ f: 90, to: 240, dur: 0.5 + L * 0.1, type: 'sawtooth', vol: 0.018 + L * 0.006, lp: 900, lpTo: 2600, attack: 0.08 });
-      /* 점화 크랙클 */
-      for (let i = 0; i < 3 + L * 2; i++) {
-        noiseFx({ dur: 0.04, vol: 0.026, f: 1800 + Math.random() * 2600, q: 2.2, delay: 0.14 + Math.random() * 0.42, curve: 3 });
-      }
-      /* 칩이 쏟아지는 소리 */
-      coinCascade(6 + L * 5, 0.022, 0.3, 0.35 + L * 0.12, 1500, 3600);
-      if (L >= 2) {
-        voice({ f: 55, to: 34, dur: 0.6, type: 'sine', vol: 0.1, delay: 0.28 });
-        gong(146.83, 1.2, 0.028, 0.3);
-      }
-      if (L >= 3) {
-        /* 역대급 — 대형 타격 + 황금 잔향 */
-        voice({ f: 44, to: 28, dur: 0.9, type: 'sine', vol: 0.15, delay: 0.25 });
-        noiseFx({ dur: 0.3, vol: 0.09, f: 700, q: 0.6, delay: 0.26 });
-        [1567.98, 2093.0, 2637.02, 3135.96].forEach((f, i) => bell(f, 0.7, 0.02, 0.45 + i * 0.07, 2.01, 1.4));
-      }
+      woodHit({ f: 150 - L * 14, dur: 0.1 + L * 0.05, vol: 0.3 + L * 0.1 });
+      burst({ dur: 0.08 + L * 0.03, f: 420, q: 0.7, vol: 0.13 + L * 0.07, delay: 0.004, curve: 2.4 });
+      if (L >= 2) buk(0.2 + L * 0.08, 0.01);
+      if (L >= 3) brass(91, 1.6, 0.4, 0.02, { rev: 0.5 });
+      else brass(130 + L * 20, 0.7 + L * 0.2, 0.08 + L * 0.03, 0.02, { rev: 0.3 });
+      coinPour({ n: 4 + L * 4, delay: 0.06, spread: 0.35 + L * 0.2, vol: 0.24 + L * 0.04, panW: 0.6 + L * 0.07, rev: 0.2, density: 1.4 });
+      if (L >= 3) coinScoop({ delay: 0.25, dur: 0.55, vol: 0.38, n: 6 });
     },
 
-    /* ---- ④-2 역대급 올인 — 럼블·징·불꽃이 한꺼번에 ---- */
+    /* ---- ④-2 역대급 올인 — 콰앙! 북 · 징 · 목판이 터지고 황금 엽전 폭포 ---- */
     megaAllIn: () => {
       if (W.muted) return;
-      sfx.bigPot(3);
-      gong(98, 2.4, 0.055, 0);
-      noiseFx({ dur: 0.9, vol: 0.045, f: 300, to: 3000, q: 0.5, delay: 0.05, curve: 1.6 });
-      [1318.51, 1760.0, 2093.0].forEach((f, i) => bell(f, 0.9, 0.018, 0.5 + i * 0.09, 2.01, 1.3));
+      buk(1.0, 0);
+      buk(0.7, 0.09);
+      woodHit({ f: 92, dur: 0.3, vol: 0.94, delay: 0.005 });
+      burst({ dur: 0.2, f: 360, q: 0.6, vol: 0.46, delay: 0.006, curve: 2.2 });
+      brass(65.4, 2.8, 0.72, 0.01, { rev: 0.65 });
+      brass(98, 2.2, 0.46, 0.04, { rev: 0.6 });
+      brass(146.8, 1.6, 0.28, 0.07, { rev: 0.5 });
+      brass(196, 1.2, 0.16, 0.12, { rev: 0.5 });
+      coinPour({ n: 42, delay: 0.08, spread: 1.65, vol: 0.44, panW: 0.9, rev: 0.28, density: 1.55 });
+      coinScoop({ delay: 0.15, dur: 1.0, vol: 0.42, n: 10, rev: 0.25 });
+      coinPour({ n: 18, delay: 0.85, spread: 1.0, vol: 0.34, panW: 0.85, rev: 0.25, density: 1.4 });
+      coinPour({ n: 14, delay: 1.4, spread: 0.8, vol: 0.32, kind: 'silver', panW: 0.8, rev: 0.3 });
+      [1.9, 2.25, 2.6].forEach((d, i) => playCoin('silver', {
+        delay: d, vol: 0.2, rate: 1.14 + i * 0.03, pan: (i % 2 ? 0.55 : -0.55), rev: 0.35,
+      }));
     },
 
-    /* ---- ⑤ 큰 판 승리 — 경쾌한 팡파레 + 코인 샤라랑 ---- */
+    /* ---- ⑤ 큰 판 승리 — 묵직한 북 · 징 공명 + 황금 엽전 쏟아짐 ---- */
     winBig: () => {
       if (W.muted) return;
-      /* 팡파레 (C 장조 4음 상승) */
-      [[523.25, 0], [659.25, 0.09], [783.99, 0.18], [1046.5, 0.27]].forEach((nt) => {
-        voice({ f: nt[0], dur: 0.26, type: 'triangle', vol: 0.058, delay: nt[1], attack: 0.008 });
-        voice({ f: nt[0], dur: 0.24, type: 'square', vol: 0.014, delay: nt[1], lp: 3200, attack: 0.008 });
-      });
-      voice({ f: 65.41, dur: 0.5, type: 'sine', vol: 0.1, attack: 0.02 });
-      /* 마무리 화음 */
-      [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
-        voice({ f, dur: 0.55, type: 'triangle', vol: 0.038, delay: 0.36 + i * 0.012, attack: 0.02 });
-      });
-      /* 코인 샤라랑 */
-      coinCascade(12, 0.028, 0.24, 0.9, 1800, 4200);
-      noiseFx({ dur: 0.45, vol: 0.02, f: 5200, q: 0.8, delay: 0.3, type: 'highpass' });
+      buk(0.6, 0);
+      woodHit({ f: 120, dur: 0.16, vol: 0.42, delay: 0.004 });
+      brass(110, 1.8, 0.3, 0.01, { rev: 0.55 });
+      brass(164.8, 1.2, 0.16, 0.04, { rev: 0.5 });
+      coinScoop({ delay: 0.05, dur: 0.4, vol: 0.32, n: 6 });
+      coinPour({ n: 18, delay: 0.1, spread: 0.9, vol: 0.28, panW: 0.8, rev: 0.25, density: 1.4 });
+      coinPour({ n: 6, delay: 0.8, spread: 0.5, vol: 0.22, kind: 'silver', panW: 0.7, rev: 0.3 });
     },
 
-    /* ---- ⑥ 초특급 승리 — 다층 브라스 팡파레 + 불꽃놀이 + 황금 칩 폭포 ---- */
+    /* ---- ⑥ 초특급 승리 — 가장 묵직한 임팩트 + 긴 황금 엽전 폭포수 ---- */
     winEpic: () => {
       if (W.muted) return;
-      /* 저음 브라스 베드 (C2·G2·C3) */
-      [65.41, 98.0, 130.81].forEach((f, i) => {
-        voice({ f, dur: 1.6, type: 'sawtooth', vol: 0.082 - i * 0.016, delay: i * 0.02, lp: 380, lpTo: 2400, q: 1.1, attack: 0.09 });
-      });
-      /* 브라스 팡파레 (2단 상승) */
-      [[523.25, 0], [659.25, 0.1], [783.99, 0.2], [1046.5, 0.3], [1318.51, 0.42], [1567.98, 0.54]].forEach((nt) => {
-        const f = nt[0], d = nt[1];
-        voice({ f, dur: 0.34, type: 'sawtooth', vol: 0.046, delay: d, lp: 2600, lpTo: 4200, attack: 0.01 });
-        voice({ f: f * 1.005, dur: 0.32, type: 'sawtooth', vol: 0.032, delay: d + 0.006, lp: 2200, lpTo: 3600, attack: 0.012 });
-        bell(f * 2, 0.4, 0.014, d + 0.01, 2.01, 1.0);
-      });
-      /* 대형 마무리 화음 (C · E · G · C · E · G · C) */
-      [261.63, 329.63, 392.0, 523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
-        voice({ f, dur: 1.7, type: 'sawtooth', vol: 0.038, delay: 0.6 + i * 0.015, lp: 2800, lpTo: 1200, attack: 0.02 });
-        voice({ f: f * 2, dur: 1.4, type: 'triangle', vol: 0.014, delay: 0.62 + i * 0.015, attack: 0.03 });
-        bell(f, 1.5, 0.013, 0.62 + i * 0.015, 2.01, 0.9);
-      });
-      /* 불꽃놀이 */
-      [0.35, 0.85, 1.35, 1.85].forEach((d, i) => fireworkBurst(d, i === 0 ? 0.07 : 0.055));
-      /* 황금 칩 폭포 */
-      coinCascade(28, 0.02, 0.55, 2.0, 1600, 4200);
-      /* 황금 잔향 */
-      [1567.98, 1975.53, 2349.32, 3135.96, 3951.07].forEach((f, i) => bell(f, 1.1, 0.014, 0.9 + i * 0.12, 2.01, 1.3));
-      noiseFx({ dur: 1.4, vol: 0.018, f: 6200, q: 0.7, delay: 0.6, type: 'highpass' });
-      voice({ f: 43.65, dur: 1.2, type: 'sine', vol: 0.12, delay: 0.6, attack: 0.03 });
+      buk(0.98, 0);
+      buk(0.72, 0.14);
+      woodHit({ f: 96, dur: 0.26, vol: 0.92, delay: 0.004 });
+      burst({ dur: 0.18, f: 380, q: 0.6, vol: 0.42, delay: 0.005, curve: 2.3 });
+      brass(73.4, 2.7, 0.6, 0.01, { rev: 0.65 });
+      brass(110, 2.1, 0.38, 0.05, { rev: 0.6 });
+      brass(164.8, 1.5, 0.26, 0.09, { rev: 0.55 });
+      brass(246.9, 1.1, 0.16, 0.14, { rev: 0.5 });
+      coinScoop({ delay: 0.08, dur: 0.5, vol: 0.44, n: 8 });
+      coinPour({ n: 36, delay: 0.14, spread: 1.9, vol: 0.42, panW: 0.9, rev: 0.28, density: 1.45 });
+      coinScoop({ delay: 0.55, dur: 0.9, vol: 0.36, n: 9, rev: 0.22 });
+      coinPour({ n: 14, delay: 1.55, spread: 0.9, vol: 0.32, kind: 'silver', panW: 0.85, rev: 0.32 });
+      [0.9, 1.25, 1.65, 2.05, 2.4].forEach((d, i) => playCoin('silver', {
+        delay: d, vol: 0.18, rate: 1.12 + i * 0.03, pan: (i % 2 ? 0.5 : -0.5), rev: 0.35,
+      }));
     },
     /* 예전 이름 유지 — 등장·단두대 승리 연출은 초특급 승리음으로 */
     epic: () => { sfx.winEpic(); },
@@ -3215,59 +3613,61 @@
       noiseFx({ dur: 1.2, vol: 0.014, f: 6800, q: 0.8, delay: t + 0.34, type: 'highpass' });
     },
 
-    /* 특수패 등장 · 구사 이월 등에 쓰는 짧은 상승 라이저 */
+    /* 특수패 등장 · 구사 이월 — 패가 퍼덕이며 오르고 엽전이 차곡차곡 쌓인다 */
     special: () => {
       if (W.muted) return;
-      voice({ f: 210, to: 900, dur: 0.5, type: 'sawtooth', vol: 0.045, lp: 2200, lpTo: 5200, attack: 0.02 });
-      voice({ f: 900, to: 1760, dur: 0.5, type: 'triangle', vol: 0.045, delay: 0.14 });
-      noiseFx({ dur: 0.55, vol: 0.075, f: 1800, q: 0.6 });
-      bell(1760, 0.45, 0.016, 0.3, 2.01, 1.2);
+      for (let i = 0; i < 4; i++) burst({ dur: 0.035, f: 2200 + i * 500, q: 1.3, vol: 0.12 + i * 0.03, delay: i * 0.055, curve: 2.8 });
+      coinPour({ n: 10, delay: 0.08, spread: 0.42, vol: 0.25, panW: 0.5, density: 1.7, rev: 0.2 });
+      brass(164.8, 0.9, 0.18, 0.2, { rev: 0.4 });
     },
 
     /* =========================================================
-       a45 — 💎 보석 · 🎁 상자 뽑기 전용 효과음
+       a45 — 💎 보석 · 🎁 상자 뽑기 (v2.31.0 엽전 · 동전 감성으로 통일)
        ========================================================= */
-    /* 보석 획득 — 영롱한 세 음 차임 */
+    /* 보석 획득 — 은빛 동전 두 닢이 반짝 */
     gem: () => {
       if (W.muted) return;
-      [1567.98, 2093.0, 2637.02].forEach((f, i) => bell(f, 0.34 - i * 0.04, 0.032, i * 0.05, 2.01, 1.2));
-      noiseFx({ dur: 0.22, vol: 0.016, f: 7000, q: 1.3, type: 'highpass' });
+      playCoin('silver', { vol: 0.28, rate: 1.18, pan: -0.25 });
+      playCoin('silver', { vol: 0.23, rate: 1.32, delay: 0.07, pan: 0.3 });
+      brass(523.25, 0.5, 0.1, 0.01, { rev: 0.35 });
     },
-    /* 상자 열기 전 — 저음 럼블 + 조여 오는 라이저 */
+    /* 상자 열기 전 — 나무 뚜껑 톡 + 흔들리는 엽전 소리 + 낮은 공명 */
     gachaOpen: () => {
       if (W.muted) return;
-      rumble(0.9, 0.07, 52, 34, 0);
-      noiseFx({ dur: 0.85, vol: 0.05, f: 420, to: 5200, q: 1.6, curve: 1.5 });
-      voice({ f: 160, to: 1200, dur: 0.85, type: 'sawtooth', vol: 0.03, lp: 1600, lpTo: 4200, attack: 0.08 });
-      for (let i = 0; i < 6; i++) noiseFx({ dur: 0.05, vol: 0.02, f: 1800 + Math.random() * 2600, q: 2.4, delay: 0.1 + i * 0.12, curve: 3 });
+      woodHit({ f: 180, dur: 0.09, vol: 0.36 });
+      burst({ dur: 0.12, f: 900, to: 2200, q: 0.8, vol: 0.12, delay: 0.02, curve: 1.5 });
+      coinPour({ n: 12, delay: 0.12, spread: 0.55, vol: 0.2, panW: 0.5, density: 1.8 });
+      brass(130.8, 0.9, 0.16, 0.35, { rev: 0.4 });
     },
-    /* 일반 — 짧은 카드 플립 + 반짝 */
-    gachaCommon: () => { if (W.muted) return; sfx.flip(); setTimeout(() => { try { sfx.spark(); } catch (e) { /* ignore */ } }, 60); },
-    /* 고급 — 에메랄드 섬광 + 링 파동 */
+    /* 일반 — 동전 한 닢 톡 */
+    gachaCommon: () => {
+      if (W.muted) return;
+      playCoin('coin', { vol: 0.28, rate: 1.02 });
+      woodHit({ f: 280, dur: 0.035, vol: 0.12, delay: 0.005 });
+      setTimeout(() => { try { sfx.spark(); } catch (e) { /* ignore */ } }, 60);
+    },
+    /* 고급 — 엽전 몇 닢이 짤랑 + 짧은 놋쇠 울림 */
     gachaAdvanced: () => {
       if (W.muted) return;
-      sfx.shine();
-      voice({ f: 660, to: 990, dur: 0.3, type: 'triangle', vol: 0.03, attack: 0.01 });
-      noiseFx({ dur: 0.34, vol: 0.03, f: 2600, to: 6800, q: 1.1, type: 'highpass' });
+      coinPour({ n: 6, delay: 0.02, spread: 0.35, vol: 0.3, panW: 0.6 });
+      brass(196, 0.8, 0.18, 0.03, { rev: 0.35 });
+      playCoin('silver', { delay: 0.42, vol: 0.2, rate: 1.1 });
     },
-    /* 희귀 — 퍼플·골드 폭축 + 낮은 타격 */
+    /* 희귀 — 북 · 징 공명 + 엽전 한 줌 */
     gachaRare: () => {
       if (W.muted) return;
-      voice({ f: 70, to: 42, dur: 0.4, type: 'sine', vol: 0.15 });
-      noiseFx({ dur: 0.24, vol: 0.1, f: 900, q: 0.6 });
-      gong(146.83, 1.3, 0.045, 0.02);
-      [1046.5, 1318.51, 1567.98, 2093.0].forEach((f, i) => bell(f, 0.55, 0.03, 0.06 + i * 0.05, 2.01, 1.2));
-      fireworkBurst(0.16, 0.05);
-      coinCascade(8, 0.02, 0.2, 0.6, 1800, 4200);
+      buk(0.46, 0);
+      brass(130.8, 1.5, 0.28, 0.02, { rev: 0.5 });
+      woodHit({ f: 130, dur: 0.14, vol: 0.34, delay: 0.01 });
+      coinPour({ n: 14, delay: 0.08, spread: 0.7, vol: 0.28, panW: 0.7, rev: 0.22, density: 1.4 });
+      coinPour({ n: 5, delay: 0.7, spread: 0.4, vol: 0.22, kind: 'silver', panW: 0.7, rev: 0.28 });
     },
-    /* 전설 · 초대박 — 웅장한 팡파레 + 다중 불꽃 + 황금 잔향 */
+    /* 전설 · 초대박 — 초특급 승리음 + 은빛 엽전 더 쏟아짐 */
     gachaLegend: () => {
       if (W.muted) return;
       sfx.winEpic();
-      gong(98, 2.4, 0.05, 0.05);
-      [0.3, 0.75, 1.2].forEach((d, i) => fireworkBurst(d, i === 0 ? 0.06 : 0.045));
-      [2093.0, 2637.02, 3135.96, 3951.07, 4698.63].forEach((f, i) => bell(f, 1.0, 0.016, 0.55 + i * 0.1, 2.01, 1.3));
-      noiseFx({ dur: 0.9, vol: 0.02, f: 6800, q: 0.7, delay: 0.3, type: 'highpass' });
+      coinPour({ n: 16, delay: 0.4, spread: 1.2, vol: 0.28, kind: 'silver', panW: 0.9, rev: 0.35, density: 1.4 });
+      brass(196, 2.0, 0.24, 0.3, { rev: 0.6 });
     },
   };
   /* 검증용 — 이번 세션에서 어떤 효과음이 울렸는지 순서대로 남긴다(최근 80개) */
@@ -15179,7 +15579,7 @@
     } else if (key === 'check') {
       logRow(who, '체크', '', p.id === VIEW.myId ? 'me' : '');
       callout(p, 'check', '', 0);
-      sfx.chip();
+      sfx.bet(0);
     } else {
       const pay = Math.min(a.cost, p.chips);
       const willAllIn = p.chips - pay <= 0 || key === 'allin';
@@ -15204,10 +15604,12 @@
       callout(p, allin && key !== 'allin' ? 'allin' : key, '+' + fmt(pay), power);
       flyChips(p, pay, mega ? 4 : power);
       if (mega) megaAllIn(p, rankNow, pay);
-      else if (power >= 3) { sfx.big(); sfx.boom(); shakeFelt('soft'); }
-      else if (power === 2) { sfx.big(); }
-      else if (power === 1) sfx.chips();
-      else sfx.chip();
+      else {
+        /* v2.31.0 — 베팅 이름·규모에 따른 동전·엽전 강도 (체크 → 삥 → 콜·따당 → 하프·맥스 → 올인) */
+        const bl = betLevelOf(key, power, allin);
+        sfx.bet(bl);
+        if (bl >= 4) shakeFelt('soft');
+      }
     }
     if (a.level > T.highestBet) {
       T.highestBet = a.level;
@@ -16505,7 +16907,7 @@
       sfx.fold();
     } else if (key === 'check') {
       callout(p, 'check', '', 0);
-      sfx.chip();
+      sfx.bet(0);
     } else {
       callout(p, key, '+' + fmt(pay), power);
       flyChips(p, pay, mega ? 4 : power);
@@ -16515,10 +16917,12 @@
           OLN.megaKey = mKey;
           megaAllInFx(p, o.mega || T.mega || {});
         }
-      } else if (power >= 3) { sfx.big(); sfx.boom(); shakeFelt('soft'); }
-      else if (power === 2) sfx.big();
-      else if (power === 1) sfx.chips();
-      else sfx.chip();
+      } else {
+        /* v2.31.0 — 온라인 참가자 화면도 방장과 같은 베팅 강도별 엽전 효과음 */
+        const bl = betLevelOf(key, power, false);
+        sfx.bet(bl);
+        if (bl >= 4) shakeFelt('soft');
+      }
     }
   }
   /** 참가자 스냅샷을 직전 것과 비교해 새 연출을 재생한다 */
@@ -23010,16 +23414,20 @@
       ctx: !!actx, state: actx ? actx.state : 'none', ready: audioReady, muted: !!W.muted,
       master: master ? Number(master.gain.value.toFixed(3)) : null,
       comp: comp ? Number(comp.threshold.value) : null,
+      limiter: limiter ? Number(limiter.threshold.value) : null,
+      rev: !!(conv && revIn && revWet),
     }),
     sfxList: () => Object.keys(sfx),
     sfxLog: () => SFX_SEEN.slice(-60),
-    playSfx: (name, arg) => {
+    playSfx: (name, arg, arg2) => {
       const f = sfx[name];
       if (typeof f !== 'function') return false;
-      f(arg);
+      f(arg, arg2);
       return true;
     },
     setMuted: (v) => { W.muted = !!v; saveWallet(); applyMuteLevel(); return W.muted; },
+    /* v2.31.0 — 베팅 강도 매핑 검증 훅 */
+    betLevel: (key, power, allin) => betLevelOf(key, power, allin),
     unlockAudio: () => { unlockAudio(); return actx ? actx.state : 'none'; },
   };
 
