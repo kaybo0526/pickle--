@@ -2746,242 +2746,10 @@
     noiseFx({ dur, vol, f: freq, q });
   }
 
-  /* ===============================================================
-     v2.31.1 — 🔊 베팅 5종(삥 · 따당 · 하프 · 맥스 · 올인) 전용
-                「귀 안 아픈 따뜻한 칩 · 동전」 합성
-     · v2.31.0의 금속 공명(비조화 고역 배음 · 긴 울림 · 잔향)을 쓰지 않는다
-     · 모든 소리가 전용 로우패스 2겹(≈1.95kHz · Q 0.7)을 거쳐 3kHz 이상
-       찌르는 고역이 남지 않게 한다
-     · 질감 = 나무·펠트 판 바디(180~450Hz 짧은 피치 드롭) + 포커 칩 클릭
-       (900~1,900Hz 대역 노이즈 25~65ms) + 배음 없는 둥근 사인 톤
-     =============================================================== */
-  let warmIn = null;
-  /** 베팅 전용 따뜻한 버스 — 입력 → 로우패스 2겹 → master */
-  function makeWarmChain(a) {
-    const input = a.createGain();
-    input.gain.value = 1;
-    const lp1 = a.createBiquadFilter();
-    lp1.type = 'lowpass'; lp1.frequency.value = 1950; lp1.Q.value = 0.7;
-    const lp2 = a.createBiquadFilter();
-    lp2.type = 'lowpass'; lp2.frequency.value = 1950; lp2.Q.value = 0.7;
-    input.connect(lp1); lp1.connect(lp2);
-    return { input: input, out: lp2 };
-  }
-  function warmBus() {
-    const a = ac();
-    if (!a) return null;
-    if (!warmIn) {
-      const ch = makeWarmChain(a);
-      ch.out.connect(master);
-      warmIn = ch.input;
-    }
-    return warmIn;
-  }
-
-  /* 캐시된 백색 잡음 1.5초 — 베팅 소리용 */
-  let warmNoiseCache = null;
-  function warmNoise(a) {
-    if (!warmNoiseCache || warmNoiseCache.sampleRate !== a.sampleRate) {
-      const len = Math.max(1, Math.floor(a.sampleRate * 1.5));
-      warmNoiseCache = a.createBuffer(1, len, a.sampleRate);
-      const d = warmNoiseCache.getChannelData(0);
-      for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
-    }
-    return warmNoiseCache;
-  }
-
-  /** 펠트·나무 판 바디 — 짧은 저역 피치 드롭 (180~450Hz → 「툭/탁」) */
-  function warmBody(a, dest, o) {
-    const t0 = a.currentTime + Math.max(0, o.delay || 0);
-    const dur = o.dur == null ? 0.06 : o.dur;
-    const f0 = o.f == null ? 210 : o.f;
-    const f1 = Math.max(30, o.to == null ? f0 * 0.55 : o.to);
-    const pk = Math.max(0.0005, o.vol == null ? 0.1 : o.vol);
-    try {
-      const osc = a.createOscillator();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(f0, t0);
-      osc.frequency.exponentialRampToValueAtTime(f1, t0 + dur * 0.9);
-      const g = a.createGain();
-      g.gain.setValueAtTime(0.0001, t0);
-      g.gain.linearRampToValueAtTime(pk, t0 + Math.min(0.004, dur * 0.25));
-      g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
-      osc.connect(g); g.connect(dest);
-      osc.start(t0); osc.stop(t0 + dur + 0.03);
-    } catch (e) { /* ignore */ }
-  }
-
-  /** 칩 한 닢이 펠트에 닿는 「톡/탁」 — 900~1,900Hz 대역 클릭 + 둥근 사인 톤, 25~65ms */
-  function warmTap(a, dest, o) {
-    const t0 = a.currentTime + Math.max(0, o.delay || 0);
-    const dur = o.dur == null ? 0.034 : o.dur;
-    const pk = Math.max(0.0005, o.vol == null ? 0.11 : o.vol);
-    const cf = Math.max(500, o.f == null ? 1500 : o.f);
-    const tf = Math.max(220, o.tone == null ? 860 : o.tone);
-    try {
-      /* ① 칩 클릭 — 대역 노이즈가 아주 짧게 끊긴다 */
-      const src = a.createBufferSource();
-      src.buffer = warmNoise(a);
-      src.loop = true;
-      const bp = a.createBiquadFilter();
-      bp.type = 'bandpass';
-      bp.frequency.setValueAtTime(cf, t0);
-      bp.Q.value = o.q == null ? 1.05 : o.q;
-      const ng = a.createGain();
-      ng.gain.setValueAtTime(0.0001, t0);
-      ng.gain.linearRampToValueAtTime(pk, t0 + 0.0015);
-      ng.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
-      src.connect(bp); bp.connect(ng);
-      /* ② 둥근 톤 — 배음 없는 사인 하나 (금속 링잉 없음) */
-      const osc = a.createOscillator();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(tf, t0);
-      osc.frequency.exponentialRampToValueAtTime(Math.max(120, tf * 0.84), t0 + dur * 1.5);
-      const tg = a.createGain();
-      tg.gain.setValueAtTime(0.0001, t0);
-      tg.gain.linearRampToValueAtTime(pk * 0.52, t0 + 0.002);
-      tg.gain.exponentialRampToValueAtTime(0.0001, t0 + dur * 1.5);
-      osc.connect(tg);
-      if (a.createStereoPanner && o.pan) {
-        const p = a.createStereoPanner();
-        p.pan.value = Math.max(-0.6, Math.min(0.6, o.pan));
-        ng.connect(p); tg.connect(p); p.connect(dest);
-      } else {
-        ng.connect(dest); tg.connect(dest);
-      }
-      src.start(t0); src.stop(t0 + dur + 0.02);
-      osc.start(t0); osc.stop(t0 + dur * 1.5 + 0.02);
-    } catch (e) { /* ignore */ }
-  }
-
-  /** 칩 한 줌이 펠트 위를 미끄러지는 「차르륵」 — 부드러운 대역 노이즈 스윕 (고역 없음) */
-  function warmSlide(a, dest, o) {
-    const t0 = a.currentTime + Math.max(0, o.delay || 0);
-    const dur = o.dur == null ? 0.18 : o.dur;
-    const pk = Math.max(0.0005, o.vol == null ? 0.05 : o.vol);
-    try {
-      const src = a.createBufferSource();
-      src.buffer = warmNoise(a);
-      src.loop = true;
-      const bp = a.createBiquadFilter();
-      bp.type = 'bandpass';
-      bp.Q.value = o.q == null ? 0.85 : o.q;
-      bp.frequency.setValueAtTime(o.f == null ? 1500 : o.f, t0);
-      bp.frequency.exponentialRampToValueAtTime(Math.max(120, o.to == null ? 750 : o.to), t0 + dur);
-      const g = a.createGain();
-      const atk = Math.min(dur * 0.4, o.attack == null ? 0.028 : o.attack);
-      g.gain.setValueAtTime(0.0001, t0);
-      g.gain.linearRampToValueAtTime(pk, t0 + atk);
-      g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
-      src.connect(bp); bp.connect(g); g.connect(dest);
-      src.start(t0, Math.random() * 0.6); src.stop(t0 + dur + 0.03);
-    } catch (e) { /* ignore */ }
-  }
-
-  /** 묵직한 판 펀치 — 낮은 사인 드롭 + 짧은 저역 잡음 「둥/쿵」 (맥스·올인) */
-  function warmPunch(a, dest, o) {
-    warmBody(a, dest, { delay: o.delay || 0, f: o.f, to: o.to, dur: o.dur, vol: o.vol });
-    warmSlide(a, dest, {
-      delay: (o.delay || 0) + 0.002, dur: Math.min(0.16, (o.dur || 0.16) * 0.85),
-      vol: (o.vol || 0.2) * 0.42, f: 300, to: 140, q: 0.6, attack: 0.006,
-    });
-  }
-
-  /** 베팅 5단계 — 1 삥 · 2 따당 · 3 하프 · 4 맥스 · 5 올인 */
-  function warmBet(a, dest, lvl) {
-    const L = Math.max(1, Math.min(5, lvl | 0 || 1));
-    const v = (x) => 1 + (Math.random() - 0.5) * x;
-    if (L === 1) {
-      /* 삥 — 칩 한 닢이 펠트에 가볍게 놓이는 따뜻하고 담백한 「톡」 */
-      warmBody(a, dest, { f: 215 * v(0.08), to: 125, dur: 0.052, vol: 0.072 });
-      warmTap(a, dest, { delay: 0.004, dur: 0.030, vol: 0.094, f: 1620 * v(0.1), tone: 905 * v(0.08), pan: -0.08 });
-    } else if (L === 2) {
-      /* 따당 — 두세 닢이 잇달아 얹히는 경쾌하고 둥근 「톡-톡」 */
-      warmBody(a, dest, { f: 200 * v(0.08), to: 112, dur: 0.060, vol: 0.100 });
-      warmTap(a, dest, { delay: 0.004, dur: 0.034, vol: 0.132, f: 1550 * v(0.08), tone: 870 * v(0.08), pan: -0.16 });
-      warmTap(a, dest, { delay: 0.092, dur: 0.034, vol: 0.120, f: 1760 * v(0.08), tone: 1005 * v(0.08), pan: 0.16 });
-      warmTap(a, dest, { delay: 0.168, dur: 0.032, vol: 0.100, f: 1430 * v(0.08), tone: 940 * v(0.08), pan: -0.02 });
-      warmSlide(a, dest, { delay: 0.03, dur: 0.14, vol: 0.030, f: 1380, to: 820 });
-    } else if (L === 3) {
-      /* 하프 — 한 줌(5~7개)이 뭉쳐 떨어지며 부드럽게 굴러가는 「차르륵—탁!」 */
-      warmBody(a, dest, { f: 185 * v(0.08), to: 104, dur: 0.070, vol: 0.150 });
-      [[0.004, 0.155, 1500, 840, -0.24], [0.026, 0.140, 1660, 950, 0.14], [0.050, 0.134, 1400, 885, -0.04]].forEach((s) => {
-        warmTap(a, dest, { delay: s[0], dur: 0.034, vol: s[1], f: s[2] * v(0.08), tone: s[3] * v(0.08), pan: s[4] });
-      });
-      warmSlide(a, dest, { delay: 0.03, dur: 0.20, vol: 0.055, f: 1500, to: 780, attack: 0.03 });
-      [[0.105, 0.095, 1380, 830, -0.16], [0.145, 0.089, 1500, 885, 0.18], [0.185, 0.083, 1620, 940, -0.10]].forEach((s) => {
-        warmTap(a, dest, { delay: s[0], dur: 0.030, vol: s[1], f: s[2] * v(0.08), tone: s[3] * v(0.08), pan: s[4] });
-      });
-      warmBody(a, dest, { delay: 0.224, f: 178 * v(0.06), to: 102, dur: 0.050, vol: 0.100 });
-      warmTap(a, dest, { delay: 0.228, dur: 0.034, vol: 0.116, f: 1300 * v(0.06), tone: 775 * v(0.06), pan: 0.05 });
-    } else if (L === 4) {
-      /* 맥스 — 묵직한 한 묶음(9~12개)이 부딪히며 낮게 「두둑—차르륵!」 */
-      warmPunch(a, dest, { f: 108 * v(0.06), to: 55, dur: 0.17, vol: 0.20 });
-      warmBody(a, dest, { f: 192 * v(0.06), to: 106, dur: 0.075, vol: 0.15 });
-      [[0.004, 0.140, 1480, 830, -0.26], [0.024, 0.125, 1640, 935, 0.13], [0.046, 0.120, 1390, 875, -0.05], [0.070, 0.100, 1710, 1005, 0.25]].forEach((s) => {
-        warmTap(a, dest, { delay: s[0], dur: 0.034, vol: s[1], f: s[2] * v(0.08), tone: s[3] * v(0.08), pan: s[4] });
-      });
-      warmSlide(a, dest, { delay: 0.04, dur: 0.30, vol: 0.062, f: 1600, to: 760, attack: 0.035 });
-      for (let i = 0; i < 6; i++) {
-        const u = i / 5;
-        warmTap(a, dest, {
-          delay: 0.105 + u * 0.165 + (Math.random() - 0.5) * 0.008,
-          dur: 0.030 + Math.random() * 0.006, vol: 0.095 - 0.025 * u,
-          f: 1350 + Math.random() * 380, tone: 800 + Math.random() * 190,
-          pan: (Math.random() * 2 - 1) * 0.34,
-        });
-      }
-      warmBody(a, dest, { delay: 0.315, f: 170 * v(0.06), to: 98, dur: 0.060, vol: 0.11 });
-      warmTap(a, dest, { delay: 0.318, dur: 0.036, vol: 0.12, f: 1260 * v(0.06), tone: 760 * v(0.06), pan: 0.04 });
-      warmTap(a, dest, { delay: 0.348, dur: 0.030, vol: 0.08, f: 1480 * v(0.06), tone: 910 * v(0.06), pan: -0.14 });
-    } else {
-      /* 올인 — 따뜻한 저역 「쿵!」 + 많은 칩이 펠트 위를 길고 부드럽게 미끄러지며 쌓이는 「차르르르륵—탁!」 */
-      warmPunch(a, dest, { f: 94 * v(0.05), to: 46, dur: 0.30, vol: 0.30 });
-      warmBody(a, dest, { delay: 0.008, f: 58, to: 33, dur: 0.44, vol: 0.16 });
-      warmBody(a, dest, { f: 196 * v(0.05), to: 108, dur: 0.09, vol: 0.16 });
-      [[0.005, 0.145, 1470, 825, -0.28], [0.026, 0.130, 1640, 930, 0.14], [0.050, 0.125, 1390, 870, -0.06], [0.078, 0.105, 1710, 1000, 0.27]].forEach((s) => {
-        warmTap(a, dest, { delay: s[0], dur: 0.036, vol: s[1], f: s[2] * v(0.08), tone: s[3] * v(0.08), pan: s[4] });
-      });
-      warmSlide(a, dest, { delay: 0.05, dur: 0.86, vol: 0.085, f: 1650, to: 720, attack: 0.05 });
-      warmSlide(a, dest, { delay: 0.42, dur: 0.56, vol: 0.048, f: 1320, to: 640, attack: 0.06 });
-      for (let i = 0; i < 18; i++) {
-        const u = i / 17;
-        warmTap(a, dest, {
-          delay: 0.10 + Math.pow(u, 0.85) * 0.78 + (Math.random() - 0.5) * 0.012,
-          dur: 0.030 + Math.random() * 0.008, vol: 0.100 - 0.030 * u,
-          f: 1300 + Math.random() * 520, tone: 760 + Math.random() * 290,
-          pan: (Math.random() * 2 - 1) * 0.38,
-        });
-      }
-      warmBody(a, dest, { delay: 0.925, f: 168 * v(0.05), to: 94, dur: 0.075, vol: 0.145 });
-      warmTap(a, dest, { delay: 0.920, dur: 0.038, vol: 0.130, f: 1250 * v(0.06), tone: 750 * v(0.06), pan: 0.06 });
-      warmTap(a, dest, { delay: 0.955, dur: 0.034, vol: 0.105, f: 1440 * v(0.06), tone: 880 * v(0.06), pan: -0.14 });
-      warmTap(a, dest, { delay: 1.000, dur: 0.030, vol: 0.075, f: 1620 * v(0.06), tone: 990 * v(0.06), pan: 0.20 });
-      warmBody(a, dest, { delay: 0.94, f: 84, to: 46, dur: 0.26, vol: 0.12 });
-    }
-  }
-
-  /** v2.31.1 — 베팅 액션 키 → 따뜻한 칩 소리 단계 (삥 1 · 따당 2 · 하프 3 · 맥스 4 · 올인 5), 그 외 0 */
-  function warmBetLevel(key, allin) {
-    if (allin || key === 'allin') return 5;
-    if (key === 'bing') return 1;
-    if (key === 'ddadang') return 2;
-    if (key === 'half') return 3;
-    if (key === 'max') return 4;
-    return 0;
-  }
-
   /* ---------------------------------------------------------------
      효과음 — 이펙트마다 전용 사운드
      --------------------------------------------------------------- */
   const sfx = {
-    /* ---- v2.31.1 — 베팅 5종(삥·따당·하프·맥스·올인): 귀 안 아픈 따뜻한 칩·동전 소리 ---- */
-    bet: (lvl) => {
-      if (W.muted) return;
-      const a = ac(); if (!a) return;
-      const dest = warmBus(); if (!dest) return;
-      try { warmBet(a, dest, lvl); } catch (e) { /* ignore */ }
-    },
     /* ---- 카드 · 기본 손맛 ---- */
     deal: () => { noiseFx({ dur: 0.05, vol: 0.085, f: 3000, q: 1.1 }); voice({ f: 520, dur: 0.06, type: 'triangle', vol: 0.024 }); },
     snap: () => { noiseFx({ dur: 0.045, vol: 0.13, f: 3400, q: 1.2 }); voice({ f: 1500, dur: 0.04, type: 'square', vol: 0.016, attack: 0.003 }); },
@@ -15436,15 +15204,10 @@
       callout(p, allin && key !== 'allin' ? 'allin' : key, '+' + fmt(pay), power);
       flyChips(p, pay, mega ? 4 : power);
       if (mega) megaAllIn(p, rankNow, pay);
-      else {
-        /* v2.31.1 — 베팅 5종(삥·따당·하프·맥스·올인)만 따뜻한 칩 소리로, 콜·체크는 기존 소리 그대로 */
-        const wl = warmBetLevel(key, allin);
-        if (wl) { sfx.bet(wl); if (wl >= 4) shakeFelt('soft'); }
-        else if (power >= 3) { sfx.big(); sfx.boom(); shakeFelt('soft'); }
-        else if (power === 2) sfx.big();
-        else if (power === 1) sfx.chips();
-        else sfx.chip();
-      }
+      else if (power >= 3) { sfx.big(); sfx.boom(); shakeFelt('soft'); }
+      else if (power === 2) { sfx.big(); }
+      else if (power === 1) sfx.chips();
+      else sfx.chip();
     }
     if (a.level > T.highestBet) {
       T.highestBet = a.level;
@@ -16752,15 +16515,10 @@
           OLN.megaKey = mKey;
           megaAllInFx(p, o.mega || T.mega || {});
         }
-      } else {
-        /* v2.31.1 — 온라인 참가자 화면도 방장과 같은 베팅 5종 따뜻한 칩 소리 (콜·체크는 기존 소리) */
-        const wl = warmBetLevel(key, false);
-        if (wl) { sfx.bet(wl); if (wl >= 4) shakeFelt('soft'); }
-        else if (power >= 3) { sfx.big(); sfx.boom(); shakeFelt('soft'); }
-        else if (power === 2) sfx.big();
-        else if (power === 1) sfx.chips();
-        else sfx.chip();
-      }
+      } else if (power >= 3) { sfx.big(); sfx.boom(); shakeFelt('soft'); }
+      else if (power === 2) sfx.big();
+      else if (power === 1) sfx.chips();
+      else sfx.chip();
     }
   }
   /** 참가자 스냅샷을 직전 것과 비교해 새 연출을 재생한다 */
@@ -23260,34 +23018,6 @@
       if (typeof f !== 'function') return false;
       f(arg);
       return true;
-    },
-    /* v2.31.1 — 베팅 5종 매핑 · 오프라인 스펙트럼 검증 훅 */
-    betLevel: (key, allin) => warmBetLevel(key, allin),
-    renderBet: (lvl, sr) => {
-      const OAC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
-      if (!OAC) return null;
-      const rate = sr || 44100;
-      const secs = lvl >= 5 ? 1.7 : lvl >= 4 ? 0.9 : lvl >= 3 ? 0.6 : 0.4;
-      const warmSec = 0.3;
-      const oc = new OAC(1, Math.ceil(rate * (warmSec + secs)), rate);
-      /* 실제 재생과 같은 경로: 따뜻한 로우패스 버스 → 마스터(1.0) → 컴프레서(-7dB)
-         컴프레서가 깨어난 상태가 게임 중 실제 조건이므로 앞 0.3초에 작은 워밍업 틱을 넣고
-         그 뒤에 베팅 소리를 붙여, 반환할 때는 워밍업 구간을 잘라낸다 */
-      const g = oc.createGain(); g.gain.value = 1;
-      const cp = oc.createDynamicsCompressor();
-      cp.threshold.value = -7; cp.knee.value = 6; cp.ratio.value = 4; cp.attack.value = 0.003; cp.release.value = 0.22;
-      g.connect(cp); cp.connect(oc.destination);
-      const w = oc.createOscillator(); w.type = 'sine'; w.frequency.value = 220;
-      const wg = oc.createGain();
-      wg.gain.setValueAtTime(0.0001, 0); wg.gain.linearRampToValueAtTime(0.02, 0.006); wg.gain.exponentialRampToValueAtTime(0.0001, 0.2);
-      w.connect(wg); wg.connect(cp); w.start(0); w.stop(0.22);
-      oc.suspend(warmSec).then(() => {
-        const ch = makeWarmChain(oc);
-        ch.out.connect(g);
-        warmBet(oc, ch.input, lvl);
-        oc.resume();
-      });
-      return oc.startRendering().then((buf) => buf.getChannelData(0).subarray(Math.floor(rate * warmSec)));
     },
     setMuted: (v) => { W.muted = !!v; saveWallet(); applyMuteLevel(); return W.muted; },
     unlockAudio: () => { unlockAudio(); return actx ? actx.state : 'none'; },

@@ -1,6 +1,6 @@
 /* ==========================================================================
    update.js — 섯다 · 새 버전 알림 + 화면 내 「업데이트」 버튼 + 📋 패치 노트
-   v2.31.1 (2026-12-29)
+   v2.31.2 (2026-12-29)
 
    · 50초마다 + 탭 복귀(visibilitychange · focus · online) 시 version.json 을
      캐시 없이(no-store) 확인한다.
@@ -16,8 +16,8 @@
   /* ---------- 지금 이 화면의 버전 (index.html 의 meta 로 주입) ---------- */
   const metaV = document.querySelector('meta[name="app-version"]');
   const metaB = document.querySelector('meta[name="app-build"]');
-  const APP_VERSION = (metaV && metaV.content ? metaV.content : '2.31.1').trim();
-  const APP_BUILD = (metaB && metaB.content ? metaB.content : '20261229b0').trim();
+  const APP_VERSION = (metaV && metaV.content ? metaV.content : '2.31.2').trim();
+  const APP_BUILD = (metaB && metaB.content ? metaB.content : '20261229c0').trim();
 
   const VERSION_URL = 'version.json';
   const POLL_MS = 50000;          // 50초마다
@@ -27,7 +27,14 @@
   /* ---------- 패치 노트 (최신이 맨 위) ---------- */
   const NOTES = [
     {
-      v: '2.31.1', latest: true,
+      v: '2.31.2', latest: true,
+      items: [
+        "↩️ 효과음 전체를 v2.30.3 원본으로 완전히 되돌렸습니다 — v2.31.0 · v2.31.1에서 바꿨던 동전 · 엽전 합성과 베팅 5종 소리를 모두 걷어내고, 다이 · 섯다 · 승리 · 패배 · 특수패 · 화투패 · 베팅 · UI · 상자 · 스킨까지 v2.30.3(2026-12-23) 당시의 소리 그대로입니다",
+        "🔊 새로 합성한 소리는 하나도 남아 있지 않으며, 효과음 코드는 v2.30.3과 100% 동일합니다"
+      ]
+    },
+    {
+      v: '2.31.1', latest: false,
       items: [
         "🔇 v2.31.0에서 새로 바꾼 효과음 중 종 · 유리처럼 째지고 귀를 찌르던 소리를 모두 걷어냈습니다 — 다이 · 섯다 · 승리 · 패배 · 화투패 · 상자 뽑기 · 보석 · 스킨 전용 사운드 등 베팅 외 모든 효과음은 v2.30.3의 기존 소리 그대로 되돌렸습니다",
         "🪙 새 소리는 베팅 다섯 가지(삥 · 따당 · 하프 · 맥스 · 올인)에만 적용했습니다 — 3kHz 이상 찌르는 고역을 로우패스로 모두 걸러내고, 짧게 끊기는(25~65ms) 부드러운 칩 「톡」과 나무 판 울림으로 다시 만들었습니다. 쨍한 금속 울림과 잔향은 뺐습니다",
