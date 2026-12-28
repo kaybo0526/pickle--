@@ -1,0 +1,962 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f2f5f9">
+<title>양평 ↔ 마룡리.마내골 통합 시간표 · 환승 비교</title>
+<style>
+  :root {
+    --bg: #f2f5f9; --card: #ffffff; --ink: #0d1a2b; --sub: #5c6c80;
+    --line: #e3e9f1; --line2: #eef2f7;
+    --accent: #1d4ed8; --accent-soft: #eaf0ff;
+    --green: #0b7a53; --green-soft: #e4f5ed;
+    --amber: #96570a; --amber-soft: #fff3dc;
+    --rose: #b42318; --rose-soft: #fdecea;
+    --shadow: 0 1px 2px rgba(13,26,43,.04), 0 8px 24px rgba(13,26,43,.06);
+    --radius: 18px;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Pretendard", "Noto Sans KR", "Malgun Gothic", sans-serif;
+    -webkit-font-smoothing: antialiased; font-size: 15px; line-height: 1.45;
+    overflow-x: hidden;
+  }
+  button, input { font: inherit; }
+  .wrap { max-width: 780px; margin: 0 auto; padding: 16px 14px 64px; }
+
+  /* hero */
+  .hero {
+    background: linear-gradient(160deg, #ffffff 0%, #eef3fc 100%);
+    border: 1px solid var(--line); border-radius: 20px; padding: 20px 18px 16px; box-shadow: var(--shadow);
+  }
+  .eyebrow {
+    display: inline-block; font-size: 12px; font-weight: 700; letter-spacing: .01em;
+    color: var(--accent); background: var(--accent-soft); padding: 4px 10px; border-radius: 999px;
+  }
+  h1 { font-size: 21px; line-height: 1.3; margin: 10px 0 14px; letter-spacing: -.02em; font-weight: 800; }
+  .od { display: flex; align-items: stretch; gap: 8px; }
+  .stop {
+    flex: 1; min-width: 0; background: #fff; border: 1px solid var(--line);
+    border-radius: 14px; padding: 10px 11px; display: flex; flex-direction: column; gap: 2px;
+  }
+  .stop .code { font-size: 11px; font-weight: 700; color: var(--sub); letter-spacing: .02em; font-variant-numeric: tabular-nums; }
+  .stop strong { font-size: 14.5px; font-weight: 700; letter-spacing: -.01em; word-break: keep-all; }
+  .stop small { font-size: 11px; color: var(--sub); word-break: keep-all; }
+  .arrow { display: flex; align-items: center; justify-content: center; color: var(--accent); font-size: 18px; font-weight: 800; flex: 0 0 auto; }
+  .meta { margin-top: 12px; font-size: 12px; color: var(--sub); display: flex; flex-wrap: wrap; gap: 4px 12px; }
+  .meta b { color: var(--ink); font-weight: 600; }
+
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 10px; }
+  .stat { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 9px 6px; text-align: center; box-shadow: var(--shadow); }
+  .stat b { display: block; font-size: 17px; font-weight: 800; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+  .stat span { font-size: 10.5px; color: var(--sub); }
+
+  /* tabs */
+  .tabs {
+    position: sticky; top: 6px; z-index: 20; display: flex; gap: 4px;
+    margin: 14px 0 12px; padding: 5px; background: rgba(242,245,249,.94);
+    -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+    border: 1px solid var(--line); border-radius: 15px; overflow-x: auto; scrollbar-width: none;
+  }
+  .tabs::-webkit-scrollbar { display: none; }
+  .tab {
+    flex: 1 0 auto; appearance: none; border: 0; background: transparent; cursor: pointer;
+    padding: 9px 8px; border-radius: 11px; font-size: 13.5px; font-weight: 700; color: var(--sub);
+    transition: background .15s, color .15s, box-shadow .15s; white-space: nowrap;
+  }
+  .tab.on { background: #fff; color: var(--accent); box-shadow: 0 1px 2px rgba(13,26,43,.08), 0 2px 8px rgba(29,78,216,.12); }
+
+  .panel { display: none; }
+  .panel.on { display: block; }
+
+  section.card {
+    background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
+    padding: 15px 14px 12px; box-shadow: var(--shadow); margin-bottom: 14px;
+  }
+  .sec-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 0 2px 9px; }
+  .sec-head h2 { font-size: 16px; margin: 0; letter-spacing: -.01em; font-weight: 800; }
+  .sec-head span { font-size: 11.5px; color: var(--sub); text-align: right; }
+
+  /* segmented control */
+  .seg { display: inline-flex; flex-wrap: wrap; gap: 4px; background: #f2f5f9; padding: 3px; border-radius: 11px; border: 1px solid var(--line); max-width: 100%; }
+  .seg button {
+    appearance: none; border: 0; background: transparent; color: var(--sub); cursor: pointer;
+    padding: 7px 11px; border-radius: 8px; font-size: 13px; font-weight: 700; white-space: nowrap;
+  }
+  .seg button.on { background: #fff; color: var(--accent); box-shadow: 0 1px 3px rgba(13,26,43,.12); }
+
+  /* compare controls */
+  .ctl { display: grid; gap: 9px; }
+  .ctl-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .ctl-label { width: 62px; flex: 0 0 auto; font-size: 12.5px; font-weight: 700; color: var(--sub); }
+  .timewrap { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  input[type=time] {
+    border: 1px solid var(--line); border-radius: 10px; padding: 7px 10px; font-size: 17px; font-weight: 800;
+    color: var(--ink); background: #fff; font-variant-numeric: tabular-nums; width: 118px;
+  }
+  .btn {
+    appearance: none; border: 1px solid var(--line); background: #fff; color: var(--ink); cursor: pointer;
+    padding: 8px 12px; border-radius: 10px; font-size: 13px; font-weight: 700;
+  }
+  .btn.accent { border-color: #c6d5fb; background: var(--accent-soft); color: var(--accent); }
+  .btn:active { transform: translateY(1px); }
+
+  .summary {
+    margin: 12px 0 10px; padding: 11px 13px; border-radius: 14px; background: #f7f9fc; border: 1px solid var(--line);
+    font-size: 13.5px; line-height: 1.55; word-break: keep-all;
+  }
+  .summary b { font-weight: 800; }
+  .summary .s-accent { color: var(--accent); }
+  .summary .s-green { color: var(--green); }
+
+  /* option cards */
+  .vs { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 12px; }
+  .opt {
+    background: var(--card); border: 1.5px solid var(--line); border-radius: var(--radius);
+    padding: 14px 13px 12px; box-shadow: var(--shadow); display: flex; flex-direction: column; min-width: 0;
+  }
+  .opt.win { border-color: #b9ccff; box-shadow: 0 2px 4px rgba(29,78,216,.06), 0 10px 28px rgba(29,78,216,.12); }
+  .opt-top { display: flex; align-items: flex-start; gap: 8px; }
+  .opt-no { flex: 0 0 auto; width: 24px; height: 24px; border-radius: 8px; background: var(--accent-soft); color: var(--accent); font-size: 13px; font-weight: 800; display: flex; align-items: center; justify-content: center; }
+  .opt-t { flex: 1; min-width: 0; }
+  .opt-t h3 { margin: 0; font-size: 15px; letter-spacing: -.01em; font-weight: 800; }
+  .opt-t p { margin: 2px 0 0; font-size: 11.5px; color: var(--sub); word-break: keep-all; }
+  .wins { display: flex; flex-direction: column; gap: 4px; align-items: flex-end; flex: 0 0 auto; }
+  .win-badge { display: inline-flex; align-items: center; gap: 3px; font-size: 10.5px; font-weight: 800; padding: 3px 7px; border-radius: 999px; white-space: nowrap; }
+  .win-badge.fast { color: var(--accent); background: var(--accent-soft); }
+  .win-badge.cheap { color: var(--green); background: var(--green-soft); }
+  .verdict { display: flex; align-items: flex-end; justify-content: space-between; gap: 8px; margin: 11px 0 8px; padding: 10px 11px; border-radius: 13px; background: #f7f9fc; border: 1px solid var(--line2); }
+  .verdict .arr span { display: block; font-size: 10.5px; color: var(--sub); font-weight: 700; }
+  .verdict .arr b { display: block; font-size: 23px; line-height: 1.15; font-weight: 800; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+  .verdict .dur { text-align: right; }
+  .verdict .dur b { display: block; font-size: 17px; font-weight: 800; font-variant-numeric: tabular-nums; }
+  .verdict .dur span { font-size: 10.5px; color: var(--sub); }
+
+  .steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0; }
+  .steps li { display: flex; align-items: flex-start; gap: 8px; padding: 6px 0; border-top: 1px dashed var(--line); }
+  .steps li:first-child { border-top: 0; }
+  .st-ic { flex: 0 0 auto; width: 20px; text-align: center; font-size: 14px; line-height: 1.35; }
+  .st-b { flex: 1; min-width: 0; }
+  .st-b strong { display: block; font-size: 12.5px; font-weight: 800; letter-spacing: -.01em; word-break: keep-all; }
+  .st-b small { display: block; font-size: 11px; color: var(--sub); margin-top: 1px; word-break: keep-all; font-variant-numeric: tabular-nums; }
+  .st-t { flex: 0 0 auto; font-size: 12px; font-weight: 800; color: var(--ink); font-variant-numeric: tabular-nums; padding-top: 1px; }
+  .steps li.wait .st-b strong { color: var(--sub); font-weight: 700; }
+
+  .fareline { margin-top: 8px; padding: 9px 10px; border-radius: 12px; background: #f7f9fc; border: 1px solid var(--line2); display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
+  .fareline .f-k { font-size: 11px; font-weight: 700; color: var(--sub); }
+  .fareline .f-b { font-size: 16px; font-weight: 800; letter-spacing: -.01em; font-variant-numeric: tabular-nums; }
+  .fareline small { font-size: 10.5px; color: var(--sub); flex-basis: 100%; margin-top: 2px; word-break: keep-all; }
+
+  .cands { margin-top: 9px; }
+  .cands-h { font-size: 11px; font-weight: 800; color: var(--sub); letter-spacing: .01em; margin-bottom: 4px; }
+  .cands ul { list-style: none; margin: 0; padding: 0; }
+  .cands li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 3px 5px; padding: 5px 0; border-top: 1px solid var(--line2); font-size: 12px; font-variant-numeric: tabular-nums; }
+  .cands li:first-child { border-top: 0; }
+  .cands li b { font-size: 13px; font-weight: 800; }
+  .cands li .dim { color: var(--sub); }
+  .cands li .mini { font-size: 10.5px; }
+
+  .empty { margin: 10px 0 2px; padding: 12px; border-radius: 12px; background: var(--rose-soft); color: #7a1c14; font-size: 12.5px; line-height: 1.55; word-break: keep-all; }
+  .empty b { font-weight: 800; }
+
+  /* badges */
+  .badge { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; padding: 3px 6px; border-radius: 8px; font-size: 12.5px; font-weight: 800; letter-spacing: -.01em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .badge.b1 { color: var(--accent); background: var(--accent-soft); }
+  .badge.b2 { color: var(--green); background: var(--green-soft); }
+  .badge.b3 { color: var(--amber); background: var(--amber-soft); }
+  .chip { display: inline-block; font-size: 10.5px; font-weight: 800; padding: 2px 6px; border-radius: 999px; white-space: nowrap; line-height: 1.4; }
+  .chip.direct { color: var(--green); background: var(--green-soft); }
+  .chip.transfer { color: var(--amber); background: var(--amber-soft); }
+  .chip.terminal { color: var(--accent); background: var(--accent-soft); }
+  .chip.tag { color: #8a5a00; background: #fff1d6; }
+
+  /* unified rows */
+  .rows { list-style: none; margin: 0; padding: 0; }
+  .row { display: grid; grid-template-columns: 54px 48px minmax(0,1fr) auto; align-items: center; gap: 8px; padding: 10px 3px; border-top: 1px solid var(--line); }
+  .row:first-child { border-top: 0; }
+  .row .time { font-size: 17px; font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
+  .row .rbadge { display: flex; }
+  .row .dest { font-size: 13.5px; font-weight: 700; letter-spacing: -.01em; word-break: keep-all; }
+  .row .sub { font-size: 11.5px; color: var(--sub); margin-top: 2px; font-variant-numeric: tabular-nums; word-break: keep-all; }
+  .row .tagbox { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; }
+  .dim { color: var(--sub); font-weight: 400; }
+
+  /* route cards */
+  .filter { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; }
+  .filter input[type=search] {
+    flex: 1; min-width: 0; border: 1px solid var(--line); border-radius: 10px; padding: 9px 11px;
+    font-size: 13.5px; background: #fff; color: var(--ink);
+  }
+  .filter span { font-size: 11.5px; color: var(--sub); white-space: nowrap; }
+
+  .rcard { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 12px 12px 10px; box-shadow: var(--shadow); margin-bottom: 10px; }
+  .rhead { display: flex; align-items: center; gap: 8px; }
+  .rtitle { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .rtitle strong { font-size: 13.5px; font-weight: 800; letter-spacing: -.01em; word-break: keep-all; }
+  .rtitle small { font-size: 11px; color: var(--sub); word-break: keep-all; }
+  .rchips { display: flex; gap: 4px; align-items: center; flex-wrap: wrap; margin-top: 3px; }
+  .rcount { font-size: 11.5px; font-weight: 700; color: var(--sub); white-space: nowrap; }
+  .cols { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 6px; margin-top: 10px; }
+  .col { background: #f7f9fc; border: 1px solid var(--line); border-radius: 11px; padding: 7px 7px 5px; }
+  .col.on { background: #f1f6ff; border-color: #c9d8ff; }
+  .colhead { font-size: 11px; font-weight: 800; color: var(--sub); display: flex; justify-content: space-between; gap: 4px; }
+  .colhead span { font-weight: 600; color: #8a99ad; }
+  .times { list-style: none; margin: 5px 0 0; padding: 0; }
+  .times li { font-size: 13px; font-weight: 800; font-variant-numeric: tabular-nums; padding: 2.5px 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 1px 4px; }
+  .times em { font-style: normal; font-size: 10.5px; font-weight: 600; color: var(--sub); }
+  .times .none { font-size: 11.5px; font-weight: 600; color: #8a99ad; }
+
+  /* subway table */
+  .srow { display: grid; grid-template-columns: 50px 50px minmax(0,1fr) auto; align-items: center; gap: 7px; padding: 8px 3px; border-top: 1px solid var(--line); }
+  .srow:first-child { border-top: 0; }
+  .srow .dep { font-size: 16px; font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
+  .srow .arr { font-size: 15px; font-weight: 800; color: var(--accent); font-variant-numeric: tabular-nums; }
+  .srow .arr small { display: block; font-size: 10px; font-weight: 600; color: var(--sub); }
+  .srow .dir { font-size: 12.5px; color: var(--ink); word-break: keep-all; font-weight: 600; }
+  .srow .dir small { display: block; font-size: 11px; color: var(--sub); font-weight: 500; }
+  .srow .tags { display: flex; flex-direction: column; gap: 3px; align-items: flex-end; }
+  .shead { display: grid; grid-template-columns: 50px 50px minmax(0,1fr) auto; gap: 7px; padding: 0 3px 5px; font-size: 10.5px; font-weight: 700; color: var(--sub); }
+
+  .stops-seg { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 8px; }
+  .stops-seg button {
+    appearance: none; border: 1px solid var(--line); background: #fff; color: var(--sub); cursor: pointer;
+    padding: 7px 9px; border-radius: 10px; font-size: 12px; font-weight: 700; text-align: left; line-height: 1.3;
+  }
+  .stops-seg button small { display: block; font-size: 10px; font-weight: 600; color: #8a99ad; }
+  .stops-seg button.on { border-color: #b9ccff; background: var(--accent-soft); color: var(--accent); }
+  .stop-note { font-size: 11.5px; color: var(--sub); margin: 0 2px 8px; word-break: keep-all; }
+
+  /* notes */
+  .notes { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 15px 8px; box-shadow: var(--shadow); margin-bottom: 14px; }
+  .notes h2 { font-size: 15px; margin: 0 0 7px; letter-spacing: -.01em; font-weight: 800; }
+  .notes ul { margin: 0; padding-left: 17px; }
+  .notes li { font-size: 12.5px; color: #334155; line-height: 1.6; margin-bottom: 6px; word-break: keep-all; }
+  .notes li b { color: var(--ink); }
+  .notes .memo { margin-top: 8px; background: #f7f9fc; border: 1px solid var(--line); border-radius: 12px; padding: 10px 11px; }
+  .notes .memo strong { display: block; font-size: 12.5px; margin-bottom: 3px; }
+  .notes .memo p { margin: 0; font-size: 12px; color: #475569; line-height: 1.6; word-break: keep-all; }
+  .farecard { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 15px 10px; box-shadow: var(--shadow); margin-bottom: 14px; }
+  .farecard h2 { font-size: 15px; margin: 0 0 8px; font-weight: 800; }
+  .ftable { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  .ftable th, .ftable td { padding: 7px 6px; border-top: 1px solid var(--line); text-align: left; }
+  .ftable th { border-top: 0; font-size: 11px; color: var(--sub); font-weight: 700; }
+  .ftable td b { font-variant-numeric: tabular-nums; }
+  footer { margin-top: 14px; text-align: center; font-size: 11px; color: #8a99ad; line-height: 1.65; }
+
+  @media (max-width: 640px) {
+    .vs { grid-template-columns: minmax(0,1fr); }
+  }
+  @media (max-width: 520px) {
+    .tabs { flex-wrap: wrap; overflow-x: visible; }
+    .tab { flex: 1 1 calc(50% - 4px); }
+  }
+  @media (max-width: 420px) {
+    .wrap { padding: 10px 9px 48px; }
+    .hero { padding: 16px 13px 13px; border-radius: 18px; }
+    h1 { font-size: 18.5px; }
+    .stop strong { font-size: 13px; }
+    .stop small { font-size: 10.5px; }
+    .stats { gap: 5px; }
+    .stat b { font-size: 15px; }
+    .stat span { font-size: 10px; }
+    .tab { font-size: 12.5px; padding: 8px 6px; }
+    .ctl-label { width: 100%; }
+    .row { grid-template-columns: 48px 44px minmax(0,1fr) auto; gap: 5px; padding: 9px 2px; }
+    .row .time { font-size: 15.5px; }
+    .badge { min-width: 40px; font-size: 11.5px; padding: 3px 4px; }
+    .row .dest { font-size: 12.5px; }
+    .row .sub { font-size: 10.5px; }
+    .srow { grid-template-columns: 44px 44px minmax(0,1fr) auto; gap: 5px; }
+    .shead { grid-template-columns: 44px 44px minmax(0,1fr) auto; gap: 5px; }
+    .srow .dep { font-size: 15px; }
+    .srow .arr { font-size: 14px; }
+    .srow .dir { font-size: 11.5px; }
+    .cols { gap: 4px; }
+    .col { padding: 6px 5px 4px; }
+    .times li { font-size: 12px; }
+    .rtitle strong { font-size: 12.5px; }
+    .verdict .arr b { font-size: 21px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header class="hero">
+    <span class="eyebrow">양평 ↔ 마룡리.마내골 · 시내버스 + 경의중앙선</span>
+    <h1>양평 ↔ 마룡리.마내골<br>통합 시간표 · 환승 비교</h1>
+    <div class="od">
+      <div class="stop">
+        <span class="code">출발 · 45033</span>
+        <strong>하나로의원.김란산부인과</strong>
+        <small>양평읍 · 양평역에서 도보 10분</small>
+      </div>
+      <div class="arrow">⇄</div>
+      <div class="stop">
+        <span class="code">45233 · 45234</span>
+        <strong>마룡리.마내골</strong>
+        <small>용문면 · 용문역에서 버스로 3~4분</small>
+      </div>
+    </div>
+    <div class="meta">
+      <span>기준일 <b id="metaDate">—</b></span>
+      <span>데이터 갱신 <b id="metaGen">—</b></span>
+      <span>출처 <b>네이버지도 버스 과거시간표 · 지하철 시간표</b></span>
+    </div>
+  </header>
+
+  <div class="stats" id="statsRow"></div>
+
+  <nav class="tabs" role="tablist" aria-label="화면 탭">
+    <button type="button" class="tab on" data-tab="compare" role="tab" aria-selected="true">⚡ 출발 비교</button>
+    <button type="button" class="tab" data-tab="fwd" role="tab" aria-selected="false">🚌 양평 → 마룡리</button>
+    <button type="button" class="tab" data-tab="rev" role="tab" aria-selected="false">↩ 마룡리 → 양평</button>
+    <button type="button" class="tab" data-tab="sub" role="tab" aria-selected="false">🚇 지하철+용문 연계</button>
+  </nav>
+
+  <!-- ============ TAB 1: 출발 비교 ============ -->
+  <div class="panel on" id="panel-compare" role="tabpanel">
+    <section class="card ctl">
+      <div class="ctl-row">
+        <div class="ctl-label">요일</div>
+        <div class="seg" id="segCal"></div>
+      </div>
+      <div class="ctl-row">
+        <div class="ctl-label">출발 시각</div>
+        <div class="timewrap">
+          <input type="time" id="depTime" value="09:00" aria-label="출발 시각">
+          <button type="button" class="btn accent" id="nowBtn">지금 출발</button>
+        </div>
+      </div>
+      <div class="ctl-row">
+        <div class="ctl-label">출발 위치</div>
+        <div class="seg" id="segOrigin"></div>
+      </div>
+      <div class="ctl-row">
+        <div class="ctl-label">연령</div>
+        <div class="seg" id="segAge"></div>
+      </div>
+    </section>
+
+    <div id="cmpSummary" class="summary"></div>
+    <div class="vs" id="cmpCards"></div>
+
+    <section class="notes" style="margin-top:14px;">
+      <h2>비교 기준 · 안내</h2>
+      <ul>
+        <li><b>① 버스 직통</b>은 하나로의원.김란산부인과(45033)에서 마룡리.마내골(45233)까지 환승 없이 가는 금강고속 시내버스 12개 노선입니다. 출발 위치를 <b>양평역</b>으로 고르면 양평역 → 하나로의원 도보 10분(카카오맵 기준)을 포함하고, <b>하나로의원 정류장</b>을 고르면 도보 시간 없이 바로 버스를 탑니다.</li>
+        <li><b>② 지하철 + 버스 환승</b>은 양평역 경의중앙선(하행) → 용문역 → 도보(8~21분) → 용문역 주변 정류장(용문역입구·용문축협·용문터미널·용문중고교후문) 중 하나 → 마룡리.마내골(45233)입니다. 열차가 용문역에 닿는 시각은 양평역 출발 + 11분(네이버지도 길찾기 기준)으로 계산했습니다.</li>
+        <li>환승 후보는 <b>열차 도착 → 도보 → 가장 빨리 오는 버스</b> 조합을 정류장 4곳 모두 비교해 가장 빨리 마룡리에 닿는 순으로 고릅니다.</li>
+        <li>버스 시각은 네이버지도 과거 운행 기록이고, 열차 시각은 네이버지도 지하철 시간표(평일/토요일/공휴일)입니다. 실제 운행은 도로·차량 사정에 따라 달라질 수 있습니다.</li>
+      </ul>
+    </section>
+
+    <section class="farecard">
+      <h2>요금 기준 (2026년 · 교통카드)</h2>
+      <div id="fareTable"></div>
+    </section>
+  </div>
+
+  <!-- ============ TAB 2: 양평 → 마룡리 ============ -->
+  <div class="panel" id="panel-fwd" role="tabpanel">
+    <section class="card">
+      <div class="sec-head">
+        <h2>양평 → 마룡리 · 직통 통합 시간표</h2>
+        <span>45033 하나로의원.김란산부인과 출발 → 45233 마룡리.마내골</span>
+      </div>
+      <div class="seg" id="fwdCalSeg" style="margin-bottom:10px;"></div>
+      <ul class="rows" id="fwdRows"></ul>
+    </section>
+
+    <div class="filter">
+      <input type="search" id="fwdFilter" placeholder="노선 검색 (예: 2-1, 지평역)" aria-label="노선 검색">
+      <span id="fwdCount"></span>
+    </div>
+    <div id="fwdCards"></div>
+
+    <section class="notes">
+      <h2>참고 · 주의사항</h2>
+      <ul>
+        <li>이 시간표는 네이버지도 버스 운행표의 <b>과거시간표(과거 실제 운행 기록)</b>에서 하나로의원.김란산부인과(45033) 기준으로 확인한 시각입니다. 예정표가 아니라 도로·차량 사정에 따라 오늘 실제 시각은 달라질 수 있습니다.</li>
+        <li>요일 구분은 네이버지도 기준 <b>평일 / 토요일 / 공휴일</b> 3구분이며, '공휴일'은 일요일과 공휴일에 적용됩니다.</li>
+        <li>직통 노선은 총 <b>12개</b>(1-3, 1-23, 1-33, 2-1, 2-2, 2-3, 2-5, 2-6, 2-8, 2-9, 2-10, 2-11)로, 모두 <b>금강고속(031-772-2341)</b> 일반형 시내버스입니다. 45033에서 45233까지 22~24개 정류장, 실제 기록 소요는 약 19~28분입니다.</li>
+        <li><b>2-8</b> 노선은 마룡리.마내골에 하나로의원(45033)을 거치지 않는 이른 추가 운행이 따로 있습니다(평일 07:10 / 토요일 07:07 / 공휴일 07:07 도착, 양평엘한방병원·양평동초교입구 출발). 이 운행은 하나로의원에서는 탈 수 없습니다.</li>
+        <li>마룡리.마내골(45233)을 지나지만 <b>하나로의원(45033)을 경유하지 않는 노선</b>들(2-12, 7, 2-4, 7-4, 7-5, 7-8, 22-1, 22-4, 77-1, 77-4, 77-5, 77-8, 77-10, 120 등)은 용문역 주변 정류장에서 탈 수 있고, <b>🚇 지하철+용문 연계</b> 탭에 정리했습니다.</li>
+      </ul>
+    </section>
+  </div>
+
+  <!-- ============ TAB 3: 마룡리 → 양평 ============ -->
+  <div class="panel" id="panel-rev" role="tabpanel">
+    <section class="card">
+      <div class="sec-head">
+        <h2>마룡리 → 양평 · 전체 시간표</h2>
+        <span>45234 마룡리.마내골 출발 → 45034 양평시장입구(하나로의원 앞)</span>
+      </div>
+      <div class="seg" id="revCalSeg" style="margin-bottom:10px;"></div>
+      <ul class="rows" id="revRows"></ul>
+    </section>
+
+    <div class="filter">
+      <input type="search" id="revFilter" placeholder="노선 검색 (예: 2-1, 양평터미널)" aria-label="노선 검색">
+      <span id="revCount"></span>
+    </div>
+    <div id="revCards"></div>
+
+    <section class="notes">
+      <h2>반대 방향 · 직통 구분 안내</h2>
+      <ul>
+        <li>반대 방향 승강장은 45233 건너편 <b>45234 마룡리.마내골</b>(용문중고교후문 방향)입니다. 45234에서는 <b>24개 노선</b>이 정차합니다.</li>
+        <li><span class="chip direct">직통</span> <b>12개 노선</b>(1-13, 1-43, 1-63, 2-1, 2-2, 2-3, 2-5, 2-6, 2-8, 2-9, 2-10, 2-11)은 양평 시내까지 바로 가 <b>양평시장입구(45034, 하나로의원 건너편)</b>에 서고, 이어서 양평터미널(45045)까지 갑니다. 45034는 45033 하나로의원 정류장과 도로 건너편(약 40m)입니다.</li>
+        <li><span class="chip terminal">직통(터미널)</span> <b>7, 22-4</b>는 하나로의원 앞(45034)을 정차하지 않고 양평엘한방병원을 거쳐 <b>양평터미널로 직행</b>합니다. 하나로의원이 목적지라면 45034에 서는 직통 노선을 이용하세요.</li>
+        <li><span class="chip transfer">환승 필요</span> <b>10개 노선</b>(2-4, 7-4, 7-5, 7-8, 22-1, 77-4, 77-5, 77-8, 77-10, 120)은 용문 방면으로 돌아 용문터미널·용문역입구에서 끝나거나 다른 곳으로 갑니다. 양평으로 가려면 <b>용문역입구(45214·45213) 또는 용문터미널(46723)에서 양평 방면 버스로 갈아타야</b> 하거나, 용문역에서 경의중앙선 열차를 타면 됩니다(양평역까지 약 11분).</li>
+        <li>1-13·1-43·1-63은 여주·대신 방면에서 오는 금강고속 일반형 노선으로, 마룡리에서 양평터미널까지 태워 갑니다.</li>
+        <li>도착 시각은 양평시장입구(45034)의 과거 기록이고, 7·22-4의 시각은 양평터미널 직전 정류장 <b>양평엘한방병원(46629)</b> 기준입니다(터미널까지는 1~3분 더).</li>
+      </ul>
+    </section>
+  </div>
+
+  <!-- ============ TAB 4: 지하철 + 용문 연계 ============ -->
+  <div class="panel" id="panel-sub" role="tabpanel">
+    <section class="card">
+      <div class="sec-head">
+        <h2>🚇 경의중앙선 양평역 → 용문역</h2>
+        <span>하행(용문·지평 방면) · 용문역 도착은 출발+11분 예상</span>
+      </div>
+      <div class="seg" id="subCalSeg" style="margin-bottom:10px;"></div>
+      <div class="shead"><span>양평 출발</span><span>용문 도착</span><span>열차 (기점 → 종착)</span><span></span></div>
+      <div id="subRows"></div>
+    </section>
+
+    <section class="card">
+      <div class="sec-head">
+        <h2>🚌 용문역 주변 정류장 → 마룡리.마내골</h2>
+        <span>45233 도착 · 26개 노선</span>
+      </div>
+      <div class="stops-seg" id="ymStopSeg"></div>
+      <p class="stop-note" id="ymStopNote"></p>
+      <ul class="rows" id="ymRows"></ul>
+    </section>
+
+    <section class="notes">
+      <h2>용문역 연계 안내</h2>
+      <ul>
+        <li><b>경의중앙선 양평역 → 용문역</b>은 2개 역(원덕 경유), 소요 약 11분입니다(네이버지도 지하철 길찾기). 하행 첫차는 평일 06:10·토·공휴일 06:39(청량리발), 막차는 평일 00:17(일산발)·토·공휴일 00:05(문산발)입니다.</li>
+        <li>토요일과 공휴일 시간표는 같습니다(네이버지도 지하철 시간표 기준). 평일 48편, 토요일·공휴일 37편.</li>
+        <li>열차의 종착역이 <b>용문</b>이거나 <b>지평</b>이면 모두 용문역에 정차합니다. 양평역 출발 시각에 11분을 더해 용문역 도착 예상 시각으로 표시했습니다.</li>
+        <li><b>용문역에서 가장 가까운 마룡리 방향 정류장</b>은 (구)용문터미널.용문역입구(45214, 도보 약 8분)입니다. 용문축협(45223, 도보 약 11분)은 7-4·7-8·22-1·77-4·77-8 등 일부 노선이 추가로 서고, 용문터미널(46723)은 용문터미널에서 출발하는 노선(22-4 등)을 탈 수 있습니다. 용문중고교후문(45230)은 모든 26개 노선이 정차합니다.</li>
+        <li>도보 시간은 카카오맵 도보 길찾기 기준(용문역 경의중앙선 출발)이며, 실제 보행 속도와 출구 위치에 따라 달라질 수 있습니다.</li>
+        <li>용문역 주변 정류장에서 마룡리.마내골(45233)까지는 정류장에 따라 1~6분 정도 걸립니다. 하나로의원(45033)을 거치지 않는 노선도 여기에는 모두 포함됩니다.</li>
+      </ul>
+    </section>
+  </div>
+
+  <footer>
+    양평 ↔ 마룡리.마내골 통합 시간표 · 환승 비교<br>
+    데이터 출처: 네이버지도 버스 과거시간표 · 지하철 시간표 · 지하철 길찾기, 카카오맵 도보 길찾기, 경기버스운송사업조합·서울시 요금 안내<br>
+    <span id="footGen"></span>
+  </footer>
+</div>
+
+<script id="busData" type="application/json">{"meta":{"title":"양평 ↔ 마룡리.마내골 통합 시간표 · 환승 비교","generatedAt":"2026-12-29T02:44:56+09:00","baseDate":"2026-12-29","baseDateLabel":"2026.12.29(화)","sources":["네이버지도 버스 운행표(과거시간표) — map.naver.com/p/api/pubtrans (2026-12-29 조회)","네이버지도 지하철 시간표 — 양평역 K135 평일·토요일·공휴일 (2026-12-29 조회)","네이버지도 지하철 길찾기 — 양평역→용문역 11분 · 카드 1,650원 (2026-12-29 조회)","카카오맵 도보 길찾기 — 도보 소요시간 추정 (2026-12-29 조회)","경기버스운송사업조합·경기도 요금표(2025.10.25 시행), 서울시 수도권 통합환승할인 안내(2026-02-02)"]},"calendars":["평일","토요일","공휴일"],"routeIds":{"1-13":14100,"1-43":14110,"1-63":1290,"2-1":14081,"2-2":14065,"2-3":14066,"2-4":14067,"2-5":14068,"2-6":14069,"2-8":14071,"2-9":14072,"2-10":14063,"2-11":14064,"7":14005,"7-4":14037,"7-5":14038,"7-8":14080,"22-1":2800790,"22-4":2800793,"77-4":2806527,"77-5":2800799,"77-8":2800789,"77-10":2800800,"120":2400369,"1-3":14055,"1-23":1288,"1-33":14109,"2-12":14102,"77-1":2800798},"stops":{"117388":{"id":117388,"code":"45033","name":"하나로의원.김란산부인과","x":127.4934349,"y":37.4895,"address":"경기 양평군 양평읍"},"157130":{"id":157130,"code":"45233","name":"마룡리.마내골","x":127.601842,"y":37.494263,"address":"경기 양평군 용문면"},"157129":{"id":157129,"code":"45234","name":"마룡리.마내골","x":127.601729,"y":37.494344,"address":"경기 양평군 용문면"},"154568":{"id":154568,"code":"45034","name":"양평시장입구","x":127.4936677,"y":37.4899048,"address":"경기 양평군 양평읍"},"184962":{"id":184962,"code":"45045","name":"양평터미널","x":127.50132350472177,"y":37.49103719302021,"address":"경기 양평군 양평읍"},"157114":{"id":157114,"code":"45214","name":"(구)용문터미널.용문역입구","x":127.5921101,"y":37.4832047,"address":"경기 양평군 용문면"},"157120":{"id":157120,"code":"45223","name":"용문축협","x":127.595014,"y":37.48549,"address":"경기 양평군 용문면"},"94162":{"id":94162,"code":"46723","name":"용문터미널","x":127.5993298,"y":37.4890983,"address":"경기 양평군 용문면"},"157128":{"id":157128,"code":"45230","name":"용문중고교후문","x":127.5995606,"y":37.4902278,"address":"경기 양평군 용문면"},"157116":{"id":157116,"code":"45213","name":"(구)용문터미널.용문역입구","x":127.592362,"y":37.483578,"address":"경기 양평군 용문면"},"88006":{"id":88006,"code":"46629","name":"양평엘한방병원","x":127.506034,"y":37.490541,"address":"경기 양평군 양평읍"},"91223":{"id":91223,"code":"46704","name":"양평병원","x":127.502763,"y":37.492736,"address":"경기 양평군 양평읍"}},"walks":[{"from":"양평역","to":"하나로의원.김란산부인과(45033)","minutes":10,"km":0.6},{"from":"양평역","to":"양평시장입구(45034)","minutes":9,"km":0.5},{"from":"용문역","to":"(구)용문터미널.용문역입구(45214)","minutes":8,"km":0.5},{"from":"용문역","to":"용문축협(45223)","minutes":11,"km":0.6},{"from":"용문역","to":"용문터미널(46723)","minutes":20,"km":1.2},{"from":"용문역","to":"용문중고교후문(45230)","minutes":21,"km":1.3},{"from":"용문역","to":"마룡리.마내골(45234)","minutes":29,"km":1.8}],"fares":{"adult":{"label":"성인 (만 19세 이상)","bus":1650,"busDawn":1450,"subwayBase":1550,"subwayToYongmun":1650,"transfer":1750,"transferBase":1650,"transferExtra":100},"teen":{"label":"청소년 (만 13~18세)","bus":1160,"busDawn":1010,"subwayBase":900,"subwayToYongmun":980,"transfer":1240,"transferBase":1160,"transferExtra":80},"notes":["경기도 일반형 시내버스 교통카드 요금: 성인 1,650원 · 청소년 1,160원 (2025.10.25 첫차 시행, 현금 1,700원·1,200원).","수도권 전철(경의중앙선) 교통카드 요금: 성인 기본 1,550원(10km) · 청소년 900원. 양평→용문(약 10.6km)은 성인 1,650원 · 청소년 980원.","지하철+버스 환승은 수도권 통합환승할인(통합거리비례제): 두 수단 중 높은 기본요금(버스 1,650원/1,160원) + 통합거리 10km 초과 5km마다 100원(청소년 80원). 양평역→용문역 10.6km + 용문역입구→마룡리 약 1.5km = 약 12.1km로 1구간 추가 → 성인 1,750원 · 청소년 1,240원.","환승할인은 교통카드 승·하차 태그 시에만 적용되고, 하차 후 30분 이내(21시~다음 날 7시는 60분 이내) 다음 수단에 승차해야 합니다. 하차 태그를 빠뜨리면 할인이 끊깁니다.","조조할인: 첫차~06:30 이전 교통카드로 처음 탈 때 기본운임 20% 할인(버스 성인 1,450원·청소년 1,010원). 환승 시에는 할인 전 기본요금 기준으로 정산됩니다.","환승 요금은 통합거리(약 12km) 기준 추정치이며 실제 정산은 교통카드 시스템의 최단거리 산정에 따라 달라질 수 있습니다."]},"forward":{"origin":"45033","dest":"45233","routes":[{"name":"1-3","start":"양평터미널","end":"지평역","company":"금강고속","tel":"031-772-2341","stopsBetween":22,"trips":{"평일":[{"dep":"17:00","arr":"17:28","min":27}],"토요일":[{"dep":"16:59","arr":"17:26","min":26}],"공휴일":[{"dep":"16:59","arr":"17:26","min":28}]},"first":{"평일":"16:50","토요일":"16:50","공휴일":"16:50"},"last":{"평일":"16:50","토요일":"16:50","공휴일":"16:50"},"rid":14055},{"name":"1-23","start":"양평터미널","end":"마룡삼거리","company":"금강고속","tel":"031-772-2341","stopsBetween":22,"trips":{"평일":[{"dep":"12:40","arr":"13:07","min":27}],"토요일":[{"dep":"12:40","arr":"13:06","min":25}],"공휴일":[{"dep":"12:39","arr":"13:03","min":24}]},"first":{"평일":"12:30","토요일":"12:30","공휴일":"12:30"},"last":{"평일":"12:30","토요일":"12:30","공휴일":"12:30"},"rid":1288},{"name":"1-33","start":"양평터미널","end":"지평역","company":"금강고속","tel":"031-772-2341","stopsBetween":22,"trips":{"평일":[{"dep":"08:11","arr":"08:37","min":27},{"dep":"11:10","arr":"11:37","min":27},{"dep":"14:31","arr":"14:59","min":28},{"dep":"15:30","arr":"15:57","min":27}],"토요일":[{"dep":"08:10","arr":"08:36","min":26},{"dep":"11:09","arr":"11:37","min":28},{"dep":"14:31","arr":"14:56","min":25},{"dep":"15:29","arr":"15:56","min":27}],"공휴일":[{"dep":"08:09","arr":"08:35","min":26},{"dep":"11:09","arr":"11:35","min":26},{"dep":"14:29","arr":"14:55","min":26},{"dep":"15:29","arr":"15:55","min":26}]},"first":{"평일":"08:00","토요일":"08:00","공휴일":"08:00"},"last":{"평일":"15:20","토요일":"15:20","공휴일":"15:20"},"rid":14109},{"name":"2-1","start":"양평터미널","end":"양동역","company":"금강고속","tel":"031-772-2341","stopsBetween":24,"trips":{"평일":[{"dep":"06:38","arr":"06:59","min":22},{"dep":"10:10","arr":"10:37","min":26},{"dep":"15:40","arr":"16:07","min":26},{"dep":"18:12","arr":"18:37","min":26}],"토요일":[{"dep":"06:37","arr":"06:57","min":21},{"dep":"10:11","arr":"10:38","min":27},{"dep":"15:40","arr":"16:05","min":25},{"dep":"18:08","arr":"18:34","min":26}],"공휴일":[{"dep":"06:38","arr":"06:59","min":21},{"dep":"10:10","arr":"10:36","min":26},{"dep":"15:39","arr":"16:03","min":25},{"dep":"18:09","arr":"18:35","min":26}]},"first":{"평일":"06:40","토요일":"06:40","공휴일":"06:40"},"last":{"평일":"18:00","토요일":"18:00","공휴일":"18:00"},"rid":14081},{"name":"2-2","start":"양평터미널","end":"단월면명성2리","company":"금강고속","tel":"031-772-2341","stopsBetween":24,"trips":{"평일":[{"dep":"13:50","arr":"14:16","min":26}],"토요일":[{"dep":"13:50","arr":"14:16","min":26}],"공휴일":[{"dep":"13:49","arr":"14:15","min":26}]},"first":{"평일":"13:40","토요일":"13:40","공휴일":"13:40"},"last":{"평일":"13:40","토요일":"13:40","공휴일":"13:40"},"rid":14065},{"name":"2-3","start":"양평터미널","end":"석산리종점","company":"금강고속","tel":"031-772-2341","stopsBetween":23,"trips":{"평일":[{"dep":"17:40","arr":"18:07","min":27}],"토요일":[{"dep":"17:41","arr":"18:08","min":27}],"공휴일":[{"dep":"17:39","arr":"18:05","min":26}]},"first":{"평일":"17:30","토요일":"17:30","공휴일":"17:30"},"last":{"평일":"17:30","토요일":"17:30","공휴일":"17:30"},"rid":14066},{"name":"2-5","start":"양평터미널","end":"석산리종점","company":"금강고속","tel":"031-772-2341","stopsBetween":24,"trips":{"평일":[{"dep":"06:08","arr":"06:30","min":23},{"dep":"11:40","arr":"12:07","min":27},{"dep":"16:10","arr":"16:37","min":27}],"토요일":[{"dep":"06:08","arr":"06:28","min":20},{"dep":"11:41","arr":"12:05","min":24},{"dep":"16:10","arr":"16:35","min":24}],"공휴일":[{"dep":"06:09","arr":"06:28","min":19},{"dep":"11:39","arr":"12:06","min":27},{"dep":"16:10","arr":"16:37","min":27}]},"first":{"평일":"06:10","토요일":"06:10","공휴일":"06:10"},"last":{"평일":"16:00","토요일":"16:00","공휴일":"16:00"},"rid":14068},{"name":"2-6","start":"양평터미널","end":"수곡2리.마을회관","company":"금강고속","tel":"031-772-2341","stopsBetween":23,"trips":{"평일":[{"dep":"18:30","arr":"18:56","min":25}],"토요일":[{"dep":"18:29","arr":"18:55","min":26}],"공휴일":[{"dep":"18:29","arr":"18:53","min":24}]},"first":{"평일":"18:20","토요일":"18:20","공휴일":"18:20"},"last":{"평일":"18:20","토요일":"18:20","공휴일":"18:20"},"rid":14069},{"name":"2-8","start":"양평터미널","end":"용두리터미널","company":"금강고속","tel":"031-772-2341","stopsBetween":23,"trips":{"평일":[{"dep":"07:29","arr":"07:52","min":23},{"dep":"13:30","arr":"13:57","min":27},{"dep":"19:49","arr":"20:13","min":23}],"토요일":[{"dep":"13:30","arr":"13:55","min":25},{"dep":"19:49","arr":"20:12","min":23}],"공휴일":[{"dep":"13:29","arr":"13:55","min":26},{"dep":"19:49","arr":"20:11","min":22}]},"first":{"평일":"06:50","토요일":"06:50","공휴일":"06:50"},"last":{"평일":"19:40","토요일":"19:40","공휴일":"19:40"},"rid":14071},{"name":"2-9","start":"양평터미널","end":"단월면명성2리","company":"금강고속","tel":"031-772-2341","stopsBetween":24,"trips":{"평일":[{"dep":"06:49","arr":"07:09","min":20},{"dep":"07:50","arr":"08:16","min":26},{"dep":"18:54","arr":"19:19","min":25}],"토요일":[{"dep":"06:47","arr":"07:07","min":19},{"dep":"07:49","arr":"08:15","min":26},{"dep":"18:54","arr":"19:20","min":26}],"공휴일":[{"dep":"06:48","arr":"07:08","min":20},{"dep":"07:49","arr":"08:15","min":26},{"dep":"18:54","arr":"19:18","min":24}]},"first":{"평일":"06:50","토요일":"06:50","공휴일":"06:50"},"last":{"평일":"18:45","토요일":"18:45","공휴일":"18:45"},"rid":14072},{"name":"2-10","start":"양평터미널","end":"용두리터미널","company":"금강고속","tel":"031-772-2341","stopsBetween":24,"trips":{"평일":[{"dep":"11:59","arr":"12:27","min":28},{"dep":"17:11","arr":"17:37","min":25}],"토요일":[{"dep":"12:00","arr":"12:27","min":27},{"dep":"17:09","arr":"17:34","min":25}],"공휴일":[{"dep":"11:59","arr":"12:26","min":27},{"dep":"17:09","arr":"17:33","min":24}]},"first":{"평일":"11:50","토요일":"11:50","공휴일":"11:50"},"last":{"평일":"17:00","토요일":"17:00","공휴일":"17:00"},"rid":14063},{"name":"2-11","start":"양평터미널","end":"석산1리.돌고개","company":"금강고속","tel":"031-772-2341","stopsBetween":24,"trips":{"평일":[{"dep":"08:43","arr":"09:09","min":25}],"토요일":[{"dep":"08:40","arr":"09:05","min":25}],"공휴일":[{"dep":"08:39","arr":"09:06","min":28}]},"first":{"평일":"08:30","토요일":"08:30","공휴일":"08:30"},"last":{"평일":"08:30","토요일":"08:30","공휴일":"08:30"},"rid":14064}],"unified":{"평일":[{"dep":"06:08","name":"2-5","end":"석산리종점","arr":"06:30","min":23,"tag":"첫차","direct":true,"route":"2-5"},{"dep":"06:38","name":"2-1","end":"양동역","arr":"06:59","min":22,"tag":"","direct":true,"route":"2-1"},{"dep":"06:49","name":"2-9","end":"단월면명성2리","arr":"07:09","min":20,"tag":"","direct":true,"route":"2-9"},{"dep":"07:29","name":"2-8","end":"용두리터미널","arr":"07:52","min":23,"tag":"","direct":true,"route":"2-8"},{"dep":"07:50","name":"2-9","end":"단월면명성2리","arr":"08:16","min":26,"tag":"","direct":true,"route":"2-9"},{"dep":"08:11","name":"1-33","end":"지평역","arr":"08:37","min":27,"tag":"","direct":true,"route":"1-33"},{"dep":"08:43","name":"2-11","end":"석산1리.돌고개","arr":"09:09","min":25,"tag":"","direct":true,"route":"2-11"},{"dep":"10:10","name":"2-1","end":"양동역","arr":"10:37","min":26,"tag":"","direct":true,"route":"2-1"},{"dep":"11:10","name":"1-33","end":"지평역","arr":"11:37","min":27,"tag":"","direct":true,"route":"1-33"},{"dep":"11:40","name":"2-5","end":"석산리종점","arr":"12:07","min":27,"tag":"","direct":true,"route":"2-5"},{"dep":"11:59","name":"2-10","end":"용두리터미널","arr":"12:27","min":28,"tag":"","direct":true,"route":"2-10"},{"dep":"12:40","name":"1-23","end":"마룡삼거리","arr":"13:07","min":27,"tag":"","direct":true,"route":"1-23"},{"dep":"13:30","name":"2-8","end":"용두리터미널","arr":"13:57","min":27,"tag":"","direct":true,"route":"2-8"},{"dep":"13:50","name":"2-2","end":"단월면명성2리","arr":"14:16","min":26,"tag":"","direct":true,"route":"2-2"},{"dep":"14:31","name":"1-33","end":"지평역","arr":"14:59","min":28,"tag":"","direct":true,"route":"1-33"},{"dep":"15:30","name":"1-33","end":"지평역","arr":"15:57","min":27,"tag":"","direct":true,"route":"1-33"},{"dep":"15:40","name":"2-1","end":"양동역","arr":"16:07","min":26,"tag":"","direct":true,"route":"2-1"},{"dep":"16:10","name":"2-5","end":"석산리종점","arr":"16:37","min":27,"tag":"","direct":true,"route":"2-5"},{"dep":"17:00","name":"1-3","end":"지평역","arr":"17:28","min":27,"tag":"","direct":true,"route":"1-3"},{"dep":"17:11","name":"2-10","end":"용두리터미널","arr":"17:37","min":25,"tag":"","direct":true,"route":"2-10"},{"dep":"17:40","name":"2-3","end":"석산리종점","arr":"18:07","min":27,"tag":"","direct":true,"route":"2-3"},{"dep":"18:12","name":"2-1","end":"양동역","arr":"18:37","min":26,"tag":"","direct":true,"route":"2-1"},{"dep":"18:30","name":"2-6","end":"수곡2리.마을회관","arr":"18:56","min":25,"tag":"","direct":true,"route":"2-6"},{"dep":"18:54","name":"2-9","end":"단월면명성2리","arr":"19:19","min":25,"tag":"","direct":true,"route":"2-9"},{"dep":"19:49","name":"2-8","end":"용두리터미널","arr":"20:13","min":23,"tag":"막차","direct":true,"route":"2-8"}],"토요일":[{"dep":"06:08","name":"2-5","end":"석산리종점","arr":"06:28","min":20,"tag":"첫차","direct":true,"route":"2-5"},{"dep":"06:37","name":"2-1","end":"양동역","arr":"06:57","min":21,"tag":"","direct":true,"route":"2-1"},{"dep":"06:47","name":"2-9","end":"단월면명성2리","arr":"07:07","min":19,"tag":"","direct":true,"route":"2-9"},{"dep":"07:49","name":"2-9","end":"단월면명성2리","arr":"08:15","min":26,"tag":"","direct":true,"route":"2-9"},{"dep":"08:10","name":"1-33","end":"지평역","arr":"08:36","min":26,"tag":"","direct":true,"route":"1-33"},{"dep":"08:40","name":"2-11","end":"석산1리.돌고개","arr":"09:05","min":25,"tag":"","direct":true,"route":"2-11"},{"dep":"10:11","name":"2-1","end":"양동역","arr":"10:38","min":27,"tag":"","direct":true,"route":"2-1"},{"dep":"11:09","name":"1-33","end":"지평역","arr":"11:37","min":28,"tag":"","direct":true,"route":"1-33"},{"dep":"11:41","name":"2-5","end":"석산리종점","arr":"12:05","min":24,"tag":"","direct":true,"route":"2-5"},{"dep":"12:00","name":"2-10","end":"용두리터미널","arr":"12:27","min":27,"tag":"","direct":true,"route":"2-10"},{"dep":"12:40","name":"1-23","end":"마룡삼거리","arr":"13:06","min":25,"tag":"","direct":true,"route":"1-23"},{"dep":"13:30","name":"2-8","end":"용두리터미널","arr":"13:55","min":25,"tag":"","direct":true,"route":"2-8"},{"dep":"13:50","name":"2-2","end":"단월면명성2리","arr":"14:16","min":26,"tag":"","direct":true,"route":"2-2"},{"dep":"14:31","name":"1-33","end":"지평역","arr":"14:56","min":25,"tag":"","direct":true,"route":"1-33"},{"dep":"15:29","name":"1-33","end":"지평역","arr":"15:56","min":27,"tag":"","direct":true,"route":"1-33"},{"dep":"15:40","name":"2-1","end":"양동역","arr":"16:05","min":25,"tag":"","direct":true,"route":"2-1"},{"dep":"16:10","name":"2-5","end":"석산리종점","arr":"16:35","min":24,"tag":"","direct":true,"route":"2-5"},{"dep":"16:59","name":"1-3","end":"지평역","arr":"17:26","min":26,"tag":"","direct":true,"route":"1-3"},{"dep":"17:09","name":"2-10","end":"용두리터미널","arr":"17:34","min":25,"tag":"","direct":true,"route":"2-10"},{"dep":"17:41","name":"2-3","end":"석산리종점","arr":"18:08","min":27,"tag":"","direct":true,"route":"2-3"},{"dep":"18:08","name":"2-1","end":"양동역","arr":"18:34","min":26,"tag":"","direct":true,"route":"2-1"},{"dep":"18:29","name":"2-6","end":"수곡2리.마을회관","arr":"18:55","min":26,"tag":"","direct":true,"route":"2-6"},{"dep":"18:54","name":"2-9","end":"단월면명성2리","arr":"19:20","min":26,"tag":"","direct":true,"route":"2-9"},{"dep":"19:49","name":"2-8","end":"용두리터미널","arr":"20:12","min":23,"tag":"막차","direct":true,"route":"2-8"}],"공휴일":[{"dep":"06:09","name":"2-5","end":"석산리종점","arr":"06:28","min":19,"tag":"첫차","direct":true,"route":"2-5"},{"dep":"06:38","name":"2-1","end":"양동역","arr":"06:59","min":21,"tag":"","direct":true,"route":"2-1"},{"dep":"06:48","name":"2-9","end":"단월면명성2리","arr":"07:08","min":20,"tag":"","direct":true,"route":"2-9"},{"dep":"07:49","name":"2-9","end":"단월면명성2리","arr":"08:15","min":26,"tag":"","direct":true,"route":"2-9"},{"dep":"08:09","name":"1-33","end":"지평역","arr":"08:35","min":26,"tag":"","direct":true,"route":"1-33"},{"dep":"08:39","name":"2-11","end":"석산1리.돌고개","arr":"09:06","min":28,"tag":"","direct":true,"route":"2-11"},{"dep":"10:10","name":"2-1","end":"양동역","arr":"10:36","min":26,"tag":"","direct":true,"route":"2-1"},{"dep":"11:09","name":"1-33","end":"지평역","arr":"11:35","min":26,"tag":"","direct":true,"route":"1-33"},{"dep":"11:39","name":"2-5","end":"석산리종점","arr":"12:06","min":27,"tag":"","direct":true,"route":"2-5"},{"dep":"11:59","name":"2-10","end":"용두리터미널","arr":"12:26","min":27,"tag":"","direct":true,"route":"2-10"},{"dep":"12:39","name":"1-23","end":"마룡삼거리","arr":"13:03","min":24,"tag":"","direct":true,"route":"1-23"},{"dep":"13:29","name":"2-8","end":"용두리터미널","arr":"13:55","min":26,"tag":"","direct":true,"route":"2-8"},{"dep":"13:49","name":"2-2","end":"단월면명성2리","arr":"14:15","min":26,"tag":"","direct":true,"route":"2-2"},{"dep":"14:29","name":"1-33","end":"지평역","arr":"14:55","min":26,"tag":"","direct":true,"route":"1-33"},{"dep":"15:29","name":"1-33","end":"지평역","arr":"15:55","min":26,"tag":"","direct":true,"route":"1-33"},{"dep":"15:39","name":"2-1","end":"양동역","arr":"16:03","min":25,"tag":"","direct":true,"route":"2-1"},{"dep":"16:10","name":"2-5","end":"석산리종점","arr":"16:37","min":27,"tag":"","direct":true,"route":"2-5"},{"dep":"16:59","name":"1-3","end":"지평역","arr":"17:26","min":28,"tag":"","direct":true,"route":"1-3"},{"dep":"17:09","name":"2-10","end":"용두리터미널","arr":"17:33","min":24,"tag":"","direct":true,"route":"2-10"},{"dep":"17:39","name":"2-3","end":"석산리종점","arr":"18:05","min":26,"tag":"","direct":true,"route":"2-3"},{"dep":"18:09","name":"2-1","end":"양동역","arr":"18:35","min":26,"tag":"","direct":true,"route":"2-1"},{"dep":"18:29","name":"2-6","end":"수곡2리.마을회관","arr":"18:53","min":24,"tag":"","direct":true,"route":"2-6"},{"dep":"18:54","name":"2-9","end":"단월면명성2리","arr":"19:18","min":24,"tag":"","direct":true,"route":"2-9"},{"dep":"19:49","name":"2-8","end":"용두리터미널","arr":"20:11","min":22,"tag":"막차","direct":true,"route":"2-8"}]},"extra":{"평일":{"2-8":"07:10"},"토요일":{"2-8":"07:07"},"공휴일":{"2-8":"07:07"}}},"reverse":{"origin":"45234","dest":"45034","terminal":"45045","routes":[{"rid":14100,"name":"1-13","type":"일반","company":"금강고속","tel":"031-772-2341","start":"여주종합터미널","end":"지평2리.말미","kind":"direct","kindLabel":"직통","trips":{"평일":[{"dep":"08:40","arr":"09:06","min":26},{"dep":"14:39","arr":"15:04","min":25},{"dep":"19:08","arr":"19:31","min":23}],"토요일":[{"dep":"08:33","arr":"08:57","min":24},{"dep":"14:38","arr":"15:03","min":25},{"dep":"19:07","arr":"19:29","min":22}],"공휴일":[{"dep":"08:34","arr":"08:56","min":22},{"dep":"14:37","arr":"15:02","min":25},{"dep":"19:09","arr":"19:31","min":22}]}},{"rid":14110,"name":"1-43","type":"일반","company":"금강고속","tel":"031-772-2341","start":"여주터미널","end":"송현1리.역말","kind":"direct","kindLabel":"직통","trips":{"평일":[{"dep":"10:11","arr":"10:38","min":27},{"dep":"11:58","arr":"12:24","min":26},{"dep":"16:11","arr":"16:36","min":25},{"dep":"17:49","arr":"18:14","min":25}],"토요일":[{"dep":"10:08","arr":"10:34","min":26},{"dep":"11:56","arr":"12:23","min":27},{"dep":"16:09","arr":"16:34","min":25},{"dep":"17:47","arr":"18:10","min":23}],"공휴일":[{"dep":"10:04","arr":"10:29","min":25},{"dep":"11:56","arr":"12:21","min":25},{"dep":"16:06","arr":"16:31","min":25},{"dep":"17:47","arr":"18:12","min":25}]}},{"rid":1290,"name":"1-63","type":"일반","company":"금강고속","tel":"031-772-2341","start":"대신터미널","end":"마룡삼거리","kind":"direct","kindLabel":"직통","trips":{"평일":[{"dep":"11:14","arr":"11:40","min":26}],"토요일":[{"dep":"11:14","arr":"11:40","min":26}],"공휴일":[{"dep":"11:13","arr":"11:39","min":26}]}},{"rid":14081,"name":"2-1","type":"일반","company":"금강고속","tel":"031-772-2341","start":"양평터미널","end":"양동역","kind":"direct","kindLabel":"직통","trips":{"평일":[{"dep":"08:20","arr":"08:49","min":29},{"dep":"12:39","arr":"13:05","min":26},{"dep":"17:39","arr":"18:05","min":26},{"dep":"19:50","arr":"20:11","min":21}],"토요일":[{"dep":"08:18","arr":"08:42","min":24},{"dep":"12:40","arr":"13:06","min":26},{"dep":"17:37","arr":"18:01","min":24},{"dep":"19:49","arr":"20:09","min":20}],"공휴일":[{"dep":"08:17","arr":"08:39","min":22},{"dep":"12:37","arr":"13:03","min":26},{"dep":"17:36","arr":"17:57","min":21},{"dep":"19:50","arr":"20:12","min":22}]}},{"rid":14065,"name":"2-2","type":"일반","company":"금강고속","tel":"031-772-2341","start":"양평터미널","end":"단월면명성2리","kind":"direct","kindLabel":"직통","trips":{"평일":[{"dep":"16:01","arr":"16:27","min":26}],"토요일":[{"dep":"16:04","arr":"16:27","min":23}],"공휴일":[{"dep":"15:58","arr":"16:23","min":25}]}},{"rid":14066,"name":"2-3","type":"일반","company":"금강고속","tel":"031-772-2341","start":"양평터미널","end":"석산리종점","kind":"direct","kindLabel":"직통","trips":{"평일":[{"dep":"19:39","arr":"20:00","min":21}],"토요일":[{"dep":"19:42","arr":"20:03","min":21}],"공휴일":[{"dep":"19:39","arr":"20:00","min":21}]}},{"rid":14067,"name":"2-4","type":"일반","company":"금강고속","tel":"031-772-2341","start":"용두리터미널","end":"용문터미널","kind":"transfer","kindLabel":"환승 필요","trips":{"평일":[{"dep":"16:51","arr":null,"min":null}],"토요일":[{"dep":"16:49","arr":null,"min":null}],"공휴일":[{"dep":"16:51","arr":null,"min":null}]}},{"rid":14068,"name":"2-5","type":"일반","company":"금강고속","tel":"031-772-2341","start":"양평터미널","end":"석산리종점","kind":"direct","kindLabel":"직통","trips":{"평일":[{"dep":"08:12","arr":"08:39","min":27},{"dep":"13:55","arr":"14:24","min":29},{"dep":"18:21","arr":"18:45","min":24}],"토요일":[{"dep":"08:09","arr":"08:32","min":23},{"dep":"13:53","arr":"14:18","min":25},{"dep":"18:21","arr":"18:45","min":24}],"공휴일":[{"dep":"08:08","arr":"08:31","min":23},{"dep":"13:54","arr":"14:19","min":25},{"dep":"18:27","arr":"18:49","min":22}]}},{"rid":14069,"name":"2-6","type":"일반","company":"금강고속","tel":"031-772-2341","start":"양평터미널","end":"수곡2리.마을회관","kind":"direct","kindLabel":"직통","trips":{"평일":[{"dep":"07:55","arr":"08:22","min":27}],"토요일":[{"dep":"07:53","arr":"08:18","min":25}],"공휴일":[{"dep":"07:57","arr":"08:20","min":23}]}},{"rid":14071,"name":"2-8","type":"일반","company":"금강고속","tel":"031-772-2341","start":"양평터미널","end":"용두리터미널","kind":"direct","kindLabel":"직통","trips":{"평일":[{"dep":"10:36","arr":"11:01","min":25},{"dep":"19:09","arr":"19:31","min":22},{"dep":"19:31","arr":"19:53","min":22},{"dep":"20:51","arr":"21:12","min":21}],"토요일":[{"dep":"10:36","arr":"11:02","min":26},{"dep":"19:09","arr":"19:31","min":22},{"dep":"19:27","arr":"19:49","min":22},{"dep":"20:52","arr":"21:14","min":22}],"공휴일":[{"dep":"10:35","arr":"10:58","min":23},{"dep":"19:09","arr":"19:30","min":21},{"dep":"19:31","arr":"19:52","min":21},{"dep":"20:50","arr":"21:10","min":20}]}},{"rid":14072,"name":"2-9","type":"일반","company":"금강고속","tel":"031-772-2341","start":"양평터미널","end":"단월면명성2리","kind":"direct","kindLabel":"직통","trips":{"평일":[{"dep":"08:13","arr":"08:40","min":27},{"dep":"09:24","arr":"09:51","min":27},{"dep":"20:19","arr":"20:40","min":21}],"토요일":[{"dep":"08:10","arr":"08:32","min":22},{"dep":"09:21","arr":"09:47","min":26},{"dep":"20:25","arr":"20:46","min":21}],"공휴일":[{"dep":"08:10","arr":"08:31","min":21},{"dep":"09:21","arr":"09:45","min":24},{"dep":"20:17","arr":"20:36","min":19}]}},{"rid":14063,"name":"2-10","type":"일반","company":"금강고속","tel":"031-772-2341","start":"양평터미널","end":"용두리터미널","kind":"direct","kindLabel":"직통","trips":{"평일":[{"dep":"07:36","arr":"08:00","min":24},{"dep":"09:37","arr":"10:04","min":27},{"dep":"15:06","arr":"15:30","min":24}],"토요일":[{"dep":"07:38","arr":"08:02","min":24},{"dep":"09:34","arr":"09:58","min":24},{"dep":"15:06","arr":"15:31","min":25}],"공휴일":[{"dep":"07:34","arr":"07:58","min":24},{"dep":"09:36","arr":"10:01","min":25},{"dep":"15:04","arr":"15:27","min":23}]}},{"rid":14064,"name":"2-11","type":"일반","company":"금강고속","tel":"031-772-2341","start":"양평터미널","end":"석산1리.돌고개","kind":"direct","kindLabel":"직통","trips":{"평일":[{"dep":"10:52","arr":"11:18","min":26}],"토요일":[{"dep":"10:51","arr":"11:17","min":26}],"공휴일":[{"dep":"10:51","arr":"11:14","min":23}]}},{"rid":14005,"name":"7","type":"일반","company":"금강고속","tel":"031-772-2341","start":"양평터미널","end":"용문산","kind":"terminal","kindLabel":"직통(터미널)","trips":{"평일":[{"dep":"21:30","arr":"21:47","min":17}],"토요일":[{"dep":"21:30","arr":"21:49","min":19}],"공휴일":[{"dep":"21:26","arr":"21:43","min":17}]}},{"rid":14037,"name":"7-4","type":"일반","company":"금강고속","tel":"031-772-2341","start":"용문터미널","end":"용문산","kind":"transfer","kindLabel":"환승 필요","trips":{"평일":[{"dep":"07:43","arr":null,"min":null},{"dep":"08:23","arr":null,"min":null},{"dep":"09:55","arr":null,"min":null},{"dep":"13:35","arr":null,"min":null},{"dep":"16:33","arr":null,"min":null},{"dep":"17:33","arr":null,"min":null},{"dep":"18:33","arr":null,"min":null},{"dep":"19:29","arr":null,"min":null},{"dep":"20:33","arr":null,"min":null}],"토요일":[{"dep":"07:42","arr":null,"min":null},{"dep":"08:20","arr":null,"min":null},{"dep":"09:53","arr":null,"min":null},{"dep":"13:36","arr":null,"min":null},{"dep":"16:33","arr":null,"min":null},{"dep":"17:33","arr":null,"min":null},{"dep":"18:32","arr":null,"min":null},{"dep":"19:30","arr":null,"min":null},{"dep":"20:31","arr":null,"min":null}],"공휴일":[{"dep":"07:41","arr":null,"min":null},{"dep":"08:18","arr":null,"min":null},{"dep":"09:50","arr":null,"min":null},{"dep":"13:36","arr":null,"min":null},{"dep":"16:33","arr":null,"min":null},{"dep":"17:33","arr":null,"min":null},{"dep":"18:34","arr":null,"min":null},{"dep":"19:29","arr":null,"min":null},{"dep":"20:28","arr":null,"min":null}]}},{"rid":14038,"name":"7-5","type":"일반","company":"금강고속","tel":"031-772-2341","start":"용문터미널","end":"망능리마을회관","kind":"transfer","kindLabel":"환승 필요","trips":{"평일":[{"dep":"07:48","arr":null,"min":null},{"dep":"10:30","arr":null,"min":null},{"dep":"11:48","arr":null,"min":null},{"dep":"13:21","arr":null,"min":null},{"dep":"14:50","arr":null,"min":null},{"dep":"19:21","arr":null,"min":null}],"토요일":[{"dep":"07:45","arr":null,"min":null},{"dep":"10:31","arr":null,"min":null},{"dep":"11:50","arr":null,"min":null},{"dep":"13:18","arr":null,"min":null},{"dep":"14:48","arr":null,"min":null},{"dep":"19:18","arr":null,"min":null}],"공휴일":[{"dep":"07:45","arr":null,"min":null},{"dep":"10:30","arr":null,"min":null},{"dep":"11:47","arr":null,"min":null},{"dep":"13:20","arr":null,"min":null},{"dep":"14:50","arr":null,"min":null},{"dep":"19:15","arr":null,"min":null}]}},{"rid":14080,"name":"7-8","type":"일반","company":"금강고속","tel":"031-772-2341","start":"용문터미널","end":"용문산","kind":"transfer","kindLabel":"환승 필요","trips":{"평일":[{"dep":"11:08","arr":null,"min":null},{"dep":"15:39","arr":null,"min":null},{"dep":"17:07","arr":null,"min":null}],"토요일":[{"dep":"11:07","arr":null,"min":null},{"dep":"15:37","arr":null,"min":null},{"dep":"17:05","arr":null,"min":null}],"공휴일":[{"dep":"11:06","arr":null,"min":null},{"dep":"15:37","arr":null,"min":null},{"dep":"17:06","arr":null,"min":null}]}},{"rid":2800790,"name":"22-1","type":"일반","company":"금강고속","tel":"031-772-2341","start":"양동역","end":"용문터미널","kind":"transfer","kindLabel":"환승 필요","trips":{"평일":[{"dep":"11:56","arr":null,"min":null},{"dep":"15:06","arr":null,"min":null},{"dep":"21:17","arr":null,"min":null}],"토요일":[{"dep":"11:57","arr":null,"min":null},{"dep":"15:06","arr":null,"min":null},{"dep":"21:16","arr":null,"min":null}],"공휴일":[{"dep":"11:56","arr":null,"min":null},{"dep":"15:07","arr":null,"min":null},{"dep":"21:12","arr":null,"min":null}]}},{"rid":2800793,"name":"22-4","type":"일반","company":"금강고속","tel":"031-772-2341","start":"용문터미널","end":"용두리터미널","kind":"terminal","kindLabel":"직통(터미널)","trips":{"평일":[{"dep":"22:05","arr":"22:21","min":16}],"토요일":[{"dep":"22:07","arr":"22:24","min":17}],"공휴일":[{"dep":"22:06","arr":"22:21","min":15}]}},{"rid":2806527,"name":"77-4","type":"일반","company":"금강고속","tel":"031-772-2341","start":"용문터미널","end":"용문산","kind":"transfer","kindLabel":"환승 필요","trips":{"평일":[{"dep":"11:34","arr":null,"min":null}],"토요일":[{"dep":"11:34","arr":null,"min":null}],"공휴일":[{"dep":"11:30","arr":null,"min":null}]}},{"rid":2800799,"name":"77-5","type":"일반","company":"금강고속","tel":"031-772-2341","start":"용문터미널","end":"망능리마을회관","kind":"transfer","kindLabel":"환승 필요","trips":{"평일":[{"dep":"16:51","arr":null,"min":null}],"토요일":[{"dep":"16:49","arr":null,"min":null}],"공휴일":[{"dep":"16:48","arr":null,"min":null}]}},{"rid":2800789,"name":"77-8","type":"일반","company":"금강고속","tel":"031-772-2341","start":"용문터미널","end":"용문산","kind":"transfer","kindLabel":"환승 필요","trips":{"평일":[{"dep":"09:07","arr":null,"min":null},{"dep":"12:39","arr":null,"min":null},{"dep":"14:38","arr":null,"min":null}],"토요일":[{"dep":"09:06","arr":null,"min":null},{"dep":"12:39","arr":null,"min":null},{"dep":"14:38","arr":null,"min":null}],"공휴일":[{"dep":"09:04","arr":null,"min":null},{"dep":"12:37","arr":null,"min":null},{"dep":"14:35","arr":null,"min":null}]}},{"rid":2800800,"name":"77-10","type":"일반","company":"금강고속","tel":"031-772-2341","start":"용문터미널","end":"단월금강고속영업소","kind":"transfer","kindLabel":"환승 필요","trips":{"평일":[{"dep":"18:04","arr":null,"min":null}],"토요일":[{"dep":"18:03","arr":null,"min":null}],"공휴일":[{"dep":"18:00","arr":null,"min":null}]}},{"rid":2400369,"name":"120","type":"농어촌","company":"금강고속","tel":"033-432-7756","start":"홍천터미널","end":"(구)용문터미널","kind":"transfer","kindLabel":"환승 필요","trips":{"평일":[{"dep":"08:11","arr":null,"min":null},{"dep":"15:53","arr":null,"min":null},{"dep":"18:11","arr":null,"min":null}],"토요일":[{"dep":"12:43","arr":null,"min":null}],"공휴일":[{"dep":"08:17","arr":null,"min":null},{"dep":"10:47","arr":null,"min":null},{"dep":"13:24","arr":null,"min":null},{"dep":"15:53","arr":null,"min":null},{"dep":"18:34","arr":null,"min":null}]}}],"unified":{"평일":[{"dep":"07:36","arr":"08:00","min":24,"route":"2-10","end":"용두리터미널","kind":"direct","arrKind":"arr45034","tag":"첫차"},{"dep":"07:43","arr":null,"min":null,"route":"7-4","end":"용문산","kind":"transfer","arrKind":"none"},{"dep":"07:48","arr":null,"min":null,"route":"7-5","end":"망능리마을회관","kind":"transfer","arrKind":"none"},{"dep":"07:55","arr":"08:22","min":27,"route":"2-6","end":"수곡2리.마을회관","kind":"direct","arrKind":"arr45034"},{"dep":"08:11","arr":null,"min":null,"route":"120","end":"(구)용문터미널","kind":"transfer","arrKind":"none"},{"dep":"08:12","arr":"08:39","min":27,"route":"2-5","end":"석산리종점","kind":"direct","arrKind":"arr45034"},{"dep":"08:13","arr":"08:40","min":27,"route":"2-9","end":"단월면명성2리","kind":"direct","arrKind":"arr45034"},{"dep":"08:20","arr":"08:49","min":29,"route":"2-1","end":"양동역","kind":"direct","arrKind":"arr45034"},{"dep":"08:23","arr":null,"min":null,"route":"7-4","end":"용문산","kind":"transfer","arrKind":"none"},{"dep":"08:40","arr":"09:06","min":26,"route":"1-13","end":"지평2리.말미","kind":"direct","arrKind":"arr45034"},{"dep":"09:07","arr":null,"min":null,"route":"77-8","end":"용문산","kind":"transfer","arrKind":"none"},{"dep":"09:24","arr":"09:51","min":27,"route":"2-9","end":"단월면명성2리","kind":"direct","arrKind":"arr45034"},{"dep":"09:37","arr":"10:04","min":27,"route":"2-10","end":"용두리터미널","kind":"direct","arrKind":"arr45034"},{"dep":"09:55","arr":null,"min":null,"route":"7-4","end":"용문산","kind":"transfer","arrKind":"none"},{"dep":"10:11","arr":"10:38","min":27,"route":"1-43","end":"송현1리.역말","kind":"direct","arrKind":"arr45034"},{"dep":"10:30","arr":null,"min":null,"route":"7-5","end":"망능리마을회관","kind":"transfer","arrKind":"none"},{"dep":"10:36","arr":"11:01","min":25,"route":"2-8","end":"용두리터미널","kind":"direct","arrKind":"arr45034"},{"dep":"10:52","arr":"11:18","min":26,"route":"2-11","end":"석산1리.돌고개","kind":"direct","arrKind":"arr45034"},{"dep":"11:08","arr":null,"min":null,"route":"7-8","end":"용문산","kind":"transfer","arrKind":"none"},{"dep":"11:14","arr":"11:40","min":26,"route":"1-63","end":"마룡삼거리","kind":"direct","arrKind":"arr45034"},{"dep":"11:34","arr":null,"min":null,"route":"77-4","end":"용문산","kind":"transfer","arrKind":"none"},{"dep":"11:48","arr":null,"min":null,"route":"7-5","end":"망능리마을회관","kind":"transfer","arrKind":"none"},{"dep":"11:56","arr":null,"min":null,"route":"22-1","end":"용문터미널","kind":"transfer","arrKind":"none"},{"dep":"11:58","arr":"12:24","min":26,"route":"1-43","end":"송현1리.역말","kind":"direct","arrKind":"arr45034"},{"dep":"12:39","arr":"13:05","min":26,"route":"2-1","end":"양동역","kind":"direct","arrKind":"arr45034"},{"dep":"12:39","arr":null,"min":null,"route":"77-8","end":"용문산","kind":"transfer","arrKind":"none"},{"dep":"13:21","arr":null,"min":null,"route":"7-5","end":"망능리마을회관","kind":"transfer","arrKind":"none"},{"dep":"13:35","arr":null,"min":null,"route":"7-4","end":"용문산","kind":"transfer","arrKind":"none"},{"dep":"13:55","arr":"14:24","min":29,"route":"2-5","end":"석산리종점","kind":"direct","arrKind":"arr45034"},{"dep":"14:38","arr":null,"min":null,"route":"77-8","end":"용문산","kind":"transfer","arrKind":"none"},{"dep":"14:39","arr":"15:04","min":25,"route":"1-13","end":"지평2리.말미","kind":"direct","arrKind":"arr45034"},{"dep":"14:50","arr":null,"min":null,"route":"7-5","end":"망능리마을회관","kind":"transfer","arrKind":"none"},{"dep":"15:06","arr":"15:30","min":24,"route":"2-10","end":"용두리터미널","kind":"direct","arrKind":"arr45034"},{"dep":"15:06","arr":null,"min":null,"route":"22-1","end":"용문터미널","kind":"transfer","arrKind":"none"},{"dep":"15:39","arr":null,"min":null,"route":"7-8","end":"용문산","kind":"transfer","arrKind":"none"},{"dep":"15:53","arr":null,"min":null,"route":"120","end":"(구)용문터미널","kind":"transfer","arrKind":"none"},{"dep":"16:01","arr":"16:27","min":26,"route":"2-2","end":"단월면명성2리","kind":"direct","arrKind":"arr45034"},{"dep":"16:11","arr":"16:36","min":25,"route":"1-43","end":"송현1리.역말","kind":"direct","arrKind":"arr45034"},{"dep":"16:33","arr":null,"min":null,"route":"7-4","end":"용문산","kind":"transfer","arrKind":"none"},{"dep":"16:51","arr":null,"min":null,"route":"2-4","end":"용문터미널","kind":"transfer","arrKind":"none"},{"dep":"16:51","arr":null,"min":null,"route":"77-5","end":"망능리마을회관","kind":"transfer","arrKind":"none"},{"dep":"17:07","arr":null,"min":null,"route":"7-8","end":"용문산","kind":"transfer","arrKind":"none"},{"dep":"17:33","arr":null,"min":null,"route":"7-4","end":"용문산","kind":"transfer","arrKind":"none"},{"dep":"17:39","arr":"18:05","min":26,"route":"2-1","end":"양동역","kind":"direct","arrKind":"arr45034"},{"dep":"17:49","arr":"18:14","min":25,"route":"1-43","end":"송현1리.역말","kind":"direct","arrKind":"arr45034"},{"dep":"18:04","arr":null,"min":null,"route":"77-10","end":"단월금강고속영업소","kind":"transfer","arrKind":"none"},{"dep":"18:11","arr":null,"min":null,"route":"120","end":"(구)용문터미널","kind":"transfer","arrKind":"none"},{"dep":"18:21","arr":"18:45","min":24,"route":"2-5","end":"석산리종점","kind":"direct","arrKind":"arr45034"},{"dep":"18:33","arr":null,"min":null,"route":"7-4","end":"용문산","kind":"transfer","arrKind":"none"},{"dep":"19:08","arr":"19:31","min":23,"route":"1-13","end":"지평2리.말미","kind":"direct","arrKind":"arr45034"},{"dep":"19:09","arr":"19:31","min":22,"route":"2-8","end":"용두리터미널","kind":"direct","arrKind":"arr45034"},{"dep":"19:21","arr":null,"min":null,"route":"7-5","end":"망능리마을회관","kind":"transfer","arrKind":"none"},{"dep":"19:29","arr":null,"min":null,"route":"7-4","end":"용문산","kind":"transfer","arrKind":"none"},{"dep":"19:31","arr":"19:53","min":22,"route":"2-8","end":"용두리터미널","kind":"direct","arrKind":"arr45034"},{"dep":"19:39","arr":"20:00","min":21,"route":"2-3","end":"석산리종점","kind":"direct","arrKind":"arr45034"},{"dep":"19:50","arr":"20:11","min":21,"route":"2-1","end":"양동역","kind":"direct","arrKind":"arr45034"},{"dep":"20:19","arr":"20:40","min":21,"route":"2-9","end":"단월면명성2리","kind":"direct","arrKind":"arr45034"},{"dep":"20:33","arr":null,"min":null,"route":"7-4","end":"용문산","kind":"transfer","arrKind":"none"},{"dep":"20:51","arr":"21:12","min":21,"route":"2-8","end":"용두리터미널","kind":"direct","arrKind":"arr45034"},{"dep":"21:17","arr":null,"min":null,"route":"22-1","end":"용문터미널","kind":"transfer","arrKind":"none"},{"dep":"21:30","arr":"21:47","min":17,"route":"7","end":"용문산","kind":"terminal","arrKind":"via88006"},{"dep":"22:05","arr":"22:21","min":16,"route":"22-4","end":"용두리터미널","kind":"terminal","arrKind":"via88006","tag":"막차"}],"토요일":[{"dep":"07:38","arr":"08:02","min":24,"route":"2-10","end":"용두리터미널","kind":"direct","arrKind":"arr45034","tag":"첫차"},{"dep":"07:42","arr":null,"min":null,"route":"7-4","end":"용문산","kind":"transfer","arrKind":"none"},{"dep":"07:45","arr":null,"min":null,"route":"7-5","end":"망능리마을회관","kind":"transfer","arrKind":"none"},{"dep":"07:53","arr":"08:18","min":25,"route":"2-6","end":"수곡2리.마을회관","kind":"direct","arrKind":"arr45034"},{"dep":"08:09","arr":"08:32","min":23,"route":"2-5","end":"석산리종점","kind":"direct","arrKind":"arr45034"},{"dep":"08:10","arr":"08:32","min":22,"route":"2-9","end":"단월면명성2리","kind":"direct","arrKind":"arr45034"},{"dep":"08:18","arr":"08:42","min":24,"route":"2-1","end":"양동역","kind":"direct","arrKind":"arr45034"},{"dep":"08:20","arr":null,"min":null,"route":"7-4","end":"용문산","kind":"transfer","arrKind":"none"},{"dep":"08:33","arr":"08:57","min":24,"route":"1-13","end":"지평2리.말미","kind":"direct","arrKind":"arr45034"},{"dep":"09:06","arr":null,"min":null,"route":"77-8","end":"용문산","kind":"transfer","arrKind":"none"},{"dep":"09:21","arr":"09:47","min":26,"route":"2-9","end":"단월면명성2리","kind":"direct","arrKind":"arr45034"},{"dep":"09:34","arr":"09:58","min":24,"route":"2-10","end":"용두리터미널","kind":"direct","arrKind":"arr45034"},{"dep":"09:53","arr":null,"min":null,"route":"7-4","end":"용문산","kind":"transfer","arrKind":"none"},{"dep":"10:08","arr":"10:34","min":26,"route":"1-43","end":"송현1리.역말","kind":"direct","arrKind":"arr45034"},{"dep":"10:31","arr":null,"min":null,"route":"7-5","end":"망능리마을회관","kind":"transfer","arrKind":"none"},{"dep":"10:36","arr":"11:02","min":26,"route":"2-8","end":"용두리터미널","kind":"direct","arrKind":"arr45034"},{"dep":"10:51","arr":"11:17","min":26,"route":"2-11","end":"석산1리.돌고개","kind":"direct","arrKind":"arr45034"},{"dep":"11:07","arr":null,"min":null,"route":"7-8","end":"용문산","kind":"transfer","arrKind":"none"},{"dep":"11:14","arr":"11:40","min":26,"route":"1-63","end":"마룡삼거리","kind":"direct","arrKind":"arr45034"},{"dep":"11:34","arr":null,"min":null,"route":"77-4","end":"용문산","kind":"transfer","arrKind":"none"},{"dep":"11:50","arr":null,"min":null,"route":"7-5","end":"망능리마을회관","kind":"transfer","arrKind":"none"},{"dep":"11:56","arr":"12:23","min":27,"route":"1-43","end":"송현1리.역말","kind":"direct","arrKind":"arr45034"},{"dep":"11:57","arr":null,"min":null,"route":"22-1","end":"용문터미널","kind":"transfer","arrKind":"none"},{"dep":"12:39","arr":null,"min":null,"route":"77-8","end":"용문산","kind":"transfer","arrKind":"none"},{"dep":"12:40","arr":"13:06","min":26,"route":"2-1","end":"양동역","kind":"direct","arrKind":"arr45034"},{"dep":"12:43","arr":null,"min":null,"route":"120","end":"(구)용문터미널","kind":"transfer","arrKind":"none"},{"dep":"13:18","arr":null,"min":null,"route":"7-5","end":"망능리마을회관","kind":"transfer","arrKind":"none"},{"dep":"13:36","arr":null,"min":null,"route":"7-4","end":"용문산","kind":"transfer","arrKind":"none"},{"dep":"13:53","arr":"14:18","min":25,"route":"2-5","end":"석산리종점","kind":"direct","arrKind":"arr45034"},{"dep":"14:38","arr":"15:03","min":25,"route":"1-13","end":"지평2리.말미","kind":"direct","arrKind":"arr45034"},{"dep":"14:38","arr":null,"min":null,"route":"77-8","end":"용문산","kind":"transfer","arrKind":"none"},{"dep":"14:48","arr":null,"min":null,"route":"7-5","end":"망능리마을회관","kind":"transfer","arrKind":"none"},{"dep":"15:06","arr":"15:31","min":25,"route":"2-10","end":"용두리터미널","kind":"direct","arrKind":"arr45034"},{"dep":"15:06","arr":null,"min":null,"route":"22-1","end":"용문터미널","kind":"transfer","arrKind":"none"},{"dep":"15:37","arr":null,"min":null,"route":"7-8","end":"용문산","kind":"transfer","arrKind":"none"},{"dep":"16:04","arr":"16:27","min":23,"route":"2-2","end":"단월면명성2리","kind":"direct","arrKind":"arr45034"},{"dep":"16:09","arr":"16:34","min":25,"route":"1-43","end":"송현1리.역말","kind":"direct","arrKind":"arr45034"},{"dep":"16:33","arr":null,"min":null,"route":"7-4","end":"용문산","kind":"transfer","arrKind":"none"},{"dep":"16:49","arr":null,"min":null,"route":"2-4","end":"용문터미널","kind":"transfer","arrKind":"none"},{"dep":"16:49","arr":null,"min":null,"route":"77-5","end":"망능리마을회관","kind":"transfer","arrKind":"none"},{"dep":"17:05","arr":null,"min":null,"route":"7-8","end":"용문산","kind":"transfer","arrKind":"none"},{"dep":"17:33","arr":null,"min":null,"route":"7-4","end":"용문산","kind":"transfer","arrKind":"none"},{"dep":"17:37","arr":"18:01","min":24,"route":"2-1","end":"양동역","kind":"direct","arrKind":"arr45034"},{"dep":"17:47","arr":"18:10","min":23,"route":"1-43","end":"송현1리.역말","kind":"direct","arrKind":"arr45034"},{"dep":"18:03","arr":null,"min":null,"route":"77-10","end":"단월금강고속영업소","kind":"transfer","arrKind":"none"},{"dep":"18:21","arr":"18:45","min":24,"route":"2-5","end":"석산리종점","kind":"direct","arrKind":"arr45034"},{"dep":"18:32","arr":null,"min":null,"route":"7-4","end":"용문산","kind":"transfer","arrKind":"none"},{"dep":"19:07","arr":"19:29","min":22,"route":"1-13","end":"지평2리.말미","kind":"direct","arrKind":"arr45034"},{"dep":"19:09","arr":"19:31","min":22,"route":"2-8","end":"용두리터미널","kind":"direct","arrKind":"arr45034"},{"dep":"19:18","arr":null,"min":null,"route":"7-5","end":"망능리마을회관","kind":"transfer","arrKind":"none"},{"dep":"19:27","arr":"19:49","min":22,"route":"2-8","end":"용두리터미널","kind":"direct","arrKind":"arr45034"},{"dep":"19:30","arr":null,"min":null,"route":"7-4","end":"용문산","kind":"transfer","arrKind":"none"},{"dep":"19:42","arr":"20:03","min":21,"route":"2-3","end":"석산리종점","kind":"direct","arrKind":"arr45034"},{"dep":"19:49","arr":"20:09","min":20,"route":"2-1","end":"양동역","kind":"direct","arrKind":"arr45034"},{"dep":"20:25","arr":"20:46","min":21,"route":"2-9","end":"단월면명성2리","kind":"direct","arrKind":"arr45034"},{"dep":"20:31","arr":null,"min":null,"route":"7-4","end":"용문산","kind":"transfer","arrKind":"none"},{"dep":"20:52","arr":"21:14","min":22,"route":"2-8","end":"용두리터미널","kind":"direct","arrKind":"arr45034"},{"dep":"21:16","arr":null,"min":null,"route":"22-1","end":"용문터미널","kind":"transfer","arrKind":"none"},{"dep":"21:30","arr":"21:49","min":19,"route":"7","end":"용문산","kind":"terminal","arrKind":"via88006"},{"dep":"22:07","arr":"22:24","min":17,"route":"22-4","end":"용두리터미널","kind":"terminal","arrKind":"via88006","tag":"막차"}],"공휴일":[{"dep":"07:34","arr":"07:58","min":24,"route":"2-10","end":"용두리터미널","kind":"direct","arrKind":"arr45034","tag":"첫차"},{"dep":"07:41","arr":null,"min":null,"route":"7-4","end":"용문산","kind":"transfer","arrKind":"none"},{"dep":"07:45","arr":null,"min":null,"route":"7-5","end":"망능리마을회관","kind":"transfer","arrKind":"none"},{"dep":"07:57","arr":"08:20","min":23,"route":"2-6","end":"수곡2리.마을회관","kind":"direct","arrKind":"arr45034"},{"dep":"08:08","arr":"08:31","min":23,"route":"2-5","end":"석산리종점","kind":"direct","arrKind":"arr45034"},{"dep":"08:10","arr":"08:31","min":21,"route":"2-9","end":"단월면명성2리","kind":"direct","arrKind":"arr45034"},{"dep":"08:17","arr":"08:39","min":22,"route":"2-1","end":"양동역","kind":"direct","arrKind":"arr45034"},{"dep":"08:17","arr":null,"min":null,"route":"120","end":"(구)용문터미널","kind":"transfer","arrKind":"none"},{"dep":"08:18","arr":null,"min":null,"route":"7-4","end":"용문산","kind":"transfer","arrKind":"none"},{"dep":"08:34","arr":"08:56","min":22,"route":"1-13","end":"지평2리.말미","kind":"direct","arrKind":"arr45034"},{"dep":"09:04","arr":null,"min":null,"route":"77-8","end":"용문산","kind":"transfer","arrKind":"none"},{"dep":"09:21","arr":"09:45","min":24,"route":"2-9","end":"단월면명성2리","kind":"direct","arrKind":"arr45034"},{"dep":"09:36","arr":"10:01","min":25,"route":"2-10","end":"용두리터미널","kind":"direct","arrKind":"arr45034"},{"dep":"09:50","arr":null,"min":null,"route":"7-4","end":"용문산","kind":"transfer","arrKind":"none"},{"dep":"10:04","arr":"10:29","min":25,"route":"1-43","end":"송현1리.역말","kind":"direct","arrKind":"arr45034"},{"dep":"10:30","arr":null,"min":null,"route":"7-5","end":"망능리마을회관","kind":"transfer","arrKind":"none"},{"dep":"10:35","arr":"10:58","min":23,"route":"2-8","end":"용두리터미널","kind":"direct","arrKind":"arr45034"},{"dep":"10:47","arr":null,"min":null,"route":"120","end":"(구)용문터미널","kind":"transfer","arrKind":"none"},{"dep":"10:51","arr":"11:14","min":23,"route":"2-11","end":"석산1리.돌고개","kind":"direct","arrKind":"arr45034"},{"dep":"11:06","arr":null,"min":null,"route":"7-8","end":"용문산","kind":"transfer","arrKind":"none"},{"dep":"11:13","arr":"11:39","min":26,"route":"1-63","end":"마룡삼거리","kind":"direct","arrKind":"arr45034"},{"dep":"11:30","arr":null,"min":null,"route":"77-4","end":"용문산","kind":"transfer","arrKind":"none"},{"dep":"11:47","arr":null,"min":null,"route":"7-5","end":"망능리마을회관","kind":"transfer","arrKind":"none"},{"dep":"11:56","arr":"12:21","min":25,"route":"1-43","end":"송현1리.역말","kind":"direct","arrKind":"arr45034"},{"dep":"11:56","arr":null,"min":null,"route":"22-1","end":"용문터미널","kind":"transfer","arrKind":"none"},{"dep":"12:37","arr":"13:03","min":26,"route":"2-1","end":"양동역","kind":"direct","arrKind":"arr45034"},{"dep":"12:37","arr":null,"min":null,"route":"77-8","end":"용문산","kind":"transfer","arrKind":"none"},{"dep":"13:20","arr":null,"min":null,"route":"7-5","end":"망능리마을회관","kind":"transfer","arrKind":"none"},{"dep":"13:24","arr":null,"min":null,"route":"120","end":"(구)용문터미널","kind":"transfer","arrKind":"none"},{"dep":"13:36","arr":null,"min":null,"route":"7-4","end":"용문산","kind":"transfer","arrKind":"none"},{"dep":"13:54","arr":"14:19","min":25,"route":"2-5","end":"석산리종점","kind":"direct","arrKind":"arr45034"},{"dep":"14:35","arr":null,"min":null,"route":"77-8","end":"용문산","kind":"transfer","arrKind":"none"},{"dep":"14:37","arr":"15:02","min":25,"route":"1-13","end":"지평2리.말미","kind":"direct","arrKind":"arr45034"},{"dep":"14:50","arr":null,"min":null,"route":"7-5","end":"망능리마을회관","kind":"transfer","arrKind":"none"},{"dep":"15:04","arr":"15:27","min":23,"route":"2-10","end":"용두리터미널","kind":"direct","arrKind":"arr45034"},{"dep":"15:07","arr":null,"min":null,"route":"22-1","end":"용문터미널","kind":"transfer","arrKind":"none"},{"dep":"15:37","arr":null,"min":null,"route":"7-8","end":"용문산","kind":"transfer","arrKind":"none"},{"dep":"15:53","arr":null,"min":null,"route":"120","end":"(구)용문터미널","kind":"transfer","arrKind":"none"},{"dep":"15:58","arr":"16:23","min":25,"route":"2-2","end":"단월면명성2리","kind":"direct","arrKind":"arr45034"},{"dep":"16:06","arr":"16:31","min":25,"route":"1-43","end":"송현1리.역말","kind":"direct","arrKind":"arr45034"},{"dep":"16:33","arr":null,"min":null,"route":"7-4","end":"용문산","kind":"transfer","arrKind":"none"},{"dep":"16:48","arr":null,"min":null,"route":"77-5","end":"망능리마을회관","kind":"transfer","arrKind":"none"},{"dep":"16:51","arr":null,"min":null,"route":"2-4","end":"용문터미널","kind":"transfer","arrKind":"none"},{"dep":"17:06","arr":null,"min":null,"route":"7-8","end":"용문산","kind":"transfer","arrKind":"none"},{"dep":"17:33","arr":null,"min":null,"route":"7-4","end":"용문산","kind":"transfer","arrKind":"none"},{"dep":"17:36","arr":"17:57","min":21,"route":"2-1","end":"양동역","kind":"direct","arrKind":"arr45034"},{"dep":"17:47","arr":"18:12","min":25,"route":"1-43","end":"송현1리.역말","kind":"direct","arrKind":"arr45034"},{"dep":"18:00","arr":null,"min":null,"route":"77-10","end":"단월금강고속영업소","kind":"transfer","arrKind":"none"},{"dep":"18:27","arr":"18:49","min":22,"route":"2-5","end":"석산리종점","kind":"direct","arrKind":"arr45034"},{"dep":"18:34","arr":null,"min":null,"route":"7-4","end":"용문산","kind":"transfer","arrKind":"none"},{"dep":"18:34","arr":null,"min":null,"route":"120","end":"(구)용문터미널","kind":"transfer","arrKind":"none"},{"dep":"19:09","arr":"19:31","min":22,"route":"1-13","end":"지평2리.말미","kind":"direct","arrKind":"arr45034"},{"dep":"19:09","arr":"19:30","min":21,"route":"2-8","end":"용두리터미널","kind":"direct","arrKind":"arr45034"},{"dep":"19:15","arr":null,"min":null,"route":"7-5","end":"망능리마을회관","kind":"transfer","arrKind":"none"},{"dep":"19:29","arr":null,"min":null,"route":"7-4","end":"용문산","kind":"transfer","arrKind":"none"},{"dep":"19:31","arr":"19:52","min":21,"route":"2-8","end":"용두리터미널","kind":"direct","arrKind":"arr45034"},{"dep":"19:39","arr":"20:00","min":21,"route":"2-3","end":"석산리종점","kind":"direct","arrKind":"arr45034"},{"dep":"19:50","arr":"20:12","min":22,"route":"2-1","end":"양동역","kind":"direct","arrKind":"arr45034"},{"dep":"20:17","arr":"20:36","min":19,"route":"2-9","end":"단월면명성2리","kind":"direct","arrKind":"arr45034"},{"dep":"20:28","arr":null,"min":null,"route":"7-4","end":"용문산","kind":"transfer","arrKind":"none"},{"dep":"20:50","arr":"21:10","min":20,"route":"2-8","end":"용두리터미널","kind":"direct","arrKind":"arr45034"},{"dep":"21:12","arr":null,"min":null,"route":"22-1","end":"용문터미널","kind":"transfer","arrKind":"none"},{"dep":"21:26","arr":"21:43","min":17,"route":"7","end":"용문산","kind":"terminal","arrKind":"via88006"},{"dep":"22:06","arr":"22:21","min":15,"route":"22-4","end":"용두리터미널","kind":"terminal","arrKind":"via88006","tag":"막차"}]}},"yongmun":{"stops":[{"id":157114,"code":"45214","name":"(구)용문터미널.용문역입구","walkMin":8,"walkKm":0.5,"note":"용문역에서 가장 가까운 마룡리 방향 정류장 (도보 약 8분)"},{"id":157120,"code":"45223","name":"용문축협","walkMin":11,"walkKm":0.6,"note":"용문역에서 도보 약 11분 · 7-4·7-8·22-1·77-4·77-8 등 일부 노선 추가 정차"},{"id":94162,"code":"46723","name":"용문터미널","walkMin":20,"walkKm":1.2,"note":"용문터미널 정류장 (도보 약 20분) · 용문터미널 출발 노선 포함"},{"id":157128,"code":"45230","name":"용문중고교후문","walkMin":21,"walkKm":1.3,"note":"용문중고교후문 (도보 약 21분) · 모든 26개 노선 정차"}],"byStop":{"45214":{"평일":[{"dep":"06:27","arr":"06:30","min":3,"route":"2-5","end":"석산리종점"},{"dep":"06:36","arr":"06:39","min":3,"route":"2-12","end":"용두리터미널"},{"dep":"06:56","arr":"06:59","min":3,"route":"2-1","end":"양동역"},{"dep":"07:06","arr":"07:10","min":4,"route":"2-8","end":"용두리터미널"},{"dep":"07:06","arr":"07:09","min":3,"route":"2-9","end":"단월면명성2리"},{"dep":"07:06","arr":"07:09","min":3,"route":"7-5","end":"망능리마을회관"},{"dep":"07:17","arr":"07:21","min":4,"route":"7","end":"용문산"},{"dep":"07:46","arr":"07:52","min":6,"route":"2-8","end":"용두리터미널"},{"dep":"08:10","arr":"08:16","min":6,"route":"2-9","end":"단월면명성2리"},{"dep":"08:19","arr":"08:24","min":5,"route":"120","end":"(구)용문터미널"},{"dep":"08:32","arr":"08:37","min":5,"route":"1-33","end":"지평역"},{"dep":"09:03","arr":"09:09","min":6,"route":"2-11","end":"석산1리.돌고개"},{"dep":"09:45","arr":"09:49","min":4,"route":"7-5","end":"망능리마을회관"},{"dep":"10:30","arr":"10:37","min":7,"route":"2-1","end":"양동역"},{"dep":"11:04","arr":"11:08","min":4,"route":"7-5","end":"망능리마을회관"},{"dep":"11:31","arr":"11:37","min":6,"route":"1-33","end":"지평역"},{"dep":"12:00","arr":"12:07","min":7,"route":"2-5","end":"석산리종점"},{"dep":"12:20","arr":"12:27","min":7,"route":"2-10","end":"용두리터미널"},{"dep":"12:35","arr":"12:40","min":5,"route":"7-5","end":"망능리마을회관"},{"dep":"13:01","arr":"13:07","min":6,"route":"1-23","end":"마룡삼거리"},{"dep":"13:50","arr":"13:57","min":7,"route":"2-8","end":"용두리터미널"},{"dep":"14:05","arr":"14:10","min":5,"route":"7-5","end":"망능리마을회관"},{"dep":"14:09","arr":"14:16","min":7,"route":"2-2","end":"단월면명성2리"},{"dep":"14:52","arr":"14:59","min":7,"route":"1-33","end":"지평역"},{"dep":"15:51","arr":"15:57","min":6,"route":"1-33","end":"지평역"},{"dep":"16:00","arr":"16:07","min":7,"route":"2-1","end":"양동역"},{"dep":"16:05","arr":"16:10","min":5,"route":"77-5","end":"망능리마을회관"},{"dep":"16:31","arr":"16:37","min":6,"route":"2-5","end":"석산리종점"},{"dep":"17:22","arr":"17:28","min":6,"route":"1-3","end":"지평역"},{"dep":"17:25","arr":"17:29","min":4,"route":"77-10","end":"단월금강고속영업소"},{"dep":"17:31","arr":"17:37","min":6,"route":"2-10","end":"용두리터미널"},{"dep":"17:39","arr":"17:44","min":5,"route":"2-4","end":"용문터미널"},{"dep":"18:01","arr":"18:07","min":6,"route":"2-3","end":"석산리종점"},{"dep":"18:17","arr":"18:23","min":6,"route":"120","end":"(구)용문터미널"},{"dep":"18:32","arr":"18:37","min":5,"route":"2-1","end":"양동역"},{"dep":"18:35","arr":"18:39","min":4,"route":"7-5","end":"망능리마을회관"},{"dep":"18:49","arr":"18:56","min":7,"route":"2-6","end":"수곡2리.마을회관"},{"dep":"19:12","arr":"19:19","min":7,"route":"2-9","end":"단월면명성2리"},{"dep":"20:08","arr":"20:13","min":5,"route":"2-8","end":"용두리터미널"}],"토요일":[{"dep":"06:25","arr":"06:28","min":3,"route":"2-5","end":"석산리종점"},{"dep":"06:38","arr":"06:40","min":2,"route":"2-12","end":"용두리터미널"},{"dep":"06:54","arr":"06:57","min":3,"route":"2-1","end":"양동역"},{"dep":"07:04","arr":"07:07","min":3,"route":"2-8","end":"용두리터미널"},{"dep":"07:04","arr":"07:07","min":3,"route":"2-9","end":"단월면명성2리"},{"dep":"07:06","arr":"07:09","min":3,"route":"7-5","end":"망능리마을회관"},{"dep":"07:17","arr":"07:20","min":3,"route":"7","end":"용문산"},{"dep":"07:36","arr":"07:38","min":2,"route":"77-1","end":"단월시외정류장"},{"dep":"08:06","arr":"08:15","min":9,"route":"2-9","end":"단월면명성2리"},{"dep":"08:28","arr":"08:36","min":8,"route":"1-33","end":"지평역"},{"dep":"08:58","arr":"09:05","min":7,"route":"2-11","end":"석산1리.돌고개"},{"dep":"09:46","arr":"09:50","min":4,"route":"7-5","end":"망능리마을회관"},{"dep":"10:31","arr":"10:38","min":7,"route":"2-1","end":"양동역"},{"dep":"11:06","arr":"11:10","min":4,"route":"7-5","end":"망능리마을회관"},{"dep":"11:31","arr":"11:37","min":6,"route":"1-33","end":"지평역"},{"dep":"11:59","arr":"12:05","min":6,"route":"2-5","end":"석산리종점"},{"dep":"12:19","arr":"12:27","min":8,"route":"2-10","end":"용두리터미널"},{"dep":"12:35","arr":"12:39","min":4,"route":"7-5","end":"망능리마을회관"},{"dep":"12:50","arr":"13:01","min":11,"route":"120","end":"(구)용문터미널"},{"dep":"13:00","arr":"13:06","min":6,"route":"1-23","end":"마룡삼거리"},{"dep":"13:50","arr":"13:55","min":5,"route":"2-8","end":"용두리터미널"},{"dep":"14:04","arr":"14:09","min":5,"route":"7-5","end":"망능리마을회관"},{"dep":"14:09","arr":"14:16","min":7,"route":"2-2","end":"단월면명성2리"},{"dep":"14:50","arr":"14:56","min":6,"route":"1-33","end":"지평역"},{"dep":"15:48","arr":"15:56","min":8,"route":"1-33","end":"지평역"},{"dep":"15:58","arr":"16:05","min":7,"route":"2-1","end":"양동역"},{"dep":"16:06","arr":"16:10","min":4,"route":"77-5","end":"망능리마을회관"},{"dep":"16:28","arr":"16:35","min":7,"route":"2-5","end":"석산리종점"},{"dep":"17:18","arr":"17:26","min":8,"route":"1-3","end":"지평역"},{"dep":"17:24","arr":"17:28","min":4,"route":"77-10","end":"단월금강고속영업소"},{"dep":"17:27","arr":"17:34","min":7,"route":"2-10","end":"용두리터미널"},{"dep":"17:36","arr":"17:40","min":4,"route":"2-4","end":"용문터미널"},{"dep":"18:02","arr":"18:08","min":6,"route":"2-3","end":"석산리종점"},{"dep":"18:26","arr":"18:34","min":8,"route":"2-1","end":"양동역"},{"dep":"18:35","arr":"18:39","min":4,"route":"7-5","end":"망능리마을회관"},{"dep":"18:48","arr":"18:55","min":7,"route":"2-6","end":"수곡2리.마을회관"},{"dep":"19:13","arr":"19:20","min":7,"route":"2-9","end":"단월면명성2리"},{"dep":"20:07","arr":"20:12","min":5,"route":"2-8","end":"용두리터미널"}],"공휴일":[{"dep":"06:26","arr":"06:28","min":2,"route":"2-5","end":"석산리종점"},{"dep":"06:36","arr":"06:39","min":3,"route":"2-12","end":"용두리터미널"},{"dep":"06:56","arr":"06:59","min":3,"route":"2-1","end":"양동역"},{"dep":"07:04","arr":"07:07","min":3,"route":"2-8","end":"용두리터미널"},{"dep":"07:05","arr":"07:08","min":3,"route":"2-9","end":"단월면명성2리"},{"dep":"07:06","arr":"07:09","min":3,"route":"7-5","end":"망능리마을회관"},{"dep":"07:15","arr":"07:17","min":2,"route":"7","end":"용문산"},{"dep":"07:39","arr":"07:41","min":2,"route":"77-1","end":"단월시외정류장"},{"dep":"08:06","arr":"08:15","min":9,"route":"2-9","end":"단월면명성2리"},{"dep":"08:24","arr":"08:28","min":4,"route":"120","end":"(구)용문터미널"},{"dep":"08:26","arr":"08:35","min":9,"route":"1-33","end":"지평역"},{"dep":"08:56","arr":"09:06","min":10,"route":"2-11","end":"석산1리.돌고개"},{"dep":"09:46","arr":"09:49","min":3,"route":"7-5","end":"망능리마을회관"},{"dep":"10:28","arr":"10:36","min":8,"route":"2-1","end":"양동역"},{"dep":"10:53","arr":"10:57","min":4,"route":"120","end":"(구)용문터미널"},{"dep":"11:05","arr":"11:08","min":3,"route":"7-5","end":"망능리마을회관"},{"dep":"11:29","arr":"11:35","min":6,"route":"1-33","end":"지평역"},{"dep":"11:57","arr":"12:06","min":9,"route":"2-5","end":"석산리종점"},{"dep":"12:19","arr":"12:26","min":7,"route":"2-10","end":"용두리터미널"},{"dep":"12:35","arr":"12:40","min":5,"route":"7-5","end":"망능리마을회관"},{"dep":"12:58","arr":"13:03","min":5,"route":"1-23","end":"마룡삼거리"},{"dep":"13:31","arr":"13:35","min":4,"route":"120","end":"(구)용문터미널"},{"dep":"13:46","arr":"13:55","min":9,"route":"2-8","end":"용두리터미널"},{"dep":"14:05","arr":"14:09","min":4,"route":"7-5","end":"망능리마을회관"},{"dep":"14:07","arr":"14:15","min":8,"route":"2-2","end":"단월면명성2리"},{"dep":"14:47","arr":"14:55","min":8,"route":"1-33","end":"지평역"},{"dep":"15:47","arr":"15:55","min":8,"route":"1-33","end":"지평역"},{"dep":"15:57","arr":"16:03","min":6,"route":"2-1","end":"양동역"},{"dep":"16:00","arr":"16:04","min":4,"route":"120","end":"(구)용문터미널"},{"dep":"16:06","arr":"16:09","min":3,"route":"77-5","end":"망능리마을회관"},{"dep":"16:30","arr":"16:37","min":7,"route":"2-5","end":"석산리종점"},{"dep":"17:18","arr":"17:26","min":8,"route":"1-3","end":"지평역"},{"dep":"17:24","arr":"17:27","min":3,"route":"77-10","end":"단월금강고속영업소"},{"dep":"17:27","arr":"17:33","min":6,"route":"2-10","end":"용두리터미널"},{"dep":"17:39","arr":"17:43","min":4,"route":"2-4","end":"용문터미널"},{"dep":"17:59","arr":"18:05","min":6,"route":"2-3","end":"석산리종점"},{"dep":"18:28","arr":"18:35","min":7,"route":"2-1","end":"양동역"},{"dep":"18:35","arr":"18:39","min":4,"route":"7-5","end":"망능리마을회관"},{"dep":"18:41","arr":"18:45","min":4,"route":"120","end":"(구)용문터미널"},{"dep":"18:47","arr":"18:53","min":6,"route":"2-6","end":"수곡2리.마을회관"},{"dep":"19:11","arr":"19:18","min":7,"route":"2-9","end":"단월면명성2리"},{"dep":"20:07","arr":"20:11","min":4,"route":"2-8","end":"용두리터미널"}]},"45223":{"평일":[{"dep":"06:28","arr":"06:30","min":2,"route":"2-5","end":"석산리종점"},{"dep":"06:37","arr":"06:39","min":2,"route":"2-12","end":"용두리터미널"},{"dep":"06:57","arr":"06:59","min":2,"route":"2-1","end":"양동역"},{"dep":"07:07","arr":"07:10","min":3,"route":"2-8","end":"용두리터미널"},{"dep":"07:07","arr":"07:09","min":2,"route":"2-9","end":"단월면명성2리"},{"dep":"07:07","arr":"07:09","min":2,"route":"7-5","end":"망능리마을회관"},{"dep":"07:18","arr":"07:21","min":3,"route":"7","end":"용문산"},{"dep":"07:48","arr":"07:52","min":4,"route":"2-8","end":"용두리터미널"},{"dep":"07:58","arr":"08:00","min":2,"route":"7-4","end":"용문산"},{"dep":"08:11","arr":"08:16","min":5,"route":"2-9","end":"단월면명성2리"},{"dep":"08:33","arr":"08:37","min":4,"route":"1-33","end":"지평역"},{"dep":"08:37","arr":"08:39","min":2,"route":"77-8","end":"용문산"},{"dep":"09:05","arr":"09:09","min":4,"route":"2-11","end":"석산1리.돌고개"},{"dep":"09:27","arr":"09:30","min":3,"route":"7-4","end":"용문산"},{"dep":"09:46","arr":"09:49","min":3,"route":"7-5","end":"망능리마을회관"},{"dep":"10:32","arr":"10:37","min":5,"route":"2-1","end":"양동역"},{"dep":"10:37","arr":"10:40","min":3,"route":"7-8","end":"용문산"},{"dep":"11:05","arr":"11:08","min":3,"route":"7-5","end":"망능리마을회관"},{"dep":"11:06","arr":"11:09","min":3,"route":"77-4","end":"용문산"},{"dep":"11:32","arr":"11:37","min":5,"route":"1-33","end":"지평역"},{"dep":"12:02","arr":"12:07","min":5,"route":"2-5","end":"석산리종점"},{"dep":"12:07","arr":"12:10","min":3,"route":"77-8","end":"용문산"},{"dep":"12:22","arr":"12:27","min":5,"route":"2-10","end":"용두리터미널"},{"dep":"12:37","arr":"12:40","min":3,"route":"7-5","end":"망능리마을회관"},{"dep":"12:46","arr":"12:49","min":3,"route":"22-1","end":"용문터미널"},{"dep":"13:02","arr":"13:07","min":5,"route":"1-23","end":"마룡삼거리"},{"dep":"13:07","arr":"13:10","min":3,"route":"7-4","end":"용문산"},{"dep":"13:52","arr":"13:57","min":5,"route":"2-8","end":"용두리터미널"},{"dep":"14:06","arr":"14:10","min":4,"route":"7-5","end":"망능리마을회관"},{"dep":"14:07","arr":"14:10","min":3,"route":"77-8","end":"용문산"},{"dep":"14:10","arr":"14:16","min":6,"route":"2-2","end":"단월면명성2리"},{"dep":"14:53","arr":"14:59","min":6,"route":"1-33","end":"지평역"},{"dep":"15:07","arr":"15:10","min":3,"route":"7-8","end":"용문산"},{"dep":"15:36","arr":"15:40","min":4,"route":"22-1","end":"용문터미널"},{"dep":"15:52","arr":"15:57","min":5,"route":"1-33","end":"지평역"},{"dep":"16:02","arr":"16:07","min":5,"route":"2-1","end":"양동역"},{"dep":"16:07","arr":"16:10","min":3,"route":"7-4","end":"용문산"},{"dep":"16:07","arr":"16:10","min":3,"route":"77-5","end":"망능리마을회관"},{"dep":"16:32","arr":"16:37","min":5,"route":"2-5","end":"석산리종점"},{"dep":"16:37","arr":"16:40","min":3,"route":"7-8","end":"용문산"},{"dep":"17:07","arr":"17:10","min":3,"route":"7-4","end":"용문산"},{"dep":"17:23","arr":"17:28","min":5,"route":"1-3","end":"지평역"},{"dep":"17:26","arr":"17:29","min":3,"route":"77-10","end":"단월금강고속영업소"},{"dep":"17:32","arr":"17:37","min":5,"route":"2-10","end":"용두리터미널"},{"dep":"17:40","arr":"17:44","min":4,"route":"2-4","end":"용문터미널"},{"dep":"18:02","arr":"18:07","min":5,"route":"2-3","end":"석산리종점"},{"dep":"18:06","arr":"18:09","min":3,"route":"7-4","end":"용문산"},{"dep":"18:33","arr":"18:37","min":4,"route":"2-1","end":"양동역"},{"dep":"18:36","arr":"18:39","min":3,"route":"7-5","end":"망능리마을회관"},{"dep":"18:51","arr":"18:56","min":5,"route":"2-6","end":"수곡2리.마을회관"},{"dep":"19:06","arr":"19:08","min":2,"route":"7-4","end":"용문산"},{"dep":"19:13","arr":"19:19","min":6,"route":"2-9","end":"단월면명성2리"},{"dep":"20:05","arr":"20:08","min":3,"route":"22-1","end":"용문터미널"},{"dep":"20:06","arr":"20:08","min":2,"route":"7-8","end":"용문산"},{"dep":"20:09","arr":"20:13","min":4,"route":"2-8","end":"용두리터미널"},{"dep":"21:05","arr":"21:08","min":3,"route":"7-8","end":"용문산"}],"토요일":[{"dep":"06:26","arr":"06:28","min":2,"route":"2-5","end":"석산리종점"},{"dep":"06:39","arr":"06:40","min":1,"route":"2-12","end":"용두리터미널"},{"dep":"06:55","arr":"06:57","min":2,"route":"2-1","end":"양동역"},{"dep":"07:05","arr":"07:07","min":2,"route":"2-8","end":"용두리터미널"},{"dep":"07:05","arr":"07:07","min":2,"route":"2-9","end":"단월면명성2리"},{"dep":"07:06","arr":"07:09","min":3,"route":"7-5","end":"망능리마을회관"},{"dep":"07:18","arr":"07:20","min":2,"route":"7","end":"용문산"},{"dep":"07:37","arr":"07:38","min":1,"route":"77-1","end":"단월시외정류장"},{"dep":"07:57","arr":"07:59","min":2,"route":"7-4","end":"용문산"},{"dep":"08:08","arr":"08:15","min":7,"route":"2-9","end":"단월면명성2리"},{"dep":"08:29","arr":"08:36","min":7,"route":"1-33","end":"지평역"},{"dep":"08:36","arr":"08:38","min":2,"route":"77-8","end":"용문산"},{"dep":"08:59","arr":"09:05","min":6,"route":"2-11","end":"석산1리.돌고개"},{"dep":"09:27","arr":"09:29","min":2,"route":"7-4","end":"용문산"},{"dep":"09:47","arr":"09:50","min":3,"route":"7-5","end":"망능리마을회관"},{"dep":"10:33","arr":"10:38","min":5,"route":"2-1","end":"양동역"},{"dep":"10:37","arr":"10:39","min":2,"route":"7-8","end":"용문산"},{"dep":"11:07","arr":"11:10","min":3,"route":"7-5","end":"망능리마을회관"},{"dep":"11:07","arr":"11:09","min":2,"route":"77-4","end":"용문산"},{"dep":"11:33","arr":"11:37","min":4,"route":"1-33","end":"지평역"},{"dep":"12:01","arr":"12:05","min":4,"route":"2-5","end":"석산리종점"},{"dep":"12:07","arr":"12:10","min":3,"route":"77-8","end":"용문산"},{"dep":"12:20","arr":"12:27","min":7,"route":"2-10","end":"용두리터미널"},{"dep":"12:36","arr":"12:39","min":3,"route":"7-5","end":"망능리마을회관"},{"dep":"12:48","arr":"12:51","min":3,"route":"22-1","end":"용문터미널"},{"dep":"13:01","arr":"13:06","min":5,"route":"1-23","end":"마룡삼거리"},{"dep":"13:07","arr":"13:10","min":3,"route":"7-4","end":"용문산"},{"dep":"13:51","arr":"13:55","min":4,"route":"2-8","end":"용두리터미널"},{"dep":"14:06","arr":"14:09","min":3,"route":"7-5","end":"망능리마을회관"},{"dep":"14:06","arr":"14:09","min":3,"route":"77-8","end":"용문산"},{"dep":"14:11","arr":"14:16","min":5,"route":"2-2","end":"단월면명성2리"},{"dep":"14:52","arr":"14:56","min":4,"route":"1-33","end":"지평역"},{"dep":"15:07","arr":"15:10","min":3,"route":"7-8","end":"용문산"},{"dep":"15:37","arr":"15:40","min":3,"route":"22-1","end":"용문터미널"},{"dep":"15:50","arr":"15:56","min":6,"route":"1-33","end":"지평역"},{"dep":"15:59","arr":"16:05","min":6,"route":"2-1","end":"양동역"},{"dep":"16:06","arr":"16:09","min":3,"route":"7-4","end":"용문산"},{"dep":"16:07","arr":"16:10","min":3,"route":"77-5","end":"망능리마을회관"},{"dep":"16:29","arr":"16:35","min":6,"route":"2-5","end":"석산리종점"},{"dep":"16:36","arr":"16:38","min":2,"route":"7-8","end":"용문산"},{"dep":"17:06","arr":"17:09","min":3,"route":"7-4","end":"용문산"},{"dep":"17:20","arr":"17:26","min":6,"route":"1-3","end":"지평역"},{"dep":"17:25","arr":"17:28","min":3,"route":"77-10","end":"단월금강고속영업소"},{"dep":"17:29","arr":"17:34","min":5,"route":"2-10","end":"용두리터미널"},{"dep":"17:36","arr":"17:40","min":4,"route":"2-4","end":"용문터미널"},{"dep":"18:04","arr":"18:08","min":4,"route":"2-3","end":"석산리종점"},{"dep":"18:06","arr":"18:09","min":3,"route":"7-4","end":"용문산"},{"dep":"18:27","arr":"18:34","min":7,"route":"2-1","end":"양동역"},{"dep":"18:36","arr":"18:39","min":3,"route":"7-5","end":"망능리마을회관"},{"dep":"18:49","arr":"18:55","min":6,"route":"2-6","end":"수곡2리.마을회관"},{"dep":"19:06","arr":"19:08","min":2,"route":"7-4","end":"용문산"},{"dep":"19:14","arr":"19:20","min":6,"route":"2-9","end":"단월면명성2리"},{"dep":"20:05","arr":"20:07","min":2,"route":"7-8","end":"용문산"},{"dep":"20:05","arr":"20:07","min":2,"route":"22-1","end":"용문터미널"},{"dep":"20:08","arr":"20:12","min":4,"route":"2-8","end":"용두리터미널"},{"dep":"21:05","arr":"21:08","min":3,"route":"7-8","end":"용문산"}],"공휴일":[{"dep":"06:27","arr":"06:28","min":1,"route":"2-5","end":"석산리종점"},{"dep":"06:37","arr":"06:39","min":2,"route":"2-12","end":"용두리터미널"},{"dep":"06:57","arr":"06:59","min":2,"route":"2-1","end":"양동역"},{"dep":"07:05","arr":"07:07","min":2,"route":"2-8","end":"용두리터미널"},{"dep":"07:06","arr":"07:08","min":2,"route":"2-9","end":"단월면명성2리"},{"dep":"07:07","arr":"07:09","min":2,"route":"7-5","end":"망능리마을회관"},{"dep":"07:15","arr":"07:17","min":2,"route":"7","end":"용문산"},{"dep":"07:40","arr":"07:41","min":1,"route":"77-1","end":"단월시외정류장"},{"dep":"07:56","arr":"07:58","min":2,"route":"7-4","end":"용문산"},{"dep":"08:07","arr":"08:15","min":8,"route":"2-9","end":"단월면명성2리"},{"dep":"08:28","arr":"08:35","min":7,"route":"1-33","end":"지평역"},{"dep":"08:36","arr":"08:38","min":2,"route":"77-8","end":"용문산"},{"dep":"08:57","arr":"09:06","min":9,"route":"2-11","end":"석산1리.돌고개"},{"dep":"09:26","arr":"09:28","min":2,"route":"7-4","end":"용문산"},{"dep":"09:47","arr":"09:49","min":2,"route":"7-5","end":"망능리마을회관"},{"dep":"10:29","arr":"10:36","min":7,"route":"2-1","end":"양동역"},{"dep":"10:37","arr":"10:39","min":2,"route":"7-8","end":"용문산"},{"dep":"11:05","arr":"11:07","min":2,"route":"77-4","end":"용문산"},{"dep":"11:06","arr":"11:08","min":2,"route":"7-5","end":"망능리마을회관"},{"dep":"11:30","arr":"11:35","min":5,"route":"1-33","end":"지평역"},{"dep":"11:59","arr":"12:06","min":7,"route":"2-5","end":"석산리종점"},{"dep":"12:06","arr":"12:09","min":3,"route":"77-8","end":"용문산"},{"dep":"12:20","arr":"12:26","min":6,"route":"2-10","end":"용두리터미널"},{"dep":"12:37","arr":"12:40","min":3,"route":"7-5","end":"망능리마을회관"},{"dep":"12:46","arr":"12:49","min":3,"route":"22-1","end":"용문터미널"},{"dep":"12:59","arr":"13:03","min":4,"route":"1-23","end":"마룡삼거리"},{"dep":"13:08","arr":"13:10","min":2,"route":"7-4","end":"용문산"},{"dep":"13:48","arr":"13:55","min":7,"route":"2-8","end":"용두리터미널"},{"dep":"14:06","arr":"14:09","min":3,"route":"7-5","end":"망능리마을회관"},{"dep":"14:06","arr":"14:08","min":2,"route":"77-8","end":"용문산"},{"dep":"14:08","arr":"14:15","min":7,"route":"2-2","end":"단월면명성2리"},{"dep":"14:48","arr":"14:55","min":7,"route":"1-33","end":"지평역"},{"dep":"15:07","arr":"15:09","min":2,"route":"7-8","end":"용문산"},{"dep":"15:37","arr":"15:40","min":3,"route":"22-1","end":"용문터미널"},{"dep":"15:49","arr":"15:55","min":6,"route":"1-33","end":"지평역"},{"dep":"15:58","arr":"16:03","min":5,"route":"2-1","end":"양동역"},{"dep":"16:06","arr":"16:09","min":3,"route":"7-4","end":"용문산"},{"dep":"16:07","arr":"16:09","min":2,"route":"77-5","end":"망능리마을회관"},{"dep":"16:31","arr":"16:37","min":6,"route":"2-5","end":"석산리종점"},{"dep":"16:36","arr":"16:38","min":2,"route":"7-8","end":"용문산"},{"dep":"17:06","arr":"17:09","min":3,"route":"7-4","end":"용문산"},{"dep":"17:19","arr":"17:26","min":7,"route":"1-3","end":"지평역"},{"dep":"17:25","arr":"17:27","min":2,"route":"77-10","end":"단월금강고속영업소"},{"dep":"17:28","arr":"17:33","min":5,"route":"2-10","end":"용두리터미널"},{"dep":"17:40","arr":"17:43","min":3,"route":"2-4","end":"용문터미널"},{"dep":"18:00","arr":"18:05","min":5,"route":"2-3","end":"석산리종점"},{"dep":"18:08","arr":"18:10","min":2,"route":"7-4","end":"용문산"},{"dep":"18:29","arr":"18:35","min":6,"route":"2-1","end":"양동역"},{"dep":"18:36","arr":"18:39","min":3,"route":"7-5","end":"망능리마을회관"},{"dep":"18:48","arr":"18:53","min":5,"route":"2-6","end":"수곡2리.마을회관"},{"dep":"19:06","arr":"19:08","min":2,"route":"7-4","end":"용문산"},{"dep":"19:12","arr":"19:18","min":6,"route":"2-9","end":"단월면명성2리"},{"dep":"20:03","arr":"20:05","min":2,"route":"22-1","end":"용문터미널"},{"dep":"20:05","arr":"20:07","min":2,"route":"7-8","end":"용문산"},{"dep":"20:08","arr":"20:11","min":3,"route":"2-8","end":"용두리터미널"},{"dep":"21:04","arr":"21:06","min":2,"route":"7-8","end":"용문산"}]},"46723":{"평일":[{"dep":"06:29","arr":"06:30","min":1,"route":"2-5","end":"석산리종점"},{"dep":"06:38","arr":"06:39","min":1,"route":"2-12","end":"용두리터미널"},{"dep":"06:58","arr":"06:59","min":1,"route":"2-1","end":"양동역"},{"dep":"07:08","arr":"07:09","min":1,"route":"2-9","end":"단월면명성2리"},{"dep":"07:09","arr":"07:10","min":1,"route":"2-8","end":"용두리터미널"},{"dep":"07:19","arr":"07:21","min":2,"route":"7","end":"용문산"},{"dep":"07:49","arr":"07:52","min":3,"route":"2-8","end":"용두리터미널"},{"dep":"08:13","arr":"08:16","min":3,"route":"2-9","end":"단월면명성2리"},{"dep":"08:34","arr":"08:37","min":3,"route":"1-33","end":"지평역"},{"dep":"09:06","arr":"09:09","min":3,"route":"2-11","end":"석산1리.돌고개"},{"dep":"10:34","arr":"10:37","min":3,"route":"2-1","end":"양동역"},{"dep":"11:34","arr":"11:37","min":3,"route":"1-33","end":"지평역"},{"dep":"12:04","arr":"12:07","min":3,"route":"2-5","end":"석산리종점"},{"dep":"12:24","arr":"12:27","min":3,"route":"2-10","end":"용두리터미널"},{"dep":"12:41","arr":"12:49","min":8,"route":"22-1","end":"용문터미널"},{"dep":"13:04","arr":"13:07","min":3,"route":"1-23","end":"마룡삼거리"},{"dep":"13:54","arr":"13:57","min":3,"route":"2-8","end":"용두리터미널"},{"dep":"14:13","arr":"14:16","min":3,"route":"2-2","end":"단월면명성2리"},{"dep":"14:56","arr":"14:59","min":3,"route":"1-33","end":"지평역"},{"dep":"15:30","arr":"15:40","min":10,"route":"22-1","end":"용문터미널"},{"dep":"15:54","arr":"15:57","min":3,"route":"1-33","end":"지평역"},{"dep":"16:04","arr":"16:07","min":3,"route":"2-1","end":"양동역"},{"dep":"16:34","arr":"16:37","min":3,"route":"2-5","end":"석산리종점"},{"dep":"17:25","arr":"17:28","min":3,"route":"1-3","end":"지평역"},{"dep":"17:34","arr":"17:44","min":10,"route":"2-4","end":"용문터미널"},{"dep":"17:34","arr":"17:37","min":3,"route":"2-10","end":"용두리터미널"},{"dep":"18:05","arr":"18:07","min":2,"route":"2-3","end":"석산리종점"},{"dep":"18:35","arr":"18:37","min":2,"route":"2-1","end":"양동역"},{"dep":"18:52","arr":"18:56","min":4,"route":"2-6","end":"수곡2리.마을회관"},{"dep":"19:15","arr":"19:19","min":4,"route":"2-9","end":"단월면명성2리"},{"dep":"20:03","arr":"20:08","min":5,"route":"22-1","end":"용문터미널"},{"dep":"20:11","arr":"20:13","min":2,"route":"2-8","end":"용두리터미널"},{"dep":"21:33","arr":"21:33","min":0,"route":"22-4","end":"용두리터미널"}],"토요일":[{"dep":"06:27","arr":"06:28","min":1,"route":"2-5","end":"석산리종점"},{"dep":"06:40","arr":"06:40","min":0,"route":"2-12","end":"용두리터미널"},{"dep":"06:56","arr":"06:57","min":1,"route":"2-1","end":"양동역"},{"dep":"07:06","arr":"07:07","min":1,"route":"2-9","end":"단월면명성2리"},{"dep":"07:07","arr":"07:07","min":0,"route":"2-8","end":"용두리터미널"},{"dep":"07:19","arr":"07:20","min":1,"route":"7","end":"용문산"},{"dep":"08:09","arr":"08:15","min":6,"route":"2-9","end":"단월면명성2리"},{"dep":"08:31","arr":"08:36","min":5,"route":"1-33","end":"지평역"},{"dep":"09:01","arr":"09:05","min":4,"route":"2-11","end":"석산1리.돌고개"},{"dep":"10:35","arr":"10:38","min":3,"route":"2-1","end":"양동역"},{"dep":"11:35","arr":"11:37","min":2,"route":"1-33","end":"지평역"},{"dep":"12:03","arr":"12:05","min":2,"route":"2-5","end":"석산리종점"},{"dep":"12:23","arr":"12:27","min":4,"route":"2-10","end":"용두리터미널"},{"dep":"12:41","arr":"12:51","min":10,"route":"22-1","end":"용문터미널"},{"dep":"13:03","arr":"13:06","min":3,"route":"1-23","end":"마룡삼거리"},{"dep":"13:53","arr":"13:55","min":2,"route":"2-8","end":"용두리터미널"},{"dep":"14:13","arr":"14:16","min":3,"route":"2-2","end":"단월면명성2리"},{"dep":"14:54","arr":"14:56","min":2,"route":"1-33","end":"지평역"},{"dep":"15:30","arr":"15:40","min":10,"route":"22-1","end":"용문터미널"},{"dep":"15:51","arr":"15:56","min":5,"route":"1-33","end":"지평역"},{"dep":"16:01","arr":"16:05","min":4,"route":"2-1","end":"양동역"},{"dep":"16:31","arr":"16:35","min":4,"route":"2-5","end":"석산리종점"},{"dep":"17:22","arr":"17:26","min":4,"route":"1-3","end":"지평역"},{"dep":"17:30","arr":"17:40","min":10,"route":"2-4","end":"용문터미널"},{"dep":"17:30","arr":"17:34","min":4,"route":"2-10","end":"용두리터미널"},{"dep":"18:06","arr":"18:08","min":2,"route":"2-3","end":"석산리종점"},{"dep":"18:30","arr":"18:34","min":4,"route":"2-1","end":"양동역"},{"dep":"18:51","arr":"18:55","min":4,"route":"2-6","end":"수곡2리.마을회관"},{"dep":"19:16","arr":"19:20","min":4,"route":"2-9","end":"단월면명성2리"},{"dep":"20:03","arr":"20:07","min":4,"route":"22-1","end":"용문터미널"},{"dep":"20:10","arr":"20:12","min":2,"route":"2-8","end":"용두리터미널"},{"dep":"21:30","arr":"21:30","min":0,"route":"22-4","end":"용두리터미널"}],"공휴일":[{"dep":"06:28","arr":"06:28","min":0,"route":"2-5","end":"석산리종점"},{"dep":"06:38","arr":"06:39","min":1,"route":"2-12","end":"용두리터미널"},{"dep":"06:58","arr":"06:59","min":1,"route":"2-1","end":"양동역"},{"dep":"07:06","arr":"07:07","min":1,"route":"2-8","end":"용두리터미널"},{"dep":"07:07","arr":"07:08","min":1,"route":"2-9","end":"단월면명성2리"},{"dep":"07:17","arr":"07:17","min":0,"route":"7","end":"용문산"},{"dep":"08:09","arr":"08:15","min":6,"route":"2-9","end":"단월면명성2리"},{"dep":"08:30","arr":"08:35","min":5,"route":"1-33","end":"지평역"},{"dep":"08:59","arr":"09:06","min":7,"route":"2-11","end":"석산1리.돌고개"},{"dep":"10:31","arr":"10:36","min":5,"route":"2-1","end":"양동역"},{"dep":"11:31","arr":"11:35","min":4,"route":"1-33","end":"지평역"},{"dep":"12:01","arr":"12:06","min":5,"route":"2-5","end":"석산리종점"},{"dep":"12:22","arr":"12:26","min":4,"route":"2-10","end":"용두리터미널"},{"dep":"12:40","arr":"12:49","min":9,"route":"22-1","end":"용문터미널"},{"dep":"13:01","arr":"13:03","min":2,"route":"1-23","end":"마룡삼거리"},{"dep":"13:50","arr":"13:55","min":5,"route":"2-8","end":"용두리터미널"},{"dep":"14:10","arr":"14:15","min":5,"route":"2-2","end":"단월면명성2리"},{"dep":"14:50","arr":"14:55","min":5,"route":"1-33","end":"지평역"},{"dep":"15:30","arr":"15:40","min":10,"route":"22-1","end":"용문터미널"},{"dep":"15:51","arr":"15:55","min":4,"route":"1-33","end":"지평역"},{"dep":"16:00","arr":"16:03","min":3,"route":"2-1","end":"양동역"},{"dep":"16:34","arr":"16:37","min":3,"route":"2-5","end":"석산리종점"},{"dep":"17:21","arr":"17:26","min":5,"route":"1-3","end":"지평역"},{"dep":"17:30","arr":"17:33","min":3,"route":"2-10","end":"용두리터미널"},{"dep":"17:34","arr":"17:43","min":9,"route":"2-4","end":"용문터미널"},{"dep":"18:02","arr":"18:05","min":3,"route":"2-3","end":"석산리종점"},{"dep":"18:31","arr":"18:35","min":4,"route":"2-1","end":"양동역"},{"dep":"18:50","arr":"18:53","min":3,"route":"2-6","end":"수곡2리.마을회관"},{"dep":"19:13","arr":"19:18","min":5,"route":"2-9","end":"단월면명성2리"},{"dep":"20:01","arr":"20:05","min":4,"route":"22-1","end":"용문터미널"},{"dep":"20:10","arr":"20:11","min":1,"route":"2-8","end":"용두리터미널"},{"dep":"21:30","arr":"21:31","min":1,"route":"22-4","end":"용두리터미널"}]},"45230":{"평일":[{"dep":"06:30","arr":"06:30","min":0,"route":"2-5","end":"석산리종점"},{"dep":"06:39","arr":"06:39","min":0,"route":"2-12","end":"용두리터미널"},{"dep":"06:59","arr":"06:59","min":0,"route":"2-1","end":"양동역"},{"dep":"07:08","arr":"07:09","min":1,"route":"2-9","end":"단월면명성2리"},{"dep":"07:09","arr":"07:09","min":0,"route":"7-5","end":"망능리마을회관"},{"dep":"07:10","arr":"07:10","min":0,"route":"2-8","end":"용두리터미널"},{"dep":"07:20","arr":"07:21","min":1,"route":"7","end":"용문산"},{"dep":"07:38","arr":"07:39","min":1,"route":"77-1","end":"단월시외정류장"},{"dep":"07:51","arr":"07:52","min":1,"route":"2-8","end":"용두리터미널"},{"dep":"08:00","arr":"08:00","min":0,"route":"7-4","end":"용문산"},{"dep":"08:16","arr":"08:16","min":0,"route":"2-9","end":"단월면명성2리"},{"dep":"08:22","arr":"08:24","min":2,"route":"120","end":"(구)용문터미널"},{"dep":"08:37","arr":"08:37","min":0,"route":"1-33","end":"지평역"},{"dep":"08:39","arr":"08:39","min":0,"route":"77-8","end":"용문산"},{"dep":"09:08","arr":"09:09","min":1,"route":"2-11","end":"석산1리.돌고개"},{"dep":"09:29","arr":"09:30","min":1,"route":"7-4","end":"용문산"},{"dep":"09:48","arr":"09:49","min":1,"route":"7-5","end":"망능리마을회관"},{"dep":"10:36","arr":"10:37","min":1,"route":"2-1","end":"양동역"},{"dep":"10:40","arr":"10:40","min":0,"route":"7-8","end":"용문산"},{"dep":"11:08","arr":"11:08","min":0,"route":"7-5","end":"망능리마을회관"},{"dep":"11:09","arr":"11:09","min":0,"route":"77-4","end":"용문산"},{"dep":"11:37","arr":"11:37","min":0,"route":"1-33","end":"지평역"},{"dep":"12:07","arr":"12:07","min":0,"route":"2-5","end":"석산리종점"},{"dep":"12:10","arr":"12:10","min":0,"route":"77-8","end":"용문산"},{"dep":"12:27","arr":"12:27","min":0,"route":"2-10","end":"용두리터미널"},{"dep":"12:40","arr":"12:40","min":0,"route":"7-5","end":"망능리마을회관"},{"dep":"12:49","arr":"12:49","min":0,"route":"22-1","end":"용문터미널"},{"dep":"13:07","arr":"13:07","min":0,"route":"1-23","end":"마룡삼거리"},{"dep":"13:10","arr":"13:10","min":0,"route":"7-4","end":"용문산"},{"dep":"13:56","arr":"13:57","min":1,"route":"2-8","end":"용두리터미널"},{"dep":"14:09","arr":"14:10","min":1,"route":"7-5","end":"망능리마을회관"},{"dep":"14:09","arr":"14:10","min":1,"route":"77-8","end":"용문산"},{"dep":"14:15","arr":"14:16","min":1,"route":"2-2","end":"단월면명성2리"},{"dep":"14:58","arr":"14:59","min":1,"route":"1-33","end":"지평역"},{"dep":"15:10","arr":"15:10","min":0,"route":"7-8","end":"용문산"},{"dep":"15:39","arr":"15:40","min":1,"route":"22-1","end":"용문터미널"},{"dep":"15:56","arr":"15:57","min":1,"route":"1-33","end":"지평역"},{"dep":"16:06","arr":"16:07","min":1,"route":"2-1","end":"양동역"},{"dep":"16:09","arr":"16:10","min":1,"route":"7-4","end":"용문산"},{"dep":"16:10","arr":"16:10","min":0,"route":"77-5","end":"망능리마을회관"},{"dep":"16:37","arr":"16:37","min":0,"route":"2-5","end":"석산리종점"},{"dep":"16:39","arr":"16:40","min":1,"route":"7-8","end":"용문산"},{"dep":"17:09","arr":"17:10","min":1,"route":"7-4","end":"용문산"},{"dep":"17:27","arr":"17:28","min":1,"route":"1-3","end":"지평역"},{"dep":"17:29","arr":"17:29","min":0,"route":"77-10","end":"단월금강고속영업소"},{"dep":"17:36","arr":"17:37","min":1,"route":"2-10","end":"용두리터미널"},{"dep":"17:43","arr":"17:44","min":1,"route":"2-4","end":"용문터미널"},{"dep":"18:07","arr":"18:07","min":0,"route":"2-3","end":"석산리종점"},{"dep":"18:09","arr":"18:09","min":0,"route":"7-4","end":"용문산"},{"dep":"18:20","arr":"18:23","min":3,"route":"120","end":"(구)용문터미널"},{"dep":"18:37","arr":"18:37","min":0,"route":"2-1","end":"양동역"},{"dep":"18:39","arr":"18:39","min":0,"route":"7-5","end":"망능리마을회관"},{"dep":"18:55","arr":"18:56","min":1,"route":"2-6","end":"수곡2리.마을회관"},{"dep":"19:08","arr":"19:08","min":0,"route":"7-4","end":"용문산"},{"dep":"19:19","arr":"19:19","min":0,"route":"2-9","end":"단월면명성2리"},{"dep":"20:08","arr":"20:08","min":0,"route":"7-8","end":"용문산"},{"dep":"20:08","arr":"20:08","min":0,"route":"22-1","end":"용문터미널"},{"dep":"20:12","arr":"20:13","min":1,"route":"2-8","end":"용두리터미널"},{"dep":"21:07","arr":"21:08","min":1,"route":"7-8","end":"용문산"},{"dep":"21:33","arr":"21:33","min":0,"route":"22-4","end":"용두리터미널"}],"토요일":[{"dep":"06:28","arr":"06:28","min":0,"route":"2-5","end":"석산리종점"},{"dep":"06:40","arr":"06:40","min":0,"route":"2-12","end":"용두리터미널"},{"dep":"06:57","arr":"06:57","min":0,"route":"2-1","end":"양동역"},{"dep":"07:06","arr":"07:07","min":1,"route":"2-9","end":"단월면명성2리"},{"dep":"07:07","arr":"07:07","min":0,"route":"2-8","end":"용두리터미널"},{"dep":"07:08","arr":"07:09","min":1,"route":"7-5","end":"망능리마을회관"},{"dep":"07:20","arr":"07:20","min":0,"route":"7","end":"용문산"},{"dep":"07:38","arr":"07:38","min":0,"route":"77-1","end":"단월시외정류장"},{"dep":"07:58","arr":"07:59","min":1,"route":"7-4","end":"용문산"},{"dep":"08:15","arr":"08:15","min":0,"route":"2-9","end":"단월면명성2리"},{"dep":"08:36","arr":"08:36","min":0,"route":"1-33","end":"지평역"},{"dep":"08:38","arr":"08:38","min":0,"route":"77-8","end":"용문산"},{"dep":"09:04","arr":"09:05","min":1,"route":"2-11","end":"석산1리.돌고개"},{"dep":"09:29","arr":"09:29","min":0,"route":"7-4","end":"용문산"},{"dep":"09:49","arr":"09:50","min":1,"route":"7-5","end":"망능리마을회관"},{"dep":"10:38","arr":"10:38","min":0,"route":"2-1","end":"양동역"},{"dep":"10:39","arr":"10:39","min":0,"route":"7-8","end":"용문산"},{"dep":"11:09","arr":"11:10","min":1,"route":"7-5","end":"망능리마을회관"},{"dep":"11:09","arr":"11:09","min":0,"route":"77-4","end":"용문산"},{"dep":"11:37","arr":"11:37","min":0,"route":"1-33","end":"지평역"},{"dep":"12:05","arr":"12:05","min":0,"route":"2-5","end":"석산리종점"},{"dep":"12:09","arr":"12:10","min":1,"route":"77-8","end":"용문산"},{"dep":"12:27","arr":"12:27","min":0,"route":"2-10","end":"용두리터미널"},{"dep":"12:39","arr":"12:39","min":0,"route":"7-5","end":"망능리마을회관"},{"dep":"12:51","arr":"12:51","min":0,"route":"22-1","end":"용문터미널"},{"dep":"12:54","arr":"13:01","min":7,"route":"120","end":"(구)용문터미널"},{"dep":"13:05","arr":"13:06","min":1,"route":"1-23","end":"마룡삼거리"},{"dep":"13:10","arr":"13:10","min":0,"route":"7-4","end":"용문산"},{"dep":"13:55","arr":"13:55","min":0,"route":"2-8","end":"용두리터미널"},{"dep":"14:08","arr":"14:09","min":1,"route":"7-5","end":"망능리마을회관"},{"dep":"14:08","arr":"14:09","min":1,"route":"77-8","end":"용문산"},{"dep":"14:16","arr":"14:16","min":0,"route":"2-2","end":"단월면명성2리"},{"dep":"14:56","arr":"14:56","min":0,"route":"1-33","end":"지평역"},{"dep":"15:09","arr":"15:10","min":1,"route":"7-8","end":"용문산"},{"dep":"15:40","arr":"15:40","min":0,"route":"22-1","end":"용문터미널"},{"dep":"15:55","arr":"15:56","min":1,"route":"1-33","end":"지평역"},{"dep":"16:04","arr":"16:05","min":1,"route":"2-1","end":"양동역"},{"dep":"16:09","arr":"16:09","min":0,"route":"7-4","end":"용문산"},{"dep":"16:09","arr":"16:10","min":1,"route":"77-5","end":"망능리마을회관"},{"dep":"16:34","arr":"16:35","min":1,"route":"2-5","end":"석산리종점"},{"dep":"16:38","arr":"16:38","min":0,"route":"7-8","end":"용문산"},{"dep":"17:08","arr":"17:09","min":1,"route":"7-4","end":"용문산"},{"dep":"17:25","arr":"17:26","min":1,"route":"1-3","end":"지평역"},{"dep":"17:27","arr":"17:28","min":1,"route":"77-10","end":"단월금강고속영업소"},{"dep":"17:34","arr":"17:34","min":0,"route":"2-10","end":"용두리터미널"},{"dep":"17:40","arr":"17:40","min":0,"route":"2-4","end":"용문터미널"},{"dep":"18:07","arr":"18:08","min":1,"route":"2-3","end":"석산리종점"},{"dep":"18:09","arr":"18:09","min":0,"route":"7-4","end":"용문산"},{"dep":"18:34","arr":"18:34","min":0,"route":"2-1","end":"양동역"},{"dep":"18:38","arr":"18:39","min":1,"route":"7-5","end":"망능리마을회관"},{"dep":"18:54","arr":"18:55","min":1,"route":"2-6","end":"수곡2리.마을회관"},{"dep":"19:08","arr":"19:08","min":0,"route":"7-4","end":"용문산"},{"dep":"19:20","arr":"19:20","min":0,"route":"2-9","end":"단월면명성2리"},{"dep":"20:07","arr":"20:07","min":0,"route":"7-8","end":"용문산"},{"dep":"20:07","arr":"20:07","min":0,"route":"22-1","end":"용문터미널"},{"dep":"20:11","arr":"20:12","min":1,"route":"2-8","end":"용두리터미널"},{"dep":"21:07","arr":"21:08","min":1,"route":"7-8","end":"용문산"},{"dep":"21:30","arr":"21:30","min":0,"route":"22-4","end":"용두리터미널"}],"공휴일":[{"dep":"06:28","arr":"06:28","min":0,"route":"2-5","end":"석산리종점"},{"dep":"06:39","arr":"06:39","min":0,"route":"2-12","end":"용두리터미널"},{"dep":"06:59","arr":"06:59","min":0,"route":"2-1","end":"양동역"},{"dep":"07:06","arr":"07:07","min":1,"route":"2-8","end":"용두리터미널"},{"dep":"07:08","arr":"07:08","min":0,"route":"2-9","end":"단월면명성2리"},{"dep":"07:08","arr":"07:09","min":1,"route":"7-5","end":"망능리마을회관"},{"dep":"07:17","arr":"07:17","min":0,"route":"7","end":"용문산"},{"dep":"07:41","arr":"07:41","min":0,"route":"77-1","end":"단월시외정류장"},{"dep":"07:57","arr":"07:58","min":1,"route":"7-4","end":"용문산"},{"dep":"08:15","arr":"08:15","min":0,"route":"2-9","end":"단월면명성2리"},{"dep":"08:28","arr":"08:28","min":0,"route":"120","end":"(구)용문터미널"},{"dep":"08:35","arr":"08:35","min":0,"route":"1-33","end":"지평역"},{"dep":"08:38","arr":"08:38","min":0,"route":"77-8","end":"용문산"},{"dep":"09:06","arr":"09:06","min":0,"route":"2-11","end":"석산1리.돌고개"},{"dep":"09:27","arr":"09:28","min":1,"route":"7-4","end":"용문산"},{"dep":"09:49","arr":"09:49","min":0,"route":"7-5","end":"망능리마을회관"},{"dep":"10:35","arr":"10:36","min":1,"route":"2-1","end":"양동역"},{"dep":"10:38","arr":"10:39","min":1,"route":"7-8","end":"용문산"},{"dep":"10:57","arr":"10:57","min":0,"route":"120","end":"(구)용문터미널"},{"dep":"11:07","arr":"11:07","min":0,"route":"77-4","end":"용문산"},{"dep":"11:08","arr":"11:08","min":0,"route":"7-5","end":"망능리마을회관"},{"dep":"11:34","arr":"11:35","min":1,"route":"1-33","end":"지평역"},{"dep":"12:05","arr":"12:06","min":1,"route":"2-5","end":"석산리종점"},{"dep":"12:09","arr":"12:09","min":0,"route":"77-8","end":"용문산"},{"dep":"12:26","arr":"12:26","min":0,"route":"2-10","end":"용두리터미널"},{"dep":"12:39","arr":"12:40","min":1,"route":"7-5","end":"망능리마을회관"},{"dep":"12:49","arr":"12:49","min":0,"route":"22-1","end":"용문터미널"},{"dep":"13:02","arr":"13:03","min":1,"route":"1-23","end":"마룡삼거리"},{"dep":"13:10","arr":"13:10","min":0,"route":"7-4","end":"용문산"},{"dep":"13:34","arr":"13:35","min":1,"route":"120","end":"(구)용문터미널"},{"dep":"13:55","arr":"13:55","min":0,"route":"2-8","end":"용두리터미널"},{"dep":"14:08","arr":"14:08","min":0,"route":"77-8","end":"용문산"},{"dep":"14:09","arr":"14:09","min":0,"route":"7-5","end":"망능리마을회관"},{"dep":"14:14","arr":"14:15","min":1,"route":"2-2","end":"단월면명성2리"},{"dep":"14:55","arr":"14:55","min":0,"route":"1-33","end":"지평역"},{"dep":"15:09","arr":"15:09","min":0,"route":"7-8","end":"용문산"},{"dep":"15:39","arr":"15:40","min":1,"route":"22-1","end":"용문터미널"},{"dep":"15:54","arr":"15:55","min":1,"route":"1-33","end":"지평역"},{"dep":"16:03","arr":"16:03","min":0,"route":"2-1","end":"양동역"},{"dep":"16:03","arr":"16:04","min":1,"route":"120","end":"(구)용문터미널"},{"dep":"16:08","arr":"16:09","min":1,"route":"7-4","end":"용문산"},{"dep":"16:09","arr":"16:09","min":0,"route":"77-5","end":"망능리마을회관"},{"dep":"16:37","arr":"16:37","min":0,"route":"2-5","end":"석산리종점"},{"dep":"16:38","arr":"16:38","min":0,"route":"7-8","end":"용문산"},{"dep":"17:08","arr":"17:09","min":1,"route":"7-4","end":"용문산"},{"dep":"17:26","arr":"17:26","min":0,"route":"1-3","end":"지평역"},{"dep":"17:27","arr":"17:27","min":0,"route":"77-10","end":"단월금강고속영업소"},{"dep":"17:32","arr":"17:33","min":1,"route":"2-10","end":"용두리터미널"},{"dep":"17:43","arr":"17:43","min":0,"route":"2-4","end":"용문터미널"},{"dep":"18:05","arr":"18:05","min":0,"route":"2-3","end":"석산리종점"},{"dep":"18:10","arr":"18:10","min":0,"route":"7-4","end":"용문산"},{"dep":"18:34","arr":"18:35","min":1,"route":"2-1","end":"양동역"},{"dep":"18:38","arr":"18:39","min":1,"route":"7-5","end":"망능리마을회관"},{"dep":"18:44","arr":"18:45","min":1,"route":"120","end":"(구)용문터미널"},{"dep":"18:53","arr":"18:53","min":0,"route":"2-6","end":"수곡2리.마을회관"},{"dep":"19:08","arr":"19:08","min":0,"route":"7-4","end":"용문산"},{"dep":"19:18","arr":"19:18","min":0,"route":"2-9","end":"단월면명성2리"},{"dep":"20:05","arr":"20:05","min":0,"route":"22-1","end":"용문터미널"},{"dep":"20:06","arr":"20:07","min":1,"route":"7-8","end":"용문산"},{"dep":"20:11","arr":"20:11","min":0,"route":"2-8","end":"용두리터미널"},{"dep":"21:05","arr":"21:06","min":1,"route":"7-8","end":"용문산"},{"dep":"21:31","arr":"21:31","min":0,"route":"22-4","end":"용두리터미널"}]}}},"subway":{"line":"경의중앙선","from":{"id":1302,"code":"K135","name":"양평역"},"to":{"id":1300,"code":"K137","name":"용문역"},"travelMin":11,"railKm":10.6,"trips":{"평일":[{"dep":"06:10","arr":"06:21","origin":"청량리","headsign":"용문","plate":"5001","first":true,"last":false,"express":false},{"dep":"06:37","arr":"06:48","origin":"용산","headsign":"용문","plate":"5003","first":false,"last":false,"express":false},{"dep":"06:49","arr":"07:00","origin":"용산","headsign":"지평","plate":"5005","first":false,"last":false,"express":false},{"dep":"07:20","arr":"07:31","origin":"용산","headsign":"용문","plate":"5007","first":false,"last":false,"express":false},{"dep":"07:39","arr":"07:50","origin":"능곡","headsign":"용문","plate":"5009","first":false,"last":false,"express":false},{"dep":"07:55","arr":"08:06","origin":"문산","headsign":"용문","plate":"5013","first":false,"last":false,"express":false},{"dep":"08:14","arr":"08:25","origin":"문산","headsign":"용문","plate":"5015","first":false,"last":false,"express":false},{"dep":"08:28","arr":"08:39","origin":"문산","headsign":"용문","plate":"5017","first":false,"last":false,"express":false},{"dep":"08:38","arr":"08:49","origin":"문산","headsign":"용문","plate":"5019","first":false,"last":false,"express":false},{"dep":"08:56","arr":"09:07","origin":"문산","headsign":"용문","plate":"5021","first":false,"last":false,"express":false},{"dep":"09:21","arr":"09:32","origin":"문산","headsign":"용문","plate":"5025","first":false,"last":false,"express":false},{"dep":"09:36","arr":"09:47","origin":"문산","headsign":"용문","plate":"5705","first":false,"last":false,"express":false},{"dep":"09:57","arr":"10:08","origin":"일산","headsign":"용문","plate":"5029","first":false,"last":false,"express":false},{"dep":"10:11","arr":"10:22","origin":"문산","headsign":"지평","plate":"5031","first":false,"last":false,"express":false},{"dep":"10:35","arr":"10:46","origin":"문산","headsign":"용문","plate":"5035","first":false,"last":false,"express":false},{"dep":"11:02","arr":"11:13","origin":"문산","headsign":"용문","plate":"5041","first":false,"last":false,"express":false},{"dep":"11:21","arr":"11:32","origin":"문산","headsign":"용문","plate":"5045","first":false,"last":false,"express":false},{"dep":"11:31","arr":"11:42","origin":"문산","headsign":"용문","plate":"5047","first":false,"last":false,"express":false},{"dep":"11:57","arr":"12:08","origin":"일산","headsign":"용문","plate":"5051","first":false,"last":false,"express":false},{"dep":"12:14","arr":"12:25","origin":"문산","headsign":"용문","plate":"5055","first":false,"last":false,"express":false},{"dep":"12:44","arr":"12:55","origin":"용산","headsign":"용문","plate":"5059","first":false,"last":false,"express":false},{"dep":"13:24","arr":"13:35","origin":"문산","headsign":"용문","plate":"5063","first":false,"last":false,"express":false},{"dep":"14:00","arr":"14:11","origin":"용산","headsign":"지평","plate":"5067","first":false,"last":false,"express":false},{"dep":"14:23","arr":"14:34","origin":"문산","headsign":"용문","plate":"5071","first":false,"last":false,"express":false},{"dep":"14:57","arr":"15:08","origin":"문산","headsign":"용문","plate":"5075","first":false,"last":false,"express":false},{"dep":"15:55","arr":"16:06","origin":"문산","headsign":"용문","plate":"5079","first":false,"last":false,"express":false},{"dep":"16:05","arr":"16:16","origin":"문산","headsign":"지평","plate":"5083","first":false,"last":false,"express":false},{"dep":"16:26","arr":"16:37","origin":"문산","headsign":"용문","plate":"5087","first":false,"last":false,"express":false},{"dep":"17:04","arr":"17:15","origin":"문산","headsign":"지평","plate":"5093","first":false,"last":false,"express":false},{"dep":"17:43","arr":"17:54","origin":"문산","headsign":"용문","plate":"5097","first":false,"last":false,"express":false},{"dep":"18:05","arr":"18:16","origin":"문산","headsign":"용문","plate":"5101","first":false,"last":false,"express":false},{"dep":"18:44","arr":"18:55","origin":"문산","headsign":"용문","plate":"5105","first":false,"last":false,"express":false},{"dep":"18:56","arr":"19:07","origin":"문산","headsign":"용문","plate":"5109","first":false,"last":false,"express":false},{"dep":"19:13","arr":"19:24","origin":"문산","headsign":"용문","plate":"5111","first":false,"last":false,"express":false},{"dep":"19:56","arr":"20:07","origin":"수색","headsign":"지평","plate":"5117","first":false,"last":false,"express":false},{"dep":"20:17","arr":"20:28","origin":"문산","headsign":"용문","plate":"5707","first":false,"last":false,"express":false},{"dep":"20:47","arr":"20:58","origin":"문산","headsign":"용문","plate":"5123","first":false,"last":false,"express":false},{"dep":"21:10","arr":"21:21","origin":"문산","headsign":"용문","plate":"5127","first":false,"last":false,"express":false},{"dep":"21:17","arr":"21:28","origin":"문산","headsign":"용문","plate":"5129","first":false,"last":false,"express":false},{"dep":"21:36","arr":"21:47","origin":"문산","headsign":"용문","plate":"5133","first":false,"last":false,"express":false},{"dep":"21:56","arr":"22:07","origin":"문산","headsign":"용문","plate":"5137","first":false,"last":false,"express":false},{"dep":"22:05","arr":"22:16","origin":"문산","headsign":"지평","plate":"5139","first":false,"last":false,"express":false},{"dep":"22:45","arr":"22:56","origin":"문산","headsign":"용문","plate":"5143","first":false,"last":false,"express":false},{"dep":"23:06","arr":"23:17","origin":"문산","headsign":"용문","plate":"5145","first":false,"last":false,"express":false},{"dep":"23:15","arr":"23:26","origin":"문산","headsign":"용문","plate":"5853","first":false,"last":false,"express":false},{"dep":"23:35","arr":"23:46","origin":"일산","headsign":"용문","plate":"5149","first":false,"last":false,"express":false},{"dep":"23:51","arr":"00:02","origin":"문산","headsign":"용문","plate":"5153","first":false,"last":false,"express":false},{"dep":"00:17","arr":"00:28","origin":"일산","headsign":"용문","plate":"5157","first":false,"last":true,"express":false}],"토요일":[{"dep":"06:39","arr":"06:50","origin":"청량리","headsign":"용문","plate":"5001","first":true,"last":false,"express":false},{"dep":"06:58","arr":"07:09","origin":"용산","headsign":"용문","plate":"5003","first":false,"last":false,"express":false},{"dep":"07:30","arr":"07:41","origin":"용산","headsign":"용문","plate":"5005","first":false,"last":false,"express":false},{"dep":"07:56","arr":"08:07","origin":"문산","headsign":"용문","plate":"5009","first":false,"last":false,"express":false},{"dep":"08:40","arr":"08:51","origin":"문산","headsign":"지평","plate":"5013","first":false,"last":false,"express":false},{"dep":"09:03","arr":"09:14","origin":"문산","headsign":"용문","plate":"5017","first":false,"last":false,"express":false},{"dep":"09:34","arr":"09:45","origin":"문산","headsign":"지평","plate":"5021","first":false,"last":false,"express":false},{"dep":"10:02","arr":"10:13","origin":"문산","headsign":"용문","plate":"5025","first":false,"last":false,"express":false},{"dep":"10:49","arr":"11:00","origin":"문산","headsign":"용문","plate":"5029","first":false,"last":false,"express":false},{"dep":"11:08","arr":"11:19","origin":"문산","headsign":"용문","plate":"5033","first":false,"last":false,"express":false},{"dep":"11:35","arr":"11:46","origin":"문산","headsign":"용문","plate":"5037","first":false,"last":false,"express":false},{"dep":"12:04","arr":"12:15","origin":"문산","headsign":"용문","plate":"5041","first":false,"last":false,"express":false},{"dep":"12:37","arr":"12:48","origin":"문산","headsign":"용문","plate":"5045","first":false,"last":false,"express":false},{"dep":"13:09","arr":"13:20","origin":"문산","headsign":"용문","plate":"5049","first":false,"last":false,"express":false},{"dep":"13:32","arr":"13:43","origin":"문산","headsign":"지평","plate":"5053","first":false,"last":false,"express":false},{"dep":"14:04","arr":"14:15","origin":"문산","headsign":"용문","plate":"5057","first":false,"last":false,"express":false},{"dep":"14:34","arr":"14:45","origin":"문산","headsign":"용문","plate":"5061","first":false,"last":false,"express":false},{"dep":"15:11","arr":"15:22","origin":"문산","headsign":"용문","plate":"5065","first":false,"last":false,"express":false},{"dep":"15:45","arr":"15:56","origin":"문산","headsign":"용문","plate":"5069","first":false,"last":false,"express":false},{"dep":"16:08","arr":"16:19","origin":"문산","headsign":"용문","plate":"5073","first":false,"last":false,"express":false},{"dep":"16:32","arr":"16:43","origin":"문산","headsign":"용문","plate":"5077","first":false,"last":false,"express":false},{"dep":"16:53","arr":"17:04","origin":"문산","headsign":"용문","plate":"5081","first":false,"last":false,"express":false},{"dep":"17:30","arr":"17:41","origin":"문산","headsign":"용문","plate":"5085","first":false,"last":false,"express":false},{"dep":"18:07","arr":"18:18","origin":"문산","headsign":"용문","plate":"5089","first":false,"last":false,"express":false},{"dep":"18:42","arr":"18:53","origin":"문산","headsign":"지평","plate":"5093","first":false,"last":false,"express":false},{"dep":"19:08","arr":"19:19","origin":"문산","headsign":"용문","plate":"5097","first":false,"last":false,"express":false},{"dep":"19:37","arr":"19:48","origin":"문산","headsign":"용문","plate":"5101","first":false,"last":false,"express":false},{"dep":"20:12","arr":"20:23","origin":"문산","headsign":"용문","plate":"5105","first":false,"last":false,"express":false},{"dep":"20:42","arr":"20:53","origin":"문산","headsign":"용문","plate":"5109","first":false,"last":false,"express":false},{"dep":"20:47","arr":"20:58","origin":"문산","headsign":"지평","plate":"5111","first":false,"last":false,"express":false},{"dep":"21:34","arr":"21:45","origin":"문산","headsign":"용문","plate":"5117","first":false,"last":false,"express":false},{"dep":"22:14","arr":"22:25","origin":"문산","headsign":"용문","plate":"5121","first":false,"last":false,"express":false},{"dep":"22:47","arr":"22:58","origin":"문산","headsign":"용문","plate":"5125","first":false,"last":false,"express":false},{"dep":"23:01","arr":"23:12","origin":"문산","headsign":"용문","plate":"5127","first":false,"last":false,"express":false},{"dep":"23:18","arr":"23:29","origin":"문산","headsign":"용문","plate":"5131","first":false,"last":false,"express":false},{"dep":"23:45","arr":"23:56","origin":"문산","headsign":"용문","plate":"5135","first":false,"last":false,"express":false},{"dep":"00:05","arr":"00:16","origin":"문산","headsign":"용문","plate":"5137","first":false,"last":true,"express":false}],"공휴일":[{"dep":"06:39","arr":"06:50","origin":"청량리","headsign":"용문","plate":"5001","first":true,"last":false,"express":false},{"dep":"06:58","arr":"07:09","origin":"용산","headsign":"용문","plate":"5003","first":false,"last":false,"express":false},{"dep":"07:30","arr":"07:41","origin":"용산","headsign":"용문","plate":"5005","first":false,"last":false,"express":false},{"dep":"07:56","arr":"08:07","origin":"문산","headsign":"용문","plate":"5009","first":false,"last":false,"express":false},{"dep":"08:40","arr":"08:51","origin":"문산","headsign":"지평","plate":"5013","first":false,"last":false,"express":false},{"dep":"09:03","arr":"09:14","origin":"문산","headsign":"용문","plate":"5017","first":false,"last":false,"express":false},{"dep":"09:34","arr":"09:45","origin":"문산","headsign":"지평","plate":"5021","first":false,"last":false,"express":false},{"dep":"10:02","arr":"10:13","origin":"문산","headsign":"용문","plate":"5025","first":false,"last":false,"express":false},{"dep":"10:49","arr":"11:00","origin":"문산","headsign":"용문","plate":"5029","first":false,"last":false,"express":false},{"dep":"11:08","arr":"11:19","origin":"문산","headsign":"용문","plate":"5033","first":false,"last":false,"express":false},{"dep":"11:35","arr":"11:46","origin":"문산","headsign":"용문","plate":"5037","first":false,"last":false,"express":false},{"dep":"12:04","arr":"12:15","origin":"문산","headsign":"용문","plate":"5041","first":false,"last":false,"express":false},{"dep":"12:37","arr":"12:48","origin":"문산","headsign":"용문","plate":"5045","first":false,"last":false,"express":false},{"dep":"13:09","arr":"13:20","origin":"문산","headsign":"용문","plate":"5049","first":false,"last":false,"express":false},{"dep":"13:32","arr":"13:43","origin":"문산","headsign":"지평","plate":"5053","first":false,"last":false,"express":false},{"dep":"14:04","arr":"14:15","origin":"문산","headsign":"용문","plate":"5057","first":false,"last":false,"express":false},{"dep":"14:34","arr":"14:45","origin":"문산","headsign":"용문","plate":"5061","first":false,"last":false,"express":false},{"dep":"15:11","arr":"15:22","origin":"문산","headsign":"용문","plate":"5065","first":false,"last":false,"express":false},{"dep":"15:45","arr":"15:56","origin":"문산","headsign":"용문","plate":"5069","first":false,"last":false,"express":false},{"dep":"16:08","arr":"16:19","origin":"문산","headsign":"용문","plate":"5073","first":false,"last":false,"express":false},{"dep":"16:32","arr":"16:43","origin":"문산","headsign":"용문","plate":"5077","first":false,"last":false,"express":false},{"dep":"16:53","arr":"17:04","origin":"문산","headsign":"용문","plate":"5081","first":false,"last":false,"express":false},{"dep":"17:30","arr":"17:41","origin":"문산","headsign":"용문","plate":"5085","first":false,"last":false,"express":false},{"dep":"18:07","arr":"18:18","origin":"문산","headsign":"용문","plate":"5089","first":false,"last":false,"express":false},{"dep":"18:42","arr":"18:53","origin":"문산","headsign":"지평","plate":"5093","first":false,"last":false,"express":false},{"dep":"19:08","arr":"19:19","origin":"문산","headsign":"용문","plate":"5097","first":false,"last":false,"express":false},{"dep":"19:37","arr":"19:48","origin":"문산","headsign":"용문","plate":"5101","first":false,"last":false,"express":false},{"dep":"20:12","arr":"20:23","origin":"문산","headsign":"용문","plate":"5105","first":false,"last":false,"express":false},{"dep":"20:42","arr":"20:53","origin":"문산","headsign":"용문","plate":"5109","first":false,"last":false,"express":false},{"dep":"20:47","arr":"20:58","origin":"문산","headsign":"지평","plate":"5111","first":false,"last":false,"express":false},{"dep":"21:34","arr":"21:45","origin":"문산","headsign":"용문","plate":"5117","first":false,"last":false,"express":false},{"dep":"22:14","arr":"22:25","origin":"문산","headsign":"용문","plate":"5121","first":false,"last":false,"express":false},{"dep":"22:47","arr":"22:58","origin":"문산","headsign":"용문","plate":"5125","first":false,"last":false,"express":false},{"dep":"23:01","arr":"23:12","origin":"문산","headsign":"용문","plate":"5127","first":false,"last":false,"express":false},{"dep":"23:18","arr":"23:29","origin":"문산","headsign":"용문","plate":"5131","first":false,"last":false,"express":false},{"dep":"23:45","arr":"23:56","origin":"문산","headsign":"용문","plate":"5135","first":false,"last":false,"express":false},{"dep":"00:05","arr":"00:16","origin":"문산","headsign":"용문","plate":"5137","first":false,"last":true,"express":false}]}}}</script>
+<script>
+(function () {
+  'use strict';
+
+  var S = null;
+  var CAL_ORDER = ['평일', '토요일', '공휴일'];
+  var CAL_LABEL = { '평일': '평일', '토요일': '토요일', '공휴일': '일·공휴일' };
+  var WALK_STN_TO_45033 = 10;
+  var WALK_ONEURO_TO_STN = 10;
+  var state = {
+    tab: 'compare', cal: '평일', time: '09:00', origin: 'station', age: 'adult',
+    fwdCal: '평일', revCal: '평일', subCal: '평일', ymStop: '45214',
+    fwdFilter: '', revFilter: ''
+  };
+
+  function $(id) { return document.getElementById(id); }
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function toMin(s) { var p = String(s).split(':'); return (+p[0]) * 60 + (+p[1]); }
+  function tripAbs(m) { return m < 180 ? m + 1440 : m; }
+  function qAbs(m) { return m < 180 ? m + 1440 : m; }
+  function pad(n) { return (n < 10 ? '0' : '') + n; }
+  function fmt(m) { m = ((m % 1440) + 1440) % 1440; return pad(Math.floor(m / 60)) + ':' + pad(m % 60); }
+  function fmtDay(m) { return m >= 1440 ? '익일 ' + fmt(m) : fmt(m); }
+  function addMin(depStr, mins) { return tripAbs(toMin(depStr)) + mins; }
+
+  function nowKST() {
+    try {
+      var parts = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Seoul', hour12: false, hour: '2-digit', minute: '2-digit', weekday: 'short' }).formatToParts(new Date());
+      var h = 0, mi = 0, wd = 'Tue';
+      parts.forEach(function (p) { if (p.type === 'hour') h = +p.value; if (p.type === 'minute') mi = +p.value; if (p.type === 'weekday') wd = p.value; });
+      return { h: h % 24, m: mi, wd: wd };
+    } catch (e) {
+      var d = new Date(); return { h: d.getHours(), m: d.getMinutes(), wd: 'Tue' };
+    }
+  }
+  function calForWeekday(wd) {
+    if (wd === 'Sat') return '토요일';
+    if (wd === 'Sun') return '공휴일';
+    return '평일';
+  }
+
+  /* ---------- data load ---------- */
+  function boot(data) {
+    S = data;
+    initStatic();
+    renderAll();
+  }
+
+  function initStatic() {
+    // now default
+    var n = nowKST();
+    state.time = pad(n.h) + ':' + pad(n.m);
+    state.cal = calForWeekday(n.wd);
+    $('depTime').value = state.time;
+    updateMeta();
+
+    // segments
+    buildSeg($('segCal'), CAL_ORDER.map(function (c) { return { v: c, l: CAL_LABEL[c] }; }), state.cal, function (v) { state.cal = v; renderCompare(); syncSegs(); });
+    buildSeg($('segOrigin'), [{ v: 'station', l: '양평역' }, { v: 'oneuro', l: '하나로의원 정류장' }], state.origin, function (v) { state.origin = v; renderCompare(); syncSegs(); });
+    buildSeg($('segAge'), [{ v: 'adult', l: '성인' }, { v: 'teen', l: '청소년' }], state.age, function (v) { state.age = v; renderCompare(); syncSegs(); });
+    buildSeg($('fwdCalSeg'), CAL_ORDER.map(function (c) { return { v: c, l: CAL_LABEL[c] }; }), state.fwdCal, function (v) { state.fwdCal = v; renderFwd(); syncSegs(); });
+    buildSeg($('revCalSeg'), CAL_ORDER.map(function (c) { return { v: c, l: CAL_LABEL[c] }; }), state.revCal, function (v) { state.revCal = v; renderRev(); syncSegs(); });
+    buildSeg($('subCalSeg'), CAL_ORDER.map(function (c) { return { v: c, l: CAL_LABEL[c] }; }), state.subCal, function (v) { state.subCal = v; renderSub(); renderYm(); syncSegs(); });
+
+    // events
+    $('depTime').addEventListener('input', function () { state.time = this.value || '09:00'; renderCompare(); });
+    $('nowBtn').addEventListener('click', function () {
+      var x = nowKST();
+      state.time = pad(x.h) + ':' + pad(x.m);
+      state.cal = calForWeekday(x.wd);
+      $('depTime').value = state.time;
+      syncSegs(); renderCompare();
+    });
+    var tabs = document.querySelectorAll('.tab');
+    Array.prototype.forEach.call(tabs, function (t) {
+      t.addEventListener('click', function () { switchTab(t.getAttribute('data-tab')); });
+    });
+    $('fwdFilter').addEventListener('input', function () { state.fwdFilter = this.value.trim(); renderFwdCards(); });
+    $('revFilter').addEventListener('input', function () { state.revFilter = this.value.trim(); renderRevCards(); });
+  }
+
+  function updateMeta() {
+    $('metaDate').textContent = S.meta.baseDateLabel || S.meta.baseDate;
+    var gen = S.meta.generatedAt ? S.meta.generatedAt.replace('T', ' ').slice(0, 16) + ' KST' : '—';
+    $('metaGen').textContent = gen;
+    $('footGen').textContent = '데이터 갱신 ' + gen + ' · 기준일 ' + (S.meta.baseDateLabel || S.meta.baseDate);
+    var fwdN = S.forward.routes.length;
+    var fwdDay = S.forward.unified['평일'].length;
+    var subDay = S.subway.trips['평일'].length;
+    var ymDay = S.yongmun.byStop['45214']['평일'].length;
+    $('statsRow').innerHTML =
+      stat(fwdN, '직통 노선') + stat(fwdDay, '평일 직통') +
+      stat(subDay, '평일 양평→용문') + stat(ymDay, '용문역입구→마룡리');
+  }
+
+  function stat(b, s) { return '<div class="stat"><b>' + esc(b) + '</b><span>' + esc(s) + '</span></div>'; }
+
+  function buildSeg(el, items, cur, cb) {
+    el.innerHTML = items.map(function (it) {
+      return '<button type="button" data-v="' + esc(it.v) + '"' + (it.v === cur ? ' class="on"' : '') + '>' + esc(it.l) + '</button>';
+    }).join('');
+    Array.prototype.forEach.call(el.querySelectorAll('button'), function (b) {
+      b.addEventListener('click', function () { cb(b.getAttribute('data-v')); });
+    });
+  }
+  function setSeg(el, v) {
+    Array.prototype.forEach.call(el.querySelectorAll('button'), function (b) {
+      b.classList.toggle('on', b.getAttribute('data-v') === v);
+      b.setAttribute('aria-selected', b.getAttribute('data-v') === v ? 'true' : 'false');
+    });
+  }
+  function syncSegs() {
+    setSeg($('segCal'), state.cal); setSeg($('segOrigin'), state.origin); setSeg($('segAge'), state.age);
+    setSeg($('fwdCalSeg'), state.fwdCal); setSeg($('revCalSeg'), state.revCal); setSeg($('subCalSeg'), state.subCal);
+  }
+  function switchTab(tab) {
+    state.tab = tab;
+    Array.prototype.forEach.call(document.querySelectorAll('.tab'), function (t) {
+      var on = t.getAttribute('data-tab') === tab;
+      t.classList.toggle('on', on); t.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('.panel'), function (p) {
+      p.classList.toggle('on', p.id === 'panel-' + tab);
+    });
+    if (tab === 'compare') renderCompare();
+    if (tab === 'fwd') renderFwd();
+    if (tab === 'rev') renderRev();
+    if (tab === 'sub') { renderSub(); renderYm(); }
+  }
+
+  /* ---------- compare ---------- */
+  function fares() {
+    var f = S.fares[state.age];
+    return { bus: f.bus, busDawn: f.busDawn, transfer: f.transfer, transferBase: f.transferBase, transferExtra: f.transferExtra,
+             other: state.age === 'adult' ? S.fares.teen : S.fares.adult };
+  }
+
+  function optionBus(cal, tMin) {
+    var start = qAbs(tMin);
+    var walk = state.origin === 'station' ? WALK_STN_TO_45033 : 0;
+    var ready = start + walk;
+    var list = S.forward.unified[cal].map(function (x) { return Object.assign({}, x, { depAbs: tripAbs(toMin(x.dep)) }); })
+      .filter(function (x) { return x.depAbs >= ready; })
+      .sort(function (a, b) { return a.depAbs - b.depAbs; });
+    return list.slice(0, 3).map(function (x) {
+      return Object.assign({}, x, { walk: walk, wait: x.depAbs - ready, ride: x.min, arrAbs: x.depAbs + x.min, total: x.depAbs + x.min - start });
+    });
+  }
+
+  function optionTransfer(cal, tMin) {
+    var start = qAbs(tMin);
+    var walkStn = state.origin === 'oneuro' ? WALK_ONEURO_TO_STN : 0;
+    var ready = start + walkStn;
+    var subs = S.subway.trips[cal].map(function (x) { return Object.assign({}, x, { depAbs: tripAbs(toMin(x.dep)) }); })
+      .filter(function (x) { return x.depAbs >= ready; });
+    var res = [];
+    for (var i = 0; i < subs.length; i++) {
+      var tr = subs[i];
+      var trainArr = tr.depAbs + S.subway.travelMin;
+      for (var j = 0; j < S.yongmun.stops.length; j++) {
+        var st = S.yongmun.stops[j];
+        var readyStop = trainArr + st.walkMin;
+        var buses = S.yongmun.byStop[st.code][cal];
+        var found = 0;
+        for (var k = 0; k < buses.length; k++) {
+          var b = buses[k];
+          var d = tripAbs(toMin(b.dep));
+          if (d < readyStop) continue;
+          var arrAbs = d + b.min;
+          res.push({ tr: tr, st: st, bus: b, depAbs: d, arrAbs: arrAbs, readyStop: readyStop,
+            walkStn: walkStn, waitTrain: tr.depAbs - ready, trainMin: S.subway.travelMin,
+            walkStop: st.walkMin, waitBus: d - readyStop, ride: b.min,
+            total: arrAbs - start });
+          found++;
+          if (found >= 2) break;
+        }
+      }
+    }
+    res.sort(function (a, b) { return a.arrAbs - b.arrAbs || a.depAbs - b.depAbs || b.tr.depAbs - a.tr.depAbs; });
+    var seen = {}; var out = [];
+    for (var m = 0; m < res.length; m++) {
+      var key = res[m].bus.route + '|' + res[m].arrAbs;
+      if (seen[key]) continue; seen[key] = 1; out.push(res[m]);
+    }
+    return out;
+  }
+
+  var KIND_CHIP = {
+    direct: '<span class="chip direct">직통</span>',
+    terminal: '<span class="chip terminal">직통 · 터미널</span>',
+    transfer: '<span class="chip transfer">환승 필요</span>'
+  };
+
+  function routeBadge(name) {
+    var cls = String(name).charAt(0) === '1' ? 'b1' : (String(name).charAt(0) === '2' ? 'b2' : 'b3');
+    return '<span class="badge ' + cls + '">' + esc(name) + '</span>';
+  }
+
+  function stepRow(ic, title, sub, right, cls) {
+    return '<li' + (cls ? ' class="' + cls + '"' : '') + '><span class="st-ic">' + ic + '</span>' +
+      '<div class="st-b"><strong>' + title + '</strong>' + (sub ? '<small>' + sub + '</small>' : '') + '</div>' +
+      '<span class="st-t">' + (right || '') + '</span></li>';
+  }
+
+  function renderCompare() {
+    if (!S) return;
+    var cal = state.cal, tMin = toMin(state.time || '09:00');
+    var start = qAbs(tMin);
+    var A = optionBus(cal, tMin);
+    var B = optionTransfer(cal, tMin);
+    var a = A[0] || null, b = B[0] || null;
+    var fa = fares();
+    var faBus = fa.bus, faTr = fa.transfer;
+    var aWin = {}, bWin = {};
+
+    if (a && b) {
+      if (a.arrAbs < b.arrAbs) aWin.fast = true;
+      else if (b.arrAbs < a.arrAbs) bWin.fast = true;
+      if (faBus < faTr) aWin.cheap = true;
+      else if (faTr < faBus) bWin.cheap = true;
+    } else if (a) { aWin.fast = aWin.cheap = true; }
+    else if (b) { bWin.fast = bWin.cheap = true; }
+
+    // summary line
+    var sumHtml = '';
+    var calTxt = CAL_LABEL[cal];
+    if (a && b) {
+      var diffT = Math.abs(a.total - b.total);
+      var diffF = Math.abs(faBus - faTr);
+      var faster = a.arrAbs <= b.arrAbs ? '① 버스 직통' : '② 지하철+버스 환승';
+      var cheaper = faBus <= faTr ? '① 버스 직통' : '② 지하철+버스 환승';
+      var sameFast = a.arrAbs === b.arrAbs, sameFare = faBus === faTr;
+      sumHtml = '<b>' + esc(calTxt) + ' ' + esc(state.time) + ' 출발</b> 기준 — ' +
+        (sameFast ? '두 경로 <b>도착 시각이 같아요</b>' : '<span class="s-accent">' + faster + '</span>이 <b>' + diffT + '분 더 빠르고</b>') +
+        ', ' + (sameFare ? '요금도 같아요' : (cheaper === '① 버스 직통' ? '<span class="s-green">' + cheaper + '</span>이 ' + diffF + '원 더 저렴해요' : '<span class="s-accent">' + cheaper + '</span>이 ' + diffF + '원 더 저렴해요')) + '.';
+    } else if (a && !b) {
+      sumHtml = '<b>' + esc(calTxt) + ' ' + esc(state.time) + ' 출발</b> 기준 — 지금은 <b>버스 직통</b> 차편만 있어요.';
+    } else if (!a && b) {
+      sumHtml = '<b>' + esc(calTxt) + ' ' + esc(state.time) + ' 출발</b> 기준 — 지금은 <b>지하철+버스 환승</b> 차편만 있어요.';
+    } else {
+      sumHtml = '<b>' + esc(calTxt) + ' ' + esc(state.time) + ' 출발</b> 기준 — 이 시각 이후로는 운행 차편이 없어요.';
+    }
+    $('cmpSummary').innerHTML = sumHtml;
+
+    // ---- card A ----
+    var aHtml = '<article class="opt' + ((aWin.fast || aWin.cheap) ? ' win' : '') + '">' +
+      '<div class="opt-top"><span class="opt-no">①</span><div class="opt-t"><h3>버스 직통</h3>' +
+      '<p>하나로의원.김란산부인과 45033 → 마룡리.마내골 45233</p></div><div class="wins">' +
+      (aWin.fast ? '<span class="win-badge fast">⚡ 더 빠름</span>' : '') +
+      (aWin.cheap ? '<span class="win-badge cheap">💸 더 저렴</span>' : '') + '</div></div>';
+    if (a) {
+      var walkEnd = start + a.walk;
+      aHtml += '<div class="verdict"><div class="arr"><span>마룡리 도착</span><b>' + fmtDay(a.arrAbs) + '</b></div>' +
+        '<div class="dur"><b>' + a.total + '분</b><span>총 소요</span></div></div>';
+      aHtml += '<ul class="steps">';
+      if (a.walk > 0) aHtml += stepRow('🚶', '도보 ' + a.walk + '분', '양평역 → 하나로의원.김란산부인과(45033)', fmt(walkEnd));
+      aHtml += stepRow('⏳', '대기 ' + a.wait + '분', (a.walk > 0 ? '하나로의원 정류장 도착 ' + fmt(walkEnd) : '출발한 정류장'), fmt(a.depAbs), 'wait');
+      aHtml += stepRow('🚌', '버스 ' + esc(a.route) + ' · ' + esc(a.end) + ' 방면', '승차 ' + fmt(a.depAbs) + ' → 마룡리.마내골 ' + fmtDay(a.arrAbs) + ' · ' + a.ride + '분', fmt(a.arrAbs));
+      aHtml += '</ul>';
+      aHtml += '<div class="fareline"><span class="f-k">요금</span><span class="f-b">' + faBus.toLocaleString() + '원</span><small>' +
+        esc(S.fares[state.age].label) + ' 교통카드 · 경기 일반형 시내버스' + (fa.other.bus !== faBus ? ' (다른 연령 ' + fa.other.bus.toLocaleString() + '원)' : '') + '</small></div>';
+      aHtml += '<div class="cands"><div class="cands-h">다음 직통 버스 3회</div><ul>' + A.map(function (c) {
+        return '<li><b>' + fmt(c.depAbs) + '</b>' + routeBadge(c.route) + '<span>→ <b>' + fmtDay(c.arrAbs) + '</b></span>' +
+          '<span class="dim mini">' + c.min + '분' + (c.walk > 0 ? ' · 도보 ' + c.walk + '분 포함' : '') + '</span></li>';
+      }).join('') + '</ul></div>';
+    } else {
+      var lastA = S.forward.unified[cal][S.forward.unified[cal].length - 1];
+      var nextCalA = cal === '평일' ? '토요일' : (cal === '토요일' ? '공휴일' : '평일');
+      var firstA = S.forward.unified[nextCalA][0];
+      aHtml += '<div class="empty"><b>이 시각 이후로는 직통 버스가 없어요.</b><br>' +
+        esc(CAL_LABEL[cal]) + ' 막차는 <b>' + fmt(toMin(lastA.dep)) + '</b>(45033 출발, ' + esc(lastA.route) + ')' +
+        ' · 다음 ' + esc(CAL_LABEL[nextCalA]) + ' 첫차는 <b>' + esc(firstA.dep) + '</b>(' + esc(firstA.route) + ')입니다.</div>';
+    }
+    aHtml += '</article>';
+
+    // ---- card B ----
+    var bHtml = '<article class="opt' + ((bWin.fast || bWin.cheap) ? ' win' : '') + '">' +
+      '<div class="opt-top"><span class="opt-no">②</span><div class="opt-t"><h3>지하철 + 버스 환승</h3>' +
+      '<p>양평역 → 용문역 → 도보 → 용문역 주변 정류장 → 마룡리.마내골</p></div><div class="wins">' +
+      (bWin.fast ? '<span class="win-badge fast">⚡ 더 빠름</span>' : '') +
+      (bWin.cheap ? '<span class="win-badge cheap">💸 더 저렴</span>' : '') + '</div></div>';
+    if (b) {
+      var stReady = start + b.walkStn;
+      bHtml += '<div class="verdict"><div class="arr"><span>마룡리 도착</span><b>' + fmtDay(b.arrAbs) + '</b></div>' +
+        '<div class="dur"><b>' + b.total + '분</b><span>총 소요 · 환승 1회</span></div></div>';
+      bHtml += '<ul class="steps">';
+      if (b.walkStn > 0) bHtml += stepRow('🚶', '도보 ' + b.walkStn + '분', '하나로의원 → 양평역', fmt(stReady));
+      bHtml += stepRow('⏳', '대기 ' + b.waitTrain + '분', '양평역 경의중앙선 하행 승강장', fmt(b.tr.depAbs), 'wait');
+      bHtml += stepRow('🚇', '경의중앙선 · ' + esc(b.tr.origin) + '발 ' + esc(b.tr.headsign) + '행',
+        '양평역 ' + fmt(b.tr.depAbs) + ' → 용문역 ' + fmt(b.tr.depAbs + S.subway.travelMin) + ' · 약 ' + S.subway.travelMin + '분', fmt(b.tr.depAbs + S.subway.travelMin));
+      bHtml += stepRow('🚶', '도보 ' + b.walkStop + '분', '용문역 → ' + esc(b.st.name) + '(' + b.st.code + ')', fmt(b.readyStop));
+      bHtml += stepRow('⏳', '대기 ' + b.waitBus + '분', esc(b.st.name) + '(' + b.st.code + ') 정류장', fmt(b.depAbs), 'wait');
+      bHtml += stepRow('🚌', '버스 ' + esc(b.bus.route) + ' · ' + esc(b.bus.end) + ' 방면',
+        '승차 ' + fmt(b.depAbs) + ' → 마룡리.마내골 ' + fmtDay(b.arrAbs) + ' · ' + b.ride + '분', fmt(b.arrAbs));
+      bHtml += '</ul>';
+      bHtml += '<div class="fareline"><span class="f-k">요금</span><span class="f-b">' + faTr.toLocaleString() + '원</span><small>' +
+        esc(S.fares[state.age].label) + ' 교통카드 · 통합환승할인 (기본 ' + fa.transferBase.toLocaleString() + '원 + 거리 ' + fa.transferExtra + '원)' +
+        (fa.other.transfer !== faTr ? ' (다른 연령 ' + fa.other.transfer.toLocaleString() + '원)' : '') + '</small></div>';
+      bHtml += '<div class="cands"><div class="cands-h">다음 환승 3회</div><ul>' + B.slice(0, 3).map(function (c) {
+        return '<li><b>' + fmt(c.tr.depAbs) + '</b><span class="dim mini">열차 →</span>' + routeBadge(c.bus.route) +
+          '<span class="mini">' + esc(c.st.name.replace('(구)용문터미널.', '')) + ' ' + fmt(c.depAbs) + ' → <b>' + fmtDay(c.arrAbs) + '</b></span>' +
+          '<span class="dim mini">총 ' + c.total + '분</span></li>';
+      }).join('') + '</ul></div>';
+    } else {
+      var subs = S.subway.trips[cal];
+      var lastSub = subs[subs.length - 1];
+      bHtml += '<div class="empty"><b>이 시각 이후로는 환승 차편이 없어요.</b><br>' +
+        esc(CAL_LABEL[cal]) + ' 양평역 마지막 열차는 <b>' + fmt(toMin(lastSub.dep)) + '</b>(' + esc(lastSub.headsign) + '행)입니다. ' +
+        '그 이후에는 마룡리 방면 버스도 없습니다.</div>';
+    }
+    bHtml += '</article>';
+
+    $('cmpCards').innerHTML = aHtml + bHtml;
+
+    // fare table
+    var fa2 = S.fares.adult, ft2 = S.fares.teen;
+    $('fareTable').innerHTML =
+      '<table class="ftable"><thead><tr><th>구간</th><th>성인 (교통카드)</th><th>청소년 (교통카드)</th></tr></thead><tbody>' +
+      '<tr><td>① 버스 직통 (경기 일반형 시내버스)</td><td><b>' + fa2.bus.toLocaleString() + '원</b></td><td><b>' + ft2.bus.toLocaleString() + '원</b></td></tr>' +
+      '<tr><td>② 지하철만 (양평역→용문역, 약 10.6km)</td><td><b>' + fa2.subwayToYongmun.toLocaleString() + '원</b></td><td><b>' + ft2.subwayToYongmun.toLocaleString() + '원</b></td></tr>' +
+      '<tr><td>② 지하철 + 버스 통합환승할인 (총 약 12km)</td><td><b>' + fa2.transfer.toLocaleString() + '원</b></td><td><b>' + ft2.transfer.toLocaleString() + '원</b></td></tr>' +
+      '<tr><td>조조할인 (06:30 이전 첫 승차 · 버스)</td><td><b>' + fa2.busDawn.toLocaleString() + '원</b></td><td><b>' + ft2.busDawn.toLocaleString() + '원</b></td></tr>' +
+      '</tbody></table><ul style="margin:8px 0 4px;padding-left:17px;">' +
+      S.fares.notes.map(function (n) { return '<li style="font-size:11.5px;color:#475569;line-height:1.55;margin-bottom:4px;word-break:keep-all;">' + esc(n) + '</li>'; }).join('') +
+      '</ul>';
+  }
+
+  /* ---------- forward tab ---------- */
+  function renderFwd() {
+    if (!S) return;
+    var cal = state.fwdCal;
+    var list = S.forward.unified[cal];
+    $('fwdRows').innerHTML = list.map(function (row, i) {
+      var arrTxt = row.arr ? (fmt(toMin(row.arr)) + ' 도착 · 약 ' + row.min + '분') : '도착 시각 미확인';
+      return '<li class="row"><div class="time">' + esc(row.dep) + '</div><div class="rbadge">' + routeBadge(row.route) + '</div>' +
+        '<div class="body"><div class="dest">' + esc(row.end) + '<span class="dim"> 방면</span></div>' +
+        '<div class="sub"><span class="chip direct">직통</span> ' + esc(arrTxt) + '</div></div>' +
+        '<div class="tagbox">' + (row.tag ? '<span class="chip tag">' + esc(row.tag) + '</span>' : '') + '</div></li>';
+    }).join('');
+    renderFwdCards();
+  }
+
+  function renderFwdCards() {
+    var cal = state.fwdCal;
+    var q = (state.fwdFilter || '').toLowerCase();
+    var routes = S.forward.routes.filter(function (r) {
+      if (!q) return true;
+      return (r.name + ' ' + r.start + ' ' + r.end).toLowerCase().indexOf(q) >= 0;
+    });
+    $('fwdCount').textContent = routes.length + ' / ' + S.forward.routes.length + '개 노선';
+    $('fwdCards').innerHTML = routes.map(function (r) {
+      var cols = CAL_ORDER.map(function (c) {
+        var trips = r.trips[c] || [];
+        var items = trips.map(function (t) {
+          return '<li><span class="dep">' + esc(t.dep) + '</span>' + (t.arr ? '<em>→ ' + esc(t.arr) + '</em>' : '') + '</li>';
+        }).join('') || '<li><span class="none">운행 없음</span></li>';
+        return '<div class="col' + (c === cal ? ' on' : '') + '"><div class="colhead">' + esc(CAL_LABEL[c]) + '<span>' + trips.length + '회</span></div>' +
+          '<ul class="times">' + items + '</ul></div>';
+      }).join('');
+      var fl = r.trips[cal] || [];
+      var first = fl.length ? fl[0].dep : '-', last = fl.length ? fl[fl.length - 1].dep : '-';
+      var extra = '';
+      if (r.name === '2-8' && S.forward.extra) {
+        extra = '<div class="note" style="margin-top:8px;font-size:11.5px;color:#7a5a00;background:#fff8e8;border:1px solid #f3e2b8;border-radius:10px;padding:7px 9px;line-height:1.5;">참고: 마룡리.마내골에는 하나로의원(45033)을 거치지 않는 이른 추가 운행이 있습니다 (평일 ' +
+          esc(S.forward.extra['평일']['2-8']) + ' / 토요일 ' + esc(S.forward.extra['토요일']['2-8']) + ' / 공휴일 ' + esc(S.forward.extra['공휴일']['2-8']) + ' 도착, 양평엘한방병원·양평동초교입구 출발).</div>';
+      }
+      return '<article class="rcard" data-name="' + esc(r.name) + '"><div class="rhead">' + routeBadge(r.name) +
+        '<div class="rtitle"><strong>' + esc(r.start) + ' → ' + esc(r.end) + '</strong>' +
+        '<div class="rchips"><span class="chip direct">직통</span><small>' + esc(r.company) + ' · 45033에서 ' + r.stopsBetween + '정류장 뒤 45233</small></div></div>' +
+        '<div class="rcount">' + esc(CAL_LABEL[cal]) + ' ' + fl.length + '회</div></div>' +
+        '<div class="cols">' + cols + '</div>' +
+        '<div class="rfoot" style="margin-top:8px;font-size:11.5px;color:var(--sub);">45033 기준 첫차 <b>' + esc(first) + '</b> · 막차 <b>' + esc(last) + '</b> <span class="dim">(' + esc(CAL_LABEL[cal]) + ')</span></div>' + extra + '</article>';
+    }).join('') || '<div class="notes"><p style="font-size:12.5px;color:var(--sub);margin:0 0 8px;">검색 결과가 없습니다.</p></div>';
+  }
+
+  /* ---------- reverse tab ---------- */
+  function arrTextRev(row) {
+    if (row.kind === 'direct') {
+      return '→ 양평시장입구(45034, 하나로의원 앞) ' + esc(row.arr) + ' 도착 · 약 ' + row.min + '분';
+    }
+    if (row.kind === 'terminal') {
+      return '→ 양평엘한방병원 ' + esc(row.arr) + ' 경유 · 양평터미널 직행 (하나로의원 미경유)';
+    }
+    return '용문터미널·용문역 방면 하차 후 환승 필요';
+  }
+  function renderRev() {
+    if (!S) return;
+    var cal = state.revCal;
+    var list = S.reverse.unified[cal];
+    $('revRows').innerHTML = list.map(function (row) {
+      return '<li class="row"><div class="time">' + esc(row.dep) + '</div><div class="rbadge">' + routeBadge(row.route) + '</div>' +
+        '<div class="body"><div class="dest">' + esc(row.end) + '<span class="dim"> 방면 · </span>' + KIND_CHIP[row.kind] + '</div>' +
+        '<div class="sub">' + arrTextRev(row) + '</div></div>' +
+        '<div class="tagbox">' + (row.tag ? '<span class="chip tag">' + esc(row.tag) + '</span>' : '') + '</div></li>';
+    }).join('');
+    renderRevCards();
+  }
+
+  function renderRevCards() {
+    var cal = state.revCal;
+    var q = (state.revFilter || '').toLowerCase();
+    var routes = S.reverse.routes.filter(function (r) {
+      if (!q) return true;
+      return (r.name + ' ' + r.start + ' ' + r.end + ' ' + r.kindLabel).toLowerCase().indexOf(q) >= 0;
+    });
+    $('revCount').textContent = routes.length + ' / ' + S.reverse.routes.length + '개 노선';
+    $('revCards').innerHTML = routes.map(function (r) {
+      var cols = CAL_ORDER.map(function (c) {
+        var trips = r.trips[c] || [];
+        var items = trips.map(function (t) {
+          if (r.kind === 'direct') return '<li><span class="dep">' + esc(t.dep) + '</span><em>→ ' + esc(t.arr) + '</em></li>';
+          if (r.kind === 'terminal') return '<li><span class="dep">' + esc(t.dep) + '</span><em>→ ' + esc(t.arr) + ' 엘한방</em></li>';
+          return '<li><span class="dep">' + esc(t.dep) + '</span></li>';
+        }).join('') || '<li><span class="none">운행 없음</span></li>';
+        return '<div class="col' + (c === cal ? ' on' : '') + '"><div class="colhead">' + esc(CAL_LABEL[c]) + '<span>' + trips.length + '회</span></div>' +
+          '<ul class="times">' + items + '</ul></div>';
+      }).join('');
+      var fl = r.trips[cal] || [];
+      var first = fl.length ? fl[0].dep : '-', last = fl.length ? fl[fl.length - 1].dep : '-';
+      var sub = r.kind === 'direct' ? ('45234 → 양평시장입구(45034)까지 · 45234에서 22~24정류장') :
+        (r.kind === 'terminal' ? '45234 → 양평터미널 직행 (하나로의원 미경유)' : '45234 → 용문터미널·용문역 방면 (환승 필요)');
+      return '<article class="rcard" data-name="' + esc(r.name) + '"><div class="rhead">' + routeBadge(r.name) +
+        '<div class="rtitle"><strong>' + esc(r.start) + ' → ' + esc(r.end) + '</strong>' +
+        '<div class="rchips">' + KIND_CHIP[r.kind] + '<small>' + esc(sub) + '</small></div></div>' +
+        '<div class="rcount">' + esc(CAL_LABEL[cal]) + ' ' + fl.length + '회</div></div>' +
+        '<div class="cols">' + cols + '</div>' +
+        '<div class="rfoot" style="margin-top:8px;font-size:11.5px;color:var(--sub);">45234 기준 첫차 <b>' + esc(first) + '</b> · 막차 <b>' + esc(last) + '</b> <span class="dim">(' + esc(CAL_LABEL[cal]) + ')</span></div></article>';
+    }).join('') || '<div class="notes"><p style="font-size:12.5px;color:var(--sub);margin:0 0 8px;">검색 결과가 없습니다.</p></div>';
+  }
+
+  /* ---------- subway + yongmun ---------- */
+  function renderSub() {
+    if (!S) return;
+    var cal = state.subCal;
+    var trips = S.subway.trips[cal];
+    $('subRows').innerHTML = trips.map(function (t) {
+      var tags = '';
+      if (t.first) tags += '<span class="chip tag">첫차</span>';
+      if (t.last) tags += '<span class="chip tag">막차</span>';
+      return '<div class="srow"><div class="dep">' + esc(t.dep) + '</div>' +
+        '<div class="arr">' + esc(t.arr) + '<small>약 ' + S.subway.travelMin + '분</small></div>' +
+        '<div class="dir">' + esc(t.origin) + '발 → ' + esc(t.headsign) + '행<small>' + esc(S.subway.line) + ' · ' + esc(t.plate) + '열차</small></div>' +
+        '<div class="tags">' + tags + '</div></div>';
+    }).join('');
+  }
+
+  function renderYm() {
+    if (!S) return;
+    var seg = $('ymStopSeg');
+    seg.innerHTML = S.yongmun.stops.map(function (s) {
+      return '<button type="button" data-code="' + s.code + '"' + (s.code === state.ymStop ? ' class="on"' : '') + '>' +
+        esc(s.name) + ' <small>' + s.code + ' · 도보 ' + s.walkMin + '분</small></button>';
+    }).join('');
+    Array.prototype.forEach.call(seg.querySelectorAll('button'), function (b) {
+      b.addEventListener('click', function () { state.ymStop = b.getAttribute('data-code'); renderYm(); });
+    });
+    var st = S.yongmun.stops.filter(function (s) { return s.code === state.ymStop; })[0];
+    $('ymStopNote').innerHTML = st ? ('<b>' + esc(st.name) + '(' + st.code + ')</b> · ' + esc(st.note)) : '';
+    var cal = state.subCal;
+    var list = S.yongmun.byStop[state.ymStop][cal];
+    $('ymRows').innerHTML = list.map(function (row, i) {
+      var tag = '';
+      if (i === 0) tag = '<span class="chip tag">첫차</span>';
+      if (i === list.length - 1) tag = '<span class="chip tag">' + (i === 0 ? '첫차·막차' : '막차') + '</span>';
+      return '<li class="row"><div class="time">' + esc(row.dep) + '</div><div class="rbadge">' + routeBadge(row.route) + '</div>' +
+        '<div class="body"><div class="dest">' + esc(row.end) + '<span class="dim"> 방면</span></div>' +
+        '<div class="sub">→ 마룡리.마내골(45233) ' + esc(row.arr) + ' 도착 · 약 ' + row.min + '분</div></div>' +
+        '<div class="tagbox">' + tag + '</div></li>';
+    }).join('') || '<li class="row"><div class="dest">운행 정보가 없습니다.</div></li>';
+  }
+
+  function renderAll() {
+    renderCompare(); renderFwd(); renderRev(); renderSub(); renderYm();
+  }
+
+  /* ---------- start ---------- */
+  var embedded = JSON.parse($('busData').textContent);
+  boot(embedded);
+  // 배포 환경에서는 data.json을 우선 사용 (더 최신이면 교체)
+  if (location.protocol === 'http:' || location.protocol === 'https:') {
+  fetch('data.json?ts=' + Date.now(), { cache: 'no-store' }).then(function (r) {
+    if (!r.ok) throw new Error('no data');
+    return r.json();
+  }).then(function (j) {
+    if (!j || !j.meta || !j.meta.generatedAt) return;
+    if (!S.meta.generatedAt || String(j.meta.generatedAt) >= String(S.meta.generatedAt)) {
+      S = j; updateMeta(); renderAll();
+    }
+  }).catch(function () { /* 내장 데이터 사용 */ });
+  }
+})();
+</script>
+</body>
+</html>
