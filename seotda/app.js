@@ -4181,27 +4181,11 @@
     if (a) a.textContent = fmt(bankVal());
     if (b) b.textContent = fmt(bankVal());
   }
-  /* v2.31.3 — 출금 단축 버튼은 10만 · 100만 · 1,000만 쩐 단위(입금은 기존 1만 · 5만 · 10만 유지) */
-  function syncBankQuick() {
-    const out = BANK.mode === 'out';
-    $$('#bankQuick button[data-slot]').forEach((b) => {
-      const amt = out ? b.dataset.outAmt : b.dataset.inAmt;
-      const lab = out ? b.dataset.outLabel : b.dataset.inLabel;
-      if (amt) b.dataset.amt = amt;
-      if (lab) {
-        b.textContent = lab;
-        b.setAttribute('aria-label', (out ? '출금 ' : '입금 ') + lab.replace('+', '') + ' 쩐 더하기');
-      }
-    });
-    const hint = $('#bankQuickHint');
-    if (hint) hint.textContent = out
-      ? '버튼을 누를 때마다 10만 · 100만 · 1,000만 쩐씩 더해집니다 · 통장 잔액을 넘지 않습니다'
-      : '버튼을 누를 때마다 금액이 더해집니다 · 최대 금액을 넘지 않습니다';
-  }
-  /** 모드별 안내 문구 — 출금은 10만·100만·1,000만 단위 안내를 함께 보여 준다 */
+  /* v2.31.4 — 입금·출금 단축 버튼 모두 10만 · 100만 · 1,000만 쩐 단위 (index.html 정적 단일 세트) */
+  /** 모드별 안내 문구 — 입금·출금 모두 10만·100만·1,000만 단위 안내 */
   function bankIdleMsg(max) {
     if (!max) return { t: BANK.mode === 'in' ? '손에 든 쩐이 없습니다.' : '통장 잔액이 없습니다.', bad: true };
-    const how = BANK.mode === 'out' ? '10만 · 100만 · 1,000만 쩐 단위 버튼으로 더해집니다' : '버튼을 누를 때마다 금액이 더해집니다';
+    const how = '10만 · 100만 · 1,000만 쩐 단위 버튼으로 더해집니다';
     return { t: `최대 ${fmt(max)}쩐 · ${how}`, bad: false };
   }
   function renderBank() {
@@ -4214,17 +4198,16 @@
     const lede = $('#bankLede');
     if (lede) {
       lede.innerHTML = BANK.mode === 'in'
-        ? '손에 든 쩐을 통장에 넣어 둡니다. 넣어 둔 쩐은 경기에 쓰이지 않습니다.'
-        : '통장에서 손에 든 쩐으로 꺼냅니다. 꺼낸 쩐으로만 경기에 나갈 수 있습니다.';
+        ? '손에 든 쩐을 통장에 넣어 둡니다. 10만 · 100만 · 1,000만 쩐 버튼으로 넣을 수 있고, 넣어 둔 쩐은 경기에 쓰이지 않습니다.'
+        : '통장에서 손에 든 쩐으로 꺼냅니다. 10만 · 100만 · 1,000만 쩐 버튼으로 꺼낼 수 있고, 꺼낸 쩐으로만 경기에 나갈 수 있습니다.';
     }
     const go = $('#bankGo');
     if (go) { go.textContent = BANK.mode === 'in' ? '입금하기' : '출금하기'; go.disabled = !home; }
-    syncBankQuick();
     $$('#bankQuick button').forEach((b) => { b.disabled = !home; });
     const inp = $('#bankAmt');
     if (inp) {
       inp.disabled = !home;
-      inp.placeholder = BANK.mode === 'in' ? '금액 직접 입력' : '금액 직접 입력 (10만 단위)';
+      inp.placeholder = '금액 직접 입력 (10만 단위)';
     }
     renderBankInterest();
     renderBankTabs();

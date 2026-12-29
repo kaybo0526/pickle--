@@ -1,6 +1,6 @@
 /* ==========================================================================
    update.js — 섯다 · 새 버전 알림 + 화면 내 「업데이트」 버튼 + 📋 패치 노트
-   v2.31.3 (2026-12-29)
+   v2.31.4 (2026-12-29)
 
    · 50초마다 + 탭 복귀(visibilitychange · focus · online) 시 version.json 을
      캐시 없이(no-store) 확인한다.
@@ -16,8 +16,8 @@
   /* ---------- 지금 이 화면의 버전 (index.html 의 meta 로 주입) ---------- */
   const metaV = document.querySelector('meta[name="app-version"]');
   const metaB = document.querySelector('meta[name="app-build"]');
-  const APP_VERSION = (metaV && metaV.content ? metaV.content : '2.31.3').trim();
-  const APP_BUILD = (metaB && metaB.content ? metaB.content : '20261229d0').trim();
+  const APP_VERSION = (metaV && metaV.content ? metaV.content : '2.31.4').trim();
+  const APP_BUILD = (metaB && metaB.content ? metaB.content : '20261229e0').trim();
 
   const VERSION_URL = 'version.json';
   const POLL_MS = 50000;          // 50초마다
@@ -27,7 +27,15 @@
   /* ---------- 패치 노트 (최신이 맨 위) ---------- */
   const NOTES = [
     {
-      v: '2.31.3', latest: true,
+      v: '2.31.4', latest: true,
+      items: [
+        "🏦 통장 입금 단위도 출금과 똑같이 10만 · 100만 · 1,000만 쩐으로 통일했습니다 — 입금·출금 모두 단축 버튼이 +10만 · +100만 · +1,000만 쩐이고, 누를 때마다 더해집니다",
+        "💳 전액 · 초기화 버튼은 그대로이고, 입금은 손에 든 쩐, 출금은 통장 잔액을 넘지 않게 멈춥니다",
+        "⌨️ 힌트 · 입력칸 안내 · 버튼 설명도 입금·출금 모두 10만 · 100만 · 1,000만 쩐 단위로 맞췄습니다"
+      ]
+    },
+    {
+      v: '2.31.3', latest: false,
       items: [
         "🏦 통장 출금 단위가 10만 · 100만 · 1,000만 쩐으로 커졌습니다 — 출금 모드에서 단축 버튼이 +10만 · +100만 · +1,000만 쩐으로 바뀌고, 누를 때마다 더해집니다",
         "💳 입금 단축 버튼(+1만 · +5만 · +10만)과 전액 · 초기화 버튼은 그대로이고, 출금해도 통장 잔액을 넘지 않게 잔액에서 멈춥니다",
