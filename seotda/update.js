@@ -1,6 +1,6 @@
 /* ==========================================================================
    update.js — 섯다 · 새 버전 알림 + 화면 내 「업데이트」 버튼 + 📋 패치 노트
-   v2.31.2 (2026-12-29)
+   v2.31.3 (2026-12-29)
 
    · 50초마다 + 탭 복귀(visibilitychange · focus · online) 시 version.json 을
      캐시 없이(no-store) 확인한다.
@@ -16,8 +16,8 @@
   /* ---------- 지금 이 화면의 버전 (index.html 의 meta 로 주입) ---------- */
   const metaV = document.querySelector('meta[name="app-version"]');
   const metaB = document.querySelector('meta[name="app-build"]');
-  const APP_VERSION = (metaV && metaV.content ? metaV.content : '2.31.2').trim();
-  const APP_BUILD = (metaB && metaB.content ? metaB.content : '20261229c0').trim();
+  const APP_VERSION = (metaV && metaV.content ? metaV.content : '2.31.3').trim();
+  const APP_BUILD = (metaB && metaB.content ? metaB.content : '20261229d0').trim();
 
   const VERSION_URL = 'version.json';
   const POLL_MS = 50000;          // 50초마다
@@ -27,7 +27,15 @@
   /* ---------- 패치 노트 (최신이 맨 위) ---------- */
   const NOTES = [
     {
-      v: '2.31.2', latest: true,
+      v: '2.31.3', latest: true,
+      items: [
+        "🏦 통장 출금 단위가 10만 · 100만 · 1,000만 쩐으로 커졌습니다 — 출금 모드에서 단축 버튼이 +10만 · +100만 · +1,000만 쩐으로 바뀌고, 누를 때마다 더해집니다",
+        "💳 입금 단축 버튼(+1만 · +5만 · +10만)과 전액 · 초기화 버튼은 그대로이고, 출금해도 통장 잔액을 넘지 않게 잔액에서 멈춥니다",
+        "⌨️ 출금 모드에서는 입력칸 안내와 버튼 설명도 10만 쩐 단위에 맞춰 바뀝니다"
+      ]
+    },
+    {
+      v: '2.31.2', latest: false,
       items: [
         "↩️ 효과음 전체를 v2.30.3 원본으로 완전히 되돌렸습니다 — v2.31.0 · v2.31.1에서 바꿨던 동전 · 엽전 합성과 베팅 5종 소리를 모두 걷어내고, 다이 · 섯다 · 승리 · 패배 · 특수패 · 화투패 · 베팅 · UI · 상자 · 스킨까지 v2.30.3(2026-12-23) 당시의 소리 그대로입니다",
         "🔊 새로 합성한 소리는 하나도 남아 있지 않으며, 효과음 코드는 v2.30.3과 100% 동일합니다"

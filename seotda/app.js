@@ -4181,6 +4181,29 @@
     if (a) a.textContent = fmt(bankVal());
     if (b) b.textContent = fmt(bankVal());
   }
+  /* v2.31.3 — 출금 단축 버튼은 10만 · 100만 · 1,000만 쩐 단위(입금은 기존 1만 · 5만 · 10만 유지) */
+  function syncBankQuick() {
+    const out = BANK.mode === 'out';
+    $$('#bankQuick button[data-slot]').forEach((b) => {
+      const amt = out ? b.dataset.outAmt : b.dataset.inAmt;
+      const lab = out ? b.dataset.outLabel : b.dataset.inLabel;
+      if (amt) b.dataset.amt = amt;
+      if (lab) {
+        b.textContent = lab;
+        b.setAttribute('aria-label', (out ? '출금 ' : '입금 ') + lab.replace('+', '') + ' 쩐 더하기');
+      }
+    });
+    const hint = $('#bankQuickHint');
+    if (hint) hint.textContent = out
+      ? '버튼을 누를 때마다 10만 · 100만 · 1,000만 쩐씩 더해집니다 · 통장 잔액을 넘지 않습니다'
+      : '버튼을 누를 때마다 금액이 더해집니다 · 최대 금액을 넘지 않습니다';
+  }
+  /** 모드별 안내 문구 — 출금은 10만·100만·1,000만 단위 안내를 함께 보여 준다 */
+  function bankIdleMsg(max) {
+    if (!max) return { t: BANK.mode === 'in' ? '손에 든 쩐이 없습니다.' : '통장 잔액이 없습니다.', bad: true };
+    const how = BANK.mode === 'out' ? '10만 · 100만 · 1,000만 쩐 단위 버튼으로 더해집니다' : '버튼을 누를 때마다 금액이 더해집니다';
+    return { t: `최대 ${fmt(max)}쩐 · ${how}`, bad: false };
+  }
   function renderBank() {
     renderBankBits();
     const home = screen === 'scHome';
@@ -4196,9 +4219,13 @@
     }
     const go = $('#bankGo');
     if (go) { go.textContent = BANK.mode === 'in' ? '입금하기' : '출금하기'; go.disabled = !home; }
+    syncBankQuick();
     $$('#bankQuick button').forEach((b) => { b.disabled = !home; });
     const inp = $('#bankAmt');
-    if (inp) inp.disabled = !home;
+    if (inp) {
+      inp.disabled = !home;
+      inp.placeholder = BANK.mode === 'in' ? '금액 직접 입력' : '금액 직접 입력 (10만 단위)';
+    }
     renderBankInterest();
     renderBankTabs();
     if (CREDIT.tab === 'credit') renderCredit();
@@ -4212,10 +4239,8 @@
     if (inp) inp.value = '';
     openModal('modalBank');
     renderBank();
-    const max = bankMax();
-    setBankMsg(max
-      ? `최대 ${fmt(max)}쩐 · 버튼을 누를 때마다 금액이 더해집니다`
-      : (BANK.mode === 'in' ? '손에 든 쩐이 없습니다.' : '통장 잔액이 없습니다.'), max ? '' : 'bad');
+    const im = bankIdleMsg(bankMax());
+    setBankMsg(im.t, im.bad ? 'bad' : '');
   }
   function bankTransfer() {
     if (screen !== 'scHome') { setBankMsg('입금·출금은 홈 화면 통장에서 할 수 있습니다.', 'bad'); return; }
@@ -20962,7 +20987,8 @@
       const max = bankMax();
       const cur = bankAmount();
       if (cur > max) setBankAmount(max);
-      setBankMsg(max ? `최대 ${fmt(max)}쩐 · 버튼을 누를 때마다 금액이 더해집니다` : (BANK.mode === 'in' ? '손에 든 쩐이 없습니다.' : '통장 잔액이 없습니다.'), max ? '' : 'bad');
+      const im = bankIdleMsg(max);
+      setBankMsg(im.t, im.bad ? 'bad' : '');
       const inp = $('#bankAmt');
       if (inp && !inp.disabled) inp.focus();
     });
@@ -20991,8 +21017,15 @@
       }
       const next = Math.min(max, cur + add);
       setBankAmount(next);
-      if (cur + add > max) setBankMsg(`최대 ${fmt(max)}쩐까지만 가능합니다 · 지금 ${fmt(next)}쩐`, 'bad');
-      else setBankMsg(`+${fmt(add)} → ${fmt(next)}쩐 · 최대 ${fmt(max)}쩐`, '');
+      if (cur + add > max) {
+        setBankMsg(BANK.mode === 'out'
+          ? `통장 잔액 ${fmt(max)}쩐까지만 가능합니다 · 지금 ${fmt(next)}쩐`
+          : `최대 ${fmt(max)}쩐까지만 가능합니다 · 지금 ${fmt(next)}쩐`, 'bad');
+      } else {
+        setBankMsg(BANK.mode === 'out'
+          ? `+${fmt(add)} → ${fmt(next)}쩐 · 통장 잔액 ${fmt(max)}쩐`
+          : `+${fmt(add)} → ${fmt(next)}쩐 · 최대 ${fmt(max)}쩐`, '');
+      }
       if (!W.muted) sfx.tick();
     });
     $('#bankGo').onclick = bankTransfer;
