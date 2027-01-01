@@ -512,7 +512,9 @@ Firebase 콘솔 → Realtime Database → 규칙에 기존 규칙을 유지한 �
       pl, b: [Math.round(g.ball.x * 100) / 100, Math.round(g.ball.y * 100) / 100, Math.round(g.ball.z * 100) / 100],
       rc: g.remote ? g.remote.slot : 0, chg,
       to: [Math.round(g.takeover.shoot), Math.round(g.takeover.finish), Math.round(g.takeover.play), Math.round(g.takeover.def), Math.round(g.takeover.reb)],
-      ta: Math.round(g.takeoverActive * 10) / 10, tk: g.takeoverKind, ev: F.evq.splice(0, 8)
+      ta: Math.round(g.takeoverActive * 10) / 10, tk: g.takeoverKind,
+      toA: [Math.round(g.takeoverAway.shoot), Math.round(g.takeoverAway.finish), Math.round(g.takeoverAway.play), Math.round(g.takeoverAway.def), Math.round(g.takeoverAway.reb)],
+      taA: Math.round(g.takeoverActiveAway * 10) / 10, tkA: g.takeoverKindAway, ev: F.evq.splice(0, 8)
     };
   }
   function hostSetupNet(g) {
@@ -627,8 +629,12 @@ Firebase 콘솔 → Realtime Database → 규칙에 기존 규칙을 유지한 �
     g.state = lb.st === 'over' ? 'live' : lb.st;
     g.poss = lb.p === 0 ? 'away' : 'home';
     g.teamFouls.home = lb.tf[1]; g.teamFouls.away = lb.tf[0];
-    if (lb.to) { g.takeover.shoot = lb.to[0]; g.takeover.finish = lb.to[1]; g.takeover.play = lb.to[2]; g.takeover.def = lb.to[3]; g.takeover.reb = lb.to[4]; }
-    g.takeoverActive = lb.ta || 0; g.takeoverKind = lb.tk || null;
+    // host's away team = guest's own team (local home) → show OUR takeover gauge from host's away takeover
+    const myTo = lb.toA || [0, 0, 0, 0, 0], theirTo = lb.to || [0, 0, 0, 0, 0];
+    g.takeover.shoot = myTo[0]; g.takeover.finish = myTo[1]; g.takeover.play = myTo[2]; g.takeover.def = myTo[3]; g.takeover.reb = myTo[4];
+    g.takeoverActive = lb.taA || 0; g.takeoverKind = lb.tkA || null;
+    g.takeoverAway.shoot = theirTo[0]; g.takeoverAway.finish = theirTo[1]; g.takeoverAway.play = theirTo[2]; g.takeoverAway.def = theirTo[3]; g.takeoverAway.reb = theirTo[4];
+    g.takeoverActiveAway = lb.ta || 0; g.takeoverKindAway = lb.tk || null;
     // controlled player (guest) = local home[lb.rc]
     for (const p of g.all()) p.charge = null;
     const cp = g.home[clamp(lb.rc | 0, 0, 4)] || g.home[0];

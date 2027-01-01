@@ -53,6 +53,9 @@
       this.state = 'inbound'; this.paused = false; this.freeze = 0; this.deadT = 0; this.pending = null;
       this.takeover = { shoot: 0, finish: 0, play: 0, def: 0, reb: 0 };
       this.takeoverActive = 0; this.takeoverKind = null;
+      // v2.1.0 FIX: away team takeover (friend match guest plays the away side on the host simulation)
+      this.takeoverAway = { shoot: 0, finish: 0, play: 0, def: 0, reb: 0 };
+      this.takeoverActiveAway = 0; this.takeoverKindAway = null;
       this.lastPass = null; this.pnr = null;
       this.inboundT = 5; this.inboundSide = 'home'; this.inbounder = null; this.inboundAuto = 1.5;
       this.buzzerPending = false; this.over = false;
@@ -178,9 +181,11 @@
     attackDir(side) { return side === 'home' ? 1 : -1; }
     attackHoop(side) { return side === 'home' ? HOOP.right : HOOP.left; }
     ownHoop(side) { return side === 'home' ? HOOP.left : HOOP.right; }
+    takeoverOf(side) { return side === 'away' ? this.takeoverAway : this.takeover; }
+    takeoverActiveOf(side) { return side === 'away' ? this.takeoverActiveAway : this.takeoverActive; }
     eff(p) {
       const a = p.attrs;
-      if (p.side === 'home' && this.takeoverActive > 0) {
+      if (this.takeoverActiveOf(p.side) > 0) {
         if (!p._eff) { p._eff = {}; for (const k in a) p._eff[k] = a[k]; }
         for (const k in a) p._eff[k] = a[k] + (k === 'height' ? 0 : (k === 'speed' ? 1.5 : 7));
         p._eff.height = a.height;
@@ -701,7 +706,7 @@
       if ((type === 'three' || type === 'mid') && sp > 9) prob *= 0.86;
       if (type === 'dunk' && sp < 3) prob *= 0.75;
       if (side === 'away' && !this.remote) prob += this.diff.aiShot;
-      if (side === 'home' && this.takeoverActive > 0) prob *= 1.12;
+      if (this.takeoverActiveOf(side) > 0) prob *= 1.12;
       prob = clamp(prob, 0.02, 0.97);
 
       const made = blocked ? false : (Math.random() < prob);
@@ -879,7 +884,7 @@
         this.setPossession(p.side, 'steal');
         if (p.side === 'home') this.setCtrl(p.slot);
         SFX.steal(); this.emit({ type: 'steal', name: p.name, side: p.side });
-        if (p.side === 'home') this.addTakeover('def', 13);
+        this.addTakeover('def', 13, p.side);
       } else {
         p.stun = Math.max(p.stun, 0.3);
         h.burstVx = h.fx * 14; h.burstVy = h.fy * 14; h.burstT = 0.25;
@@ -978,15 +983,18 @@
       if (p) p.stats.pts += pts;
       this.emit({ type: 'score', side, pts, name: p ? p.name : '', score: { home: this.score.home, away: this.score.away } });
     }
-    addTakeover(kind, amt) {
-      if (this.takeoverActive > 0) return;
-      this.takeover[kind] = clamp(this.takeover[kind] + amt, 0, 100);
-      if (this.takeover[kind] >= 100) {
-        this.takeoverActive = 22; this.takeoverKind = kind;
-        this.takeover[kind] = 100;
+    addTakeover(kind, amt, side) {
+      side = side || 'home';
+      if (this.takeoverActiveOf(side) > 0) return;
+      const tk = this.takeoverOf(side);
+      tk[kind] = clamp(tk[kind] + amt, 0, 100);
+      if (tk[kind] >= 100) {
+        tk[kind] = 100;
+        if (side === 'away') { this.takeoverActiveAway = 22; this.takeoverKindAway = kind; }
+        else { this.takeoverActive = 22; this.takeoverKind = kind; }
         SFX.takeover(); this.thrillT = Math.max(this.thrillT, 2.4);
-        this.emit({ type: 'takeover', kind });
-        this.toast('🔥 테이크오버 발동!', 'good');
+        this.emit({ type: 'takeover', kind, side });
+        this.toast(side === 'away' ? '🔥 상대 팀 테이크오버 발동!' : '🔥 테이크오버 발동!', 'good');
       }
     }
     updateTakeover(dt) {
@@ -994,6 +1002,11 @@
         this.takeoverActive -= dt;
         if (this.takeoverKind) this.takeover[this.takeoverKind] = clamp(this.takeoverActive / 22 * 100, 0, 100);
         if (this.takeoverActive <= 0) { this.takeoverActive = 0; this.takeoverKind = null; }
+      }
+      if (this.takeoverActiveAway > 0) {
+        this.takeoverActiveAway -= dt;
+        if (this.takeoverKindAway) this.takeoverAway[this.takeoverKindAway] = clamp(this.takeoverActiveAway / 22 * 100, 0, 100);
+        if (this.takeoverActiveAway <= 0) { this.takeoverActiveAway = 0; this.takeoverKindAway = null; }
       }
     }
 
@@ -1731,18 +1744,18 @@
         this.thrillT = Math.max(this.thrillT, sh.type === 'dunk' ? 2.2 : 1.4);
         if (sh.type === 'dunk') p.hangT = 0.55;
         this.addScore(side, sh.pts, p);
-        // takeover gains
-        if (side === 'home') {
-          if (sh.pts === 3) this.addTakeover('shoot', 9);
-          else if (sh.type === 'dunk') this.addTakeover('finish', 11);
-          else if (sh.type === 'layup' || sh.type === 'floater') this.addTakeover('finish', 8);
-          else this.addTakeover('shoot', 6);
-          if (sh.green) this.addTakeover('shoot', 4);
+        // takeover gains — both teams (v2.1.0 FIX)
+        {
+          if (sh.pts === 3) this.addTakeover('shoot', 9, side);
+          else if (sh.type === 'dunk') this.addTakeover('finish', 11, side);
+          else if (sh.type === 'layup' || sh.type === 'floater') this.addTakeover('finish', 8, side);
+          else this.addTakeover('shoot', 6, side);
+          if (sh.green) this.addTakeover('shoot', 4, side);
         }
         // assist
         if (p._assistFrom && p._assistFrom.side === side) {
           const best = (p._assistFrom !== p);
-          if (best) { p._assistFrom.stats.ast++; if (side === 'home') this.addTakeover('play', 12); }
+          if (best) { p._assistFrom.stats.ast++; this.addTakeover('play', 12, side); }
         }
         p._assistFrom = null;
         const clean = sh.green || sh.contest < 0.28;
@@ -1858,7 +1871,7 @@
       if (!this.backcourtDone) this.backcourtT = 8;
       SFX.catchBall();
       this.emit({ type: 'rebound', name: p.name, side: p.side, offReb });
-      if (p.side === 'home') this.addTakeover('reb', offReb ? 12 : 9);
+      this.addTakeover('reb', offReb ? 12 : 9, p.side);
       this.toast(offReb ? (p.name + ' 공격 리바운드! (14초)') : (p.name + ' 수비 리바운드'), offReb ? 'good' : 'info');
       if (p.side === 'home' && this.lockSlot === null) this.setCtrl(p.slot);
     }
@@ -1982,7 +1995,7 @@
       sh.stats.fta++; if (made) { sh.stats.ftm++; sh.stats.pts++; }
       ft.left--; ft.results.push(made);
       if (green) { SFX.green(); this.emit({ type: 'green', name: sh.name, side: sh.side }); }
-      if (made) { SFX.swish(); this.addScore(sh.side, 1, null); if (sh.side === 'home') this.addTakeover('shoot', 2); }
+      if (made) { SFX.swish(); this.addScore(sh.side, 1, null); this.addTakeover('shoot', 2, sh.side); }
       else SFX.rim();
       this.emit({ type: 'ft', made, green, name: sh.name, side: sh.side, left: ft.left, score: { home: this.score.home, away: this.score.away } });
       ft.phase = 'result'; ft.t = 0; ft.lastMade = made;
@@ -2013,6 +2026,8 @@
         poss: this.poss,
         takeover: { shoot: this.takeover.shoot, finish: this.takeover.finish, play: this.takeover.play, def: this.takeover.def, reb: this.takeover.reb },
         takeoverActive: this.takeoverActive, takeoverKind: this.takeoverKind,
+        takeoverAway: { shoot: this.takeoverAway.shoot, finish: this.takeoverAway.finish, play: this.takeoverAway.play, def: this.takeoverAway.def, reb: this.takeoverAway.reb },
+        takeoverActiveAway: this.takeoverActiveAway, takeoverKindAway: this.takeoverKindAway,
         ft: st === 'ft' && this.ft ? { left: this.ft.left, total: this.ft.total, idx: this.ft.total - this.ft.left + 1, phase: this.ft.phase, m: this.ft.charge ? this.ft.charge.m : 0 } : null,
         inbound: st === 'inbound' ? { t: this.inboundT, side: this.inboundSide } : null,
         context: this.context(),
