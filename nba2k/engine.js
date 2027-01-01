@@ -59,6 +59,12 @@
       this.frameId = 0;
       this.keys = {};
       this.joy = { x: 0, y: 0 };
+      // Camera basis in engine XZ plane, expressed as engine coords (x right along court, y along court width).
+      // Desktop 2D fallback default: screen right = +x, screen up = -y.
+      // R3D overwrites this every frame via setCameraBasis() so joystick/keys are always screen-relative.
+      this.camBasis = { rx: 1, ry: 0, fx: 0, fy: -1 };
+      this.refArm = 0;        // referee arm-raise timer (foul / violation / made bucket)
+      this.thrillT = 0;       // crowd cheer intensity timer
       this.input = { post: false, hands: false, sprint: false };
       this.ctrl = 0;
       this.rimFx = { left: 0, right: 0 };
@@ -104,7 +110,9 @@
         return {
           side, idx: i, slot: i, name: src.name || ('선수 ' + (i + 1)), pos: src.pos || D.POS_LIST[i], ovr: src.ovr || 75,
           number: (src.number !== undefined && src.number !== null && src.number !== '') ? src.number : (i + 4),
-          attrs, look: src.look || null, stats: newStats(), fouls: 0,
+          attrs, look: src.look || null, prof: src.prof || (D.profileFor ? D.profileFor(src.name) : null), faceUrl: src.faceUrl || null,
+          stats: newStats(), fouls: 0,
+          followT: 0, lastShotType: null, fakeT: 0, stealT: 0, catchT: 0, hangT: 0, moveT: 0, moveKind: null, dribHand: 1,
           x: 0, y: 0, vx: 0, vy: 0, fx: side === 'home' ? 1 : -1, fy: 0, z: 0,
           stamina: 1, hasBall: false, charging: null, charge: null, jumpT: 0, jumpMax: 1.7, jumping: false,
           stun: 0, rebT: 0, paintT: 0, handsUp: false, tight: false, postUp: false, sprinting: false,
@@ -245,11 +253,31 @@
       return null;
     }
     setJoy(x, y) { this.joy.x = x; this.joy.y = y; }
+    // R3D calls this each frame with the camera's screen-right and screen-up directions projected on the court (XZ).
+    setCameraBasis(rx, ry, fx, fy) {
+      let fl = Math.hypot(fx, fy);
+      if (fl < 1e-4) { fx = 0; fy = -1; fl = 1; }
+      fx /= fl; fy /= fl;
+      // orthogonalize right against forward (Gram-Schmidt in XZ)
+      const dot = rx * fx + ry * fy;
+      let ox = rx - dot * fx, oy = ry - dot * fy;
+      let rl = Math.hypot(ox, oy);
+      if (rl < 1e-4) { ox = -fy; oy = fx; rl = 1; }
+      this.camBasis.rx = ox / rl; this.camBasis.ry = oy / rl;
+      this.camBasis.fx = fx; this.camBasis.fy = fy;
+    }
+    // screen-space input (ix = right+, iy = down+) → world/court direction using the live camera basis.
+    // world = right * ix + forward * (-iy)   (joystick up → into the screen/up on screen)
+    screenInputToWorld(ix, iy) {
+      const b = this.camBasis;
+      const up = -iy;
+      return { x: b.rx * ix + b.fx * up, y: b.ry * ix + b.fy * up };
+    }
 
     // ───────────────────────── remote human controller (friend match guest) ─────────────────────────
     enableRemote(side) {
       side = side || 'away';
-      this.remote = { side, keys: {}, joy: { x: 0, y: 0 }, input: { sprint: false, post: false, hands: false }, ctrlP: null, slot: 0, q: [], switchPending: false };
+      this.remote = { side, keys: {}, joy: { x: 0, y: 0 }, basis: null, input: { sprint: false, post: false, hands: false }, ctrlP: null, slot: 0, q: [], switchPending: false };
       this._resolveRemoteCtrl();
       return this.remote;
     }
@@ -260,13 +288,17 @@
       for (const p of this.teams[side].start) { p.sprinting = false; p.handsUp = false; p.tight = false; p.postUp = false; }
     }
     remoteSetJoy(x, y) { if (this.remote) { this.remote.joy.x = x; this.remote.joy.y = y; } }
+    remoteSetBasis(b) { if (this.remote && b && b.length === 4) this.remote.basis = b.slice(); }
     remotePress(act, down) { if (this.remote) this.remote.q.push([act, !!down]); }
     _remoteInputDir() {
       const R = this.remote, k = R.keys;
-      let x = (k.right ? 1 : 0) - (k.left ? 1 : 0) + (R.joy.x || 0);
-      let y = (k.down ? 1 : 0) - (k.up ? 1 : 0) + (R.joy.y || 0);
-      const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; }
-      return { x, y, l };
+      let ix = (k.right ? 1 : 0) - (k.left ? 1 : 0) + (R.joy.x || 0);
+      let iy = (k.down ? 1 : 0) - (k.up ? 1 : 0) + (R.joy.y || 0);
+      const l = Math.hypot(ix, iy); if (l > 1) { ix /= l; iy /= l; }
+      // guest sends screen-space input with its own camera basis; convert using that so it is right on the guest's screen
+      const b = R.basis ? { rx: R.basis[0], ry: R.basis[1], fx: R.basis[2], fy: R.basis[3] } : this.camBasis;
+      const up = -iy;
+      return { x: b.rx * ix + b.fx * up, y: b.ry * ix + b.fy * up, l };
     }
     _resolveRemoteCtrl() {
       const R = this.remote; if (!R) return;
@@ -475,6 +507,7 @@
       const dd = this.nearestOpp(p);
       if (kind === 'cross') {
         if (p.burstT > 0.35) return;
+        p.moveT = 0.42; p.moveKind = 'cross';
         const side = (p.y < 25 ? 1 : -1) * (Math.random() < 0.25 ? -1 : 1);
         const nx = p.fx, ny = p.fy;
         p.burstVx = (-ny * side) * 20 + nx * 6; p.burstVy = (nx * side) * 20 + ny * 6; p.burstT = 0.24;
@@ -483,17 +516,20 @@
         this.emit({ type: 'move', text: '크로스오버!' }); SFX.squeak();
       } else if (kind === 'stepback') {
         if (p.burstT > 0.35) return;
+        p.moveT = 0.45; p.moveKind = 'stepback';
         const a = Math.atan2(p.y - hoop.y, p.x - hoop.x);
         p.burstVx = Math.cos(a) * 21; p.burstVy = Math.sin(a) * 21; p.burstT = 0.26;
         p.stepbackT = 0.55;
         this.emit({ type: 'move', text: '스텝백!' }); SFX.squeak();
       } else if (kind === 'spin') {
         if (p.burstT > 0.35) return;
+        p.moveT = 0.5; p.moveKind = 'spin'; p.spinT = 0.45;
         p.burstVx = p.fx * 24 + p.vx * 0.4; p.burstVy = p.fy * 24 + p.vy * 0.4; p.burstT = 0.3;
         if (dd.d < 2.8) { dd.p.stun = Math.max(dd.p.stun, 0.4); }
         this.emit({ type: 'move', text: '스핀 무브!' }); SFX.squeak();
       } else if (kind === 'hesi') {
         if (p.burstT > 0.3) return;
+        p.moveT = 0.4; p.moveKind = 'hesi';
         p.burstVx = p.fx * 20; p.burstVy = p.fy * 20; p.burstT = 0.22;
         if (dd.d < 2.4 && Math.random() < 0.5) dd.p.stun = Math.max(dd.p.stun, 0.22);
         this.emit({ type: 'move', text: '헤지테이션' });
@@ -581,7 +617,8 @@
       const c = p.charge; if (!c) return;
       p.charge = null;
       if (this.state !== 'live' || !p.hasBall) return;
-      if (!c.ai && c.m < 0.12) { this.toast('페이크! (이제 슛 또는 패스만 — 드리블하면 더블 드리블)', 'info'); p.gathered = true; p.gatherX = p.x; p.gatherY = p.y; SFX.ui(); return; }
+      if (!c.ai && c.m < 0.12) { this.toast('페이크! (이제 슛 또는 패스만 — 드리블하면 더블 드리블)', 'info'); p.gathered = true; p.gatherX = p.x; p.gatherY = p.y; p.fakeT = 0.5; SFX.ui(); return; }
+      p.followT = 0.6; p.lastShotType = this.shotTypeFor(p);
 
       const side = p.side, dir = this.attackDir(side), hoop = this.attackHoop(side);
       const a = this.eff(p);
@@ -679,7 +716,8 @@
 
       if (blocked) {
         // ball knocked loose
-        SFX.block();
+        SFX.block(); this.refArm = Math.max(this.refArm, 0.8); this.thrillT = Math.max(this.thrillT, 1.8);
+        blocker.catchT = 0.4;
         this.emit({ type: 'block', name: blocker.name });
         const ang = rnd(0, Math.PI * 2);
         this.turnBallLoose(p.x + Math.cos(ang) * 1.2, p.y + Math.sin(ang) * 1.2, 7, 5, rnd(5, 8), p.side, { foul: fouled ? blocker : null });
@@ -820,7 +858,7 @@
       const b = this.ball;
       if (!b.carrier || b.carrier.side === p.side) return;
       const h = b.carrier;
-      p.stealCd = 0.7;
+      p.stealCd = 0.7; p.stealT = 0.36;
       const d = dst(p, h);
       if (d > 3.4) { p.stun = Math.max(p.stun, 0.12); return; }
       const a = this.eff(p), ha = this.eff(h);
@@ -850,6 +888,7 @@
       this.shotClock = 24; this.backcourtT = 8; this.backcourtDone = false;
       this.pnr = null;
       for (const q of this.all()) { q.paintT = 0; q.gathered = false; }
+      this.refArm = Math.max(this.refArm, 1.2);
       if (side === 'home') { const c = this.home.find(q => q.hasBall); if (c && this.lockSlot === null) this.setCtrl(c.slot); }
       else if (this.lockSlot === null) {
         // pick defender nearest ball carrier
@@ -889,18 +928,19 @@
     }
     beginDead(text, pending, delay) {
       this.state = 'dead'; this.deadT = delay || 1.15; this.pending = pending;
-      this.ball.carrier = null; this.ball.state = 'dead'; this.ball.shot = null; this.ball.pass = null;
+      this.ball.carrier = null; this.ball.state = 'dead'; this.ball.shot = null; this.ball.pass = null; this.refArm = Math.max(this.refArm, 1.6);
       for (const q of this.all()) { q.hasBall = false; q.charge = null; q.passTarget = false; }
       if (text) this.toast(text, 'warn');
     }
     violation(side, text) {
-      SFX.whistle();
+      SFX.whistle(); this.refArm = Math.max(this.refArm, 1.9);
       const s = other(side);
       if (this.buzzerPending) { this.buzzerPending = false; this.endQuarter(); return; }
       this.beginDead(text, { type: 'inbound', side: s }, 1.2);
       this.emit({ type: 'violation', text, side });
     }
     applyFoul(defPlayer, offPlayer, shooting, pts) {
+      this.refArm = Math.max(this.refArm, 1.9); this.thrillT = Math.max(this.thrillT, 0.5);
       defPlayer.fouls++; defPlayer.stats.pf++;
       this.teamFouls[defPlayer.side]++;
       this.emit({ type: 'foul', name: defPlayer.name, side: defPlayer.side, fouls: defPlayer.fouls });
@@ -937,7 +977,7 @@
       if (this.takeover[kind] >= 100) {
         this.takeoverActive = 22; this.takeoverKind = kind;
         this.takeover[kind] = 100;
-        SFX.takeover();
+        SFX.takeover(); this.thrillT = Math.max(this.thrillT, 2.4);
         this.emit({ type: 'takeover', kind });
         this.toast('🔥 테이크오버 발동!', 'good');
       }
@@ -1037,6 +1077,12 @@
         if (p.burstT > 0) { p.burstT -= dt; if (p.burstT <= 0) { p.burstT = 0; } }
         if (p.stepbackT > 0) p.stepbackT -= dt;
         if (p.spinT > 0) p.spinT -= dt;
+        if (p.followT > 0) p.followT -= dt;
+        if (p.fakeT > 0) p.fakeT -= dt;
+        if (p.stealT > 0) p.stealT -= dt;
+        if (p.catchT > 0) p.catchT -= dt;
+        if (p.hangT > 0) p.hangT -= dt;
+        if (p.moveT > 0) p.moveT -= dt;
         if (p.jumpT > 0) {
           p.jumpT -= dt;
           const u = 1 - Math.max(0, p.jumpT) / 0.58;
@@ -1050,6 +1096,8 @@
         }
       }
       if (this.callBallT > 0) this.callBallT -= dt;
+      if (this.refArm > 0) this.refArm -= dt;
+      if (this.thrillT > 0) this.thrillT -= dt;
       // rim effects
       this.rimFx.left = Math.max(0, this.rimFx.left - dt * 1.8);
       this.rimFx.right = Math.max(0, this.rimFx.right - dt * 1.8);
@@ -1099,11 +1147,15 @@
     }
     userInputDir() {
       const k = this.keys;
-      let x = (k.right ? 1 : 0) - (k.left ? 1 : 0) + (this.joy.x || 0);
-      let y = (k.down ? 1 : 0) - (k.up ? 1 : 0) + (this.joy.y || 0);
-      const l = Math.hypot(x, y);
-      if (l > 1) { x /= l; y /= l; }
-      return { x, y, l };
+      // screen-space input: ix right+, iy down+ (joystick up = negative y)
+      let ix = (k.right ? 1 : 0) - (k.left ? 1 : 0) + (this.joy.x || 0);
+      let iy = (k.down ? 1 : 0) - (k.up ? 1 : 0) + (this.joy.y || 0);
+      const l = Math.hypot(ix, iy);
+      if (l > 1) { ix /= l; iy /= l; }
+      // v2.1.0 FIX: convert screen-space input to world movement using the live camera forward/right basis.
+      // In the 2K camera the old code pushed the player toward the wrong side (reverse/rotated movement).
+      const w = this.screenInputToWorld(ix, iy);
+      return { x: w.x, y: w.y, l };
     }
 
     // ───────────────────────── inbound ─────────────────────────
@@ -1210,11 +1262,17 @@
         if (carry.charge) {
           const m = carry.charge.m;
           b.x = carry.x + carry.fx * 0.25; b.y = carry.y + carry.fy * 0.25; b.z = 3.3 + clamp(m, 0, 1) * 2.4;
+        } else if (carry.gathered) {
+          // pump-fake / gathered: ball held at chest (no dribble)
+          b.x = carry.x + carry.fx * 0.42; b.y = carry.y + carry.fy * 0.42; b.z = 3.35;
         } else {
           const ph = clamp(carry.dribT / period, 0, 1);
           b.z = Math.sin(ph * Math.PI) * 1.0;
           const off = 0.85;
-          b.x = carry.x + carry.fx * off; b.y = carry.y + carry.fy * off;
+          // dribble hand alternates left/right on every bounce and syncs with the bounce height
+          if (carry.dribT > period - 0.02 && carry._dribSeen !== carry.dribBounce) { carry.dribBounce = (carry.dribBounce || 0) + 1; carry.dribHand = (carry.dribHand || 1) * -1; }
+          const handOff = (carry.dribHand || 1) * (0.36 - 0.10 * Math.sin(ph * Math.PI));
+          b.x = carry.x + carry.fx * off + (-carry.fy) * handOff; b.y = carry.y + carry.fy * off + (carry.fx) * handOff;
         }
       } else if (b.state === 'pass' && b.pass) {
         this.updatePass(dt);
@@ -1595,6 +1653,9 @@
       const rimSide = hoop.x > 47 ? 'right' : 'left';
       this.rimFx[rimSide] = 1;
       if (sh.make) {
+        this.refArm = Math.max(this.refArm, 1.6);
+        this.thrillT = Math.max(this.thrillT, sh.type === 'dunk' ? 2.2 : 1.4);
+        if (sh.type === 'dunk') p.hangT = 0.55;
         this.addScore(side, sh.pts, p);
         // takeover gains
         if (side === 'home') {
@@ -1713,7 +1774,7 @@
       const b = this.ball;
       const prev = this.looseOffense;
       p.hasBall = true; b.carrier = p; b.state = 'held'; b.vx = b.vy = b.vz = 0;
-      p.stats.reb++;
+      p.catchT = 0.45; p.stats.reb++;
       const offReb = p.side === prev;
       this.setPossession(p.side, offReb ? 'oreb' : 'dreb');
       if (offReb) this.shotClock = Math.min(this.shotClock, 14);

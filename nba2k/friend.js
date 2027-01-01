@@ -525,6 +525,7 @@ Firebase 콘솔 → Realtime Database → 규칙에 기존 규칙을 유지한 �
       if (v.seq <= F.lastInpSeq) return;
       F.lastInpSeq = v.seq;
       g.remoteSetJoy(v.jx || 0, v.jy || 0);
+      if (v.b) g.remoteSetBasis(v.b);
       if (v.acts && v.acts.length) v.acts.forEach(a => g.remotePress(a[0], a[1]));
     });
     if (F.snapTimer) clearInterval(F.snapTimer);
@@ -575,7 +576,8 @@ Firebase 콘솔 → Realtime Database → 규칙에 기존 규칙을 유지한 �
     const moving = Math.abs(F.joy.x) > 0.02 || Math.abs(F.joy.y) > 0.02;
     if (!force && !F.inActs.length && !moving && now - F.lastInpSent < 400) return;
     F.lastInpSent = now;
-    const pkt = { seq: ++F.inpSeq, jx: Math.round(F.joy.x * 100) / 100, jy: Math.round(F.joy.y * 100) / 100, acts: F.inActs.splice(0, 12) };
+    const b = (S.game && S.game.camBasis) ? [S.game.camBasis.rx, S.game.camBasis.ry, S.game.camBasis.fx, S.game.camBasis.fy].map(x => Math.round(x * 1000) / 1000) : null;
+    const pkt = { seq: ++F.inpSeq, jx: Math.round(F.joy.x * 100) / 100, jy: Math.round(F.joy.y * 100) / 100, b, acts: F.inActs.splice(0, 12) };
     try { T.set('inp', pkt); } catch (e) { }
   }
   function onSnap(st) {

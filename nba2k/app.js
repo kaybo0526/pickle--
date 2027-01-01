@@ -13,19 +13,20 @@
 
   const K = {
     wallet: 'nba2k27_wallet_v1', team: 'nba2k27_myteam_v2', ai: 'nba2k27_ai_v1',
-    muted: 'nba2k27_muted_v1', nick: 'nba2k27_nick_v1'
+    muted: 'nba2k27_muted_v1', nick: 'nba2k27_nick_v1',
+    faces: 'nba2k27_faces_v1', looks: 'nba2k27_looks_v1', mynba: 'nba2k27_mynba_v1'
   };
   function load(k, def) { try { const r = localStorage.getItem(k); return r ? JSON.parse(r) : def; } catch (e) { return def; } }
   function save(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } }
 
   const S = {
     vc: 2500, muted: false, view: 'myteam',
-    myteam: null,
+    myteam: null, faces: {}, looks: {}, mynba: null,
     ai: { opp: 'LAL', oppConf: 'W', court: 'today', q: 2, diff: 'pro' },
     mtTab: 'lineup', mtConf: 'W', mtSel: null,
     guideTab: 'intro',
     game: null, gameCfg: null, hudRaf: 0, touch: false, r3d: null, lobby3d: null,
-    bannerTimer: 0, friendRole: null, friendCtx: null, touchHeld: {}
+    bannerTimer: 0, friendRole: null, friendCtx: null, touchHeld: {}, lastPack: null
   };
 
   // ── MY TEAM data model ────────────────────────────────────────────────
@@ -45,18 +46,35 @@
   function ovrOf(a) { let s = 0; for (const k in W_OVR) s += (a[k] || 0) * W_OVR[k]; return Math.round(s); }
   function careerFullAttrs(c) {
     const a = c.attrs; const mid = Math.round((a.three + a.layup) / 2);
+    const hFt = c.h ? Math.round((c.h / 30.48) * 100) / 100 : (POS_H[c.pos] || 6.6);
     return {
       three: a.three, mid, layup: a.layup, dunk: a.dunk, pass: a.pass, handle: a.handle, def: a.def, reb: a.reb,
       block: Math.round((a.def + a.reb) / 2 - 3), steal: Math.round(a.def + 1), speed: a.speed,
-      ft: Math.round((a.three + mid) / 2 + 8), height: POS_H[c.pos] || 6.6
+      ft: Math.round((a.three + mid) / 2 + 8), height: hFt
     };
+  }
+  function careerNeed(level) { return 80 + (level - 1) * 45; }
+  function careerAddXp(pts) {
+    const mt = ensureMyTeam(); const c = mt.career; if (!c) return null;
+    c.xp = (c.xp || 0) + Math.max(0, pts); c.level = c.level || 1; c.sp = c.sp || 0;
+    let ups = 0;
+    while (c.xp >= careerNeed(c.level)) { c.xp -= careerNeed(c.level); c.level++; c.sp += 2; ups++; }
+    save(K.team, mt);
+    return { ups, level: c.level, sp: c.sp, xp: c.xp, need: careerNeed(c.level), gained: pts };
+  }
+  // look overrides (headband toggle / uploaded face) for any player id
+  function lookOverride(pid) {
+    const lo = S.looks[pid] || {}; const face = S.faces[pid] || null;
+    const out = Object.assign({}, lo); if (face) out.faceUrl = face;
+    return (out.accessory !== undefined || out.faceUrl) ? out : null;
   }
   function ensureMyTeam() {
     if (!S.myteam) S.myteam = null;
     if (S.myteam && S.myteam.team && D.TEAM_BY_ABBR[S.myteam.team]) {
-      const mt = S.myteam; mt.boosts = mt.boosts || {};
+      const mt = S.myteam; mt.boosts = mt.boosts || {}; mt.cards = mt.cards || []; mt.tickets = mt.tickets || {}; mt.shards = mt.shards || 0;
       const t = D.TEAM_BY_ABBR[mt.team];
       const ids = t.roster.map(p => p.id);
+      (mt.cards || []).forEach(c => { if (ids.indexOf(c.id) < 0) ids.push(c.id); });
       if (mt.career && mt.career.added) ids.push('MYP');
       // reconcile order: keep existing valid ids, add missing, drop removed
       let ord = (mt.order || []).filter(id => ids.indexOf(id) >= 0);
@@ -65,7 +83,7 @@
       return mt;
     }
     const t = D.TEAM_BY_ABBR['GSW'];
-    S.myteam = { team: 'GSW', order: t.roster.map(p => p.id), boosts: {}, career: null };
+    S.myteam = { team: 'GSW', order: t.roster.map(p => p.id), boosts: {}, career: null, cards: [], tickets: {}, shards: 0 };
     save(K.team, S.myteam);
     return S.myteam;
   }
@@ -73,15 +91,24 @@
   function careerAsPlayer() {
     const mt = ensureMyTeam(); const c = mt.career; if (!c || !c.added) return null;
     const attrs = careerFullAttrs(c);
+    const lo = Object.assign({}, c.look || {}); if (c.look && c.look.h) lo.h = c.look.h; if (c.look && c.look.w) lo.w = c.look.w; if (c.look && c.look.era) lo.era = c.look.era;
+    const fo = lookOverride('MYP'); if (fo) Object.assign(lo, fo);
     return {
       id: 'MYP', team: mt.team, name: c.name, pos: c.pos, number: c.number, star: true, isMine: true,
-      ovr: ovrOf(c.attrs), attrs, look: { skin: c.look.skin, hair: c.look.hair, accessory: c.look.accessory }
+      ovr: ovrOf(c.attrs), attrs, look: lo, prof: null, faceUrl: lo.faceUrl || null
     };
   }
   function myRoster() {
     const mt = ensureMyTeam();
     const t = D.TEAM_BY_ABBR[mt.team];
-    const base = t.roster.map((p, i) => Object.assign({ number: 4 + i }, p));
+    const seen = {};
+    const base = t.roster.map((p, i) => { seen[p.id] = 1; return Object.assign({ number: 4 + i, prof: p.prof || null }, p); });
+    (mt.cards || []).forEach(c => {
+      if (seen[c.id]) return;
+      const gp = D.PLAYERS.find(x => x.id === c.id); if (!gp) return;
+      seen[c.id] = 1;
+      base.push(Object.assign({ number: c.num !== undefined ? c.num : 7, viaCard: true }, gp));
+    });
     const cp = careerAsPlayer();
     if (cp) base.push(cp);
     return base;
@@ -94,7 +121,9 @@
     const lvl = mt.boosts[pid] || 0;
     const attrs = Object.assign({}, p.attrs);
     if (lvl > 0) { for (const k in attrs) { if (k === 'height') continue; attrs[k] = Math.min(99, Math.round(attrs[k] + lvl)); } }
-    return Object.assign({}, p, { attrs, baseOvr: p.ovr, boostLvl: lvl, ovr: Math.min(99, Math.round(p.ovr) + lvl) });
+    const fo = lookOverride(pid);
+    const look = fo ? Object.assign({}, p.look || {}, fo) : (p.look || null);
+    return Object.assign({}, p, { attrs, look, faceUrl: (fo && fo.faceUrl) || p.faceUrl || null, baseOvr: p.ovr, boostLvl: lvl, ovr: Math.min(99, Math.round(p.ovr) + lvl) });
   }
   function myStarters() { return ensureMyTeam().order.slice(0, 5).map(id => playerPoly(id)).filter(Boolean); }
   function myBench() { return ensureMyTeam().order.slice(5).map(id => playerPoly(id)).filter(Boolean); }
@@ -102,7 +131,10 @@
   function toGameTeam(t, roster) {
     return {
       abbr: t.abbr, name: t.city + ' ' + t.name, colors: { c1: t.c1, c2: t.c2 }, ovr: t.ovr,
-      players: (roster || t.roster).map(p => ({ name: p.name, ovr: p.ovr, pos: p.pos, attrs: p.attrs, number: p.number, look: p.look || null }))
+      players: (roster || t.roster).map(p => {
+        const fo = lookOverride(p.id); const look = fo ? Object.assign({}, p.look || {}, fo) : (p.look || null);
+        return { name: p.name, ovr: p.ovr, pos: p.pos, attrs: p.attrs, number: p.number, look, prof: p.prof || D.profileFor(p.name) || null, faceUrl: (fo && fo.faceUrl) || p.faceUrl || null };
+      })
     };
   }
   function myGameTeam() {
@@ -110,7 +142,7 @@
     const ordered = mt.order.map(id => playerPoly(id)).filter(Boolean);
     return {
       abbr: t.abbr, name: t.city + ' ' + t.name, colors: { c1: t.c1, c2: t.c2 }, ovr: myTeamOvr(),
-      players: ordered.map(p => ({ name: p.name, ovr: p.ovr, pos: p.pos, attrs: p.attrs, number: p.number, look: p.look || null }))
+      players: ordered.map(p => ({ name: p.name, ovr: p.ovr, pos: p.pos, attrs: p.attrs, number: p.number, look: p.look || null, prof: p.prof || D.profileFor(p.name) || null, faceUrl: p.faceUrl || null }))
     };
   }
   function boostCost(lvl) { return 300 + lvl * 200; }
@@ -123,6 +155,9 @@
     S.myteam = load(K.team, null);
     const ai = load(K.ai, null); if (ai && typeof ai === 'object') Object.assign(S.ai, ai);
     S.muted = !!load(K.muted, false);
+    S.faces = load(K.faces, {}) || {};
+    S.looks = load(K.looks, {}) || {};
+    const mn = load(K.mynba, null); if (mn && typeof mn === 'object') S.mynba = mn;
     SFX.muted = S.muted; SFX.setMuted(S.muted);
     ensureMyTeam();
     if (!D.TEAM_BY_ABBR[S.ai.opp]) S.ai.opp = 'LAL';
@@ -210,6 +245,7 @@
     setupHudStatic(cfg);
     const cv2d = $('#gameCanvas'), gl = $('#glCanvas');
     const has3d = !!(global.NBA2K_R3D && global.NBA2K_R3D.hasWebGL());
+    const cine = $('#cineOverlay'); if (cine) cine.classList.toggle('on', has3d);
     g.attach(cv2d);
     if (has3d) {
       g.skip2D = true;
@@ -246,6 +282,7 @@
     $('#pause').classList.remove('on');
     $('#r3dOverlay').classList.remove('on');
     $('#touch').classList.remove('on');
+    const cine = $('#cineOverlay'); if (cine) cine.classList.remove('on');
     document.body.style.overflow = '';
     const rv = (S.gameCfg && S.gameCfg.returnView) || S.view || 'ai';
     S.gameCfg = null;
@@ -516,22 +553,23 @@
     const g = S.game;
     switch (ev.type) {
       case 'toast': addToast(ev.text, ev.kind); break;
-      case 'green': showBanner('GREEN RELEASE!', ev.name + ' · 완벽한 릴리스', 'green', 1000); if (S.r3d) S.r3d.punch(0.5); break;
+      case 'green': showBanner('GREEN RELEASE!', ev.name + ' · 완벽한 릴리스', 'green', 1000); if (S.r3d) { S.r3d.punch(0.5); S.r3d.cheer('green', ev); } break;
       case 'made': {
         const home = ev.side === 'home';
         if (ev.green) showBanner('GREEN! +' + ev.pts, ev.name + (ev.foul ? ' · 앤드원!' : ''), 'green', 1200);
         else showBanner('+' + ev.pts + (ev.shotType === 'dunk' ? ' 덩크!' : ev.shotType === 'three' ? ' 3점!' : ''), ev.name, home ? '' : 'warn', 1100);
         flashScore(ev.side);
-        if (S.r3d) { S.r3d.emitFx(ev.shotType === 'dunk' ? 'dunk' : 'shot'); }
+        if (S.r3d) { S.r3d.emitFx(ev.shotType === 'dunk' ? 'dunk' : 'shot'); S.r3d.cheer('made', ev); }
+        flashScreen(ev.shotType === 'dunk' ? 0.45 : 0.22);
         if (ev.shotType === 'dunk' && g && !g.replay) g.freeze = 0.05;
         break;
       }
-      case 'block': addToast('🚫 블록! ' + ev.name, 'good'); if (S.r3d) S.r3d.punch(0.8); break;
-      case 'steal': addToast('🤝 스틸! ' + ev.name, 'good'); break;
+      case 'block': addToast('🚫 블록! ' + ev.name, 'good'); if (S.r3d) { S.r3d.punch(0.8); S.r3d.cheer('block', ev); } break;
+      case 'steal': addToast('🤝 스틸! ' + ev.name, 'good'); if (S.r3d) S.r3d.cheer('steal', ev); break;
       case 'rebound': break;
       case 'foul': addToast('🔔 파울 — ' + ev.name + ' (' + ev.fouls + '번째)', 'warn'); break;
       case 'violation': showBanner(ev.text, '', 'bad', 1300); addToast(ev.text, 'warn'); break;
-      case 'takeover': showBanner('🔥 테이크오버!', TO_NAME[ev.kind] + ' 발동 — 팀 전체 능력치 상승 22초', 'green', 1800); break;
+      case 'takeover': showBanner('🔥 테이크오버!', TO_NAME[ev.kind] + ' 발동 — 팀 전체 능력치 상승 22초', 'green', 1800); if (S.r3d) S.r3d.cheer('takeover', ev); break;
       case 'quarter': showBanner(ev.quarter <= 4 ? ev.quarter + '쿼터 시작' : '연장 ' + (ev.quarter - 4) + ' 시작', '점수 ' + ev.score.home + ' : ' + ev.score.away, 'warn', 1500); break;
       case 'move': addToast(ev.text, 'good'); break;
       case 'paintWarn': addToast('⚠ 3초! 페인트존을 벗어나세요', 'warn'); break;
@@ -543,6 +581,11 @@
   function flashScore(side) {
     const el = $(side === 'home' ? '#sbScH' : '#sbScA'); if (!el) return;
     try { el.animate([{ transform: 'scale(1)', color: '#fff' }, { transform: 'scale(1.35)', color: '#ffd166' }, { transform: 'scale(1)', color: '#fff' }], { duration: 450, easing: 'ease-out' }); } catch (e) { }
+  }
+  function flashScreen(a) {
+    const el = $('#flashOverlay'); if (!el) return;
+    el.style.transition = 'none'; el.style.opacity = String(a === undefined ? 0.25 : a);
+    requestAnimationFrame(() => { el.style.transition = 'opacity .38s ease-out'; el.style.opacity = '0'; });
   }
 
   // ── end of game ────────────────────────────────────────────────────────
@@ -608,6 +651,12 @@
       note = '득점 보너스 +' + (tot.pts * 2) + ' VC' + (win ? ' · 승리 +300 VC' : '');
     }
     addVC(vc);
+    // MyCAREER XP (revived player growth): earned every game, levels up → skill points
+    if (S.myteam && S.myteam.career) {
+      const xp = 60 + tot.pts * 2 + (win ? 45 : 0) + (cfg.friend ? 20 : 0);
+      const up = APP.careerAddXp(xp);
+      if (up) { extra.push({ k: '내 선수 XP', v: '+' + xp }); if (up.ups > 0) { extra.push({ k: '레벨 업!', v: 'Lv.' + up.level + ' (+' + (up.ups * 2) + ' SP)' }); note += ' · 🎉 내 선수 Lv.' + up.level + ' 달성! 스킬 포인트 +' + (up.ups * 2); } }
+    }
     return { vc, extra, note };
   }
 
@@ -617,8 +666,9 @@
     setView, renderTop, toastGlobal, modal, closeModal, startGame, quitGame, toGameTeam, boxHtml, showResultModal, computeReward,
     myGameTeam, ensureMyTeam, myRoster, playerPoly, myStarters, myBench, myTeamOvr, myTeamAbbr, boostCost, MAX_BOOST,
     CAREER_ARCH, ovrOf, careerFullAttrs, SKINS, HAIRS, POS_ORDER, POS_H,
+    careerAddXp, careerNeed, lookOverride,
     isModalOpen: () => $('#modalRoot').classList.contains('on'),
-    modes: {}, onGameEvent, gPress, gJoy
+    modes: {}, onGameEvent, gPress, gJoy, flashScreen
   };
 
   function initOverlayRefs() {

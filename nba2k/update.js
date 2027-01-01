@@ -1,9 +1,25 @@
-/* NBA 2K27 Web v2.0.0 — update.js : version.json check + patch notes (ℹ️ modal) */
+/* NBA 2K27 Web v2.1.0 — update.js : version.json check + patch notes (ℹ️ modal) */
 (function (global) {
   'use strict';
   const APP = global.NBA2K_APP; if (!APP) return;
   const VERSION = APP.APP_VERSION;
   const PATCH_NOTES = [
+    {
+      version: '2.1.0', date: '2027-01-02', items: [
+        '🎮 [최우선 버그 수정] 조이스틱·키보드 이동 방향 반전 수정 — 이제 어느 카메라(2K 캠 공격/수비 180° 스윙, 방송 캠)에서도 조이스틱을 위로 밀면 화면 위(코트 안쪽), 아래로 당기면 화면 아래, 왼쪽/오른쪽으로 밀면 화면의 그 방향으로 선수가 이동합니다 (매 프레임 카메라 forward/right 벡터를 XZ 평면에 투영해 입력을 월드 좌표로 변환, 친구 대전 게스트 입력에도 동일 적용)',
+        '🧍 11명 슈퍼스타 프로필·신체 수치 3D 모델링 — 빅터 웸반야마(224cm/106kg/윙스팬 244cm), 루카 돈치치(203/104/206), 야니스 아데토쿤보(211/113/221), 스테픈 커리(188/92/193), 샤이 길저스-알렉산더(198/88/213), 니콜라 요키치(211/128/221), 앤서니 에드워즈(193/101/206), 제이슨 테이텀(203/103/211), 케어드 커닝햄(198/99/213), 케빈 듀란트(211/105/226), 르브론 제임스(206/113/213)의 키·체격(어깨/몸통/허벅지)·윙스팬(팔 길이)·피부톤·헤어(짧은 머리/페이드/곱슬/풍성한 아프로/콘로우 브레이드)·수염(턱/풀비어드)·머리띠를 실제 3D 지오메트리에 반영',
+        '📷 11명 실제 얼굴 사진(페이스 온) 적용 — 보준님이 보내주신 사진 11장에서 얼굴을 정밀 크롭·피부색 페더링한 256×256 경량 텍스처(assets/faces/*.webp)를 3D 머리 메쉬에 매핑하고, 프로필/선수 카드 초상화(assets/portraits/*.jpg)에도 사용. 듀란트 흑백 사진은 따뜻한 갈색 피부톤으로 컬러라이즈. 선수 프로필 모달에서 얼굴 사진 업로드/교체·머리띠 토글 가능',
+        '🏟️ 홈 구장 코트 대개편 — 선택한 홈팀 컬러·풀네임·약어로 그린 센터코트 대형 기하학 엠블럼, 베이스라인·에이프런 워드마크, 홈팀 컬러 페인트존, 어두운 코트 외곽 에이프런, 고해상도 플랭크 결·우드 그레인',
+        '👨‍⚖️ 심판 2명(흑백 줄무늬 유니폼+휘슬)이 볼을 따라 베이스라인·사이드라인을 실제로 이동하며, 파울·바이얼레이션·득점 시 팔을 들어 올리는 심판 모션',
+        '🎉 다층 관중석 InstancedMesh — 홈팀 컬러가 섞인 780명(모바일 340명) 3D 관중이 득점/덩크/블록/테이크오버 때 일으켜 일어나 들썩이는 기립 파도 연출 + 코트사이드 벤치(앉은 팀원·감독) + 스코어러 테이블 + 회전 LED 리본보드',
+        '💡 시네마틱 라이팅 & 후처리 — PCFSoftShadowMap 실제 방향성 그림자 + 발밑 컨택트 블롭 섀도우(높이따라 축소), 천장 트러스에서 코트로 쏟아지는 반투명 고드레이 빔 4~6개, 하드우드 스펙큘러(Phong) 청소코트 반사 스윕 + 천장 불빛 풀, 선수 메쉬 프레넬 림 라이트(차가운 역광), ACESFilmicToneMapping 컬러 그레이딩 + 시네마틱 비네트/색보정 오버레이',
+        '🏃 풍부한 액션 — 달리기 상체 기울기·팔다리 스윙, 드리블 손 싱크(좌우 번갈아), 크로스오버·스핀(몸 회전)·스텝백·헤지테이션 바디 잉글리시, 원핸드/두손 덩크 체공·림 매달림 반동·흔드는 그물·먼지/스파크·충격파 링, 레이업/플로터, 슛 폼(점프→릴리스→팔로스루 유지), 펌프 페이크, 수비 로우 스탠스 사이드 스텝·핸즈업·점프 블록·스틸 런지, 앵클 브레이커 비틀거림, 리바운드 양손 캐치 + 득점 컨페티·플래시·관중 기립·슈퍼스타 시그니처 이펙트',
+        '🎁 선수팩 뽑기 부활(나의 팀 서브탭) — 브론즈(1,000 VC)·실버(2,500)·골드(6,000)·슈퍼스타(15,000) 팩, 등급은 에메랄드~갤럭시 오팔, 카드 개봉 레이·오라 연출. 중복 카드는 능력치 조각 +1과 VC 환급, 새 카드는 바로 내 로스터(벤치)에 투입',
+        '📈 선수 키우기(MyCAREER) 부활 — 이름·포지션·아키타입·시대(현대/2000/90/80년대)·키(cm)·몸무게(kg)·피부톤·헤어 스타일·수염·등번호로 내 선수 생성 → 경기 후 VC와 XP 획득 → 레벨업(스킬 포인트 +2)과 능력치 조각 3개로 능력치 성장 → 나의 팀 로스터에서 선발로 올려 3D 코트를 직접 플레이',
+        '🧠 감독 모드(MyNBA) 부활 — 30팀 중 1팀 GM으로 정규시즌 82경기 시뮬레이션(다음 경기/10경기/시즌 완료), 동·서부 순위표, AI 트레이드 제안 수락/거절, 드래프트 지명, 플레이오프 토너먼트 브래킷, 10·30·50승·플레이오프 진출·우승 마일스톤 달성 시 VC + 무료 선수팩 티켓 지급',
+        '⚙️ 성능: DPR 상한 1.5, 모바일은 그림자 해상도·관중·파티클 수 자동 경감, 경량 로컬 텍스처만 사용(외부 CDN 없음). 3개 메인 창(나의 팀/AI 대전/친구 대전) 구성과 Firebase 친구 대전(nba2k/room/*)은 그대로 유지'
+      ]
+    },
     {
       version: '2.0.0', date: '2027-01-02', items: [
         '🏀 v2.0.0 메이저 업그레이드 — 진짜 3D 코트 & 2K 카메라 (Three.js WebGL, 저장소 내 로컬 번들 vendor/three.min.js — 외부 CDN 의존 없음)',
@@ -70,7 +86,7 @@
     }
   }
   function openPatchNotes() {
-    const body = `<div class="version-line"><span class="badge o">v${VERSION}</span><span class="small muted">최신 버전 · 2027-01-02 · build 20270102b</span>${latest && cmp(latest.version, VERSION) > 0 ? `<span class="badge g">새 버전 v${latest.version} 있음</span>` : ''}</div>`
+    const body = `<div class="version-line"><span class="badge o">v${VERSION}</span><span class="small muted">최신 버전 · 2027-01-02 · build 20270102c</span>${latest && cmp(latest.version, VERSION) > 0 ? `<span class="badge g">새 버전 v${latest.version} 있음</span>` : ''}</div>`
       + PATCH_NOTES.map(n => `<h4 style="margin:14px 0 4px;font-size:14px">v${n.version} <span class="small muted" style="font-weight:400">${n.date}</span></h4>` + n.items.map(i => `<div class="pt-item">${APP.esc(i)}</div>`).join('')).join('');
     APP.modal('ℹ️ 패치 노트 · 버전 정보', body, '<button class="btn ghost" id="updCheck" type="button">🔄 업데이트 확인</button><button class="btn" data-close="1" type="button">닫기</button>');
     const uc = document.getElementById('updCheck'); if (uc) uc.addEventListener('click', () => check(true));

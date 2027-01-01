@@ -5,7 +5,7 @@
 (function (global) {
   'use strict';
 
-  const VERSION = '2.0.0';
+  const VERSION = '2.1.0';
 
   // ── Team definitions. stars: [name, ovr, pos] as provided by the user ──
   const TEAM_DEFS = [
@@ -152,6 +152,157 @@
     '데릭 화이트': { three: 91, def: 90, steal: 90 }
   };
 
+  // ── 11 superstar profiles (보준님 제공 2026-12-31 프로필 · 키/몸무게/윙스팬/스타일/장단점/성격/외형) ──
+  // app: 3D 모델링용 외형(appearance) 파라미터, fx: 시그니처 이펙트 색/문구
+  const PROFILES = [
+    {
+      id: 'wembanyama', match: '웸반야마', team: 'SAS', teamName: '샌안토니오 스퍼스', pos: 'C/PF', ovr: 98,
+      h: 224, w: 106, ws: 244,
+      style: '골밑을 지키면서 외곽슛도 던지는 센터',
+      strengths: ['블록', '긴 팔', '키에 비해 좋은 드리블'], weaknesses: ['마른 체형이라 힘센 센터와의 몸싸움'],
+      personality: '차분하고 탐구적, 승부욕이 강함',
+      app: { skin: '#956546', hair: '#14100d', hairStyle: 'curlsFade', beard: 'chin', accessory: '' },
+      face: 'assets/faces/wembanyama.webp', portrait: 'assets/portraits/wembanyama.jpg', faceShape: '갸름하고 긴 얼굴', hairDesc: '짧은 곱슬머리', beardDesc: '옅은 턱수염(고티)',
+      fx: { color: '#8be9ff', label: 'ALIEN' }
+    },
+    {
+      id: 'doncic', match: '돈치치', team: 'LAL', teamName: 'LA 레이커스', pos: 'PG/SG', ovr: 97,
+      h: 203, w: 104, ws: 206,
+      style: '느린 템포로 수비를 흔드는 공격 사령관',
+      strengths: ['스텝백 3점', '패스', '픽앤롤'], weaknesses: ['수비와 스피드', '잦은 판정 항의'],
+      personality: '장난기 많고 감정 표현이 솔직함',
+      app: { skin: '#d9a889', hair: '#5f4126', hairStyle: 'short', beard: 'chin', accessory: '' },
+      face: 'assets/faces/doncic.webp', portrait: 'assets/portraits/doncic.jpg', faceShape: '둥근 편인 얼굴', hairDesc: '짧은 갈색 머리', beardDesc: '짧은 턱수염',
+      fx: { color: '#f2c94c', label: 'LUKA MAGIC' }
+    },
+    {
+      id: 'giannis', match: '아데토쿤보', team: 'MIA', teamName: '마이애미 히트', pos: 'PF/C', ovr: 97,
+      h: 211, w: 113, ws: 221,
+      style: '긴 보폭으로 골대까지 밀고 가는 돌파형',
+      strengths: ['덩크', '속공', '힘', '여러 포지션 수비'], weaknesses: ['3점슛과 자유투'],
+      personality: '성실하고 유머가 많음',
+      app: { skin: '#6a4530', hair: '#120e0b', hairStyle: 'fade', beard: 'full', accessory: '', shoulderAdj: 0.14 },
+      face: 'assets/faces/giannis.webp', portrait: 'assets/portraits/giannis.jpg', faceShape: '긴 얼굴, 뚜렷한 턱선', hairDesc: '짧은 검은 곱슬머리', beardDesc: '짧은 콧수염과 턱수염',
+      fx: { color: '#ff4b3e', label: 'GREEK FREAK' }
+    },
+    {
+      id: 'curry', match: '커리', team: 'GSW', teamName: '골든스테이트 워리어스', pos: 'PG/SG', ovr: 96,
+      h: 188, w: 92, ws: 193,
+      style: '공 없이도 계속 움직이는 3점 슈터',
+      strengths: ['역대 최고로 꼽히는 3점', '빠른 슛', '드리블'], weaknesses: ['작은 체격', '큰 선수 상대 수비'],
+      personality: '밝고 겸손, 코트에선 자신감이 넘침',
+      app: { skin: '#b98a62', hair: '#1a120c', hairStyle: 'fade', beard: 'chin', accessory: '' },
+      face: 'assets/faces/curry.webp', portrait: 'assets/portraits/curry.jpg', faceShape: '갸름한 얼굴, 밝은 눈동자', hairDesc: '짧은 페이드 머리', beardDesc: '옅은 턱수염',
+      fx: { color: '#ffd166', label: 'SPLASH' }
+    },
+    {
+      id: 'sga', match: '길저스-알렉산더', team: 'OKC', teamName: '오클라호마시티 썬더', pos: 'PG/SG', ovr: 96,
+      h: 198, w: 88, ws: 213,
+      style: '속도 변화로 파고들어 중거리슛을 쏘는 득점형 가드',
+      strengths: ['돌파', '중거리슛', '자유투 얻기', '스틸'], weaknesses: ['3점이 주무기는 아니고 체중이 가벼움'],
+      personality: '침착하고 조용함, 패션 감각으로 유명',
+      app: { skin: '#7f5438', hair: '#0f0c0a', hairStyle: 'braids', beard: 'chin', accessory: '' },
+      face: 'assets/faces/sga.webp', portrait: 'assets/portraits/sga.jpg', faceShape: '갸름한 얼굴, 도드라진 광대', hairDesc: '길게 땋은 콘로우/브레이드 머리', beardDesc: '얇은 콧수염과 턱수염',
+      fx: { color: '#4ea1ff', label: 'COOL HAND' }
+    },
+    {
+      id: 'jokic', match: '요키치', team: 'DEN', teamName: '덴버 너기츠', pos: 'C', ovr: 95,
+      h: 211, w: 128, ws: 221,
+      style: '센터 자리에서 경기를 조율하는 패서',
+      strengths: ['패스', '포스트 기술', '리바운드', '농구 지능'], weaknesses: ['점프력과 스피드', '골밑 블록'],
+      personality: '무덤덤하고 소탈함, 경마를 좋아함',
+      app: { skin: '#e3b795', hair: '#5a3a1e', hairStyle: 'short', beard: 'full', accessory: '' },
+      face: 'assets/faces/jokic.webp', portrait: 'assets/portraits/jokic.jpg', faceShape: '넓고 둥근 얼굴', hairDesc: '짧은 갈색 버즈컷', beardDesc: '짧게 기른 수염',
+      fx: { color: '#d9b36c', label: 'JOKER' }
+    },
+    {
+      id: 'edwards', match: '에드워즈', team: 'MIN', teamName: '미네소타 팀버울브스', pos: 'SG/SF', ovr: 95,
+      h: 193, w: 101, ws: 206,
+      style: '폭발적인 돌파와 3점을 섞는 득점원',
+      strengths: ['운동 능력', '덩크', '1대1 득점과 수비'], weaknesses: ['경기 운영과 슛 선택의 기복'],
+      personality: '자신감 넘치고 입담이 좋음',
+      app: { skin: '#5d3c28', hair: '#14100c', hairStyle: 'afro', beard: 'chin', accessory: '', shoulderAdj: 0.08 },
+      face: 'assets/faces/edwards.webp', portrait: 'assets/portraits/edwards.jpg', faceShape: '각진 얼굴', hairDesc: '풍성한 곱슬 아프로', beardDesc: '옅은 콧수염과 턱수염',
+      fx: { color: '#ff6b3d', label: 'ANT-MAN' }
+    },
+    {
+      id: 'tatum', match: '테이텀', team: 'BOS', teamName: '보스턴 셀틱스', pos: 'PF/SF', ovr: 95,
+      h: 203, w: 103, ws: 211,
+      style: '내외곽을 모두 공략하는 만능 포워드',
+      strengths: ['3점', '리바운드', '수비', '꾸준함'], weaknesses: ['어려운 점프슛에 의존할 때가 있음'],
+      personality: '차분하고 가정적인 이미지',
+      app: { skin: '#8f6244', hair: '#100c09', hairStyle: 'curlsFade', beard: 'full', accessory: '' },
+      face: 'assets/faces/tatum.webp', portrait: 'assets/portraits/tatum.jpg', faceShape: '타원형 얼굴', hairDesc: '짧은 곱슬 페이드 머리', beardDesc: '정돈된 짙은 턱수염',
+      fx: { color: '#3ecf7a', label: 'DEUCE' }
+    },
+    {
+      id: 'cunningham', match: '커닝햄', team: 'DET', teamName: '디트로이트 피스턴스', pos: 'PG/SG', ovr: 95,
+      h: 198, w: 99, ws: 213,
+      style: '큰 체격으로 경기를 이끄는 장신 가드',
+      strengths: ['패스', '중거리슛', '픽앤롤'], weaknesses: ['턴오버', '3점 기복'],
+      personality: '침착한 리더형',
+      app: { skin: '#9c6e4d', hair: '#120e0b', hairStyle: 'afro', beard: 'chin', accessory: '' },
+      face: 'assets/faces/cunningham.webp', portrait: 'assets/portraits/cunningham.jpg', faceShape: '타원형 얼굴', hairDesc: '풍성한 곱슬 아프로', beardDesc: '짧은 턱수염',
+      fx: { color: '#ff5a6e', label: 'MOTOR CADE' }
+    },
+    {
+      id: 'durant', match: '듀란트', team: 'HOU', teamName: '휴스턴 로키츠', pos: 'SF/SG', ovr: 92,
+      h: 211, w: 105, ws: 226,
+      style: '수비 위로 쏘는 점프슛 득점 기계',
+      strengths: ['막기 힘든 타점', '중거리슛과 3점'], weaknesses: ['힘센 수비와의 몸싸움', '나이에 따른 체력'],
+      personality: '농구에 몰두하며 직설적임',
+      app: { skin: '#70482b', hair: '#100c09', hairStyle: 'short', beard: 'chin', accessory: '' },
+      face: 'assets/faces/durant.webp', portrait: 'assets/portraits/durant.jpg', faceShape: '갸름하고 긴 얼굴', hairDesc: '짧은 머리', beardDesc: '콧수염과 턱수염',
+      fx: { color: '#9b6bff', label: 'SLIM REAPER' }
+    },
+    {
+      id: 'lebron', match: '르브론', team: 'PHI', teamName: '필라델피아 76ers', pos: 'PF/PG', ovr: 90,
+      h: 206, w: 113, ws: 213,
+      style: '돌파와 패스로 공격을 이끄는 포인트 포워드',
+      strengths: ['농구 지능', '패스', '속공 마무리'], weaknesses: ['나이에 따른 체력과 수비 활동량'],
+      personality: '말로 팀을 이끄는 리더, 자기 관리가 철저함',
+      app: { skin: '#7c4e31', hair: '#120e0b', hairStyle: 'fade', beard: 'full', accessory: 'headband', headbandOpt: true, shoulderAdj: 0.12 },
+      face: 'assets/faces/lebron.webp', portrait: 'assets/portraits/lebron.jpg', faceShape: '넓은 이마, 각진 턱', hairDesc: '아주 짧은 머리', beardDesc: '풍성한 턱수염',
+      fx: { color: '#f5b041', label: 'KING' }
+    }
+  ];
+  function profileFor(name) {
+    if (!name) return null;
+    const s = String(name);
+    for (let i = 0; i < PROFILES.length; i++) if (s.indexOf(PROFILES[i].match) >= 0) return PROFILES[i];
+    return null;
+  }
+
+  // ── Player packs (revived MyTEAM pack opening) ──
+  const PACKS = [
+    { key: 'bronze', name: '브론즈 팩', cost: 1000, color: '#c98b4a', glow: 'rgba(201,139,74,.55)', desc: '에메랄드 ~ 루비', odds: { emerald: 70, sapphire: 26, ruby: 4 }, dupVc: 200 },
+    { key: 'silver', name: '실버 팩', cost: 2500, color: '#c7d2e2', glow: 'rgba(199,210,226,.55)', desc: '사파이어 ~ 자수정', odds: { sapphire: 55, ruby: 33, amethyst: 12 }, dupVc: 400 },
+    { key: 'gold', name: '골드 팩', cost: 6000, color: '#ffc84a', glow: 'rgba(255,200,74,.6)', desc: '루비 ~ 갤럭시 오팔', odds: { ruby: 35, amethyst: 35, diamond: 24, opal: 6 }, dupVc: 800 },
+    { key: 'superstar', name: '슈퍼스타 팩', cost: 15000, color: '#ff7ad9', glow: 'rgba(255,122,217,.6)', desc: '자수정 ~ 갤럭시 오팔 (오팔 35%)', odds: { amethyst: 22, diamond: 43, opal: 35 }, dupVc: 1500 }
+  ];
+  function packByKey(k) { return PACKS.find(p => p.key === k) || PACKS[0]; }
+  function drawPackCard(packKey, rng) {
+    rng = rng || Math.random;
+    const pack = packByKey(packKey);
+    const keys = Object.keys(pack.odds); let tot = 0; keys.forEach(k => tot += pack.odds[k]);
+    let r = rng() * tot, rk = keys[0];
+    for (const k of keys) { r -= pack.odds[k]; if (r <= 0) { rk = k; break; } }
+    let pool = PLAYERS.filter(p => rarityOf(p.ovr).key === rk);
+    if (!pool.length) {
+      // nearest rarity tier fallback
+      const order = RARITIES.map(x => x.key); let idx = order.indexOf(rk);
+      for (let d = 1; d < order.length && !pool.length; d++) {
+        pool = PLAYERS.filter(p => rarityOf(p.ovr).key === order[Math.min(order.length - 1, idx + d)]);
+        if (!pool.length) pool = PLAYERS.filter(p => rarityOf(p.ovr).key === order[Math.max(0, idx - d)]);
+      }
+    }
+    // stars carry double weight inside a tier
+    let wsum = 0; const ws = pool.map(p => (p.star ? 2 : 1)); ws.forEach(x => wsum += x);
+    let rr = rng() * wsum, pick = pool[0];
+    for (let i = 0; i < pool.length; i++) { rr -= ws[i]; if (rr <= 0) { pick = pool[i]; break; } }
+    return { rarity: rarityOf(pick.ovr), player: pick };
+  }
+
   function mulberry32(a) {
     return function () {
       a |= 0; a = (a + 0x6D2B79F5) | 0;
@@ -185,6 +336,15 @@
         else a[k] = trait[k];
       }
     }
+    const prof = name ? profileFor(name) : null;
+    if (prof) {
+      a.height = Math.round((prof.h / 30.48) * 100) / 100;
+      // 프로필 스타일 보정: 장점은 소폭 상승, 단점은 소폭 하락 (능력치 느낌 살리기)
+      const boost = { '블록': 'block', '3점': 'three', '패스': 'pass', '드리블': 'handle', '덩크': 'dunk', '속공': 'speed', '스틸': 'steal', '리바운드': 'reb', '중거리슛': 'mid', '자유투': 'ft', '수비': 'def', '포스트 기술': 'layup' };
+      const low = { '3점슛과 자유투': ['three', 'ft'], '수비와 스피드': ['def', 'speed'], '작은 체격': ['reb', 'block'], '점프력과 스피드': ['speed', 'dunk'], '골밑 블록': ['block'], '마른 체형이라 힘센 센터와의 몸싸움': ['reb'], '체중이 가벼움': ['reb'], '3점이 주무기는 아니고 체중이 가벼움': ['three'] };
+      prof.strengths.forEach(s => { const k = boost[s]; if (k) a[k] = clamp(a[k] + 2, 30, 99); });
+      prof.weaknesses.forEach(s => { const ks = low[s]; if (ks) ks.forEach(k => { a[k] = clamp(a[k] - 3, 30, 99); }); else { const k = boost[s]; if (k) a[k] = clamp(a[k] - 2, 30, 99); } });
+    }
     return a;
   }
 
@@ -197,7 +357,7 @@
   const PLAYERS = [];
   TEAM_DEFS.forEach((def, ti) => {
     const stars = def.stars.map(([name, ovr, pos], si) => ({
-      team: def.abbr, name, ovr, pos, star: true,
+      team: def.abbr, name, ovr, pos, star: true, prof: profileFor(name),
       attrs: makeAttrs(ovr, pos, 1000 + ti * 97 + si * 13, name)
     }));
     const used = new Set();
@@ -397,6 +557,7 @@
 
   global.NBA2K_DATA = {
     VERSION, TEAMS, TEAM_BY_ABBR, PLAYERS, RARITIES, rarityOf, COURTS, DIFFICULTIES, GUIDE, POS_LIST,
+    PROFILES, profileFor, PACKS, packByKey, drawPackCard,
     makeAttrs, ovrFromAttrs, mulberry32, clamp
   };
 })(typeof window !== 'undefined' ? window : globalThis);

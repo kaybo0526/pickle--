@@ -3,20 +3,20 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
-<title>NBA 2K27 v2.0.0 — Web Edition 3D</title>
-<meta name="description" content="NBA 2K27 웹게임 v2.0.0 — 진짜 3D 코트 5대5 농구. 나의 팀 / AI 대전 / 친구 대전 3개 창.">
+<title>NBA 2K27 v2.1.0 — Web Edition 3D</title>
+<meta name="description" content="NBA 2K27 웹게임 v2.1.0 — 진짜 3D 코트 5대5 농구. 조이스틱 수정 · 11명 슈퍼스타 3D 모델링 · 시네마틱 아레나 · 선수팩/선수키우기/감독모드.">
 <meta name="theme-color" content="#0f141d">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/svg+xml" href="icon.svg">
 <link rel="apple-touch-icon" href="icon-180.png">
-<link rel="stylesheet" href="styles.css?v=200">
+<link rel="stylesheet" href="styles.css?v=210">
 </head>
 <body>
 <div id="app">
   <header id="topbar">
     <div class="brand" role="button" tabindex="0" id="brandHome" aria-label="나의 팀으로">
       <span class="logo">🏀</span>
-      <div><b>NBA 2K27</b><small>v2.0.0 · Web Edition 3D</small></div>
+      <div><b>NBA 2K27</b><small>v2.1.0 · Web Edition 3D</small></div>
     </div>
     <nav id="wnav" aria-label="메인 창 3개">
       <button class="wtab" type="button" data-view="myteam">🃏 <b>나의 팀</b><span>MY TEAM</span></button>
@@ -41,6 +41,9 @@
   <div id="gameScreen" aria-label="경기 화면">
     <canvas id="gameCanvas"></canvas>
     <canvas id="glCanvas"></canvas>
+    <!-- cinematic post overlay: vignette + colour grade (pointer-events none) -->
+    <div id="cineOverlay" aria-hidden="true"></div>
+    <div id="flashOverlay" aria-hidden="true"></div>
     <div id="glFallback">이 브라우저에서는 WebGL을 사용할 수 없어 2D 모드로 표시합니다.</div>
 
     <!-- 3D DOM overlay: shot meter / FT meter / badges -->
@@ -105,16 +108,17 @@
   <div id="gtoast"></div>
 </div>
 
-<script src="vendor/three.min.js?v=200"></script>
-<script src="vendor/firebase-app-compat.js?v=200"></script>
-<script src="vendor/firebase-database-compat.js?v=200"></script>
-<script src="data.js?v=200"></script>
-<script src="sound.js?v=200"></script>
-<script src="engine.js?v=200"></script>
-<script src="renderer3d.js?v=200"></script>
-<script src="app.js?v=200"></script>
-<script src="modes.js?v=200"></script>
-<script src="friend.js?v=200"></script>
-<script src="update.js?v=200"></script>
+<script src="vendor/three.min.js?v=210"></script>
+<script src="vendor/firebase-app-compat.js?v=210"></script>
+<script src="vendor/firebase-database-compat.js?v=210"></script>
+<script src="data.js?v=210"></script>
+<script src="sound.js?v=210"></script>
+<script src="engine.js?v=210"></script>
+<script src="renderer3d.js?v=210"></script>
+<script src="app.js?v=210"></script>
+<script src="modes.js?v=210"></script>
+<script src="mt.js?v=210"></script>
+<script src="friend.js?v=210"></script>
+<script src="update.js?v=210"></script>
 </body>
 </html>
