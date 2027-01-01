@@ -3,41 +3,61 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
-<title>NBA 2K27 — Web Edition</title>
-<meta name="description" content="NBA 2K27 웹게임 — 30개 팀 5대5 리듬 슈팅 농구, MyCAREER, MyTEAM, MyNBA, 가이드">
+<title>NBA 2K27 v2.0.0 — Web Edition 3D</title>
+<meta name="description" content="NBA 2K27 웹게임 v2.0.0 — 진짜 3D 코트 5대5 농구. 나의 팀 / AI 대전 / 친구 대전 3개 창.">
 <meta name="theme-color" content="#0f141d">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/svg+xml" href="icon.svg">
 <link rel="apple-touch-icon" href="icon-180.png">
-<link rel="stylesheet" href="styles.css?v=1.0.0">
+<link rel="stylesheet" href="styles.css?v=200">
 </head>
 <body>
 <div id="app">
   <header id="topbar">
-    <div class="brand" role="button" tabindex="0" id="brandHome" aria-label="홈으로">
+    <div class="brand" role="button" tabindex="0" id="brandHome" aria-label="나의 팀으로">
       <span class="logo">🏀</span>
-      <div><b>NBA 2K27</b><small>Web Edition</small></div>
+      <div><b>NBA 2K27</b><small>v2.0.0 · Web Edition 3D</small></div>
     </div>
+    <nav id="wnav" aria-label="메인 창 3개">
+      <button class="wtab" type="button" data-view="myteam">🃏 <b>나의 팀</b><span>MY TEAM</span></button>
+      <button class="wtab" type="button" data-view="ai">🏀 <b>AI 대전</b><span>AI MATCH</span></button>
+      <button class="wtab" type="button" data-view="friend">👥 <b>친구 대전</b><span>FRIEND MATCH</span></button>
+    </nav>
     <div class="top-actions">
       <div class="chip vc" title="보유 VC">VC <b id="vcVal">0</b></div>
-      <button class="chip" id="verChip" type="button" title="패치 노트">v1.0.0 📋</button>
-      <button class="chip" id="updBtn" type="button">업데이트 확인</button>
-      <button class="chip" id="muteBtn" type="button" title="사운드 켜기/끄기">🔊</button>
+      <button class="chip icon" id="guideBtn" type="button" title="가이드 · 조작법" aria-label="가이드">❓</button>
+      <button class="chip icon" id="infoBtn" type="button" title="패치 노트 · 버전" aria-label="패치 노트">ℹ️</button>
+      <button class="chip icon" id="muteBtn" type="button" title="사운드 켜기/끄기" aria-label="사운드">🔊</button>
     </div>
   </header>
 
   <main id="views">
-    <section id="view-home" class="view active"></section>
-    <section id="view-playnow" class="view"></section>
-    <section id="view-career" class="view"></section>
-    <section id="view-myteam" class="view"></section>
-    <section id="view-mynba" class="view"></section>
-    <section id="view-guide" class="view"></section>
+    <section id="view-myteam" class="view active"></section>
+    <section id="view-ai" class="view"></section>
+    <section id="view-friend" class="view"></section>
   </main>
 
   <!-- ── in-game screen ── -->
   <div id="gameScreen" aria-label="경기 화면">
     <canvas id="gameCanvas"></canvas>
+    <canvas id="glCanvas"></canvas>
+    <div id="glFallback">이 브라우저에서는 WebGL을 사용할 수 없어 2D 모드로 표시합니다.</div>
+
+    <!-- 3D DOM overlay: shot meter / FT meter / badges -->
+    <div id="r3dOverlay">
+      <div id="shotMeter" class="hidden">
+        <div class="sm-track"><div class="sm-zone"></div><div class="sm-fill"></div><div class="sm-mark"></div></div>
+        <div class="sm-lbl" style="opacity:0">GREEN!</div>
+      </div>
+      <div id="ftMeter" class="hidden">
+        <div class="sm-track"><div class="sm-zone"></div><div class="sm-fill"></div><div class="sm-mark"></div></div>
+        <div class="ft-lbl">자유투</div>
+      </div>
+      <div id="handsBadge" class="hidden">약</div>
+      <div id="paintBadge" class="hidden">3초!</div>
+      <div id="inboundBadge" class="hidden"></div>
+    </div>
+
     <div id="hud">
       <div id="sb">
         <div class="tm h"><span class="bar" id="sbBarH"></span><span class="ab" id="sbAbH">HOM</span><span class="sc" id="sbScH">0</span><span class="fl"><span class="nop" id="sbNopH">홈</span><span id="sbFoulH">팀파울 0</span></span></div>
@@ -55,6 +75,7 @@
       <div id="banner"><div class="b1"></div><div class="b2"></div></div>
       <div id="toasts"></div>
       <div id="helpHint"></div>
+      <button id="camBtn" class="interactive" type="button" title="카메라 전환 (2K 캠 ↔ 방송 캠)">🎥 2K 캠</button>
       <button id="soundBtn" class="interactive" type="button" aria-label="사운드">🔊</button>
       <button id="pauseBtn" class="interactive" type="button" aria-label="일시정지">❚❚</button>
       <div id="pause">
@@ -68,17 +89,14 @@
         </div>
       </div>
     </div>
+
     <div id="touch">
       <div id="joy"><div id="joyKnob"></div></div>
       <div id="tbtns">
-        <button class="tbtn main" data-act="shoot" type="button">슛</button>
-        <button class="tbtn b2" data-act="pass" type="button">패스</button>
-        <button class="tbtn b3" data-act="jnb" type="button">점프</button>
-        <button class="tbtn b4" data-act="steal" type="button">스틸</button>
-        <button class="tbtn b5" data-act="sprint" type="button">스프린트</button>
-        <button class="tbtn b6" data-act="hands" type="button">견제</button>
-        <button class="tbtn b7" data-act="pnr" type="button">픽앤롤</button>
-        <button class="tbtn b8" data-act="switchP" type="button">교체</button>
+        <button class="tbtn b-shoot" data-tact="shoot" type="button"><b>슛</b><span>길게</span></button>
+        <button class="tbtn b-pass" data-tact="pass" type="button"><b>패스</b></button>
+        <button class="tbtn b-drive" data-tact="drive" type="button"><b>돌파</b><span>스프린트</span></button>
+        <button class="tbtn b-skill" data-tact="skill" type="button"><b>스크린</b></button>
       </div>
     </div>
   </div>
@@ -87,11 +105,16 @@
   <div id="gtoast"></div>
 </div>
 
-<script src="data.js?v=1.0.0"></script>
-<script src="sound.js?v=1.0.0"></script>
-<script src="engine.js?v=1.0.0"></script>
-<script src="app.js?v=1.0.0"></script>
-<script src="modes.js?v=1.0.0"></script>
-<script src="update.js?v=1.0.0"></script>
+<script src="vendor/three.min.js?v=200"></script>
+<script src="vendor/firebase-app-compat.js?v=200"></script>
+<script src="vendor/firebase-database-compat.js?v=200"></script>
+<script src="data.js?v=200"></script>
+<script src="sound.js?v=200"></script>
+<script src="engine.js?v=200"></script>
+<script src="renderer3d.js?v=200"></script>
+<script src="app.js?v=200"></script>
+<script src="modes.js?v=200"></script>
+<script src="friend.js?v=200"></script>
+<script src="update.js?v=200"></script>
 </body>
 </html>

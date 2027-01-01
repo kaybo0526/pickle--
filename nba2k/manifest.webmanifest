@@ -1,7 +1,7 @@
 {
   "name": "NBA 2K27 · Web Edition",
   "short_name": "NBA 2K27",
-  "description": "NBA 2K27 웹게임 — 30팀 5대5 리듬 슈팅 농구, MyCAREER, MyTEAM, MyNBA, 가이드",
+  "description": "NBA 2K27 웹게임 v2.0.0 — 진짜 3D 5대5 농구, 나의 팀 / AI 대전 / 친구 대전",
   "lang": "ko",
   "dir": "ltr",
   "start_url": "./",
@@ -11,12 +11,40 @@
   "orientation": "any",
   "background_color": "#0b1018",
   "theme_color": "#0f141d",
-  "categories": ["sports", "games"],
+  "categories": [
+    "sports",
+    "games"
+  ],
   "icons": [
-    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
-    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
-    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
-    { "src": "icon-180.png", "sizes": "180x180", "type": "image/png", "purpose": "any" },
-    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "icon-180.png",
+      "sizes": "180x180",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
   ]
 }

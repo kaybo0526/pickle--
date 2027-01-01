@@ -1,9 +1,9 @@
 {
   "app": "nba2k",
-  "name": "NBA 2K27 · Web Edition",
-  "version": "1.0.0",
-  "build": "20270102a",
-  "summary": "🏀 NBA 2K27 웹게임 v1.0.0 첫 출시 — 30팀 5대5 리듬 슈팅 Canvas 엔진(테이크오버 5종·NBA 룰), Play Now(코트 7종·쿼터/난이도), MyCAREER, MyTEAM, MyNBA, 가이드 허브, 모바일 터치 조작",
-  "releasedAt": "2027-01-02T01:00:00+09:00",
+  "name": "NBA 2K27 · Web Edition 3D",
+  "version": "2.0.0",
+  "build": "20270102b",
+  "summary": "🏀 NBA 2K27 v2.0.0 — 진짜 3D(Three.js 로컬 번들)·2K 다이내믹 카메라·나의 팀/AI 대전/친구 대전 3개 창·실시간 친구 대전(Firebase nba2k/room)·모바일 4버튼",
+  "releasedAt": "2027-01-02T02:30:00+09:00",
   "url": "https://kaybo0526.github.io/pickle--/nba2k/"
 }

@@ -74,6 +74,10 @@
       this.bench = { home: this.teams.home.bench, away: this.teams.away.bench };
       this.subUsed = { home: 0, away: 0 };
       this.ctrl = 0; this.ctrlP = this.home[0];
+      this.skip2D = false;
+      this.remote = null;   // second human controller (friend match guest)
+      this.replay = false;  // guest view-only instance driven by host snapshots
+      this.replayHook = null;
       this.ball = { x: 1, y: 25, z: 0, vx: 0, vy: 0, vz: 0, carrier: null, state: 'dead', shot: null, pass: null };
       this.cam = { x: 47, y: 25, scale: 18, tx: 47, ty: 25 };
       this.W = 1280; this.H = 800; this.dpr = 1;
@@ -92,7 +96,7 @@
       data = data || {};
       const list = (data.players || []).slice();
       const starters = list.slice(0, 5).sort((a, b) => (POS_ORDER[a.pos] - POS_ORDER[b.pos]) || (b.ovr - a.ovr));
-      const bench = list.slice(5, 10);
+      const bench = list.slice(5);
       while (starters.length < 5) starters.push(this.filler(side, starters.length, data.ovr || 78));
       while (bench.length < 5) bench.push(this.filler(side, 5 + bench.length, (data.ovr || 78) - 9));
       const mk = (src, i, isBench) => {
@@ -242,7 +246,125 @@
     }
     setJoy(x, y) { this.joy.x = x; this.joy.y = y; }
 
+    // ───────────────────────── remote human controller (friend match guest) ─────────────────────────
+    enableRemote(side) {
+      side = side || 'away';
+      this.remote = { side, keys: {}, joy: { x: 0, y: 0 }, input: { sprint: false, post: false, hands: false }, ctrlP: null, slot: 0, q: [], switchPending: false };
+      this._resolveRemoteCtrl();
+      return this.remote;
+    }
+    disableRemote() {
+      if (!this.remote) return;
+      const side = this.remote.side;
+      this.remote = null;
+      for (const p of this.teams[side].start) { p.sprinting = false; p.handsUp = false; p.tight = false; p.postUp = false; }
+    }
+    remoteSetJoy(x, y) { if (this.remote) { this.remote.joy.x = x; this.remote.joy.y = y; } }
+    remotePress(act, down) { if (this.remote) this.remote.q.push([act, !!down]); }
+    _remoteInputDir() {
+      const R = this.remote, k = R.keys;
+      let x = (k.right ? 1 : 0) - (k.left ? 1 : 0) + (R.joy.x || 0);
+      let y = (k.down ? 1 : 0) - (k.up ? 1 : 0) + (R.joy.y || 0);
+      const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; }
+      return { x, y, l };
+    }
+    _resolveRemoteCtrl() {
+      const R = this.remote; if (!R) return;
+      const side = R.side, arr = this.teams[side].start, b = this.ball;
+      let cur = null;
+      if (this.state === 'ft' && this.ft && this.ft.shooter.side === side) cur = this.ft.shooter;
+      else if (this.state === 'inbound' && this.inboundSide === side && this.inbounder) cur = this.inbounder;
+      else if (this.state === 'live' && this.poss === side) {
+        if (b.carrier && b.carrier.side === side) cur = b.carrier;
+        else if (b.state === 'pass' && b.pass && b.pass.to && b.pass.to.side === side) cur = b.pass.to;
+        else cur = (R.ctrlP && R.ctrlP.side === side) ? R.ctrlP : arr[0];
+      } else {
+        const bx = b.carrier ? b.carrier.x : b.x, by = b.carrier ? b.carrier.y : b.y;
+        let best = null, bd = 1e9;
+        for (const p of arr) { const d = Math.hypot(p.x - bx, p.y - by); if (d < bd) { bd = d; best = p; } }
+        if (best) {
+          if (R.switchPending) {
+            R.switchPending = false;
+            const sorted = arr.slice().sort((a, c) => Math.hypot(a.x - bx, a.y - by) - Math.hypot(c.x - bx, c.y - by));
+            const ci = sorted.indexOf(R.ctrlP);
+            cur = sorted[(ci + 1) % sorted.length];
+          } else if (R.ctrlP && R.ctrlP.side === side) {
+            const cd = Math.hypot(R.ctrlP.x - bx, R.ctrlP.y - by);
+            cur = (this.state === 'live' && cd <= bd + 1.6) ? R.ctrlP : best;
+          } else cur = best;
+        }
+      }
+      if (cur) { R.ctrlP = cur; R.slot = cur.slot; }
+    }
+    _processRemoteQueue() {
+      const R = this.remote; if (!R || !R.q.length) return;
+      const q = R.q.splice(0, R.q.length);
+      for (let i = 0; i < q.length; i++) {
+        try { this._remoteAction(q[i][0], q[i][1]); } catch (e) { if (global.console) console.error('remote action', e); }
+      }
+    }
+    _remoteAction(act, down) {
+      const R = this.remote; const p = R.ctrlP; if (!p) return;
+      const side = R.side, poss = this.poss, k = R.keys;
+      switch (act) {
+        case 'up': k.up = down; break;
+        case 'down': k.down = down; break;
+        case 'left': k.left = down; break;
+        case 'right': k.right = down; break;
+        case 'sprint': R.input.sprint = down; break;
+        case 'post': R.input.post = down; break;
+        case 'hands': R.input.hands = down; break;
+        case 'shoot':
+          if (down) {
+            if (this.state === 'ft') { if (this.ft && this.ft.shooter === p) this.ftShootDown(); return; }
+            if (this.state === 'inbound') { if (this.inboundSide === side) this.doInboundPassFor(side); return; }
+            if (this.state === 'loose' || this.state === 'shot' || this.state === 'made') { this.jump(p); return; }
+            if (this.state !== 'live') return;
+            if (poss === side && p.hasBall) this.startCharge(p, false);
+            else if (poss === side) this.callForBall(p);
+            else this.jump(p);
+          } else {
+            if (this.state === 'ft') { if (this.ft && this.ft.shooter === p) this.ftShootUp(); return; }
+            if (p.charge && !p.charge.ai) this.releaseShot(p);
+          }
+          break;
+        case 'jnb':
+          if (!down) break;
+          if (this.state === 'live' && poss === side && p.hasBall) this.startCharge(p, false);
+          else this.jump(p);
+          break;
+        case 'pass':
+          if (!down) break;
+          if (this.state === 'inbound') { if (this.inboundSide === side) this.doInboundPassFor(side); return; }
+          if (this.state !== 'live') return;
+          if (poss === side) {
+            if (p.hasBall) { const t = this.bestPassTarget(p, this._remoteInputDir()); if (t !== null) this.doPass(p, t); }
+            else this.callForBall(p);
+          } else R.switchPending = true;
+          break;
+        case 'lob':
+          if (down && this.state === 'live' && poss === side && p.hasBall) this.doLob(p);
+          break;
+        case 'pnr':
+          if (down && this.state === 'live' && poss === side && p.hasBall) this.callPnR(p);
+          break;
+        case 'steal':
+          if (!down) break;
+          if (this.state === 'ft') { if (this.ft && this.ft.shooter === p) this.ftShootDown(); }
+          else if (this.state === 'live' && poss !== side) this.trySteal(p);
+          break;
+        case 'cross': case 'stepback': case 'spin': case 'hesi':
+          if (down) this.dribbleMove(p, act); break;
+        case 'icon1': case 'icon2': case 'icon3': case 'icon4': case 'icon5':
+          if (down && this.state === 'live' && poss === side && p.hasBall) {
+            const i = parseInt(act.slice(4), 10) - 1; if (i !== p.slot) this.doPass(p, i);
+          }
+          break;
+      }
+    }
+
     pressAction(act, down) {
+      if (this.replay) return;
       if (act === 'pause') { if (down) this.togglePause(); return; }
       if (this.paused || this.state === 'over') return;
       SFX.init();
@@ -343,9 +465,13 @@
     }
     onDribbleMove(kind) {
       if (this.state !== 'live' || this.poss !== 'home') return;
-      const p = this.ctrlP; if (!p || !p.hasBall) return;
-      if (p.gathered) { this.violation('home', '더블 드리블 바이얼레이션!'); return; }
-      const hoop = this.attackHoop('home'), dir = 1;
+      this.dribbleMove(this.ctrlP, kind);
+    }
+    dribbleMove(p, kind) {
+      if (this.state !== 'live' || !p || !p.hasBall) return;
+      const side = p.side;
+      if (p.gathered) { this.violation(side, '더블 드리블 바이얼레이션!'); return; }
+      const hoop = this.attackHoop(side), dir = this.attackDir(side);
       const dd = this.nearestOpp(p);
       if (kind === 'cross') {
         if (p.burstT > 0.35) return;
@@ -530,7 +656,7 @@
       if (type === 'three' && d > 27) prob *= Math.max(0.5, 1 - (d - 27) * 0.06);
       if ((type === 'three' || type === 'mid') && sp > 9) prob *= 0.86;
       if (type === 'dunk' && sp < 3) prob *= 0.75;
-      if (side === 'away') prob += this.diff.aiShot;
+      if (side === 'away' && !this.remote) prob += this.diff.aiShot;
       if (side === 'home' && this.takeoverActive > 0) prob *= 1.12;
       prob = clamp(prob, 0.02, 0.97);
 
@@ -604,8 +730,8 @@
     }
 
     // ───────────────────────── passing ─────────────────────────
-    bestPassTarget(p) {
-      const inp = this.userInputDir();
+    bestPassTarget(p, inpO) {
+      const inp = inpO || this.userInputDir();
       const dir = this.attackDir(p.side);
       let best = null, bestScore = -1e9;
       for (const m of this.home.concat([])) { /* noop */ }
@@ -640,19 +766,20 @@
       if (p.side === 'home' && this.lockSlot === null) this.setCtrl(t.slot);
       if (p.side === 'home' && this.lockSlot !== null && t.slot !== this.lockSlot) this.setCtrl(this.lockSlot);
     }
-    doInboundPass() {
-      if (this.state !== 'inbound' || this.inboundSide !== 'home') return;
+    doInboundPassFor(side) {
+      if (this.state !== 'inbound' || this.inboundSide !== side) return;
       const inb = this.inbounder; if (!inb) return;
       inb.hasBall = false;
-      const t = this.home[1];
+      const t = this.teams[side].start[1];
       this.ball.carrier = null; this.ball.state = 'pass';
       t.passTarget = true;
       this.ball.pass = { from: inb, to: t, x: inb.x, y: inb.y, t: 0, dur: Math.max(0.2, Math.hypot(t.x - inb.x, t.y - inb.y) / 34), lob: false, inbound: true };
       this.state = 'live';
       this.backcourtT = 8; this.backcourtDone = false; this.shotClock = 24;
       SFX.pass();
-      if (this.lockSlot === null) this.setCtrl(t.slot);
+      if (side === 'home') { if (this.lockSlot === null) this.setCtrl(t.slot); else this.setCtrl(this.lockSlot); }
     }
+    doInboundPass() { this.doInboundPassFor('home'); }
     doLob(p) {
       if (!p.hasBall || this.state !== 'live') return;
       const dir = this.attackDir(p.side), hoop = this.attackHoop(p.side);
@@ -732,7 +859,7 @@
     }
     startInbound(side, reason) {
       this.poss = side; this.state = 'inbound'; this.inboundSide = side;
-      this.inboundT = 5.0; this.inboundAuto = side === 'away' ? rnd(1.3, 2.3) : 99;
+      this.inboundT = 5.0; this.inboundAuto = (side === 'away' && !this.remote) ? rnd(1.3, 2.3) : 99;
       this.ball.state = 'held'; this.ball.carrier = null; this.ball.shot = null; this.ball.pass = null;
       const dir = this.attackDir(side), hoop = this.attackHoop(side);
       const dirOpp = this.attackDir(other(side)), oppHoop = this.attackHoop(other(side));
@@ -891,7 +1018,9 @@
     }
 
     update(dt) {
+      if (this.replay) { if (this.replayHook) this.replayHook(dt); return; }
       if (this.freeze > 0) { this.freeze -= dt; return; }
+      if (this.remote) { this._processRemoteQueue(); this._resolveRemoteCtrl(); }
       this.gameTime += dt;
       if (this.msg) { this.msg.t -= dt; if (this.msg.t <= 0) this.msg = null; }
       this.updateTakeover(dt);
@@ -999,7 +1128,7 @@
       }
       // user-driven inbound? (ctrlP stays the inbounder)
       if (this.lockSlot === null) this.setCtrl(0);
-      if (side === 'away') {
+      if (side === 'away' && !(this.remote && this.remote.side === 'away')) {
         this.inboundAuto -= dt;
         if (this.inboundAuto <= 0) this.doInboundPassAI();
       } else {
@@ -1007,7 +1136,7 @@
         if (this.inboundT <= 0) {
           SFX.whistle(); this.toast('5초 인바운드 바이얼레이션!', 'warn');
           this.emit({ type: 'violation', text: '5초 인바운드 바이얼레이션', side });
-          this.startInbound('away', 'violation');
+          this.startInbound(other(side), 'violation');
         }
       }
     }
@@ -1041,9 +1170,26 @@
           } else { up.sprinting = false; this.steer(up, 0, 0, dt, 1); }
         }
       }
+      // ---------- remote human player (friend match guest) ----------
+      const rup = this.remote ? this.remote.ctrlP : null;
+      if (this.remote && rup) {
+        const R = this.remote;
+        rup.postUp = R.input.post && rup.hasBall;
+        rup.handsUp = R.input.hands && poss !== R.side;
+        rup.tight = R.input.post && poss !== R.side;
+        if (this.state === 'live') {
+          const inpR = this._remoteInputDir();
+          if (b.state === 'pass' && b.pass && b.pass.to === rup && inpR.l <= 0.08) {
+            rup.sprinting = true; this.moveTo(rup, b.x, b.y, dt, 1.05);
+          } else if (inpR.l > 0.08) {
+            rup.sprinting = R.input.sprint && rup.stamina > 0.04;
+            this.steer(rup, inpR.x, inpR.y, dt, 1);
+          } else { rup.sprinting = false; this.steer(rup, 0, 0, dt, 1); }
+        }
+      }
       // ---------- AI ----------
       for (const p of this.all()) {
-        if (p === up) continue;
+        if (p === up || p === rup) continue;
         if (p.side === poss) {
           if (p === b.carrier) { this.aiBall(p, dt); continue; }
           if (b.state === 'pass' && b.pass && p === b.pass.to) { p.sprinting = true; this.moveTo(p, b.pass.lob ? b.pass.tx : b.x, b.pass.lob ? b.pass.ty : b.y, dt, 1.05); continue; }
@@ -1635,7 +1781,8 @@
       }
       this.ball.x = shooter.x; this.ball.y = shooter.y; this.ball.z = 3.2;
       if (this.lockSlot === null) this.setCtrl(shooter.slot);
-      this.ft.autoT = shooter.side === 'away' || (this.lockSlot !== null && shooter.slot !== this.lockSlot) ? 0.9 : 0;
+      const remoteShoots = !!(this.remote && shooter.side === this.remote.side);
+      this.ft.autoT = ((shooter.side === 'away' && !remoteShoots) || (shooter.side === 'home' && this.lockSlot !== null && shooter.slot !== this.lockSlot)) ? 0.9 : 0;
     }
     ftShootDown() {
       const ft = this.ft; if (!ft || ft.phase !== 'ready' || ft.charge) return;
@@ -1695,7 +1842,7 @@
       const q = green ? 1 : clamp(1 - (off - mp.win) / 0.3, 0, 0.85);
       let prob = 0.60 + (rating - 70) * 0.006;
       if (green) prob = Math.min(0.97, prob + 0.24); else prob *= (0.55 + 0.45 * q);
-      if (sh.side === 'away') prob += this.diff.aiShot * 0.4;
+      if (sh.side === 'away' && !this.remote) prob += this.diff.aiShot * 0.4;
       const made = Math.random() < clamp(prob, 0.05, 0.97);
       sh.stats.fta++; if (made) { sh.stats.ftm++; sh.stats.pts++; }
       ft.left--; ft.results.push(made);
@@ -1744,6 +1891,7 @@
 
     // ───────────────────────── render ─────────────────────────
     render(dt) {
+      if (this.skip2D) return;
       const c = this.ctx; if (!c) return;
       const W = this.W, H = this.H, s = this.cam.scale;
       // camera target
