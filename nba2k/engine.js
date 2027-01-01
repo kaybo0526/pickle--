@@ -1948,7 +1948,8 @@
         }
         // body
         c.fillStyle = col.c1; c.beginPath(); c.arc(p.x, py, r, 0, Math.PI * 2); c.fill();
-        c.strokeStyle = col.c2 || '#fff'; c.lineWidth = 0.12; c.stroke();
+        // side ring: home = light, away = dark (keeps teams readable even when secondary colors match)
+        c.strokeStyle = p.side === 'home' ? 'rgba(255,255,255,0.95)' : 'rgba(8,11,17,0.92)'; c.lineWidth = 0.17; c.stroke();
         // jersey number hint (inner arc shading)
         c.fillStyle = 'rgba(0,0,0,0.16)'; c.beginPath(); c.arc(p.x, py, r * 0.62, 0, Math.PI * 2); c.fill();
         // head (shifted toward facing)
