@@ -592,10 +592,13 @@
     const scale = heightFt / MODEL_H;
     const marker = new THREE.Mesh(geo('marker', () => new THREE.ConeGeometry(0.28, 0.5, 4)), basic(opts.markerColor || '#ffd166', { transparent: true, opacity: 0.95 }));
     marker.rotation.x = Math.PI; marker.position.y = MODEL_H + 0.42 / scale; marker.visible = false; root.add(marker);
+    const pose = { armLz: 0.08, armRz: 0.08, armLx: 0.12, armRx: -0.12, foreL: 0.3, foreR: 0.3,
+      legLz: 0.06, legRz: -0.06, legLx: 0, legRx: 0, shinL: 0, shinR: 0,
+      bodyPitch: 0, bodyRoll: 0, crouch: 0, spin: 0, headY: 0 };
     return {
-      root, body, torso, headG, head, armL, armR, legL, legR, ring, aura, blob, marker, numMat: null, M,
+      root, body, torso, headG, head, armL, armR, legL, legR, ring, aura, blob, marker, numMat: null, M, pose,
       base: { ringMat, auraMat, markerMat: marker.material },
-      scale, baseBodyY: -MODEL_FEET, isRef
+      scale, baseBodyY: -MODEL_FEET, isRef, breathSeed: Math.random() * 6.28
     };
   }
 
@@ -1177,11 +1180,12 @@
         }
       });
 
-      // ── players
+      // ── players (v2.1.0 stage 1: every joint eases toward its target pose over ~0.1–0.15 s)
       const shot = b.shot || null;
       for (const p of g.all()) {
         let m = this.p3.get(p);
         if (!m) { this._addPlayerModel(p); m = this.p3.get(p); }
+        const P = m.pose;
         const sp = Math.hypot(p.vx || 0, p.vy || 0);
         const moving = sp > 0.8;
         m.runPhase += dt * (5.2 + Math.min(sp, 20) * 1.1);
@@ -1190,147 +1194,154 @@
         const swing = moving ? Math.sin(m.runPhase) * swingAmp : 0;
         const bob = moving ? Math.abs(Math.sin(m.runPhase)) * 0.16 * Math.min(1, sp / 9) : 0;
         const z = p.z || 0;
-        // root transform
         m.root.position.set(p.x - 47, z + bob, p.y - 25);
-        // facing (quick turn)
         const targetRot = -Math.atan2(p.fy || 0, p.fx || 1);
         let dr = targetRot - m.rotY;
         while (dr > Math.PI) dr -= Math.PI * 2; while (dr < -Math.PI) dr += Math.PI * 2;
         m.rotY += dr * Math.min(1, dt * 10);
         m.root.rotation.y = m.rotY;
-        // reset per-frame pose
-        let bodyPitch = 0, bodyYaw = 0, bodyRoll = 0, crouch = 0;
-        const air = z > 0.05;
-        const B = m.body; B.position.y = m.baseBodyY;
-        let armLz = 0.06, armRz = 0.06, armLx = 0.12, armRx = -0.12, foreL = 0.25, foreR = 0.25;
-        let legLz = swing, legRz = -swing, shinL = Math.max(0, -Math.sin(m.runPhase)) * 0.7 * Math.min(1, sp / 9), shinR = Math.max(0, Math.sin(m.runPhase)) * 0.7 * Math.min(1, sp / 9);
-        let legSpread = 0;
 
+        // lean into direction changes (lateral velocity in player-local space)
+        const fx0 = p.fx || 1, fy0 = p.fy || 0;
+        const latV = (-fy0 * (p.vx || 0) + fx0 * (p.vy || 0));
+        const latLean = clamp(latV * 0.035, -0.26, 0.26) * (p.side === g.poss ? 0.6 : 1);
+
+        // ── target pose (T = target, damped into P below)
+        const T = { armLz: 0.08, armRz: 0.08, armLx: 0.12, armRx: -0.12, foreL: 0.3, foreR: 0.3,
+          legLz: 0.06, legRz: -0.06, legLx: 0, legRx: 0, shinL: 0, shinR: 0,
+          bodyPitch: 0, bodyRoll: latLean, crouch: 0, spin: 0, headY: 0 };
+        const air = z > 0.05;
         const charging = !!p.charge;
         const isShooter = !!(shot && shot.p === p);
         const isDunk = isShooter && shot.type === 'dunk';
         const isLayup = isShooter && (shot.type === 'layup' || shot.type === 'floater');
         const uShot = isShooter ? clamp(shot.t / shot.dur, 0, 1) : 0;
+        const carrier = g.ball.carrier === p || p.hasBall;
+        const guarding = p.side !== g.poss && g.ball.carrier && !p.hasBall && Math.hypot(g.ball.carrier.x - p.x, g.ball.carrier.y - p.y) < 5.6;
 
         if (p.hangT > 0 && p.lastShotType === 'dunk') {
-          // hanging on the rim after a dunk: arms stretched to the rim, body swinging
           const sw = Math.sin(this.phase * 14) * 0.25 * (p.hangT / 0.55);
-          armLz = 3.0; armRz = 3.0; armLx = 0.18; armRx = -0.18; foreL = 0.1; foreR = 0.1;
-          bodyRoll = sw; bodyPitch = -0.12;
-          legLz = 0.35 + sw; legRz = -0.35 + sw; shinL = 0.4; shinR = 0.4;
+          T.armLz = 3.0; T.armRz = 3.0; T.armLx = 0.18; T.armRx = -0.18; T.foreL = 0.1; T.foreR = 0.1;
+          T.bodyRoll = sw; T.bodyPitch = -0.12;
+          T.legLz = 0.35 + sw; T.legRz = -0.35 + sw; T.shinL = 0.4; T.shinR = 0.4;
         } else if (charging) {
-          // jump shot wind-up: crouch → rise → arms up → wrist
+          // shot: knee bend (crouch) → rise → arms up → wrist snap at release (follow-through held after)
           const cm = clamp(p.charge.m || 0, 0, 1.15);
           const lift = Math.min(1, cm * 2.2);
-          crouch = -0.42 * (1 - lift) * (p.charge.ai ? 1 : 1);
+          T.crouch = -0.46 * (1 - lift);
           const a = 1.05 + cm * 1.85;
-          armLz = a; armRz = a * 0.96; armLx = 0.16; armRx = -0.16;
-          foreL = -0.25 * lift; foreR = -0.42 * lift;
-          if (!air) { legLz = 0.12; legRz = -0.12; shinL = 0.3 * (1 - lift); shinR = 0.3 * (1 - lift); }
+          T.armLz = a; T.armRz = a * 0.96; T.armLx = 0.16; T.armRx = -0.16;
+          T.foreL = -0.25 * lift; T.foreR = -0.42 * lift;
+          if (!air) { T.legLz = 0.12; T.legRz = -0.12; T.shinL = 0.32 * (1 - lift); T.shinR = 0.32 * (1 - lift); }
         } else if (isDunk && !p.hangT) {
-          // take-off: one-hand or two-hand hammer
           const twoHand = (p.attrs.dunk || 80) >= 94;
           const a = 1.3 + uShot * 1.8;
-          armLz = twoHand ? a : 0.9 + uShot * 0.6; armRz = a;
-          armLx = 0.14; armRx = -0.14; foreL = 0.15; foreR = 0.15;
-          bodyPitch = -0.25 * (1 - uShot);
-          legLz = 0.5; legRz = -0.35; shinL = 0.55; shinR = 0.3;
+          T.armLz = twoHand ? a : 0.9 + uShot * 0.6; T.armRz = a; T.armLx = 0.14; T.armRx = -0.14; T.foreL = 0.15; T.foreR = 0.15;
+          T.bodyPitch = -0.25 * (1 - uShot); T.legLz = 0.5; T.legRz = -0.35; T.shinL = 0.55; T.shinR = 0.3;
         } else if (isLayup) {
-          // layup / floater: high knee, one arm up with soft touch
           const a = shot.type === 'floater' ? 2.15 : 2.55 + uShot * 0.3;
-          armRz = a; armLz = 0.5; armLx = 0.35; armRx = -0.12; foreR = -0.18 * uShot;
-          bodyPitch = -0.1;
-          legLz = 0.85; legRz = -0.25; shinL = 0.85; shinR = 0.35;
+          T.armRz = a; T.armLz = 0.5; T.armLx = 0.35; T.armRx = -0.12; T.foreR = -0.18 * uShot;
+          T.bodyPitch = -0.1; T.legLz = 0.85; T.legRz = -0.25; T.shinL = 0.85; T.shinR = 0.35;
         } else if (p.followT > 0 && !charging) {
-          // follow-through hold after the release
-          const ft = clamp(p.followT / 0.6, 0, 1);
-          const a = lerp(2.3, 2.95, ft);
-          armLz = a; armRz = a * 0.98; armLx = 0.14; armRx = -0.14;
-          foreL = -0.5; foreR = -0.75; // wrist snap down
-          if (!air) { crouch = -0.1 * ft; legLz = 0.08; legRz = -0.08; }
+          // follow-through: wrist snap then hold arms high for ~0.4 s
+          const ft = p.followT;
+          const snap = ft > 0.5 ? (ft - 0.5) / 0.15 : 0;        // wrist snap right after release
+          const hold = clamp((ft - 0.05) / 0.2, 0, 1);
+          T.armLz = lerp(2.3, 2.95, hold); T.armRz = lerp(2.3, 2.95, hold); T.armLx = 0.14; T.armRx = -0.14;
+          T.foreL = -0.5; T.foreR = -0.75 - snap * 0.55;
+          if (!air) { T.crouch = -0.1 * hold; T.legLz = 0.08; T.legRz = -0.08; }
         } else if (p.fakeT > 0 && p.gathered) {
-          // pump fake: ball at chest, shoulders up, feet planted
-          armLz = 1.75; armRz = 1.75; armLx = 0.22; armRx = -0.22; foreL = -0.55; foreR = -0.55;
-          crouch = -0.12;
+          T.armLz = 1.75; T.armRz = 1.75; T.armLx = 0.22; T.armRx = -0.22; T.foreL = -0.55; T.foreR = -0.55; T.crouch = -0.12;
         } else if (air || p.jumpT > 0) {
-          // jump / block / rebound: both arms reach up
           const reach = p.jumpT > 0 ? 1 : 0;
-          armLz = 2.75 + reach * 0.2; armRz = 2.75 + reach * 0.2; armLx = 0.18; armRx = -0.18; foreL = 0.05; foreR = 0.05;
-          legLz = 0.4; legRz = -0.3; shinL = 0.55; shinR = 0.3;
+          T.armLz = 2.75 + reach * 0.2; T.armRz = 2.75 + reach * 0.2; T.armLx = 0.18; T.armRx = -0.18; T.foreL = 0.05; T.foreR = 0.05;
+          T.legLz = 0.4; T.legRz = -0.3; T.shinL = 0.55; T.shinR = 0.3;
         } else if (p.handsUp) {
-          // hands-up contest: low stance, arms straight up and slightly forward
-          crouch = -0.3; armLz = 2.9; armRz = 2.9; armLx = 0.28; armRx = -0.28; foreL = 0.06; foreR = 0.06;
-          legLz = 0.08; legRz = -0.08; legSpread = 0.2;
+          T.crouch = -0.3; T.armLz = 2.9; T.armRz = 2.9; T.armLx = 0.28; T.armRx = -0.28; T.foreL = 0.06; T.foreR = 0.06;
+          T.legLz = 0.08; T.legRz = -0.08; T.legLx = 0.2; T.legRx = -0.2;
         } else if (p.stealT > 0) {
-          // steal lunge: right arm jabs toward the ball
           const st = clamp(p.stealT / 0.36, 0, 1);
-          armRz = 0.8 + st * 0.8; armRx = -0.1; foreR = -0.15;
-          armLz = 0.4; bodyPitch = -0.28 * st; crouch = -0.2;
-          legLz = 0.45; legRz = -0.2; shinL = 0.4;
+          T.armRz = 0.8 + st * 0.8; T.armRx = -0.1; T.foreR = -0.15; T.armLz = 0.4; T.bodyPitch = -0.28 * st; T.crouch = -0.2;
+          T.legLz = 0.45; T.legRz = -0.2; T.shinL = 0.4;
         } else if (p.catchT > 0 && !p.hasBall) {
-          // rebound catch (hands reaching up for the board)
-          armLz = 2.55; armRz = 2.55; armLx = 0.2; armRx = -0.2; foreL = 0.1; foreR = 0.1;
-        } else if (p.tight && p.side !== g.poss) {
-          // on-ball defensive stance: low, wide arms, side-step shuffle
-          crouch = -0.36; legSpread = 0.28;
-          const sway = Math.sin(m.runPhase * 1.1) * 0.12;
-          armLz = 0.55 + sway; armRz = 0.55 - sway; armLx = 1.15; armRx = -1.15; foreL = 0.35; foreR = 0.35;
-          legLz = 0.1 + Math.sin(m.runPhase) * 0.28 * Math.min(1, sp / 8); legRz = -0.1 - Math.sin(m.runPhase) * 0.28 * Math.min(1, sp / 8);
+          T.armLz = 2.55; T.armRz = 2.55; T.armLx = 0.2; T.armRx = -0.2; T.foreL = 0.1; T.foreR = 0.1;
+        } else if (guarding || (p.tight && p.side !== g.poss)) {
+          // defense: low knees, wide arms, side-step shuffle
+          T.crouch = -0.38; T.legLx = 0.3; T.legRx = -0.3;
+          const shuff = Math.sin(m.runPhase) * Math.min(1, sp / 8);
+          T.armLz = 0.55 + shuff * 0.14; T.armRz = 0.55 - shuff * 0.14; T.armLx = 1.15; T.armRx = -1.15; T.foreL = 0.35; T.foreR = 0.35;
+          T.legLz = 0.1 + shuff * 0.3; T.legRz = -0.1 - shuff * 0.3; T.shinL = 0.34; T.shinR = 0.34;
         } else if (p.postUp) {
-          // post-up: back to basket, arms out strong
-          crouch = -0.2; bodyPitch = 0.08;
-          armLz = 1.0; armRz = 1.0; armLx = 1.0; armRx = -1.0; foreL = 0.6; foreR = 0.6;
-        } else if (p.hasBall && b.state === 'held' && !p.charge) {
-          // dribbling: hand follows the ball height (bounce sync) + body lean
+          T.crouch = -0.2; T.bodyPitch = 0.08; T.armLz = 1.0; T.armRz = 1.0; T.armLx = 1.0; T.armRx = -1.0; T.foreL = 0.6; T.foreR = 0.6;
+        } else if (carrier && b.state === 'held' && !charging) {
           if (p.gathered) {
-            armLz = 1.4; armRz = 1.4; armLx = 0.25; armRx = -0.25; foreL = -0.4; foreR = -0.4; crouch = -0.12;
+            T.armLz = 1.4; T.armRz = 1.4; T.armLx = 0.25; T.armRx = -0.25; T.foreL = -0.4; T.foreR = -0.4; T.crouch = -0.12;
           } else {
+            // dribble: the hand on the ball's side tracks the ball height & bounce (ball z = bounce sine)
             const bh = clamp(b.z || 0, 0, 1.3);
-            const hand = p.dribHand || 1;
-            // ball sits on the side given by hand sign in model space: +z is armL, -z is armR
-            if (hand > 0) { armLz = 0.45 + bh * 0.95; armLx = 0.3; foreL = 0.35 - bh * 0.2; armRz = 0.75 + Math.sin(m.runPhase) * 0.25; armRx = -0.35; foreR = 0.5; }
-            else { armRz = 0.45 + bh * 0.95; armRx = -0.3; foreR = 0.35 - bh * 0.2; armLz = 0.75 + Math.sin(m.runPhase) * 0.25; armLx = 0.35; foreL = 0.5; }
-            bodyPitch = -0.06 - 0.16 * spN;
-            if (!moving) { crouch = -0.12 + bh * 0.05; legLz = 0.16; legRz = -0.16; shinL = 0.3 + bh * 0.25; shinR = 0.3 + bh * 0.25; }
+            const dxB = b.x - p.x, dyB = b.y - p.y;
+            const lat = -fy0 * dxB + fx0 * dyB;         // + = left arm side (+Z local)
+            const hand = (Math.abs(lat) > 0.08 ? (lat > 0 ? 1 : -1) : (p.dribHand || 1));
+            const ang = 0.42 + bh * 1.0;
+            if (hand > 0) {
+              T.armLz = ang; T.armLx = 0.24 + clamp(lat * 0.55, -0.3, 0.45); T.foreL = 0.42 - bh * 0.28;
+              T.armRz = 0.7 + Math.sin(m.runPhase) * 0.22; T.armRx = -0.32; T.foreR = 0.5;
+            } else {
+              T.armRz = ang; T.armRx = -0.24 + clamp(lat * 0.55, -0.45, 0.3); T.foreR = 0.42 - bh * 0.28;
+              T.armLz = 0.7 + Math.sin(m.runPhase) * 0.22; T.armLx = 0.32; T.foreL = 0.5;
+            }
+            T.bodyPitch = -0.06 - 0.16 * spN;
+            if (!moving) { T.crouch = -0.14 + bh * 0.05; T.legLz = 0.16; T.legRz = -0.16; T.shinL = 0.3 + bh * 0.28; T.shinR = 0.3 + bh * 0.28; }
           }
+        } else if (moving) {
+          // off-ball run: body leans forward, arms & legs swing
+          T.bodyPitch = -0.05 - 0.22 * spN;
+          T.armLz = -swing * 0.95 + 0.08; T.armRz = swing * 0.95 + 0.08; T.foreL = 0.35 + Math.max(0, swing) * 0.4; T.foreR = 0.35 + Math.max(0, -swing) * 0.4;
+          T.legLz = swing; T.legRz = -swing;
+          T.shinL = Math.max(0, -Math.sin(m.runPhase)) * 0.7 * Math.min(1, sp / 9);
+          T.shinR = Math.max(0, Math.sin(m.runPhase)) * 0.7 * Math.min(1, sp / 9);
         } else {
-          // off-ball running / idle ready stance
-          bodyPitch = -0.04 - 0.2 * spN;
-          armLz = -swing * 0.95 + 0.08; armRz = swing * 0.95 + 0.08; armLx = 0.12; armRx = -0.12; foreL = 0.35; foreR = 0.35;
-          if (!moving) { crouch = -0.1; legSpread = 0.12; legLz = 0.08; legRz = -0.08; shinL = 0.2; shinR = 0.2; }
+          // idle: ready stance + breathing & tiny sway
+          const br = Math.sin(this.phase * 1.7 + m.breathSeed);
+          T.crouch = -0.1 + br * 0.012;
+          T.legLz = 0.08; T.legRz = -0.08; T.shinL = 0.2; T.shinR = 0.2; T.legLx = 0.1; T.legRx = -0.1;
+          T.armLz = 0.1 + br * 0.02; T.armRz = 0.1 - br * 0.02; T.armLx = 0.14 + br * 0.015; T.armRx = -0.14 - br * 0.015;
+          T.foreL = 0.32; T.foreR = 0.32; T.bodyRoll += br * 0.012; T.headY = Math.sin(this.phase * 0.8 + m.breathSeed) * 0.05;
         }
-        // ankle-breaker stumble (stun): arms flail, torso wobble
-        const stunned = p.stun > 0.12;
-        if (stunned && !charging) {
+        // ankle-breaker stumble
+        if (p.stun > 0.12 && !charging) {
           const wob = Math.sin(this.phase * 18) * 0.24;
-          bodyRoll += wob; armLz = 0.9 + wob; armRz = 0.9 - wob; armLx = 1.0; armRx = -1.0;
+          T.bodyRoll += wob; T.armLz = 0.9 + wob; T.armRz = 0.9 - wob; T.armLx = 1.0; T.armRx = -1.0;
         }
-        // dribble move body english (crossover / spin / stepback / hesitation)
+        // dribble moves body english (spin adds a decaying full turn)
         if (p.moveT > 0 && p.moveKind) {
           const mt = clamp(p.moveT / 0.45, 0, 1);
-          if (p.moveKind === 'cross') bodyRoll += Math.sin(mt * Math.PI) * 0.36;
-          else if (p.moveKind === 'spin') { bodyYaw = mt * Math.PI * 2; bodyRoll += Math.sin(mt * Math.PI) * 0.12; }
-          else if (p.moveKind === 'stepback') { bodyPitch += Math.sin(mt * Math.PI) * 0.2; crouch -= mt * 0.1; }
-          else if (p.moveKind === 'hesi') bodyRoll += Math.sin(mt * Math.PI * 2) * 0.18;
+          if (p.moveKind === 'cross') T.bodyRoll += Math.sin(mt * Math.PI) * 0.36;
+          else if (p.moveKind === 'spin') { T.spin = (1 - mt) * Math.PI * 2; T.bodyRoll += Math.sin(mt * Math.PI) * 0.12; }
+          else if (p.moveKind === 'stepback') { T.bodyPitch += Math.sin(mt * Math.PI) * 0.2; T.crouch -= mt * 0.1; }
+          else if (p.moveKind === 'hesi') T.bodyRoll += Math.sin(mt * Math.PI * 2) * 0.18;
         }
-        // sprint: extra forward lean
-        if (p.sprinting && moving) bodyPitch -= 0.1 * spN;
+        if (p.sprinting && moving) T.bodyPitch -= 0.1 * spN;
 
-        m.tilt += ((bodyRoll) - m.tilt) * Math.min(1, dt * 12);
-        B.rotation.x = m.tilt;                    // side sway
-        B.rotation.y = bodyYaw;                   // spin move
-        B.rotation.z = bodyPitch;                 // forward lean
-        B.position.y = m.baseBodyY + crouch;
-        // legs
-        const legAmpL = legLz, legAmpR = legRz;
-        m.legL.rotation.z = legAmpL; m.legR.rotation.z = legAmpR;
-        m.legL.rotation.x = legSpread; m.legR.rotation.x = -legSpread;
-        m.legL.userData.shin.rotation.z = -shinL; m.legR.userData.shin.rotation.z = -shinR;
-        // arms
-        m.armL.rotation.z = armLz; m.armR.rotation.z = armRz; m.armL.rotation.x = armLx; m.armR.rotation.x = armRx;
-        m.armL.userData.fore.rotation.z = foreL; m.armR.userData.fore.rotation.z = foreR;
-        // head look toward ball slightly
-        m.headG.rotation.y = 0;
+        // ── damp every joint toward its target (tau ≈ 0.09–0.12 s to settle)
+        const kPose = 1 - Math.exp(-dt / 0.075);
+        const kLeg = 1 - Math.exp(-dt / (moving ? 0.045 : 0.08));
+        for (const key in T) {
+          const kk = (key === 'legLz' || key === 'legRz' || key === 'shinL' || key === 'shinR') ? kLeg : kPose;
+          P[key] += (T[key] - P[key]) * kk;
+        }
+        const B = m.body;
+        m.tilt = P.bodyRoll;
+        B.rotation.x = P.bodyRoll;
+        B.rotation.y = P.spin;
+        B.rotation.z = P.bodyPitch;
+        B.position.y = m.baseBodyY + P.crouch;
+        m.legL.rotation.z = P.legLz; m.legR.rotation.z = P.legRz;
+        m.legL.rotation.x = P.legLx; m.legR.rotation.x = P.legRx;
+        m.legL.userData.shin.rotation.z = -P.shinL; m.legR.userData.shin.rotation.z = -P.shinR;
+        m.armL.rotation.z = P.armLz; m.armR.rotation.z = P.armRz; m.armL.rotation.x = P.armLx; m.armR.rotation.x = P.armRx;
+        m.armL.userData.fore.rotation.z = P.foreL; m.armR.userData.fore.rotation.z = P.foreR;
+        m.headG.rotation.y = P.headY;
         // feet rings
         const isCtrl = p === ctrlP;
         const pulse = 1 + Math.sin(this.phase * 6) * 0.06;
@@ -1338,20 +1349,21 @@
           m.base.ringMat.color.set('#ffe08a'); m.base.ringMat.opacity = 0.95;
           m.ring.scale.setScalar(pulse * 1.05);
         } else {
-          m.base.ringMat.color.set(p.side === 'home' ? ((g.opts.home && g.opts.home.colors && g.opts.home.colors.c2) || '#ffe08a') : ((g.opts.away && g.opts.away.colors && g.opts.away.colors.c1) || '#4ea1ff'));
+          m.base.ringMat.color.set(p.side === 'home' ? ((g.opts.home && g.opts.home.colors && g.opts.home.colors.c2) || '#ffe08a') : ((g.opts.away && g.opts.away.colors && g.opts.away.colors.c2) || '#4ea1ff'));
           m.base.ringMat.opacity = p.side === 'home' ? 0.42 : 0.30;
           m.ring.scale.setScalar(1);
         }
-        // takeover aura (home players when active)
-        if (takeoverOn && p.side === 'home') {
+        // takeover aura (either team when its takeover is active)
+        const sideTk = p.side === 'home' ? takeoverOn : (g.takeoverActiveAway > 0);
+        if (sideTk) {
+          const auraCol = p.side === 'home' ? 0xffb300 : 0x4ea1ff;
+          m.base.auraMat.color.setHex(auraCol);
           m.base.auraMat.opacity = 0.38 + Math.sin(this.phase * 7 + p.slot) * 0.16;
           m.aura.scale.setScalar(1 + Math.sin(this.phase * 5 + p.slot) * 0.08);
           m.aura.visible = true;
         } else m.aura.visible = false;
-        // controlled marker cone
         m.marker.visible = isCtrl && !m.isRef;
         if (isCtrl) m.marker.position.y = (MODEL_H + 0.44 / m.scale) + Math.sin(this.phase * 5) * 0.12;
-        // soft contact blob shadow shrinks & fades with height
         m.blob.position.y = 0.07 - (z + bob);
         const shs = clamp(1 - z / 10, 0.45, 1); m.blob.scale.setScalar(shs);
         m.blob.visible = true;

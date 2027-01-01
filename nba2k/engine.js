@@ -618,13 +618,16 @@
       p.charge = null;
       if (this.state !== 'live' || !p.hasBall) return;
       if (!c.ai && c.m < 0.12) { this.toast('페이크! (이제 슛 또는 패스만 — 드리블하면 더블 드리블)', 'info'); p.gathered = true; p.gatherX = p.x; p.gatherY = p.y; p.fakeT = 0.5; SFX.ui(); return; }
-      p.followT = 0.6; p.lastShotType = this.shotTypeFor(p);
+
 
       const side = p.side, dir = this.attackDir(side), hoop = this.attackHoop(side);
       const a = this.eff(p);
       const d = dst(p, hoop);
       let type = this.shotTypeFor(p);
       if (c.isFT) type = 'ft';
+      // v2.1.0 stage 1: jump shot rises off the floor; follow-through held ~0.4s after release
+      p.followT = 0.68; p.lastShotType = type;
+      if (type === 'three' || type === 'mid') { p.jumpT = 0.56; p.jumping = true; p.jumpMax = 1.05 + Math.max(0, (a.height - 6.16)) * 0.28; }
       const rating = c.isFT ? a.ft : this.ratingFor(p, type);
       const mp = c.isFT ? this.meterParams(rating, 'mid') : this.meterParams(rating, type);
       const g = mp.g, win = mp.win;
