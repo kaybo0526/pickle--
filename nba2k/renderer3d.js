@@ -21,6 +21,7 @@
   function mat(key, make) { return STATIC.mats[key] || (STATIC.mats[key] = make()); }
   function lambert(color, opts) { return new THREE.MeshLambertMaterial(Object.assign({ color }, opts || {})); }
   function phong(color, opts) { return new THREE.MeshPhongMaterial(Object.assign({ color }, opts || {})); }
+  function standard(color, opts) { return new THREE.MeshStandardMaterial(Object.assign({ color, roughness: 0.62, metalness: 0.04 }, opts || {})); }
   function basic(color, opts) { return new THREE.MeshBasicMaterial(Object.assign({ color }, opts || {})); }
 
   // Fresnel rim light injected into Lambert shaders — wraps every player in a cool arena back-light glow.
@@ -428,12 +429,12 @@
     const root = new THREE.Group();
     const body = new THREE.Group(); body.position.y = -MODEL_FEET; root.add(body);
 
-    const skinMat = applyRim(lambert(skin), 0.62);
+    const skinMat = applyRim(standard(skin, { roughness: 0.58, metalness: 0.02 }), 0.62);
     const hairFlat = (hairStyle === 'curls' || hairStyle === 'curlsFade' || hairStyle === 'afro') ? { flatShading: true } : null;
     const M = {
       skin: skinMat,
-      hair: lambert(hair, hairFlat || {}), hairFlat: hairFlat ? lambert(hair, { flatShading: true }) : null,
-      fade: lambert(mixHex(hair, skin, 0.45)),
+      hair: standard(hair, Object.assign({ roughness: 0.78, metalness: 0.0 }, hairFlat || {})), hairFlat: hairFlat ? standard(hair, { roughness: 0.78, metalness: 0, flatShading: true }) : null,
+      fade: standard(mixHex(hair, skin, 0.45), { roughness: 0.72 }),
       braid: (function () {
         const cv = document.createElement('canvas'); cv.width = 64; cv.height = 64; const c = cv.getContext('2d');
         c.fillStyle = hair; c.fillRect(0, 0, 64, 64);
@@ -442,12 +443,12 @@
         c.fillStyle = mixHex(hair, skin, 0.35);
         for (let x = 4; x < 64; x += 8) c.fillRect(x, 0, 1.5, 64);
         const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(3, 2);
-        return lambert('#ffffff', { map: t });
+        return standard('#ffffff', { map: t, roughness: 0.78 });
       })(),
-      jersey: isRef ? lambert('#ffffff', { map: makeStripeTexture() }) : applyRim(lambert(jersey), 0.55),
-      jersey2: lambert(jersey2), shorts: applyRim(lambert(isRef ? '#1b1f27' : shorts), 0.5),
-      shoe: lambert(opts.shoe || (isRef ? '#15181f' : '#f2f4f8')), sole: lambert('#1a1d24'), black: lambert('#12151c'),
-      trim: isRef ? lambert('#12151c') : lambert(jersey2)
+      jersey: isRef ? standard('#ffffff', { map: makeStripeTexture(), roughness: 0.6 }) : applyRim(standard(jersey, { roughness: 0.52, metalness: 0.03 }), 0.55),
+      jersey2: standard(jersey2, { roughness: 0.52 }), shorts: applyRim(standard(isRef ? '#1b1f27' : shorts, { roughness: 0.55, metalness: 0.03 }), 0.5),
+      shoe: standard(opts.shoe || (isRef ? '#15181f' : '#f2f4f8'), { roughness: 0.42, metalness: 0.08 }), sole: standard('#1a1d24', { roughness: 0.7 }), black: standard('#12151c'),
+      trim: isRef ? standard('#12151c') : standard(jersey2, { roughness: 0.52 })
     };
     // torso
     const torso = new THREE.Mesh(geo('torso', () => new THREE.BoxGeometry(0.62, 1.72, 1.0)), M.jersey);
@@ -641,7 +642,7 @@
       this.renderer.setClearColor(0x05080f, 1);
       this.renderer.outputColorSpace = THREE.SRGBColorSpace;
       this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      this.renderer.toneMappingExposure = 1.14;
+      this.renderer.toneMappingExposure = 1.06; // ACES re-balanced for MeshStandardMaterial
       this.renderer.shadowMap.enabled = true;
       this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
       this.scene = new THREE.Scene();
@@ -678,20 +679,19 @@
       const aName = (g.opts.away && g.opts.away.name) || aAbbr;
 
       // ── lights: warm key (shadow) + cool rim + warm fill
-      sc.add(new THREE.HemisphereLight(0xcfe0ff, 0x2a1d14, 0.62));
-      const key = new THREE.DirectionalLight(0xfff1dc, 2.05);
+      sc.add(new THREE.HemisphereLight(0xcfe0ff, 0x2a1d14, 0.85));
+      const key = new THREE.DirectionalLight(0xfff1dc, 2.75);
       key.position.set(16, 54, 16); key.target.position.set(0, 0, 0); sc.add(key.target);
-      key.castShadow = true;
-      const sm = mobile ? 512 : 1024;
-      key.shadow.mapSize.set(sm, sm);
+      key.castShadow = true; // the ONLY shadow-casting light (모바일 포함 1024)
+      key.shadow.mapSize.set(1024, 1024);
       const cd = 64;
       key.shadow.camera.left = -cd; key.shadow.camera.right = cd; key.shadow.camera.top = cd; key.shadow.camera.bottom = -cd;
       key.shadow.camera.near = 4; key.shadow.camera.far = 150; key.shadow.bias = -0.0009; key.shadow.normalBias = 0.5;
       sc.add(key);
       this.keyLight = key;
-      const rimL = new THREE.DirectionalLight(0x74b6ff, 1.35); rimL.position.set(-34, 30, -36); sc.add(rimL);
-      const warmL = new THREE.DirectionalLight(0xffb46a, 0.55); warmL.position.set(-14, 20, 34); sc.add(warmL);
-      if (!mobile) { const courtSpot = new THREE.SpotLight(0xfff4e0, 2.2, 120, 0.62, 0.55, 1.1); courtSpot.position.set(0, 44, 0); courtSpot.target.position.set(0, 0, 0); sc.add(courtSpot); sc.add(courtSpot.target); }
+      const rimL = new THREE.DirectionalLight(0x74b6ff, 1.55); rimL.position.set(-34, 30, -36); sc.add(rimL);
+      const warmL = new THREE.DirectionalLight(0xffb46a, 0.7); warmL.position.set(-14, 20, 34); sc.add(warmL);
+      if (!mobile) { const courtSpot = new THREE.SpotLight(0xfff4e0, 2.4, 120, 0.62, 0.55, 1.1); courtSpot.position.set(0, 44, 0); courtSpot.target.position.set(0, 0, 0); sc.add(courtSpot); sc.add(courtSpot.target); }
 
       // ── arena floor + apron (covers 190×130)
       const arenaFloor = new THREE.Mesh(new THREE.PlaneGeometry(210, 150), lambert('#070b12'));
@@ -699,13 +699,14 @@
 
       // ── court + apron single textured plane (114 × 69 ft)
       const courtTex = drawCourtTexture(court.key, g.opts.home, g.opts.away);
-      const courtMat = new THREE.MeshPhongMaterial({ map: courtTex, shininess: 62, specular: 0x3a3630 });
+      // glossy clear-coat hardwood: standard material with low roughness reflecting the arena lights
+      const courtMat = new THREE.MeshStandardMaterial({ map: courtTex, roughness: 0.24, metalness: 0.16 });
       const courtMesh = new THREE.Mesh(new THREE.PlaneGeometry(CTW, CTH), courtMat);
       courtMesh.rotation.x = -Math.PI / 2; courtMesh.position.set(0, 0, 0); courtMesh.receiveShadow = true; sc.add(courtMesh);
       this.courtMesh = courtMesh;
       // hardwood sheen layer (additive reflection sweep)
       this.sheenTex = makeSheenTexture();
-      const sheenMat = new THREE.MeshBasicMaterial({ map: this.sheenTex, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false });
+      const sheenMat = new THREE.MeshBasicMaterial({ map: this.sheenTex, transparent: true, opacity: 0.42, blending: THREE.AdditiveBlending, depthWrite: false });
       const sheen = new THREE.Mesh(new THREE.PlaneGeometry(94, 50), sheenMat);
       sheen.rotation.x = -Math.PI / 2; sheen.position.set(0, 0.025, 0); sc.add(sheen);
       this.sheenMat = sheenMat;
@@ -834,14 +835,14 @@
         const hp = new THREE.Group(); hp.position.set(hx - 47, 0, 0); sc.add(hp);
         const boardX = -dir * 1.25;
         const bbTex = makeBackboardTexture();
-        const bb = new THREE.Mesh(new THREE.BoxGeometry(0.1, 3.5, 6), new THREE.MeshPhongMaterial({ map: bbTex, transparent: true, opacity: 0.88, shininess: 90, specular: 0x9fc4ff, side: THREE.DoubleSide }));
+        const bb = new THREE.Mesh(new THREE.BoxGeometry(0.1, 3.5, 6), new THREE.MeshStandardMaterial({ map: bbTex, transparent: true, opacity: 0.86, roughness: 0.12, metalness: 0.2, side: THREE.DoubleSide }));
         bb.position.set(boardX, 11.25, 0); hp.add(bb);
-        const frameMat = phong('#e9eef7', { shininess: 60, specular: 0x333333 });
+        const frameMat = standard('#e9eef7', { roughness: 0.35, metalness: 0.3 });
         const fb = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.14, 6.1), frameMat); fb.position.set(boardX, 9.5, 0); hp.add(fb);
         const ft2 = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.14, 6.1), frameMat); ft2.position.set(boardX, 13.0, 0); hp.add(ft2);
         const fl = new THREE.Mesh(new THREE.BoxGeometry(0.16, 3.5, 0.14), frameMat); fl.position.set(boardX, 11.25, -3); hp.add(fl);
         const fr = new THREE.Mesh(new THREE.BoxGeometry(0.16, 3.5, 0.14), frameMat); fr.position.set(boardX, 11.25, 3); hp.add(fr);
-        const rimMat = phong('#ff6a1c', { shininess: 110, specular: 0xffd0a0, emissive: 0x391400 });
+        const rimMat = new THREE.MeshStandardMaterial({ color: '#ff6a1c', roughness: 0.26, metalness: 0.75, emissive: 0x391400 });
         const rim = new THREE.Mesh(new THREE.TorusGeometry(0.75, 0.075, 8, 24), rimMat);
         rim.rotation.x = Math.PI / 2; rim.position.set(0, 10, 0); hp.add(rim);
         const neckM = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.12, 0.24), rimMat); neckM.position.set(boardX + dir * 0.5, 10, 0); hp.add(neckM);
@@ -865,7 +866,7 @@
 
       // ── ball
       const ballTex = makeBallTexture();
-      this.ball = new THREE.Mesh(new THREE.SphereGeometry(0.46, 18, 14), new THREE.MeshPhongMaterial({ map: ballTex, shininess: 22, specular: 0x222222 }));
+      this.ball = new THREE.Mesh(new THREE.SphereGeometry(0.46, 18, 14), new THREE.MeshStandardMaterial({ map: ballTex, roughness: 0.46, metalness: 0.05 }));
       this.ball.castShadow = true;
       this.ball.position.set(-45, 3, 0); sc.add(this.ball);
       const ballBlobMat = new THREE.MeshBasicMaterial({ map: makeBlobTexture(), transparent: true, depthWrite: false });
