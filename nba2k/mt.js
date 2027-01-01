@@ -385,7 +385,7 @@
         <div class="pc-head">
           <div class="pcm-portrait" style="--rc:var(--acc2)">${src ? `<img src="${esc(src)}" alt="내 선수">` : avatarHtml(c.look.skin, c.look.hair, c.number, c.look.accessory, team.c1)}</div>
           <div style="flex:1;min-width:160px">
-            <div class="small muted">${esc(team.abbr)} · ${esc((APP.CAREER_ARCH[c.arch] || {}).name || '')} · ${esc(c.pos)} · ${esc(c.era || '현대')} · ${c.h || Math.round((APP.POS_H[c.pos] || 6.6) * 30.48)}cm / ${c.w || '—'}kg</div>
+            <div class="small muted">${esc(team.abbr)} · ${esc((APP.CAREER_ARCH[c.arch] || {}).name || '')} · ${esc(c.pos)} · ${esc(c.era || '현대')} · ${c.h || Math.round((APP.POS_H[c.pos] || 6.6667) * 30.48)}cm / ${c.w || '—'}kg</div>
             <div style="font-size:22px;font-weight:900;line-height:1.15">${esc(c.name)} <span class="muted" style="font-size:13px">#${esc(c.number)}</span> <span class="cr-lv">Lv.${lvl}</span></div>
             <div class="xp-bar"><i style="width:${Math.round(clamp(xp / need, 0, 1) * 100)}%"></i></div>
             <div class="small muted">XP ${xp} / ${need} · 스킬 포인트 <b style="color:var(--acc2)">${c.sp || 0}</b> · 능력치 조각 ${mt.shards || 0} ${c.added ? '· 로스터 포함' : '· 로스터 미포함'}</div>

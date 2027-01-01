@@ -8,6 +8,8 @@
   const clamp = D.clamp;
   const CW = 94, CH = 50;
   const HOOP = { left: { x: 5.25, y: 25 }, right: { x: 88.75, y: 25 } };
+  // v2.1.0 FIX: 키 기준값도 ft+in → 십진 피트 (6'2" = 6.1667 ft) 기준으로 통일
+  const HEIGHT_REF = 6 + 2 / 12;
   const POS_ORDER = { PG: 0, SG: 1, SF: 2, PF: 3, C: 4 };
   const SPOTS = [
     { d: 26, y: 25 },   // PG top
@@ -559,7 +561,7 @@
     }
     jump(p) {
       if (p.jumpT > 0 || p.stun > 0.2) return;
-      p.jumpT = 0.58; p.jumping = true; p.jumpMax = 1.7 + (p.attrs.height - 6.2) * 0.4;
+      p.jumpT = 0.58; p.jumping = true; p.jumpMax = 1.7 + (p.attrs.height - HEIGHT_REF) * 0.4;
     }
 
     // ───────────────────────── shooting ─────────────────────────
@@ -611,7 +613,7 @@
         const d = dst(o, p);
         if (d < 5.5 && o.jumpT <= 0) {
           o.handsUp = o.stun <= 0 && (o.side === 'away' ? Math.random() < 0.55 * this.diff.aiReact : !this.isControlled(o));
-          if (o.side === 'away' && d < 3.6 && Math.random() < 0.42 * this.diff.aiReact) { o.jumpT = 0.55; o.jumping = true; o.jumpMax = 1.7 + (o.attrs.height - 6.2) * 0.4; }
+          if (o.side === 'away' && d < 3.6 && Math.random() < 0.42 * this.diff.aiReact) { o.jumpT = 0.55; o.jumping = true; o.jumpMax = 1.7 + (o.attrs.height - HEIGHT_REF) * 0.4; }
         }
       }
     }
@@ -629,7 +631,7 @@
       if (c.isFT) type = 'ft';
       // v2.1.0 stage 1: jump shot rises off the floor; follow-through held ~0.4s after release
       p.followT = 0.68; p.lastShotType = type;
-      if (type === 'three' || type === 'mid') { p.jumpT = 0.56; p.jumping = true; p.jumpMax = 1.05 + Math.max(0, (a.height - 6.16)) * 0.28; }
+      if (type === 'three' || type === 'mid') { p.jumpT = 0.56; p.jumping = true; p.jumpMax = 1.05 + Math.max(0, (a.height - HEIGHT_REF)) * 0.28; }
       const rating = c.isFT ? a.ft : this.ratingFor(p, type);
       const mp = c.isFT ? this.meterParams(rating, 'mid') : this.meterParams(rating, type);
       const g = mp.g, win = mp.win;
@@ -666,7 +668,7 @@
       let blocked = false;
       if (blocker && blocker.jumpT > 0 && type !== 'ft') {
         const ba = this.eff(blocker);
-        const reach = 2.2 + (ba.height - 6.2) * 0.85 + 2.1;
+        const reach = 2.2 + (ba.height - HEIGHT_REF) * 0.85 + 2.1;
         if (blockerD < reach) {
           let bp = 0.06 + 0.52 * ((ba.block - 60) / 39);
           bp *= (type === 'dunk' ? 0.5 : (type === 'three' || type === 'mid' ? 1.0 : 0.75));
@@ -761,7 +763,7 @@
       // nearest AI defenders jump visually to contest
       for (const o of this.opp(p.side)) {
         if (!this.isControlled(o) && o.jumpT <= 0 && dst(o, p) < 4.2 && Math.random() < 0.5 * (o.side === 'away' ? this.diff.aiReact : 1)) {
-          o.jumpT = 0.5; o.jumping = true; o.jumpMax = 1.7 + (o.attrs.height - 6.2) * 0.4;
+          o.jumpT = 0.5; o.jumping = true; o.jumpMax = 1.7 + (o.attrs.height - HEIGHT_REF) * 0.4;
         }
       }
       SFX.pass();
@@ -1825,7 +1827,7 @@
         let best = null, bd = 1e9;
         for (const p of this.all()) {
           if (p.rebT > 0) continue;
-          const reach = 1.3 + (p.attrs.height - 6.2) * 0.16;
+          const reach = 1.3 + (p.attrs.height - HEIGHT_REF) * 0.16;
           const d = Math.hypot(p.x - b.x, p.y - b.y);
           if (d < reach && d < bd) { bd = d; best = p; }
         }
@@ -2206,7 +2208,7 @@
         const look = p.look || {};
         const skin = look.skin || (p.side === 'home' ? '#8d5524' : '#a06a3a');
         const hair = look.hair || '#1b1512';
-        const r = 0.98 + (p.attrs.height - 6.2) * 0.11;
+        const r = 0.98 + (p.attrs.height - HEIGHT_REF) * 0.11;
         const py = p.y - p.z * 0.75;
         // ball carrier floor ring
         if (p.hasBall && this.state !== 'over') {

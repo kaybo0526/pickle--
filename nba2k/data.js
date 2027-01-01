@@ -44,26 +44,28 @@
   ];
 
   const POS_LIST = ['PG', 'SG', 'SF', 'PF', 'C'];
+  // v2.1.0 FIX: 로스터/특성의 키 표기는 피트+인치(6'10" = 6.10)였음 → 십진 피트로 정확히 변환 (6 + inch/12)
+  const ftin = (ft, inch) => Math.round((ft + (inch || 0) / 12) * 10000) / 10000;
 
   // Positional attribute offsets (relative to OVR)
   const POS_MOD = {
-    PG: { three: 2, mid: 1, layup: 3, dunk: -9, pass: 9, handle: 8, def: -2, reb: -11, block: -13, steal: 3, speed: 5, ft: 3, height: 6.2 },
-    SG: { three: 4, mid: 2, layup: 3, dunk: -2, pass: 1, handle: 4, def: 0, reb: -7, block: -9, steal: 2, speed: 3, ft: 3, height: 6.5 },
-    SF: { three: 1, mid: 1, layup: 2, dunk: 2, pass: 0, handle: -1, def: 2, reb: -2, block: -4, steal: 1, speed: 1, ft: 1, height: 6.8 },
-    PF: { three: -5, mid: -1, layup: 2, dunk: 5, pass: -4, handle: -9, def: 2, reb: 5, block: 3, steal: -2, speed: -3, ft: -1, height: 6.10 },
-    C: { three: -13, mid: -4, layup: 2, dunk: 6, pass: -6, handle: -13, def: 3, reb: 8, block: 7, steal: -3, speed: -6, ft: -3, height: 7.0 }
+    PG: { three: 2, mid: 1, layup: 3, dunk: -9, pass: 9, handle: 8, def: -2, reb: -11, block: -13, steal: 3, speed: 5, ft: 3, height: 6.1667 },
+    SG: { three: 4, mid: 2, layup: 3, dunk: -2, pass: 1, handle: 4, def: 0, reb: -7, block: -9, steal: 2, speed: 3, ft: 3, height: 6.4167 },
+    SF: { three: 1, mid: 1, layup: 2, dunk: 2, pass: 0, handle: -1, def: 2, reb: -2, block: -4, steal: 1, speed: 1, ft: 1, height: 6.6667 },
+    PF: { three: -5, mid: -1, layup: 2, dunk: 5, pass: -4, handle: -9, def: 2, reb: 5, block: 3, steal: -2, speed: -3, ft: -1, height: 6.8333 },
+    C: { three: -13, mid: -4, layup: 2, dunk: 6, pass: -6, handle: -13, def: 3, reb: 8, block: 7, steal: -3, speed: -6, ft: -3, height: 7 }
   };
 
   // Signature traits by name fragment: overrides / boosts so stars feel like themselves.
   const TRAITS = {
     '커리': { three: 99, handle: 97, speed: 90, mid: 95, pass: 88 },
-    '웸반야마': { block: 99, reb: 93, mid: 88, three: 86, layup: 92, def: 96, height: 7.4 },
+    '웸반야마': { block: 99, reb: 93, mid: 88, three: 86, layup: 92, def: 96, height: 7.3333 },
     '돈치치': { pass: 98, handle: 96, three: 92, mid: 95, speed: 86, reb: 84 },
     '아데토쿤보': { dunk: 99, layup: 96, speed: 91, def: 93, block: 90, reb: 92, handle: 82 },
-    '요키치': { pass: 99, reb: 96, mid: 92, three: 86, layup: 94, height: 6.11 },
-    '테이텀': { three: 94, mid: 94, dunk: 88, handle: 88, height: 6.8 },
-    '르브론': { pass: 94, dunk: 94, speed: 88, three: 88, height: 6.9 },
-    '듀란트': { three: 95, mid: 97, height: 6.11, speed: 84 },
+    '요키치': { pass: 99, reb: 96, mid: 92, three: 86, layup: 94, height: 6.9167 },
+    '테이텀': { three: 94, mid: 94, dunk: 88, handle: 88, height: 6.6667 },
+    '르브론': { pass: 94, dunk: 94, speed: 88, three: 88, height: 6.75 },
+    '듀란트': { three: 95, mid: 97, height: 6.9167, speed: 84 },
     '길저스-알렉산더': { mid: 98, three: 88, steal: 95, def: 93, handle: 94, ft: 94 },
     '하든': { pass: 97, three: 93, handle: 92, ft: 92 },
     '할리버튼': { pass: 97, three: 92, handle: 91 },
@@ -81,22 +83,22 @@
     '머레이': { three: 92, mid: 93, pass: 90 },
     '릴라드': { three: 98, ft: 95, pass: 88 },
     '히로': { three: 93, mid: 92, handle: 88 },
-    '센군': { pass: 94, reb: 95, layup: 94, dunk: 92, height: 6.11 },
-    '홈그렌': { block: 96, three: 88, height: 7.1 },
-    '고베어': { block: 97, reb: 95, height: 7.1 },
-    '클링언': { block: 94, reb: 94, height: 7.2 },
-    '아누노비': { three: 92, def: 94, steal: 90, height: 6.7 },
+    '센군': { pass: 94, reb: 95, layup: 94, dunk: 92, height: 6.9167 },
+    '홈그렌': { block: 96, three: 88, height: 7.0833 },
+    '고베어': { block: 97, reb: 95, height: 7.0833 },
+    '클링언': { block: 94, reb: 94, height: 7.1667 },
+    '아누노비': { three: 92, def: 94, steal: 90, height: 6.5833 },
     '폴 조지': { three: 91, def: 88, steal: 88 },
     '카와이 레너드': { mid: 97, three: 92, def: 95, steal: 94 },
     '스카티 반즈': { dunk: 93, pass: 90, def: 90 },
     '버틀러': { mid: 92, def: 92, steal: 90 },
-    '앤서니 데이비스': { reb: 96, block: 96, mid: 90, dunk: 94, height: 6.10 },
+    '앤서니 데이비스': { reb: 96, block: 96, mid: 90, dunk: 94, height: 6.8333 },
     '아데바요': { def: 95, block: 90, reb: 90 },
-    '모블리': { block: 97, def: 95, reb: 90, height: 7.0 },
-    '재럿 앨런': { reb: 92, block: 90, dunk: 93, height: 6.11 },
+    '모블리': { block: 97, def: 95, reb: 90, height: 7 },
+    '재럿 앨런': { reb: 92, block: 90, dunk: 93, height: 6.9167 },
     '포지엠스키': { three: 90, pass: 86 },
     '아브디야': { three: 90, pass: 88, reb: 88 },
-    '마카넨': { three: 92, mid: 90, height: 7.0 },
+    '마카넨': { three: 92, mid: 90, height: 7 },
     '베인': { three: 92, mid: 90 },
     '프란츠 바그너': { three: 88, mid: 90, dunk: 90 },
     '반케로': { pass: 92, handle: 90 },
@@ -105,7 +107,7 @@
     '딜런 하퍼': { three: 90, handle: 90 },
     '바셀': { def: 92, three: 86 },
     '아사르 톰슨': { def: 92, three: 88 },
-    '듀런': { block: 93, reb: 93, dunk: 94, height: 6.11 },
+    '듀런': { block: 93, reb: 93, dunk: 94, height: 6.9167 },
     '제일런 존슨': { dunk: 95, def: 90 },
     '알렉산더-워커': { three: 90, def: 90 },
     '다이슨 대니얼스': { steal: 95, def: 93, pass: 90 },
@@ -121,16 +123,16 @@
     '케일럽 윌슨': { def: 90, three: 88 },
     '도노반 미첼': { three: 92, dunk: 94, speed: 93 },
     '시아캄': { mid: 92, def: 90, reb: 90 },
-    '주바치': { reb: 94, dunk: 93, height: 7.0 },
+    '주바치': { reb: 94, dunk: 93, height: 7 },
     '데이비온 미첼': { speed: 95, def: 92, steal: 93 },
     '디반차': { def: 90, three: 88 },
     '키숀 조지': { three: 90, def: 88 },
     '배럿': { three: 90, dunk: 90 },
     '퀴클리': { three: 90, speed: 92 },
     '갈랜드': { three: 90, handle: 90 },
-    '잉그램': { mid: 93, three: 88, height: 6.8 },
+    '잉그램': { mid: 93, three: 88, height: 6.6667 },
     '리브스': { mid: 92, three: 90, pass: 88 },
-    '케슬러': { block: 92, reb: 92, height: 7.0 },
+    '케슬러': { block: 92, reb: 92, height: 7 },
     '카워드': { three: 90, def: 90 },
     '타이 제롬': { mid: 92, pass: 88 },
     '부저': { reb: 91, dunk: 92 },
@@ -141,13 +143,13 @@
     '마이클 포터 주니어': { three: 92, reb: 90 },
     '제일런 윌리엄스': { def: 92, mid: 90 },
     '에이제이 미첼': { def: 90, three: 89 },
-    '하텐슈타인': { reb: 93, block: 92, height: 7.0 },
+    '하텐슈타인': { reb: 93, block: 92, height: 7 },
     '딜런 브룩스': { def: 92, three: 88 },
     '할러데이': { def: 93, steal: 92, three: 88 },
     '애커프': { three: 88, dunk: 92, def: 90 },
-    '사보니스': { reb: 96, pass: 90, height: 6.11 },
+    '사보니스': { reb: 96, pass: 90, height: 6.9167 },
     '라빈': { three: 92, dunk: 93 },
-    '재런 잭슨 주니어': { block: 96, def: 92, height: 6.10 },
+    '재런 잭슨 주니어': { block: 96, def: 92, height: 6.8333 },
     '키온테 조지': { three: 92, mid: 90 },
     '데릭 화이트': { three: 91, def: 90, steal: 90 }
   };
@@ -558,6 +560,6 @@
   global.NBA2K_DATA = {
     VERSION, TEAMS, TEAM_BY_ABBR, PLAYERS, RARITIES, rarityOf, COURTS, DIFFICULTIES, GUIDE, POS_LIST,
     PROFILES, profileFor, PACKS, packByKey, drawPackCard,
-    makeAttrs, ovrFromAttrs, mulberry32, clamp
+    makeAttrs, ovrFromAttrs, mulberry32, clamp, ftin
   };
 })(typeof window !== 'undefined' ? window : globalThis);

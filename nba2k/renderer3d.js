@@ -413,7 +413,7 @@
     const shorts = opts.shorts || jersey;
     const number = opts.number === undefined ? 0 : opts.number;
     const isRef = !!opts.ref;
-    const heightFt = opts.heightFt || 6.8;
+    const heightFt = opts.heightFt || 6.6667; // 6'8"
     const weightKg = opts.weightKg || (24.5 * Math.pow(heightFt * 0.3048, 2));
     const wingspanFt = opts.wingspanFt || heightFt * 1.01;
     const bmi = weightKg / Math.pow(heightFt * 0.3048, 2);
@@ -955,7 +955,7 @@
       const look = p.look || {};
       const A = (prof && prof.app) || {};
       const h = hashStr(p.name + '#' + p.number);
-      const heightFt = (p.attrs && p.attrs.height) || (prof ? prof.h / 30.48 : 6.6);
+      const heightFt = (p.attrs && p.attrs.height) || (prof ? prof.h / 30.48 : 6.6667);
       const hCm = look.h || (prof ? prof.h : Math.round(heightFt * 30.48));
       let wKg = look.w || (prof ? prof.w : 0);
       if (!wKg) wKg = Math.round(24.5 * Math.pow(hCm / 100, 2));
@@ -1556,7 +1556,7 @@
       const prof = p.prof || (D.profileFor ? D.profileFor(p.name) : null);
       const look = p.look || {}; const A = (prof && prof.app) || {};
       const h = hashStr(p.name + p.number);
-      const heightFt = (p.attrs && p.attrs.height) || (prof ? prof.h / 30.48 : 6.7);
+      const heightFt = (p.attrs && p.attrs.height) || (prof ? prof.h / 30.48 : 6.6667);
       const hCm = look.h || (prof ? prof.h : Math.round(heightFt * 30.48));
       let wKg = look.w || (prof ? prof.w : 0) || Math.round(24.5 * Math.pow(hCm / 100, 2));
       let wsCm = look.ws || (prof ? prof.ws : 0) || Math.round(hCm * 1.02);

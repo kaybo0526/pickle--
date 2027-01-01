@@ -39,14 +39,15 @@
     post: { name: '포스트 몬스터', desc: '리바운드와 림 파괴.', a: { three: 58, layup: 82, dunk: 88, pass: 58, handle: 55, def: 74, reb: 88, speed: 62 } },
     allround: { name: '올라운드', desc: '치우침 없는 만능형.', a: { three: 72, layup: 76, dunk: 70, pass: 74, handle: 74, def: 72, reb: 68, speed: 76 } }
   };
-  const POS_H = { PG: 6.2, SG: 6.5, SF: 6.8, PF: 6.10, C: 7.0 };
+  // 키 기준 (ft+in → 십진 피트): 6'2", 6'5", 6'8", 6'10", 7'0"
+  const POS_H = { PG: 6.1667, SG: 6.4167, SF: 6.6667, PF: 6.8333, C: 7 };
   const W_OVR = { three: .16, layup: .13, dunk: .11, pass: .13, handle: .13, def: .14, reb: .10, speed: .10 };
   const SKINS = ['#f1c9a5', '#e0ac7e', '#c68a5a', '#9b6a3f', '#6f4a2c', '#4a2f1c'];
   const HAIRS = ['#15110e', '#3a2414', '#6b4423', '#c9a15a', '#e8e2d6', '#2b3a67'];
   function ovrOf(a) { let s = 0; for (const k in W_OVR) s += (a[k] || 0) * W_OVR[k]; return Math.round(s); }
   function careerFullAttrs(c) {
     const a = c.attrs; const mid = Math.round((a.three + a.layup) / 2);
-    const hFt = c.h ? Math.round((c.h / 30.48) * 100) / 100 : (POS_H[c.pos] || 6.6);
+    const hFt = c.h ? Math.round((c.h / 30.48) * 100) / 100 : (POS_H[c.pos] || 6.6667);
     return {
       three: a.three, mid, layup: a.layup, dunk: a.dunk, pass: a.pass, handle: a.handle, def: a.def, reb: a.reb,
       block: Math.round((a.def + a.reb) / 2 - 3), steal: Math.round(a.def + 1), speed: a.speed,
@@ -346,7 +347,7 @@
     const sm = $('#shotMeter');
     if (cp && cp.charge && !cp.charge.ai && (h.state === 'live' || h.state === 'shot')) {
       const c = cp.charge;
-      const pr = r3d.project(cp.x, cp.y, (cp.z || 0) + 7.4 * ((cp.attrs && cp.attrs.height) || 6.6) / 6.8 + 0.6);
+      const pr = r3d.project(cp.x, cp.y, (cp.z || 0) + (((cp.attrs && cp.attrs.height) || 6.6667)) + 0.6);
       if (!pr.behind) {
         sm.classList.remove('hidden');
         const left = clamp(pr.x + 34, 8, window.innerWidth - 78);
