@@ -298,8 +298,9 @@
         if (!pool.length) pool = PLAYERS.filter(p => rarityOf(p.ovr).key === order[Math.max(0, idx - d)]);
       }
     }
-    // stars carry double weight inside a tier
-    let wsum = 0; const ws = pool.map(p => (p.star ? 2 : 1)); ws.forEach(x => wsum += x);
+    // stars are weighted more heavily inside a tier — far more so in pricier packs
+    const sw = packKey === 'superstar' ? 14 : packKey === 'gold' ? 6 : packKey === 'silver' ? 3 : 1.5;
+    let wsum = 0; const ws = pool.map(p => (p.star ? sw : 1)); ws.forEach(x => wsum += x);
     let rr = rng() * wsum, pick = pool[0];
     for (let i = 0; i < pool.length; i++) { rr -= ws[i]; if (rr <= 0) { pick = pool[i]; break; } }
     return { rarity: rarityOf(pick.ovr), player: pick };
