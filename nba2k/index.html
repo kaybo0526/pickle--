@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>NBA 2K27 — Web Edition</title>
+<meta name="description" content="NBA 2K27 웹게임 — 30개 팀 5대5 리듬 슈팅 농구, MyCAREER, MyTEAM, MyNBA, 가이드">
+<meta name="theme-color" content="#0f141d">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/svg+xml" href="icon.svg">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="stylesheet" href="styles.css?v=1.0.0">
+</head>
+<body>
+<div id="app">
+  <header id="topbar">
+    <div class="brand" role="button" tabindex="0" id="brandHome" aria-label="홈으로">
+      <span class="logo">🏀</span>
+      <div><b>NBA 2K27</b><small>Web Edition</small></div>
+    </div>
+    <div class="top-actions">
+      <div class="chip vc" title="보유 VC">VC <b id="vcVal">0</b></div>
+      <button class="chip" id="verChip" type="button" title="패치 노트">v1.0.0 📋</button>
+      <button class="chip" id="updBtn" type="button">업데이트 확인</button>
+      <button class="chip" id="muteBtn" type="button" title="사운드 켜기/끄기">🔊</button>
+    </div>
+  </header>
+
+  <main id="views">
+    <section id="view-home" class="view active"></section>
+    <section id="view-playnow" class="view"></section>
+    <section id="view-career" class="view"></section>
+    <section id="view-myteam" class="view"></section>
+    <section id="view-mynba" class="view"></section>
+    <section id="view-guide" class="view"></section>
+  </main>
+
+  <!-- ── in-game screen ── -->
+  <div id="gameScreen" aria-label="경기 화면">
+    <canvas id="gameCanvas"></canvas>
+    <div id="hud">
+      <div id="sb">
+        <div class="tm h"><span class="bar" id="sbBarH"></span><span class="ab" id="sbAbH">HOM</span><span class="sc" id="sbScH">0</span><span class="fl"><span class="nop" id="sbNopH">홈</span><span id="sbFoulH">팀파울 0</span></span></div>
+        <div class="mid"><div class="clk" id="sbClock">2:00</div><div class="ql" id="sbQ">1Q</div><div class="sclk" id="sbShot">24</div></div>
+        <div class="tm a"><span class="bar" id="sbBarA"></span><span class="ab" id="sbAbA">AWY</span><span class="sc" id="sbScA">0</span><span class="fl"><span class="nop" id="sbNopA">원정</span><span id="sbFoulA">팀파울 0</span></span></div>
+      </div>
+      <div id="to">
+        <div class="tg" data-k="shoot"><span class="tgl">슈팅</span><div class="tgb"><i></i></div></div>
+        <div class="tg" data-k="finish"><span class="tgl">피니싱</span><div class="tgb"><i></i></div></div>
+        <div class="tg" data-k="play"><span class="tgl">플메</span><div class="tgb"><i></i></div></div>
+        <div class="tg" data-k="def"><span class="tgl">수비</span><div class="tgb"><i></i></div></div>
+        <div class="tg" data-k="reb"><span class="tgl">리바운드</span><div class="tgb"><i></i></div></div>
+      </div>
+      <div id="toActive" class="hidden"></div>
+      <div id="banner"><div class="b1"></div><div class="b2"></div></div>
+      <div id="toasts"></div>
+      <div id="helpHint"></div>
+      <button id="soundBtn" class="interactive" type="button" aria-label="사운드">🔊</button>
+      <button id="pauseBtn" class="interactive" type="button" aria-label="일시정지">❚❚</button>
+      <div id="pause">
+        <div class="box">
+          <h3>일시정지</h3>
+          <div class="ps" id="pauseInfo">P 또는 재개 버튼으로 계속</div>
+          <div class="btns">
+            <button class="btn" id="resumeBtn" type="button">계속하기</button>
+            <button class="btn ghost" id="quitGameBtn" type="button">경기 나가기</button>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div id="touch">
+      <div id="joy"><div id="joyKnob"></div></div>
+      <div id="tbtns">
+        <button class="tbtn main" data-act="shoot" type="button">슛</button>
+        <button class="tbtn b2" data-act="pass" type="button">패스</button>
+        <button class="tbtn b3" data-act="jnb" type="button">점프</button>
+        <button class="tbtn b4" data-act="steal" type="button">스틸</button>
+        <button class="tbtn b5" data-act="sprint" type="button">스프린트</button>
+        <button class="tbtn b6" data-act="hands" type="button">견제</button>
+        <button class="tbtn b7" data-act="pnr" type="button">픽앤롤</button>
+        <button class="tbtn b8" data-act="switchP" type="button">교체</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="modalRoot" aria-live="polite"></div>
+  <div id="gtoast"></div>
+</div>
+
+<script src="data.js?v=1.0.0"></script>
+<script src="sound.js?v=1.0.0"></script>
+<script src="engine.js?v=1.0.0"></script>
+<script src="app.js?v=1.0.0"></script>
+<script src="modes.js?v=1.0.0"></script>
+<script src="update.js?v=1.0.0"></script>
+</body>
+</html>

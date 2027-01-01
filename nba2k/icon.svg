@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+ <defs>
+  <linearGradient id="bg" x1="0" y1="0" x2="512" y2="512" gradientUnits="userSpaceOnUse">
+    <stop offset="0" stop-color="#1b2a42"/><stop offset="0.55" stop-color="#101925"/><stop offset="1" stop-color="#2a1809"/>
+  </linearGradient>
+  <radialGradient id="glow" cx="0.28" cy="0.2" r="0.8"><stop offset="0" stop-color="#ffb648" stop-opacity="0.28"/><stop offset="1" stop-color="#ffb648" stop-opacity="0"/></radialGradient>
+  <radialGradient id="ball" cx="0.36" cy="0.3" r="0.8"><stop offset="0" stop-color="#ffb066"/><stop offset="0.55" stop-color="#e07a2a"/><stop offset="1" stop-color="#9c4a14"/></radialGradient>
+  <clipPath id="rc"><rect width="512" height="512" rx="112"/></clipPath>
+ </defs>
+ <g clip-path="url(#rc)">
+   <rect width="512" height="512" fill="url(#bg)"/>
+   <rect width="512" height="512" fill="url(#glow)"/>
+   <path d="M-20 400 Q 256 250 532 400" stroke="#c89660" stroke-opacity="0.55" stroke-width="10" fill="none"/>
+   <path d="M-20 438 Q 256 288 532 438" stroke="#f4efe6" stroke-opacity="0.35" stroke-width="4" fill="none"/>
+   <circle cx="256" cy="222" r="120" fill="url(#ball)"/>
+   <g stroke="#5c2a0c" stroke-width="9" fill="none" stroke-linecap="round">
+     <circle cx="256" cy="222" r="120"/>
+     <path d="M136 222 H376"/>
+     <path d="M256 102 V342"/>
+     <path d="M176 128 Q 236 222 176 316"/>
+     <path d="M336 128 Q 276 222 336 316"/>
+   </g>
+   <ellipse cx="222" cy="170" rx="46" ry="24" fill="#fff" opacity="0.16" transform="rotate(-24 222 170)"/>
+   <text x="256" y="430" text-anchor="middle" font-family="'Segoe UI', 'Apple SD Gothic Neo', Arial, sans-serif" font-weight="900" font-size="86" letter-spacing="4" fill="#f2f6fc">2K27</text>
+   <text x="256" y="468" text-anchor="middle" font-family="Arial, sans-serif" font-weight="700" font-size="22" letter-spacing="8" fill="#ffb648">NBA WEB</text>
+ </g>
+</svg>

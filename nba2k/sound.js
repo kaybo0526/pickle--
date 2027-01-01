@@ -1,0 +1,171 @@
+/* NBA 2K27 Web — sound.js
+ * Warm synthesized basketball SFX with Web Audio (all voices low-passed, no harsh highs).
+ */
+(function (global) {
+  'use strict';
+  const SFX = {
+    ctx: null, master: null, lp: null, muted: false, noiseBuf: null, last: {},
+
+    init() {
+      if (this.ctx) { if (this.ctx.state === 'suspended') { try { this.ctx.resume(); } catch (e) { } } return; }
+      const AC = global.AudioContext || global.webkitAudioContext;
+      if (!AC) return;
+      try {
+        this.ctx = new AC();
+        this.master = this.ctx.createGain();
+        this.master.gain.value = this.muted ? 0 : 0.55;
+        this.lp = this.ctx.createBiquadFilter();
+        this.lp.type = 'lowpass';
+        this.lp.frequency.value = 5200;
+        this.lp.Q.value = 0.4;
+        this.master.connect(this.lp);
+        this.lp.connect(this.ctx.destination);
+        // shared noise buffer (1s)
+        const len = this.ctx.sampleRate;
+        this.noiseBuf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+        const d = this.noiseBuf.getChannelData(0);
+        for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+      } catch (e) { this.ctx = null; }
+    },
+
+    setMuted(m) {
+      this.muted = !!m;
+      if (this.master) this.master.gain.value = this.muted ? 0 : 0.55;
+    },
+
+    _ok(tag, gap) {
+      if (!this.ctx || this.muted) return false;
+      const now = performance.now();
+      if (tag && gap && now - (this.last[tag] || 0) < gap) return false;
+      if (tag) this.last[tag] = now;
+      if (this.ctx.state === 'suspended') { try { this.ctx.resume(); } catch (e) { } }
+      return true;
+    },
+
+    _tone(freq, dur, type, vol, opts) {
+      if (!this.ctx) return;
+      opts = opts || {};
+      const c = this.ctx, t = c.currentTime + (opts.delay || 0);
+      const o = c.createOscillator();
+      const g = c.createGain();
+      const f = c.createBiquadFilter();
+      o.type = type || 'sine';
+      o.frequency.setValueAtTime(freq, t);
+      if (opts.to) o.frequency.exponentialRampToValueAtTime(Math.max(30, opts.to), t + dur);
+      f.type = 'lowpass';
+      f.frequency.value = opts.cut || 1800;
+      f.Q.value = 0.7;
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(Math.max(0.0002, vol), t + Math.min(0.02, dur * 0.25));
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      o.connect(f); f.connect(g); g.connect(this.master);
+      o.start(t); o.stop(t + dur + 0.03);
+    },
+
+    _noise(dur, vol, ftype, f0, f1, q, opts) {
+      if (!this.ctx || !this.noiseBuf) return;
+      opts = opts || {};
+      const c = this.ctx, t = c.currentTime + (opts.delay || 0);
+      const s = c.createBufferSource();
+      s.buffer = this.noiseBuf;
+      s.loop = true;
+      const f = c.createBiquadFilter();
+      f.type = ftype || 'bandpass';
+      f.frequency.setValueAtTime(f0, t);
+      if (f1) f.frequency.exponentialRampToValueAtTime(f1, t + dur);
+      f.Q.value = q || 0.8;
+      const g = c.createGain();
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(Math.max(0.0002, vol), t + (opts.attack || 0.008));
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      s.connect(f); f.connect(g); g.connect(this.master);
+      s.start(t, Math.random() * 0.5); s.stop(t + dur + 0.04);
+    },
+
+    // ── SFX ──
+    dribble() {
+      if (!this._ok('dribble', 70)) return;
+      const p = 0.9 + Math.random() * 0.2;
+      this._tone(120 * p, 0.11, 'sine', 0.32, { to: 52, cut: 420 });
+      this._noise(0.05, 0.12, 'lowpass', 900, 300, 0.6);
+    },
+    pass() {
+      if (!this._ok('pass', 60)) return;
+      this._noise(0.12, 0.16, 'bandpass', 1200, 500, 0.9, { attack: 0.02 });
+    },
+    catchBall() {
+      if (!this._ok('catch', 80)) return;
+      this._tone(95, 0.08, 'sine', 0.22, { to: 60, cut: 400 });
+      this._noise(0.04, 0.1, 'lowpass', 800, 300, 0.6);
+    },
+    swish() {
+      if (!this._ok('swish', 90)) return;
+      this._noise(0.34, 0.3, 'bandpass', 2600, 900, 0.9, { attack: 0.03 });
+      this._tone(300, 0.25, 'sine', 0.1, { to: 180, cut: 900, delay: 0.02 });
+    },
+    rim() {
+      if (!this._ok('rim', 60)) return;
+      this._tone(370, 0.22, 'triangle', 0.16, { to: 300, cut: 1500 });
+      this._tone(560, 0.16, 'triangle', 0.1, { to: 470, cut: 1600 });
+      this._noise(0.05, 0.14, 'bandpass', 1400, 700, 1.2);
+    },
+    backboard() {
+      if (!this._ok('bb', 60)) return;
+      this._tone(160, 0.14, 'sine', 0.26, { to: 80, cut: 500 });
+    },
+    squeak() {
+      if (!this._ok('squeak', 260)) return;
+      this._tone(720 + Math.random() * 160, 0.06, 'sawtooth', 0.05, { to: 520, cut: 1300 });
+    },
+    whistle() {
+      if (!this._ok('whistle', 350)) return;
+      const c = this.ctx; if (!c) return;
+      this._tone(1450, 0.22, 'triangle', 0.11, { to: 1320, cut: 2300 });
+      this._tone(1470, 0.22, 'triangle', 0.1, { to: 1340, cut: 2300, delay: 0.24 });
+    },
+    buzzer() {
+      if (!this._ok('buzzer', 300)) return;
+      this._tone(170, 0.95, 'sawtooth', 0.2, { cut: 700 });
+      this._tone(172.5, 0.95, 'square', 0.08, { cut: 600 });
+    },
+    green() {
+      if (!this._ok('green', 120)) return;
+      this._tone(523, 0.16, 'sine', 0.16, { cut: 2400 });
+      this._tone(784, 0.26, 'sine', 0.15, { cut: 2600, delay: 0.07 });
+    },
+    steal() {
+      if (!this._ok('steal', 90)) return;
+      this._noise(0.09, 0.24, 'bandpass', 1500, 600, 0.9);
+      this._tone(140, 0.08, 'sine', 0.16, { to: 70, cut: 420 });
+    },
+    block() {
+      if (!this._ok('block', 90)) return;
+      this._tone(110, 0.16, 'sine', 0.3, { to: 50, cut: 380 });
+      this._noise(0.07, 0.22, 'lowpass', 1200, 400, 0.6);
+    },
+    cheer() {
+      if (!this._ok('cheer', 500)) return;
+      this._noise(1.1, 0.13, 'bandpass', 900, 600, 0.4, { attack: 0.18 });
+      this._noise(1.0, 0.07, 'lowpass', 1400, 800, 0.5, { attack: 0.2, delay: 0.05 });
+    },
+    ui() {
+      if (!this._ok('ui', 40)) return;
+      this._tone(520, 0.05, 'sine', 0.08, { cut: 1600 });
+    },
+    good() {
+      if (!this._ok('good', 100)) return;
+      this._tone(440, 0.1, 'sine', 0.12, { cut: 2000 });
+      this._tone(660, 0.18, 'sine', 0.12, { cut: 2200, delay: 0.08 });
+    },
+    bad() {
+      if (!this._ok('bad', 120)) return;
+      this._tone(220, 0.2, 'triangle', 0.12, { to: 150, cut: 900 });
+    },
+    takeover() {
+      if (!this._ok('takeover', 400)) return;
+      [392, 523, 659, 784].forEach((f, i) => this._tone(f, 0.34, 'sine', 0.13, { cut: 2600, delay: i * 0.09 }));
+      this._noise(0.9, 0.1, 'bandpass', 700, 1100, 0.5, { attack: 0.2 });
+    }
+  };
+  global.NBA2K_SFX = SFX;
+})(window);
