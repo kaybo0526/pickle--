@@ -4,7 +4,7 @@
 (function (global) {
   'use strict';
   const SFX = {
-    ctx: null, master: null, lp: null, muted: false, noiseBuf: null, last: {},
+    ctx: null, master: null, lp: null, muted: false, noiseBuf: null, last: {}, crowdGain: null, crowdSrc: null, crowdTarget: 0,
 
     init() {
       if (this.ctx) { if (this.ctx.state === 'suspended') { try { this.ctx.resume(); } catch (e) { } } return; }
@@ -25,7 +25,32 @@
         this.noiseBuf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
         const d = this.noiseBuf.getChannelData(0);
         for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+        this._startCrowd();
       } catch (e) { this.ctx = null; }
+    },
+    _startCrowd() {
+      const c = this.ctx; if (!c || !this.noiseBuf || this.crowdSrc) return;
+      try {
+        const s = c.createBufferSource(); s.buffer = this.noiseBuf; s.loop = true;
+        const f1 = c.createBiquadFilter(); f1.type = 'bandpass'; f1.frequency.value = 480; f1.Q.value = 0.45;
+        const f2 = c.createBiquadFilter(); f2.type = 'lowpass'; f2.frequency.value = 1500; f2.Q.value = 0.3;
+        const g = c.createGain(); g.gain.value = 0.0001;
+        s.connect(f1); f1.connect(f2); f2.connect(g); g.connect(this.master);
+        s.start(0);
+        this.crowdSrc = s; this.crowdGain = g;
+        if (this.crowdTarget > 0) this.setCrowd(this.crowdTarget, true);
+      } catch (e) { }
+    },
+    // crowd noise level 0..100 — louder as the game gets close/late
+    setCrowd(level, instant) {
+      this.crowdTarget = level;
+      if (!this.ctx || !this.crowdGain) return;
+      const t = this.ctx.currentTime;
+      const vol = Math.max(0.0001, 0.008 + (Math.max(0, Math.min(100, level)) / 100) * 0.085);
+      try {
+        if (instant) this.crowdGain.gain.setValueAtTime(vol, t);
+        else this.crowdGain.gain.setTargetAtTime(vol, t, 0.35);
+      } catch (e) { }
     },
 
     setMuted(m) {

@@ -692,6 +692,8 @@
       this._proj = new THREE.Vector3();
       this.crowdThrill = 0; this.crowdAnim = false;
       this.parts = []; this.shockT = 0;
+      // dynamic auto-quality (keeps ≥30fps on slow phones): 0 = full, 1 = no shadows + lower res, 2 = fewer crowd/beams
+      this.qLevel = 0; this._fpsAcc = 0; this._fpsN = 0; this._fpsT = 0;
       this._buildScene();
       this._buildParticles();
       this.resize();
@@ -1101,7 +1103,40 @@
         this._animate(dt);
         this.renderer.render(this.scene, this.camera);
         this._frames++;
+        this._autoQuality(dt);
       } catch (e) { if (!this._err) { this._err = true; console.error('r3d frame', e); } }
+    }
+
+    // ── auto quality: if sustained FPS drops, step down (shadows → resolution → crowd/beams) ──
+    _autoQuality(dt) {
+      if (this._frames < 40 || dt <= 0) return;
+      this._fpsAcc += dt; this._fpsN++;
+      if (this._fpsAcc < 2.2) return;
+      const fps = this._fpsN / this._fpsAcc;
+      this._fpsAcc = 0; this._fpsN = 0;
+      this.lastFps = Math.round(fps);
+      if (fps >= 27 || this.qLevel >= 2) return;
+      this.qLevel++;
+      try {
+        if (this.qLevel === 1) {
+          // drop shadows & lower render scale
+          this.renderer.shadowMap.enabled = false;
+          if (this.keyLight) this.keyLight.castShadow = false;
+          this.renderer.setPixelRatio(Math.min(global.devicePixelRatio || 1, 1.0));
+          this.resize();
+          this._tweakMaterialsForLight();
+        } else if (this.qLevel === 2) {
+          // halve the crowd and hide god-ray beams + sheen
+          if (this.cBody && this.cHead) { const half = Math.max(120, Math.floor(this.crowdN * 0.5)); this.cBody.count = half; this.cHead.count = half; }
+          if (this.beams) this.beams.forEach(b => { b.visible = false; });
+          if (this.beamMat) this.beamMat.opacity = 0;
+          if (this.sheenMat) this.sheenMat.opacity = 0.1;
+        }
+      } catch (e) { }
+    }
+    _tweakMaterialsForLight() {
+      // without shadow maps / lower res the scene is slightly darker: lift exposure a touch
+      try { this.renderer.toneMappingExposure = 1.14; } catch (e) { }
     }
 
     _updateCamera(dt) {
@@ -1115,12 +1150,12 @@
       const k = this.camInit ? Math.min(1, dt * 4.2) : 1;
       this.swingA += da * k;
       const ca = Math.cos(this.swingA), sa = Math.sin(this.swingA);
-      // 2K camera: behind the offense's target hoop, elevated, angled down
-      const p2x = ca * 61, p2y = 23 + Math.abs(sa) * 8, p2z = ca * 11.5;
-      const l2x = dir * 6 + clamp(bx, -34, 34) * 0.22, l2y = 1.0, l2z = bz * 0.42;
-      // broadcast camera: sideline elevated
-      const pBx = clamp(bx * 0.42, -24, 24), pBy = 19.5, pBz = -44;
-      const lBx = clamp(bx * 0.34, -20, 20), lBy = 1.5, lBz = bz * 0.22;
+      // 2K camera (v2.1.0 stage 5): closer & lower behind the offense's target hoop
+      const p2x = ca * 49, p2y = 15.2 + Math.abs(sa) * 5, p2z = ca * 8.4;
+      const l2x = dir * 9 + clamp(bx, -34, 34) * 0.27, l2y = 2.1, l2z = bz * 0.5;
+      // broadcast camera: sideline, closer & lower
+      const pBx = clamp(bx * 0.46, -25, 25), pBy = 14.5, pBz = -37;
+      const lBx = clamp(bx * 0.36, -20, 20), lBy = 1.8, lBz = bz * 0.24;
       const camT = this.cameraMode === 'broadcast' ? 1 : 0;
       this.camBlend += (camT - this.camBlend) * (this.camInit ? Math.min(1, dt * 5) : 1);
       const bl = this.camBlend;
@@ -1200,8 +1235,12 @@
         if (fx > 0.02) { ud.netShake = Math.max(ud.netShake, fx); }
         ud.netShake = Math.max(0, ud.netShake - dt * 2.4);
         const ns = ud.netShake;
-        ud.net.scale.set(1 + Math.sin(this.phase * 32) * 0.06 * ns, 1 + ns * 0.35, 1 + Math.cos(this.phase * 28) * 0.06 * ns);
+        // v2.1.0 stage 5: the net ripples along the ball's pass-through direction
+        const rd = (g.rimDir && g.rimDir[k]) || { x: 0, z: 1 };
+        ud.net.scale.set(1 + Math.sin(this.phase * 32) * 0.06 * ns, 1 + ns * 0.38, 1 + Math.cos(this.phase * 28) * 0.06 * ns);
         ud.net.rotation.y = Math.sin(this.phase * 22) * 0.12 * ns;
+        ud.net.rotation.x = rd.z * Math.sin(this.phase * 30) * 0.22 * ns;
+        ud.net.rotation.z = -rd.x * Math.sin(this.phase * 30) * 0.22 * ns;
         const st = g.state;
         const val = (st === 'ft' || st === 'dead' || st === 'over') ? '--' : (st === 'shot' ? '●' : String(Math.max(0, Math.ceil(g.shotClock))));
         if (ud.scVal !== val) {

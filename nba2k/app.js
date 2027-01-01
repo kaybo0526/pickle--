@@ -334,6 +334,7 @@
     if (h.takeoverActive > 0) { ta.classList.remove('hidden'); ta.textContent = '🔥 테이크오버 발동! ' + h.takeoverActive.toFixed(1) + '초'; }
     else if (!ta.classList.contains('hidden')) ta.classList.add('hidden');
     if (S.touch) relabelTouch(h.context, h.state, g);
+    if (SFX.setCrowd) SFX.setCrowd(g.crowdLvl || 12);
     if (S.r3d) update3dOverlay(g, h);
     else hide3dOverlay();
   }

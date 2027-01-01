@@ -68,6 +68,8 @@
       this.input = { post: false, hands: false, sprint: false };
       this.ctrl = 0;
       this.rimFx = { left: 0, right: 0 };
+      this.rimDir = { left: { x: 0, z: 1 }, right: { x: 0, z: 1 } };
+      this.crowdLvl = 12;
       this.centerFx = 0;
       this.rng = D.mulberry32((Date.now() & 0xffffff) ^ 0x5bd1e995);
 
@@ -1101,6 +1103,7 @@
       if (this.callBallT > 0) this.callBallT -= dt;
       if (this.refArm > 0) this.refArm -= dt;
       if (this.thrillT > 0) this.thrillT -= dt;
+      this.crowdLvl = this.crowdLevel();
       // rim effects
       this.rimFx.left = Math.max(0, this.rimFx.left - dt * 1.8);
       this.rimFx.right = Math.max(0, this.rimFx.right - dt * 1.8);
@@ -1116,6 +1119,15 @@
       if (this.state === 'live' || this.state === 'shot' || this.state === 'loose') this.resolveCollisions();
     }
 
+    // v2.1.0 stage 5: crowd loudness scales with how close & late the game is (clutch = Q4/OT last 2:00)
+    crowdLevel() {
+      const margin = Math.abs(this.score.home - this.score.away);
+      const close = clamp(1 - margin / 18, 0.12, 1);
+      const late = this.quarter >= 5 ? 1.25 : (this.quarter === 4 ? 1 : (this.quarter === 3 ? 0.6 : 0.32));
+      const clutch = ((this.quarter >= 4) && this.clock < 120) ? 1 : 0;
+      const lvl = 10 + close * 52 * late + clutch * 34 + Math.min(22, Math.max(0, this.thrillT) * 12);
+      return clamp(lvl, 0, 100);
+    }
     // ───────────────────────── movement core ─────────────────────────
     steer(p, ix, iy, dt, mul) {
       const a = this.eff(p);
@@ -1704,6 +1716,8 @@
       const p = sh.p, hoop = sh.hoop, side = p.side;
       const rimSide = hoop.x > 47 ? 'right' : 'left';
       this.rimFx[rimSide] = 1;
+      // net ripple direction = ball travel direction as it passes through the rim
+      { const ddx = hoop.x - sh.sx, ddy = hoop.y - sh.sy, dl = Math.hypot(ddx, ddy) || 1; this.rimDir[rimSide] = { x: ddx / dl, z: ddy / dl }; }
       if (sh.make) {
         this.refArm = Math.max(this.refArm, 1.6);
         this.thrillT = Math.max(this.thrillT, sh.type === 'dunk' ? 2.2 : 1.4);
