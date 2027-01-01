@@ -193,6 +193,7 @@
       </div>
       ${tab}`;
     bindWindow();
+    if (global.NBA2K_ACCT) { const box = $('#acctCardBody'); if (box) global.NBA2K_ACCT.bindSocial(box); }
     updateRoomUI();
     if (F.phase === 'lobby') probeServer();
   }
@@ -235,6 +236,10 @@ Firebase 콘솔 → Realtime Database → 규칙에 기존 규칙을 유지한 �
         </div>
       </div>
       <div id="ftErrWrap">${errHtml()}</div>
+      <div class="card ft-acct">
+        <h3>👤 계정 · 친구 <small class="muted" style="font-weight:400;font-size:11.5px">로그인 후 친구에게 방을 초대하거나 친구 방에 바로 참가</small></h3>
+        <div id="acctCardBody">${global.NBA2K_ACCT ? global.NBA2K_ACCT.friendListHtml() : ''}</div>
+      </div>
       <div class="card ft-help">
         <h3>친구 대전 진행 순서</h3>
         <div class="ft-steps">
@@ -386,6 +391,12 @@ Firebase 콘솔 → Realtime Database → 규칙에 기존 규칙을 유지한 �
       F.err = '';
     } catch (e) { F.phase = 'lobby'; F.role = null; F.room = null; updateRoomUI(); if (!F.err) setErr(PERM_MSG); return; }
     SFX.good(); renderWindow();
+    if (global.NBA2K_ACCT) { try { global.NBA2K_ACCT.publishRoom(F.room); } catch (e) { } }
+  }
+  function joinByCode(code) {
+    F.joinCode = String(code || '');
+    if (F.phase === 'room') leaveRoom(true);
+    joinRoom();
   }
 
   async function joinRoom() {
@@ -454,6 +465,7 @@ Firebase 콘솔 → Realtime Database → 규칙에 기존 규칙을 유지한 �
     if (F.role === 'guest' && F.room) { try { T.set('meta/guest', null); } catch (e) { } }
     if (F.role === 'host' && F.room) { try { T.removeRoom(); } catch (e) { } }
     T.cleanup();
+    if (F.room && global.NBA2K_ACCT) { try { global.NBA2K_ACCT.publishRoom(null); } catch (e) { } }
     F.phase = 'lobby'; F.role = null; F.room = null; F.ready = false; F.meta = { host: null, guest: null, state: null, cfg: null };
     F.snaps = []; F.lastSnapF = 0; F.evq = [];
     S.friendRole = null;
@@ -658,6 +670,7 @@ Firebase 콘솔 → Realtime Database → 규칙에 기존 규칙을 유지한 �
       try { T.set('meta/guest', null); } catch (e) { }
     }
     T.cleanup();
+    if (global.NBA2K_ACCT) { try { global.NBA2K_ACCT.publishRoom(null); } catch (e) { } }
     F.phase = 'lobby'; F.role = null; F.room = null; F.ready = false; F.meta = { host: null, guest: null, state: null, cfg: null };
     F.snaps = []; F.lastSnapF = 0; F.evq = []; F.gotRes = false;
     S.friendRole = null;
@@ -676,5 +689,5 @@ Firebase 콘솔 → Realtime Database → 규칙에 기존 규칙을 유지한 �
   global.addEventListener('pagehide', onUnload);
 
   APP.modes.friend = renderWindow;
-  global.NBA2K_FRIEND = { renderWindow, guestPress, guestJoy, leaveFromGame, hostGameEnded, state: F, probeServer };
+  global.NBA2K_FRIEND = { renderWindow, guestPress, guestJoy, leaveFromGame, hostGameEnded, state: F, probeServer, joinByCode, render: renderWindow };
 })(window);

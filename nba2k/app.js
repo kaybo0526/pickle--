@@ -703,6 +703,7 @@
     initTouchOnce();
     initOverlayRefs();
     renderTop();
+    if (global.NBA2K_ACCT) { try { global.NBA2K_ACCT.init(); } catch (e) { console.warn('acct', e); } }
     setView('myteam');
     if (global.NBA2K_UPDATE) global.NBA2K_UPDATE.init();
   }
