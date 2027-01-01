@@ -1113,6 +1113,7 @@
         case 'ft': this.updateFT(dt); break;
         case 'made': this.updateMade(dt); break;
       }
+      if (this.state === 'live' || this.state === 'shot' || this.state === 'loose') this.resolveCollisions();
     }
 
     // ───────────────────────── movement core ─────────────────────────
@@ -1129,8 +1130,17 @@
       maxSpeed *= (0.82 + 0.18 * p.stamina) * (mul === undefined ? 1 : mul);
       let dvx = ix * maxSpeed, dvy = iy * maxSpeed;
       if (p.burstT > 0) { dvx = p.burstVx; dvy = p.burstVy; }
-      const acc = 14;
-      const k = Math.min(1, acc * dt);
+      // ── v2.1.0 stage 2: weight-feel movement (start ≈0.25s · stop ≈0.2s · sharp cuts slow down briefly)
+      //    acceleration differs by body weight & speed rating; top speed still comes from attrs.
+      const desired = Math.hypot(dvx, dvy);
+      const curSp = Math.hypot(p.vx, p.vy);
+      const wKg = this.weightOf(p);
+      const accelMod = clamp(1.22 - (wKg - 86) * 0.0036 + ((a.speed || 70) - 70) * 0.006, 0.62, 1.55);
+      let tau;
+      if (desired < 0.05) tau = 0.068;                                  // stopping: ~95% stopped in ~0.2s
+      else if (curSp > 1.5 && (p.vx * dvx + p.vy * dvy) < 0) tau = 0.05; // reversing: brief brake before cutting back
+      else tau = 0.092 * accelMod;                                      // launch: ~95% of top speed in ~0.25s
+      const k = 1 - Math.exp(-dt / Math.max(0.02, tau));
       p.vx += (dvx - p.vx) * k; p.vy += (dvy - p.vy) * k;
       const sp = Math.hypot(p.vx, p.vy);
       if (sp > maxSpeed && p.burstT <= 0) { p.vx *= maxSpeed / sp; p.vy *= maxSpeed / sp; }
@@ -1141,6 +1151,45 @@
       else p.stamina = Math.min(1, p.stamina + (sp < 1.5 ? 0.085 : 0.042) * dt);
       // squeak on hard cuts
       if (sp > 13 && Math.random() < dt * 0.9) SFX.squeak();
+    }
+    weightOf(p) {
+      if (p.prof && p.prof.w) return p.prof.w;
+      if (p.look && p.look.w) return p.look.w;
+      const hM = ((p.attrs && p.attrs.height) || 6.55) * 0.3048;
+      return Math.round(24.5 * hM * hM);
+    }
+    // soft-body collision: players can't overlap; heavier players push lighter ones aside
+    resolveCollisions() {
+      const all = this.all();
+      for (let i = 0; i < all.length; i++) {
+        const a = all[i];
+        for (let j = i + 1; j < all.length; j++) {
+          const b = all[j];
+          if ((a.z || 0) > 2.4 || (b.z || 0) > 2.4) continue; // jumpers clear
+          let dx = b.x - a.x, dy = b.y - a.y;
+          let d = Math.hypot(dx, dy);
+          const ra = 0.82 + (((a.attrs && a.attrs.height) || 6.55) - 6.16) * 0.34;
+          const rb = 0.82 + (((b.attrs && b.attrs.height) || 6.55) - 6.16) * 0.34;
+          const minD = ra + rb;
+          if (d >= minD) continue;
+          if (d < 1e-4) { dx = (i % 2 ? 1 : -1) * 0.02; dy = 0.01; d = 0.02; }
+          const nx = dx / d, ny = dy / d;
+          const ma = this.weightOf(a), mb = this.weightOf(b);
+          const wa = mb / (ma + mb), wb = ma / (ma + mb); // lighter gets pushed more
+          const overlap = minD - d;
+          a.x -= nx * overlap * wa; a.y -= ny * overlap * wa;
+          b.x += nx * overlap * wb; b.y += ny * overlap * wb;
+          // push impulse: moving player shoves the other (heavier shoves more)
+          const relN = (b.vx - a.vx) * nx + (b.vy - a.vy) * ny;
+          if (relN < 0) {
+            const imp = relN * 0.55;
+            a.vx += nx * imp * wa; a.vy += ny * imp * wa;
+            b.vx -= nx * imp * wb; b.vy -= ny * imp * wb;
+          }
+          a.x = clamp(a.x, -1.0, 95.0); a.y = clamp(a.y, -1.0, 51.0);
+          b.x = clamp(b.x, -1.0, 95.0); b.y = clamp(b.y, -1.0, 51.0);
+        }
+      }
     }
     moveTo(p, tx, ty, dt, mul) {
       const dx = tx - p.x, dy = ty - p.y, d = Math.hypot(dx, dy);
