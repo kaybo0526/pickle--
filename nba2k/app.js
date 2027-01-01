@@ -223,6 +223,19 @@
   }
 
   // ── start / stop a game ────────────────────────────────────────────────
+  function updateOrientationHint() {
+    const scr = $('#gameScreen'); if (!scr) return;
+    const portrait = S.touch && window.innerHeight > window.innerWidth;
+    scr.classList.toggle('portrait', !!portrait);
+  }
+  function tryLockLandscape() {
+    try {
+      if (S.touch && screen.orientation && screen.orientation.lock) {
+        const pr = screen.orientation.lock('landscape');
+        if (pr && pr.catch) pr.catch(() => { });
+      }
+    } catch (e) { }
+  }
   function startGame(cfg) {
     if (S.game) { try { S.game.dispose(); } catch (e) { } S.game = null; }
     disposeLobby();
@@ -243,6 +256,8 @@
     $('#toasts').innerHTML = '';
     $('#banner').className = '';
     setupTouch();
+    tryLockLandscape();
+    updateOrientationHint();
     setupHudStatic(cfg);
     const cv2d = $('#gameCanvas'), gl = $('#glCanvas');
     const has3d = !!(global.NBA2K_R3D && global.NBA2K_R3D.hasWebGL());
@@ -508,6 +523,8 @@
       if (S.friendRole && global.NBA2K_FRIEND) { try { global.NBA2K_FRIEND.leaveFromGame(); } catch (e) { } S.friendRole = null; }
       quitGame();
     });
+    window.addEventListener('resize', () => { updateOrientationHint(); if (S.r3d) S.r3d.resize(); });
+    window.addEventListener('orientationchange', () => { setTimeout(() => { updateOrientationHint(); if (S.r3d) S.r3d.resize(); }, 120); });
     $('#camBtn').addEventListener('click', () => {
       if (!S.r3d) return;
       const m = S.r3d.toggleCamera();
@@ -670,6 +687,7 @@
     CAREER_ARCH, ovrOf, careerFullAttrs, SKINS, HAIRS, POS_ORDER, POS_H,
     careerAddXp, careerNeed, lookOverride,
     isModalOpen: () => $('#modalRoot').classList.contains('on'),
+    updateOrientationHint, tryLockLandscape,
     modes: {}, onGameEvent, gPress, gJoy, flashScreen
   };
 

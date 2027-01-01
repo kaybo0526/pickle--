@@ -565,3 +565,43 @@ table.tbl td.num, table.tbl th.num { text-align: right; font-variant-numeric: ta
   .mn-rec { margin-left: 0; text-align: left; }
   .prof-line b { flex: 0 0 50px; }
 }
+
+/* ══════════════════ v2.1.0 landscape-only gameplay ══════════════════ */
+#rotateHint { display: none; position: absolute; inset: 0; z-index: 30; background: rgba(5, 8, 14, .94); backdrop-filter: blur(6px); align-items: center; justify-content: center; flex-direction: column; gap: 10px; text-align: center; padding: 24px; pointer-events: auto; }
+#rotateHint .rh-ico { font-size: 52px; animation: rotHint 1.8s ease-in-out infinite; }
+#rotateHint b { font-size: 22px; letter-spacing: -.2px; }
+#rotateHint span { font-size: 13px; color: var(--mut); line-height: 1.6; }
+@keyframes rotHint { 0%, 40% { transform: rotate(0deg); } 70%, 100% { transform: rotate(-90deg); } }
+#gameScreen.portrait #rotateHint { display: flex; }
+#gameScreen.portrait #touch, #gameScreen.portrait #hud { pointer-events: none; }
+/* landscape phones: compact HUD & generous touch pads */
+@media (orientation: landscape) and (max-height: 540px) {
+  #sb { top: 4px; transform: translateX(-50%) scale(.86); transform-origin: top center; }
+  #sb .tm .fl, #sb .tm .nop { display: none; }
+  #sb .tm { padding: 4px 8px; }
+  #to { top: 44px; transform: translateX(-50%) scale(.84); transform-origin: top center; }
+  #toActive { top: 74px; font-size: 10px; }
+  #banner { top: 30%; }
+  #banner .b1 { font-size: clamp(22px, 5vw, 40px); }
+  #toasts { top: 6px; left: 8px; max-width: 32vw; }
+  #helpHint { display: none; }
+  #camBtn { top: 6px; right: 90px; height: 34px; font-size: 11px; }
+  #soundBtn { top: 6px; right: 48px; width: 34px; height: 34px; }
+  #pauseBtn { top: 6px; right: 8px; width: 34px; height: 34px; }
+  #joy { width: 118px; height: 118px; left: 14px; bottom: 14px; }
+  #joyKnob { width: 52px; height: 52px; margin: -26px 0 0 -26px; }
+  #tbtns { width: 186px; height: 186px; right: 10px; bottom: 10px; }
+  .tbtn.b-shoot { width: 84px; height: 84px; }
+  .tbtn.b-shoot b { font-size: 18px; }
+  .tbtn.b-pass { width: 62px; height: 62px; right: 90px; bottom: 2px; }
+  .tbtn.b-drive { width: 64px; height: 64px; right: 86px; bottom: 72px; }
+  .tbtn.b-skill { width: 62px; height: 62px; right: 8px; bottom: 92px; }
+  .tbtn b { font-size: 13px; }
+  #ftMeter { bottom: 12%; }
+  #ftMeter .sm-track { height: 104px; }
+  #inboundBadge { bottom: 16%; font-size: 12px; }
+  #shotMeter .sm-track { height: 88px; }
+}
+@media (orientation: landscape) and (max-height: 540px) and (max-width: 900px) {
+  #toasts { top: 52px; left: 8px; max-width: 34vw; }
+}
