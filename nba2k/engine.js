@@ -905,7 +905,7 @@
     }
     startInbound(side, reason) {
       this.poss = side; this.state = 'inbound'; this.inboundSide = side;
-      this.inboundT = 5.0; this.inboundAuto = (side === 'away' && !this.remote) ? rnd(1.3, 2.3) : 99;
+      this.inboundT = 5.0; this.inboundAuto = (side === 'away' && !(this.remote && this.remote.side === 'away')) ? rnd(1.3, 2.3) : 2.6;
       this.ball.state = 'held'; this.ball.carrier = null; this.ball.shot = null; this.ball.pass = null;
       const dir = this.attackDir(side), hoop = this.attackHoop(side);
       const dirOpp = this.attackDir(other(side)), oppHoop = this.attackHoop(other(side));
@@ -1246,16 +1246,22 @@
       }
       // user-driven inbound? (ctrlP stays the inbounder)
       if (this.lockSlot === null) this.setCtrl(0);
-      if (side === 'away' && !(this.remote && this.remote.side === 'away')) {
-        this.inboundAuto -= dt;
-        if (this.inboundAuto <= 0) this.doInboundPassAI();
-      } else {
-        // user must pass within 5 seconds
-        if (this.inboundT <= 0) {
-          SFX.whistle(); this.toast('5초 인바운드 바이얼레이션!', 'warn');
-          this.emit({ type: 'violation', text: '5초 인바운드 바이얼레이션', side });
-          this.startInbound(other(side), 'violation');
+      const aiInbound = side === 'away' && !(this.remote && this.remote.side === 'away');
+      this.inboundAuto -= dt;
+      if (this.inboundAuto <= 0) {
+        // v2.1.0 FIX: 입력이 없어도 일정 시간이 지나면 자동으로 인바운드 패스 (첫 공격 포함)
+        if (aiInbound) this.doInboundPassAI();
+        else {
+          if (!this._autoInbWarned) { this._autoInbWarned = side + ':' + this.quarter; this.toast('자동 인바운드 패스', 'info'); }
+          this.doInboundPassFor(side);
         }
+        return;
+      }
+      if (!aiInbound && this.inboundT <= 0) {
+        // user must pass within 5 seconds
+        SFX.whistle(); this.toast('5초 인바운드 바이얼레이션!', 'warn');
+        this.emit({ type: 'violation', text: '5초 인바운드 바이얼레이션', side });
+        this.startInbound(other(side), 'violation');
       }
     }
     doInboundPassAI() {
