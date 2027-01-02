@@ -346,6 +346,10 @@
         sm.style.transform = 'translate(' + Math.round(left) + 'px,' + Math.round(top) + 'px)';
         const gpos = clamp(c.g - c.win, 0, 1) * 100, gh = clamp(c.win * 2, 0.02, 1) * 100;
         sm._zone.style.top = gpos + '%'; sm._zone.style.height = gh + '%';
+        // v3.5.0: 실제 계산된 안정 존(그린) 폭을 % 로 표시 — 능력치(강화+시너지 반영)가 높을수록 넓게 보인다
+        const winPct = Math.round(clamp(c.win, 0, 0.5) * 200);
+        sm.dataset.win = String(c.win); sm.dataset.winPct = String(winPct); sm.dataset.rating = String(c.rating === undefined ? '' : c.rating); sm.dataset.type = String(c.type || '');
+        if (sm._winlbl) { sm._winlbl.textContent = '안정 ' + winPct + '%'; sm._winlbl.style.color = winPct >= 14 ? '#3ecf7a' : (winPct >= 9 ? '#ffd166' : '#ff9c6b'); }
         const mm = clamp(c.m, 0, 1.2);
         sm._fill.style.height = Math.min(100, mm * 100) + '%';
         sm._mark.style.top = Math.min(112, mm * 100) + '%';
@@ -413,7 +417,7 @@
     };
     const center = $('#tbtns .b-center'), left = $('#tbtns .b-left'), ul = $('#tbtns .b-upleft'), up = $('#tbtns .b-up');
     if (ctx === 'def') {
-      set(center, '수비', '밀착 · 스와이프', false, true, false);
+      set(center, '수비', '매치업 밀착', false, true, false);
       set(left, '스틸', '←', false, true, false);
       set(ul, '더블', '↖', false, true, false);
       set(up, '블록', '↑', false, true, false);
@@ -786,6 +790,8 @@
     const g = S.game, cfg = S.gameCfg; if (!g || !cfg) return;
     if (!(cfg.mode === 'league' && cfg.leagueCtx && !cfg.friend) || S.friendRole) { toastGlobal('리그 직접플레이 경기에서만 자동 진행으로 전환할 수 있습니다'); return; }
     const sim = simulateAutoRemaining(g, cfg);
+    // v3.5.0: 지금까지의 엔진 박스스코어를 시리즈 MVP 산정용 버퍼로 넘긴다 (리그 개인 순위엔 미집계)
+    try { if (g && typeof g.boxScore === 'function') sim.box = g.boxScore(); } catch (e) { }
     const playedQ = sim.playedQ; const won = playedQ * 100;
     S._noEnd = true;
     try { g.paused = false; g.state = 'over'; } catch (e) { }
@@ -856,7 +862,7 @@
 
   function initOverlayRefs() {
     const sm = $('#shotMeter');
-    if (sm) { sm._zone = sm.querySelector('.sm-zone'); sm._fill = sm.querySelector('.sm-fill'); sm._mark = sm.querySelector('.sm-mark'); sm._lbl = sm.querySelector('.sm-lbl'); }
+    if (sm) { sm._zone = sm.querySelector('.sm-zone'); sm._fill = sm.querySelector('.sm-fill'); sm._mark = sm.querySelector('.sm-mark'); sm._lbl = sm.querySelector('.sm-lbl'); sm._winlbl = sm.querySelector('.sm-winlbl'); }
     const ft = $('#ftMeter');
     if (ft) { ft._zone = ft.querySelector('.sm-zone'); ft._fill = ft.querySelector('.sm-fill'); ft._mark = ft.querySelector('.sm-mark'); ft._lbl = ft.querySelector('.ft-lbl'); }
   }

@@ -1,4 +1,4 @@
-/* NBA 2K27 Web v3.4.1 — myteam.js : 나의 팀(카드·세부 능력치·선발 라인업·카드 강화·같은 팀 시너지) · 우편함 · 가이드 */
+/* NBA 2K27 Web v3.5.0 — myteam.js : 나의 팀(카드·세부 능력치·선발 라인업·카드 강화·같은 팀 시너지) · 우편함 · 가이드 */
 (function (global) {
   'use strict';
   const APP = global.NBA2K_APP; const D = APP.D, S = APP.S, SFX = APP.SFX;
@@ -69,8 +69,11 @@
     const cardsHtml = st.cards.slice().sort((a, b) => CARD().effectiveOvr(b, 0) - CARD().effectiveOvr(a, 0)).map(c => {
       const slot = inLineup[c.uid]; const enh = CARD().enhOf(c); const synB = slot ? synFor(c) : 0; const eff = CARD().effectiveOvr(c, synB);
       const tier = CARD().tierOf(eff);
+      // v3.5.0: 카드 우상단 '선발' 텍스트 배지 제거 → 선수 소속 팀 로고 배지 (강화 +N 은 로고 바로 아래에 세로 정렬)
+      const cTeam = CARD().cardTeam(c); const cLogo = cTeam ? CARD().logoHtml(cTeam, 26) : '';
+      const trHtml = (cLogo || enh) ? `<span class="pc-tr">${cLogo ? `<span class="pc-logo" title="${esc(cTeam)} 소속 팀">${cLogo}</span>` : ''}${enh ? `<span class="pc-enh" title="카드 강화 +${enh}">+${enh}</span>` : ''}</span>` : '';
       return `<button type="button" class="playercard ${slot ? 'is-starter' : ''}" data-card="${esc(c.uid)}" style="${CARD().cardStyle(c, tier.color)}">
-        <div class="pc-top"><span class="pc-ovr">${eff}</span><span class="pc-pos">${c.pos}</span>${synB ? `<span class="pc-syn" title="같은 팀 시너지 +${synB}">▲+${synB}</span>` : ''}${(enh || slot) ? `<span class="pc-tr">${enh ? `<span class="pc-enh" title="카드 강화 +${enh}">+${enh}</span>` : ''}${slot ? `<span class="pc-starter">선발 ${slot}</span>` : ''}</span>` : ''}</div>
+        <div class="pc-top"><span class="pc-ovr">${eff}</span><span class="pc-pos">${c.pos}</span>${synB ? `<span class="pc-syn" title="같은 팀 시너지 +${synB}">▲+${synB}</span>` : ''}${trHtml}</div>
         <div class="pc-face">${cardFace(c, team, 'fill')}</div>
         <div class="pc-bottom">
           <div class="pc-nm">${esc(c.name)}</div>

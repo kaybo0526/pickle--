@@ -1,7 +1,8 @@
-/* NBA 2K27 Web v3.1.1 — progress.js
+/* NBA 2K27 Web v3.5.0 — progress.js
  * 계정별 진행도: 리그 일일 보상(한국 시간 하루 10경기 → 랜덤 코인 · 리그 레벨별 확률표) ·
- * 자동 진행 일일 1,000원 한도 · 업적(직접플레이 누적 득점·한 선수 최다 득점·자동진행 경기 수·리그 우승 등) + 원(₩) 보상 수령 ·
- * 리그 레벨(우승 시 +1) / 상대 29개 팀 능력치 보너스
+ * 자동 진행 일일 1,000원 한도 · 업적(직접플레이 누적 득점·한 선수 최다 득점·자동진행 경기 수·리그 우승·
+ * 정규시즌 MVP·플레이오프 라운드 MVP·파이널 MVP(파엠) 등) + 원(₩) 보상 수령 ·
+ * 리그 레벨(우승 시 +1) / 상대 29개 팀 능력치 보너스 · 내 팀 누적 어워드 기록
  */
 (function (global) {
   'use strict';
@@ -50,7 +51,7 @@
     d.claim = !!d.claim; d.claimAmt = Math.max(0, Math.round(Number(d.claimAmt) || 0)); d.claimGrade = d.claimGrade || '';
     return d;
   }
-  const ACH_KEYS = ['directPoints', 'bestPlayerPts', 'autoGames', 'championships', 'playoffs', 'friendGames'];
+  const ACH_KEYS = ['directPoints', 'bestPlayerPts', 'autoGames', 'championships', 'playoffs', 'friendGames', 'seasonMvps', 'roundMvps', 'finalsMvps'];
   function ach(st) {
     st = st || CARD().state(); if (!st) return null;
     if (!st.ach || typeof st.ach !== 'object') st.ach = {};
@@ -107,9 +108,9 @@
     const st = CARD().state(); if (!st) return null;
     const a = ach(st); a.friendGames++; return a;
   }
-  // 시즌 마일스톤: 플레이오프 진출 / 우승(리그 레벨 +1)
+  // 시즌 마일스톤: 플레이오프 진출 / 우승(리그 레벨 +1) / v3.5.0 어워드(정규시즌 MVP · 라운드 MVP · 파엠) 업적 카운트
   function checkLeague(lg) {
-    const st = CARD().state(); const out = { newPlayoffs: false, newChamp: false, level: level(st) };
+    const st = CARD().state(); const out = { newPlayoffs: false, newChamp: false, level: level(st), newAwards: 0, newSeasonMvp: false, newRoundMvp: false, newFinalsMvp: false };
     if (!st || !lg) return out;
     const a = ach(st);
     if (lg.playoffs && lg.poSeeds) {
@@ -121,7 +122,16 @@
       const before = level(st); st.leagueLevel = Math.min(LEVEL_MAX, before + 1);
       lg.lvAfterWin = st.leagueLevel; out.newChamp = true; out.level = st.leagueLevel; out.before = before;
     }
-    if (out.newPlayoffs || out.newChamp) CARD().save();
+    // v3.5.0: 어워드 업적 — 내 팀(isMyTeam) 선수가 받은 수상만 한 번씩 카운트한다 (중복 방지는 각 수상의 counted 플래그)
+    const aw = lg.awards && typeof lg.awards === 'object' ? lg.awards : null;
+    if (aw) {
+      if (aw.seasonMvp && aw.seasonMvp.isMyTeam && !aw.seasonMvpCounted) { aw.seasonMvpCounted = true; a.seasonMvps++; out.newSeasonMvp = true; out.newAwards++; }
+      if (Array.isArray(aw.roundMvps)) aw.roundMvps.forEach(r => {
+        if (r && r.mvp && r.mvp.isMyTeam && !r.counted) { r.counted = true; a.roundMvps++; out.newRoundMvp = true; out.newAwards++; }
+      });
+      if (aw.finalsMvp && aw.finalsMvp.isMyTeam && !aw.finalsMvpCounted) { aw.finalsMvpCounted = true; a.finalsMvps++; out.newFinalsMvp = true; out.newAwards++; }
+    }
+    if (out.newPlayoffs || out.newChamp || out.newAwards) CARD().save();
     return out;
   }
 
@@ -156,6 +166,12 @@
       tiers: [{ t: 10, r: 100 }, { t: 50, r: 300 }, { t: 100, r: 500 }, { t: 250, r: 1000 }, { t: 500, r: 2000 }] },
     { key: 'champ', icon: '🏆', title: '리그 우승', desc: '플레이오프를 뚫고 NBA 파이널 챔피언에 오른 횟수입니다.', unit: '회', get: a => a.championships,
       tiers: [{ t: 1, r: 500 }, { t: 2, r: 1000 }, { t: 3, r: 2000 }, { t: 5, r: 3000 }] },
+    { key: 'seasonMvp', icon: '🏆', title: '정규시즌 MVP', desc: '내 팀 선수가 정규시즌 MVP에 선정된 횟수입니다. (정규시즌 82경기 전체 30팀 개인 기록 종합 스코어 기준)', unit: '회', get: a => a.seasonMvps,
+      tiers: [{ t: 1, r: 400 }, { t: 2, r: 800 }, { t: 3, r: 1500 }, { t: 5, r: 2500 }] },
+    { key: 'roundMvp', icon: '🏅', title: '플레이오프 라운드 MVP', desc: '내 팀 선수가 플레이오프 각 라운드(1R·준결승·컨결·파이널) 시리즈 MVP에 선정된 횟수입니다.', unit: '회', get: a => a.roundMvps,
+      tiers: [{ t: 1, r: 200 }, { t: 4, r: 500 }, { t: 8, r: 1000 }, { t: 12, r: 2000 }] },
+    { key: 'finalsMvp', icon: '👑', title: '파이널 MVP (파엠)', desc: '내 팀 선수가 NBA 파이널 MVP(파엠)에 선정된 횟수입니다.', unit: '회', get: a => a.finalsMvps,
+      tiers: [{ t: 1, r: 600 }, { t: 2, r: 1200 }, { t: 3, r: 2000 }, { t: 5, r: 3500 }] },
     { key: 'playoff', icon: '📈', title: '플레이오프 진출', desc: '정규시즌을 마치고 플레이오프(플레이인 포함)에 진출합니다.', unit: '회', get: a => a.playoffs,
       tiers: [{ t: 1, r: 300 }] },
     { key: 'friend', icon: '👥', title: '친구와 매치', desc: '친구와 실시간 매치를 1경기 치릅니다.', unit: '경기', get: a => a.friendGames,
@@ -213,6 +229,34 @@
         </div>`).join('')}</div>
     </div>`;
   }
+  // ── v3.5.0: 업적 화면 — 내 팀이 받은 누적 어워드 기록 (정규시즌 MVP · 라운드 MVP · 파엠) ──
+  function f1p(v) { return (Math.round((Number(v) || 0) * 10) / 10).toFixed(1); }
+  function awardHistoryHtml(st) {
+    st = st || CARD().state(); if (!st) return '';
+    const a = ach(st);
+    const hist = Array.isArray(st.awardHistory) ? st.awardHistory : [];
+    const rows = [];
+    hist.forEach(h => {
+      if (!h) return;
+      const sea = h.season;
+      const line = m => (m.fallback ? '시리즈 기록 없음' : (f1p(m.pts) + '점 ' + f1p(m.reb) + '리바 ' + f1p(m.ast) + '어시'));
+      if (h.seasonMvp && h.seasonMvp.isMyTeam) rows.push({ sea, kind: '🏆 정규시즌 MVP', mvp: h.seasonMvp, det: line(h.seasonMvp) });
+      (h.roundMvps || []).forEach(r => { if (r && r.mvp && r.mvp.isMyTeam && r.round !== 4) rows.push({ sea, kind: '🏅 ' + (r.label || '라운드 MVP'), mvp: r.mvp, det: line(r.mvp) }); });
+      if (h.finalsMvp && h.finalsMvp.isMyTeam) rows.push({ sea, kind: '👑 파이널 MVP (파엠)', mvp: h.finalsMvp, det: line(h.finalsMvp) });
+      else { const fin = (h.roundMvps || []).find(r => r && r.round === 4 && r.mvp && r.mvp.isMyTeam); if (fin) rows.push({ sea, kind: '👑 파이널 MVP (파엠)', mvp: fin.mvp, det: line(fin.mvp) }); }
+    });
+    rows.sort((x, y) => (Number(y.sea) || 0) - (Number(x.sea) || 0));
+    const shown = rows.slice(0, 12);
+    return `<div class="card awh-card">
+      <div class="ach-ch"><div class="ach-ico">🏆</div><div class="ach-ct"><b>내 팀 어워드 기록</b><span>내 팀 선수가 받은 정규시즌 MVP · 플레이오프 라운드 MVP · 파이널 MVP(파엠) 누적 기록입니다. 최근 12건 표시</span></div></div>
+      <div class="awh-sum">
+        <span class="awh-pill">🏆 정규시즌 MVP <b>${fmt(a.seasonMvps)}회</b></span>
+        <span class="awh-pill">🏅 라운드 MVP <b>${fmt(a.roundMvps)}회</b></span>
+        <span class="awh-pill">👑 파엠 <b>${fmt(a.finalsMvps)}회</b></span>
+      </div>
+      ${shown.length ? `<div class="aw-list">${shown.map(x => `<div class="awh-row"><span class="awh-sea">${esc(x.sea)}시즌</span><span class="awh-k">${x.kind}</span><b>${esc(x.mvp.name)}</b><small>${esc(x.mvp.team || '')} · ${esc(x.det)}</small></div>`).join('')}</div>` : '<p class="aw-empty">아직 내 팀 선수가 받은 어워드가 없습니다. 정규시즌 MVP · 플레이오프 라운드 MVP · 파엠을 받으면 여기에 기록됩니다.</p>'}
+    </div>`;
+  }
   function renderAchievements() {
     const el = $('#view-achievements'); if (!el) return;
     const st = CARD().state(); if (!st || !st.team) return;
@@ -221,7 +265,7 @@
     el.innerHTML = `
       <div class="win-head">
         <div><div class="kick">ACHIEVEMENTS · 업적</div><h1>🏆 업적</h1>
-          <p>직접 플레이 누적 득점 · 한 선수 최다 득점 · 자동 진행 경기 수 · 리그 우승으로 목표를 달성하면 <b>원(₩) 보상</b>을 받을 수 있습니다. 직접 플레이는 개인 순위·박스스코어에는 들어가지 않지만, 업적 기록에는 그대로 집계됩니다.</p></div>
+          <p>직접 플레이 누적 득점 · 한 선수 최다 득점 · 자동 진행 경기 수 · 리그 우승 · 정규시즌 MVP · 플레이오프 라운드 MVP · 파이널 MVP(파엠)로 목표를 달성하면 <b>원(₩) 보상</b>을 받을 수 있습니다. 직접 플레이는 개인 순위·박스스코어에는 들어가지 않지만, 업적 기록에는 그대로 집계됩니다.</p></div>
         <div class="mt-badge ach-sum" style="--c1:#ffc84a;--c2:#e0a33a">
           <div class="ach-sum-ico">${canN ? '🎁' : '✅'}</div>
           <div><b>받을 보상 ${canN}개</b><span>합계 <strong>${fmt(canT)}원</strong> · 리그 Lv.${lv} · 상대 팀 OVR +${bonus}</span></div>
@@ -231,6 +275,7 @@
         <span class="small muted">달성한 업적을 받으면 바로 보유 원에 더해집니다. (일일 자동진행 1,000원 한도와 무관)</span>
         <button class="btn ${canN ? 'good' : 'ghost'} ach-all" id="achClaimAll" type="button" ${canN ? '' : 'disabled'}>🎁 모두 받기${canN ? ' (+' + fmt(canT) + '원)' : ''}</button>
       </div>
+      ${awardHistoryHtml(st)}
       <div class="ach-list">${list.map(achCardHtml).join('')}</div>`;
     $$('#view-achievements [data-claim]').forEach(b => b.addEventListener('click', () => {
       const r = claimAch(b.dataset.claim); if (!r) return;
@@ -313,7 +358,7 @@
     onLeagueGame, onAutoGame, recordManualGame, addDirectPoints, onFriendGame, checkLeague,
     dailyTable, tableText, tableExpect, rollDaily, canClaimDaily, claimDaily,
     achState, claimableList, claimableCount, claimableTotal, claimAch, claimAllAch,
-    renderAchievements, leagueProgressHtml, bindLeagueProgress, openDailyResult, oddsChipsHtml,
+    renderAchievements, leagueProgressHtml, bindLeagueProgress, openDailyResult, oddsChipsHtml, awardHistoryHtml,
     _nowFn: fn => { NOW_FN = fn || null; }
   };
 })(window);

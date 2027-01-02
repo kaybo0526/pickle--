@@ -249,11 +249,12 @@
       v: 3, accId, team: null, onboarded: false, onboardedAt: 0,
       cards: [], lineup: { PG: null, SG: null, SF: null, PF: null, C: null }, mailbox: [], seq: 1,
       league: null, friend: { recent: [], saved: [] }, won: 0, tactics: { off: 'spacing', def: 'man' }, createdAt: Date.now(),
-      leagueLevel: 1, ach: newAch(), daily: newDaily()
+      leagueLevel: 1, ach: newAch(), daily: newDaily(), awardHistory: []
     };
   }
   // v3.1.1: 업적 카운터 · 일일 기록(한국 시간 YYYY-MM-DD) · 리그 레벨
-  function newAch() { return { directPoints: 0, bestPlayerPts: 0, autoGames: 0, championships: 0, playoffs: 0, friendGames: 0, claimed: {} }; }
+  // v3.5.0: 어워드 업적 카운터(seasonMvps 정규시즌 MVP · roundMvps 플레이오프 라운드 MVP · finalsMvps 파이널 MVP/파엠)
+  function newAch() { return { directPoints: 0, bestPlayerPts: 0, autoGames: 0, championships: 0, playoffs: 0, friendGames: 0, seasonMvps: 0, roundMvps: 0, finalsMvps: 0, claimed: {} }; }
   function newDaily() { return { date: '', lgGames: 0, autoWon: 0, claim: false, claimAmt: 0, claimGrade: '', claimKey: '', claimedAt: 0 }; }
   function cardByUid(state, uid) { if (!state || !uid) return null; return state.cards.find(c => c.uid === uid) || null; }
   function normalizeState(st, accId) {
@@ -283,8 +284,11 @@
     if (typeof st.leagueLevel !== 'number' || !isFinite(st.leagueLevel) || st.leagueLevel < 1) st.leagueLevel = 1;
     st.leagueLevel = Math.min(50, Math.round(st.leagueLevel));
     if (!st.ach || typeof st.ach !== 'object') st.ach = newAch();
-    ['directPoints', 'bestPlayerPts', 'autoGames', 'championships', 'playoffs', 'friendGames'].forEach(k => { if (typeof st.ach[k] !== 'number' || !isFinite(st.ach[k]) || st.ach[k] < 0) st.ach[k] = 0; });
+    ['directPoints', 'bestPlayerPts', 'autoGames', 'championships', 'playoffs', 'friendGames', 'seasonMvps', 'roundMvps', 'finalsMvps'].forEach(k => { if (typeof st.ach[k] !== 'number' || !isFinite(st.ach[k]) || st.ach[k] < 0) st.ach[k] = 0; });
     if (!st.ach.claimed || typeof st.ach.claimed !== 'object') st.ach.claimed = {};
+    // v3.5.0: 과거 시즌 수상 이력 — v3.4.1 이하 세이브에는 없으므로 빈 배열로 안전 마이그레이션 (기존 데이터는 그대로)
+    if (!Array.isArray(st.awardHistory)) st.awardHistory = [];
+    st.awardHistory = st.awardHistory.filter(x => x && typeof x === 'object');
     if (!st.daily || typeof st.daily !== 'object') st.daily = newDaily();
     if (typeof st.daily.date !== 'string') st.daily.date = '';
     if (typeof st.daily.lgGames !== 'number' || !isFinite(st.daily.lgGames) || st.daily.lgGames < 0) st.daily.lgGames = 0;

@@ -621,8 +621,12 @@
       }
     }
     meterParams(rating, type) {
-      const g = clamp(0.70 + (rating - 75) * 0.0012 + (type === 'three' ? 0.0 : 0.01), 0.6, 0.82);
-      const win = clamp(0.042 + (rating - 60) * 0.00095, 0.036, 0.09);
+      const r = clamp(Number(rating) || 50, 25, 99);
+      const g = clamp(0.70 + (r - 75) * 0.0012 + (type === 'three' ? 0.0 : 0.01), 0.6, 0.82);
+      // v3.5.0: 슛 차징 안정 존(그린) 폭이 해당 슛 능력치에 비례 — 낮으면 좁게(약 4%), 높으면 넓게(약 18%)
+      //   능력치는 engineAttrs → effectiveAttrs(카드 강화 + 시너지 반영)에서 나온다.
+      let win = clamp(0.020 + Math.max(0, r - 35) * 0.00115, 0.019, 0.092);
+      if (type === 'three') win *= 0.94; else if (type === 'layup' || type === 'dunk') win = Math.min(0.096, win * 1.08); else if (type === 'floater') win = Math.min(0.094, win * 1.04);
       return { g, win };
     }
     durFor(type) {
@@ -635,7 +639,7 @@
       const r = this.ratingFor(p, estType);
       const mp = this.meterParams(r, estType);
       const dur = this.durFor(estType);
-      p.charge = { t: 0, m: 0, dur, g: mp.g, win: mp.win, ai: isAI, green: false };
+      p.charge = { t: 0, m: 0, dur, g: mp.g, win: mp.win, rating: r, type: estType, ai: isAI, green: false };
       if (isAI) {
         // AI release timing: green chance rises with rating and difficulty
         const gc = clamp(0.16 + (r - 65) * 0.005, 0.08, 0.6) * (p.side === 'away' ? (0.75 + this.diff.aiReact * 0.22) : 1);
@@ -673,7 +677,11 @@
       const g = mp.g, win = mp.win;
       const off = Math.abs(c.m - g);
       const green = off <= win;
-      const q = green ? 1 : clamp(1 - (off - win) / 0.30, 0, 0.85);
+      // v3.5.0: 레이업·골밑슛(레이업·던크)은 타이밍이 어느 정도만 맞아도(안정 존 주변) 성공률이 완만하게 떨어진다
+      const isFinish = (type === 'layup' || type === 'dunk');
+      const finishSoft = isFinish ? 0.28 : (type === 'floater' ? 0.38 : 0.50);
+      const qSpan = isFinish ? 0.42 : (type === 'floater' ? 0.36 : 0.30);
+      const q = green ? 1 : clamp(1 - (off - win) / qSpan, 0, 0.85);
       const sp = Math.hypot(p.vx, p.vy);
 
       // contest from closest defenders
@@ -725,13 +733,14 @@
       switch (type) {
         case 'three': prob = 0.14 + 0.52 * Math.pow(rn, 1.8); break;
         case 'mid': prob = 0.28 + 0.34 * Math.pow(rn, 1.5); break;
-        case 'layup': prob = 0.42 + 0.44 * Math.pow(rn, 1.5); break;
-        case 'dunk': prob = 0.70 + 0.27 * Math.pow(rn, 2); break;
-        case 'floater': prob = 0.35 + 0.38 * Math.pow(rn, 1.3); break;
+        // v3.5.0: 레이업·던크·골밑 플로터 상향 — 타이밍만 어느 정도 맞으면 잘 들어간다 (과도한 컨테스트·블록은 그대로 방어)
+        case 'layup': prob = 0.52 + 0.42 * Math.pow(rn, 1.3); break;
+        case 'dunk': prob = 0.74 + 0.25 * Math.pow(rn, 2); break;
+        case 'floater': prob = 0.42 + 0.38 * Math.pow(rn, 1.3); break;
         default: prob = 0.3;
       }
-      if (green) prob = prob * 1.2 + 0.17; else prob *= (0.5 + 0.5 * q);
-      prob *= (1 - 0.5 * contest);
+      if (green) prob = prob * 1.2 + 0.17; else prob *= (1 - finishSoft + finishSoft * q);
+      prob *= (1 - (isFinish ? 0.42 : 0.5) * contest);
       prob *= 0.82 + 0.18 * p.stamina;
       if (type === 'three' && d > 27) prob *= Math.max(0.5, 1 - (d - 27) * 0.06);
       if ((type === 'three' || type === 'mid') && sp > 9) prob *= 0.86;
@@ -1399,7 +1408,7 @@
       const poss = this.poss;
       const carrier = b.carrier;
       // ---------- user controlled player ----------
-      const up = this.ctrlP;
+      let up = this.ctrlP;
       if (up) {
         const defending = poss !== 'home';
         up.postUp = this.input.post && up.hasBall;
@@ -1407,10 +1416,20 @@
         up.tight = (this.input.post || this.input.defend) && defending;
         if (this.state === 'live') {
           const carrierD = b.carrier;
-          if (this.input.defend && defending && carrierD && carrierD.side !== 'home') {
-            // v3.1.0: 수비 버튼 누르고 있기 → 공 핸들러에게 밀착 수비 (자동 클로즈아웃)
-            const own = this.ownHoop('home'); const dx = own.x - carrierD.x, dy = own.y - carrierD.y, l = Math.hypot(dx, dy) || 1;
-            const tx = carrierD.x + dx / l * 1.2, ty = carrierD.y + dy / l * 1.2;
+          // v3.5.0: 수비 버튼은 '현재 공 핸들러(또는 패스를 받는 선수)의 매치업 수비수(slot 일치)'가 붙는다
+          const passToD = (b.state === 'pass' && b.pass && b.pass.to && b.pass.to.side !== 'home') ? b.pass.to : null;
+          const defTarget = defending ? ((carrierD && carrierD.side !== 'home') ? carrierD : passToD) : null;
+          if (this.input.defend && defending && defTarget && this.lockSlot === null) {
+            // 상대 패스로 핸들러가 바뀌면 → 새 핸들러의 매치업 수비수로 자연스럽게 전환 (전 코트를 쫓지 않고 자기 매치업으로 복귀)
+            const guard = this.home[defTarget.slot] || null;
+            if (guard && (this.ctrl !== defTarget.slot || up !== guard)) { this.setCtrl(defTarget.slot); up = this.ctrlP; }
+          }
+          if (this.input.defend && defending && defTarget) {
+            // v3.1.0/v3.5.0: 수비 버튼 누르고 있기 → 매치업 선수가 공 핸들러에게 밀착 수비 (자동 클로즈아웃)
+            const tgt = defTarget;
+            up.handsUp = true; up.tight = true;
+            const own = this.ownHoop('home'); const dx = own.x - tgt.x, dy = own.y - tgt.y, l = Math.hypot(dx, dy) || 1;
+            const tx = tgt.x + dx / l * 1.15, ty = tgt.y + dy / l * 1.15;
             up.sprinting = Math.hypot(tx - up.x, ty - up.y) > 3 && up.stamina > 0.12;
             this.moveTo(up, tx, ty, dt, 1.05);
           } else {
@@ -1422,12 +1441,16 @@
               const walkMul = (jl > 0.05 && jl <= 0.72) ? (0.5 + 0.32 * (jl / 0.72)) : 1; // 조금 당기면 걷기
               const d = inp.l || 1;
               this.steer(up, inp.x / d, inp.y / d, dt, walkMul);
+            } else if (defending && this.lockSlot === null) {
+              // v3.5.0: 수비 중 조이스틱·수비 입력이 없어도(idle) 제자리에 멈추지 않고 자기 매치업(공 핸들러면 핸들러)을 자동으로 따라가며 수비 자세 유지
+              //   조이스틱을 당기는 순간 위 inp.l > 0.08 수동 입력이 즉시 우선한다.
+              this.aiDefender(up, dt);
             } else { up.sprinting = false; this.steer(up, 0, 0, dt, 1); }
           }
         }
       }
       // ---------- remote human player (friend match guest) ----------
-      const rup = this.remote ? this.remote.ctrlP : null;
+      let rup = this.remote ? this.remote.ctrlP : null;
       if (this.remote && rup) {
         const R = this.remote;
         const defendingR = poss !== R.side;
@@ -1436,9 +1459,17 @@
         rup.tight = (R.input.post || R.input.defend) && defendingR;
         if (this.state === 'live') {
           const carrierD = b.carrier;
-          if (R.input.defend && defendingR && carrierD && carrierD.side !== R.side) {
-            const own = this.ownHoop(R.side); const dx = own.x - carrierD.x, dy = own.y - carrierD.y, l = Math.hypot(dx, dy) || 1;
-            const tx = carrierD.x + dx / l * 1.2, ty = carrierD.y + dy / l * 1.2;
+          const passToR = (b.state === 'pass' && b.pass && b.pass.to && b.pass.to.side !== R.side) ? b.pass.to : null;
+          const defTargetR = defendingR ? ((carrierD && carrierD.side !== R.side) ? carrierD : passToR) : null;
+          if (R.input.defend && defendingR && defTargetR && this.lockSlot === null) {
+            const guard = this.teams[R.side].start[defTargetR.slot] || null;
+            if (guard && R.ctrlP !== guard) { R.ctrlP = guard; R.slot = guard.slot; rup = guard; }
+          }
+          if (R.input.defend && defendingR && defTargetR) {
+            const tgt = defTargetR;
+            rup.handsUp = true; rup.tight = true;
+            const own = this.ownHoop(R.side); const dx = own.x - tgt.x, dy = own.y - tgt.y, l = Math.hypot(dx, dy) || 1;
+            const tx = tgt.x + dx / l * 1.15, ty = tgt.y + dy / l * 1.15;
             rup.sprinting = Math.hypot(tx - rup.x, ty - rup.y) > 3 && rup.stamina > 0.12;
             this.moveTo(rup, tx, ty, dt, 1.05);
           } else {
@@ -1451,6 +1482,8 @@
               const walkMul = (jlR > 0.05 && jlR <= 0.72) ? (0.5 + 0.32 * (jlR / 0.72)) : 1;
               const d = inpR.l || 1;
               this.steer(rup, inpR.x / d, inpR.y / d, dt, walkMul);
+            } else if (defendingR && this.lockSlot === null) {
+              this.aiDefender(rup, dt, true);
             } else { rup.sprinting = false; this.steer(rup, 0, 0, dt, 1); }
           }
         }
@@ -1881,13 +1914,17 @@
       if (Math.abs(bx - own.x) < 19 && by > 17 && by < 33) tx = own.x + dir * Math.min(d, 9); // 볼이 페인트에 들어오면 수축
       return { x: clamp(tx, 2, 92), y: ty };
     }
-    aiDefender(p, dt) {
+    aiDefender(p, dt, human) {
       const side = p.side, b = this.ball, carrier = b.carrier;
       const own = this.ownHoop(side);
       const offTeam = this.teams[other(side)].start;
       const man = offTeam[p.slot] || offTeam[0];
+      // v3.5.0: human=true → 원격 조작 수비수(친구 매치 게스트)의 idle 자동 수비. 이 경우 AI 보정·자동 스틸 없이 사람 입력을 존중한다.
+      const humanInput = human ? (this.remote ? this.remote.input : null) : null;
+      const isHumanCtl = human ? true : this.isControlled(p);
+      const ctlAI = !isHumanCtl;
       // jumping defenders hold their spot in the air
-      let tx, ty, mul = 0.98 * (side === 'away' ? (1 + this.diff.aiSpeed) : 1);
+      let tx, ty, mul = 0.98 * ((side === 'away' && !human) ? (1 + this.diff.aiSpeed) : 1);
       const dtact = this.defTactic(side);
       const press = dtact === 'press';
       if (this.state === 'loose') {
@@ -1913,7 +1950,8 @@
         p.handsUp = true; p.tight = true;
         const d = dst(p, carrier);
         p.sprinting = d > 2.4 && p.stamina > 0.12;
-        if (p.stealCd <= 0 && d < 2.4 && Math.random() < dt * 0.9) { this.trySteal(p); return; }
+        if (isHumanCtl) p.handsUp = !!(humanInput ? humanInput.hands : this.input.hands);
+        if (ctlAI && p.stealCd <= 0 && d < 2.4 && Math.random() < dt * 0.9) { this.trySteal(p); return; }
         if (p.jumpT > 0) { this.steer(p, 0, 0, dt, 0.4); return; }
         this.moveTo(p, carrier.x + dx / l * 1.05, carrier.y + dy / l * 1.05, dt, 1.04);
         return;
@@ -1930,11 +1968,11 @@
         } else if (man && !this.isThree(man.x, man.y, other(side))) {
           zx = lerp(zx, man.x, 0.35); zy = lerp(zy, man.y, 0.35); // 근처 상대를 놓치지 않게 살그머니 따라감
         }
-        p.handsUp = !!(carrier.charge && dst(p, carrier) < 5.2);
-        p.tight = false;
+        p.handsUp = !!((carrier.charge && dst(p, carrier) < 5.2) || (isHumanCtl && (humanInput ? humanInput.hands : this.input.hands)));
+        p.tight = isHumanCtl ? !!(humanInput ? (humanInput.post || humanInput.defend) : (this.input.post || this.input.defend)) : false;
         p.sprinting = Math.hypot(zx - p.x, zy - p.y) > 6 && p.stamina > 0.12;
         if (p.jumpT > 0) { this.steer(p, 0, 0, dt, 0.4); return; }
-        if (p.stealCd <= 0 && p === onBall && dst(p, carrier) < 2.6) {
+        if (ctlAI && p.stealCd <= 0 && p === onBall && dst(p, carrier) < 2.6) {
           const a = this.eff(p);
           if (Math.random() < dt * clamp(0.04 + (a.steal - 70) * 0.003, 0.02, 0.15) * this.diff.aiReact) { this.trySteal(p); return; }
         }
@@ -1944,15 +1982,16 @@
       const isOnBall = carrier && man === carrier;
       if (isOnBall) {
         const dx = own.x - man.x, dy = own.y - man.y, l = Math.hypot(dx, dy) || 1;
-        const gap = p.tight ? 1.35 : (press ? 1.6 : 2.5);
+        // v3.5.0: 사용자가 조종하는 수비수(또는 idle 자동 수비)는 일반 AI보다 한 발짝 더 붙어서 자기 매치업을 따라간다
+        const gap = p.tight ? 1.35 : (press ? 1.6 : (isHumanCtl ? 2.05 : 2.5));
         tx = man.x + dx / l * gap; ty = man.y + dy / l * gap;
         const d = dst(p, man);
         // hands up when shooter charging nearby
-        p.handsUp = (man.charge && d < 5.2) || (this.isControlled(p) && this.input.hands);
-        if (this.isControlled(p)) p.tight = this.input.post || this.input.defend; // 수비 버튼을 누르면 밀착
+        p.handsUp = (man.charge && d < 5.2) || (isHumanCtl && (humanInput ? humanInput.hands : this.input.hands));
+        if (isHumanCtl) p.tight = !!(humanInput ? (humanInput.post || humanInput.defend) : (this.input.post || this.input.defend));
         else p.tight = d > 4.5 || press;
         // AI steal attempts
-        if (!this.isControlled(p) && p.stealCd <= 0 && d < 2.6) {
+        if (ctlAI && p.stealCd <= 0 && d < 2.6) {
           const a = this.eff(p);
           if (Math.random() < dt * clamp(0.05 + (a.steal - 70) * 0.003, 0.02, 0.15) * (this.isControlled(man) ? 2.2 : 1) * this.diff.aiReact * (press ? 1.7 : 1)) { this.trySteal(p); return; } // v2.2.0: no constant reaching
         }
@@ -1977,7 +2016,8 @@
           }
         }
         tx = clamp(tx, 1.5, 92.5); ty = clamp(ty, 1.5, 48.5);
-        p.handsUp = false; p.tight = false;
+        p.handsUp = isHumanCtl ? !!(humanInput ? humanInput.hands : this.input.hands) : false;
+        p.tight = isHumanCtl ? !!(humanInput ? (humanInput.post || humanInput.defend) : (this.input.post || this.input.defend)) : false;
         p.sprinting = Math.hypot(tx - p.x, ty - p.y) > (coming ? 4 : 7) && p.stamina > 0.12;
         // transition defence: get back in front of the ball before finding your man
         if (carrier && Math.abs(own.x - carrier.x) > 29) {
@@ -2726,6 +2766,9 @@
       c.fillRect(bx, by, mw, Math.min(mh * 1.2, ym));
       // pointer
       c.fillStyle = '#ffffff'; c.fillRect(bx - 6, yOf(m) - 1.5, mw + 12, 3);
+      // ── v3.5.0: 슛 미터 2D 프리뷰에도 계산된 안정 존 폭을 % 로 표시 ──
+      c.fillStyle = '#bfe9cf'; c.font = '700 10px sans-serif'; c.textAlign = 'left'; c.textBaseline = 'middle';
+      c.fillText('안정 ' + Math.round(win * 200) + '%', bx + mw + 6, by + clamp(g, 0, 1) * mh);
       // green label
       if (Math.abs(m - g) <= win && big) { c.fillStyle = '#3ecf7a'; c.font = '800 13px sans-serif'; c.textAlign = 'center'; c.fillText('GREEN!', bx + mw / 2, by + mh + 22); }
     }

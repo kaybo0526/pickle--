@@ -992,3 +992,112 @@ input::placeholder { color: var(--dim); opacity: 1; }
 /* v3.4.0: 모바일에서 선발 배지가 글자 중간에서 줄바꿈되지 않게 */
 .pcm-nm em.mine, .pcm-nm .pcm-enh { white-space: nowrap; }
 .pcm-nm .pcm-enh { display: inline-grid; }
+
+/* ════════════════════ v3.5.0: 시즌·라운드 MVP / 파이널 MVP(파엠) 어워드 ════════════════════ */
+.aw-notices { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
+.aw-notice { display: flex; align-items: center; gap: 10px; padding: 10px 12px; margin: 0; border-color: rgba(255, 200, 74, .45); background: linear-gradient(120deg, rgba(255, 200, 74, .13), #0e1622); }
+.aw-notice.seasonMvp, .aw-notice.finalsMvp { border-color: rgba(255, 200, 74, .7); }
+.aw-n-ico { flex: 0 0 auto; width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; font-size: 18px; background: #1a2536; border: 1px solid var(--line2); }
+.aw-n-tx { flex: 1 1 auto; min-width: 0; font-size: 12.5px; font-weight: 700; line-height: 1.45; overflow-wrap: anywhere; }
+.aw-n-x { flex: 0 0 auto; }
+.aw-wrap { display: flex; flex-direction: column; }
+.aw-hero { padding: 14px; margin-bottom: 12px; }
+.aw-hero-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+.aw-hero-head h2 { margin: 2px 0 0; font-size: 19px; }
+.aw-hero-head .kick { font-size: 10.5px; letter-spacing: .8px; color: var(--acc2); font-weight: 800; }
+.aw-champ { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 12px; color: var(--mut); }
+.aw-champ b { color: #fff; font-size: 12.5px; }
+.aw-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.aw-tile { display: flex; align-items: center; gap: 10px; padding: 12px; border-radius: 14px; border: 1px solid var(--line2); background: linear-gradient(160deg, #121c2b, #0b121d); min-width: 0; position: relative; overflow: hidden; }
+.aw-tile.mine { border-color: rgba(255, 200, 74, .55); box-shadow: inset 0 0 0 1px rgba(255, 200, 74, .12); }
+.aw-tile.empty { opacity: .82; border-style: dashed; align-items: flex-start; }
+.aw-ico { flex: 0 0 auto; width: 40px; height: 40px; border-radius: 11px; display: grid; place-items: center; font-size: 20px; background: linear-gradient(145deg, #2a3a55, #131c29); border: 1px solid var(--line2); }
+.aw-tile.mine .aw-ico { background: linear-gradient(145deg, #c98b2a, #5c3d12); }
+.aw-face-wrap { flex: 0 0 auto; }
+.aw-face { display: inline-block; width: 66px; height: 66px; border-radius: 50%; overflow: hidden; border: 2px solid var(--line2); background: radial-gradient(circle at 50% 22%, #3a5274, #0e1724); }
+.aw-face.sm { width: 42px; height: 42px; border-width: 1.5px; }
+.aw-face .p3 { width: 100%; height: 100%; border-radius: 50%; }
+.aw-info { flex: 1 1 120px; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.aw-label { font-size: 11px; font-weight: 800; color: var(--acc2); letter-spacing: .2px; }
+.aw-nm { font-size: 17px; font-weight: 900; line-height: 1.15; overflow-wrap: anywhere; }
+.aw-ph { font-size: 12px; font-weight: 700; color: var(--mut); line-height: 1.45; overflow-wrap: anywhere; }
+.aw-tm { display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--mut); min-width: 0; }
+.aw-tm > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.aw-stat { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 5px; font-size: 11px; color: var(--mut); }
+.aw-stat i { font-style: normal; font-size: 9.5px; color: var(--dim); letter-spacing: .3px; }
+.aw-stat b { font-size: 13px; font-weight: 900; color: #fff; font-variant-numeric: tabular-nums; margin-right: 5px; }
+.aw-sub { font-size: 11px; color: var(--dim); line-height: 1.35; overflow-wrap: anywhere; }
+.aw-mine { font-style: normal; font-size: 10px; font-weight: 800; color: #1c1206; background: linear-gradient(160deg, #ffe08a, #e8873a); border-radius: 99px; padding: 1px 7px; margin-left: 4px; vertical-align: middle; white-space: nowrap; }
+.aw-rounds, .aw-history { padding: 14px; margin-bottom: 12px; }
+.aw-rounds h3, .aw-history h3 { margin: 0 0 8px; font-size: 14px; line-height: 1.4; }
+.aw-rounds h3 small, .aw-history h3 small { display: block; font-weight: 400; font-size: 11px; margin-top: 2px; line-height: 1.4; }
+.aw-list { display: flex; flex-direction: column; gap: 6px; }
+.aw-row { display: flex; align-items: center; gap: 9px; padding: 8px 10px; border-radius: 11px; border: 1px solid var(--line); background: #0e1622; min-width: 0; }
+.aw-row.mine { border-color: rgba(255, 200, 74, .5); background: linear-gradient(90deg, rgba(255, 200, 74, .1), #0e1622); }
+.aw-rk { flex: 0 0 auto; width: 36px; text-align: center; font-size: 10px; font-weight: 900; letter-spacing: .3px; color: var(--acc2); background: #16202f; border: 1px solid var(--line2); border-radius: 7px; padding: 4px 0; }
+.aw-rmain { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; line-height: 1.3; }
+.aw-rmain b { font-size: 13px; overflow-wrap: anywhere; }
+.aw-rmain small { font-size: 11px; color: var(--mut); overflow-wrap: anywhere; }
+.aw-rmain small.aw-rst { color: var(--dim); }
+.awh-sea { flex: 0 0 auto; font-size: 10.5px; font-weight: 800; color: var(--dim); white-space: nowrap; }
+.aw-empty { font-size: 12px; color: var(--mut); margin: 0; line-height: 1.55; }
+details.aw-det { margin-top: 8px; }
+details.aw-det > summary { cursor: pointer; font-size: 12px; font-weight: 800; color: var(--acc2); padding: 8px 10px; border-radius: 9px; background: #0e1622; border: 1px solid var(--line); list-style: none; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+details.aw-det > summary::-webkit-details-marker { display: none; }
+details.aw-det > summary::after { content: '▾'; color: var(--dim); }
+details.aw-det[open] > summary::after { content: '▴'; }
+details.aw-det > summary span { color: var(--dim); font-weight: 700; font-size: 11px; }
+details.aw-det > .aw-list { margin-top: 6px; }
+details.aw-hist-item { margin-bottom: 6px; border: 1px solid var(--line); border-radius: 11px; background: #0e1622; overflow: hidden; }
+details.aw-hist-item > summary { cursor: pointer; padding: 10px 12px; list-style: none; display: flex; align-items: center; justify-content: space-between; gap: 6px 8px; flex-wrap: wrap; }
+details.aw-hist-item > summary::-webkit-details-marker { display: none; }
+.aw-hs b { font-size: 13px; }
+.aw-hs span { font-size: 11px; color: var(--mut); }
+.aw-hb { padding: 0 10px 10px; display: flex; flex-direction: column; gap: 5px; }
+.aw-hist-line { display: flex; align-items: center; gap: 4px 8px; padding: 6px 8px; border-radius: 8px; background: rgba(8, 12, 20, .5); font-size: 11.5px; min-width: 0; flex-wrap: wrap; }
+.aw-hist-line.mine { border-left: 3px solid rgba(255, 200, 74, .7); }
+.aw-hist-line b { font-size: 12.5px; overflow-wrap: anywhere; }
+.aw-hist-line em.k { font-style: normal; color: var(--acc2); font-weight: 800; font-size: 11px; }
+.ch-awards { display: flex; flex-direction: column; gap: 5px; margin: 8px 0 12px; padding: 9px 12px; border-radius: 11px; background: rgba(255, 200, 74, .08); border: 1px solid rgba(255, 200, 74, .35); font-size: 12.5px; }
+.ch-awards span { display: flex; align-items: center; justify-content: center; gap: 5px; flex-wrap: wrap; }
+.ch-awards b { color: #ffe1a3; }
+.ser-mvp { margin-top: 8px; display: flex; align-items: center; gap: 4px 8px; flex-wrap: wrap; font-size: 12px; padding: 7px 10px; border-radius: 10px; background: rgba(255, 200, 74, .08); border: 1px solid rgba(255, 200, 74, .3); }
+.ser-mvp b { color: #ffe1a3; }
+.ser-mvp small { color: var(--mut); font-size: 11px; }
+/* 업적 탭 — 내 팀 어워드 기록 */
+.awh-card { padding: 13px 14px; margin-bottom: 12px; display: flex; flex-direction: column; gap: 9px; }
+.awh-sum { display: flex; flex-wrap: wrap; gap: 6px; }
+.awh-pill { font-size: 11px; font-weight: 800; padding: 4px 9px; border-radius: 99px; background: #16202f; border: 1px solid var(--line2); color: var(--mut); }
+.awh-pill b { color: #ffe1a3; margin-left: 4px; }
+.awh-row { display: flex; align-items: center; gap: 4px 8px; padding: 7px 9px; border-radius: 9px; background: #0e1622; border: 1px solid var(--line); font-size: 11.5px; flex-wrap: wrap; min-width: 0; }
+.awh-row .awh-k { color: var(--acc2); font-weight: 800; font-size: 11px; }
+.awh-row b { font-size: 12.5px; overflow-wrap: anywhere; }
+.awh-row small { color: var(--mut); font-size: 11px; overflow-wrap: anywhere; }
+@media (max-width: 820px) {
+  .aw-grid { grid-template-columns: 1fr; }
+}
+@media (max-width: 480px) {
+  .lg-tabs { gap: 4px; }
+  .lg-tabs button { padding: 8px 6px; font-size: 11.5px; white-space: nowrap; }
+  .aw-tile { padding: 10px; }
+  .aw-nm { font-size: 15.5px; }
+  .aw-face { width: 58px; height: 58px; }
+  .aw-face.sm { width: 38px; height: 38px; }
+}
+
+/* ════════════════════ v3.5.0: 카드 우상단 — '선발' 텍스트 제거, 선수 소속 팀 로고 배지 ════════════════════ */
+.pc-tr { gap: 4px; }
+.pc-logo { display: inline-grid; place-items: center; width: 30px; height: 30px; border-radius: 9px; background: rgba(255, 255, 255, .9); box-shadow: 0 2px 8px -2px rgba(0, 0, 0, .65), inset 0 0 0 1px rgba(255, 255, 255, .8); overflow: hidden; flex: 0 0 auto; }
+.pc-logo .tlogo { width: 24px !important; height: 24px !important; border-radius: 26% !important; box-shadow: none !important; margin: 0; }
+.pc-logo .tlogo.has-img { background: transparent !important; }
+.pc-logo .tlogo.has-img img { width: 100%; height: 100%; object-fit: contain; }
+.pc-logo .tlogo b { font-size: 10px; }
+@media (max-width: 820px) {
+  .pc-logo { width: 26px; height: 26px; border-radius: 8px; }
+  .pc-logo .tlogo { width: 21px !important; height: 21px !important; }
+}
+
+/* ════════════════════ v3.5.0: 슛 미터 — 능력치에 비례한 안정 존 폭 강조 + % 라벨 ════════════════════ */
+#shotMeter { width: 58px; }
+#shotMeter .sm-zone, #ftMeter .sm-zone { background: linear-gradient(180deg, rgba(62, 207, 122, .98), rgba(62, 207, 122, .78)); box-shadow: 0 0 0 1px rgba(255, 255, 255, .55), 0 0 8px rgba(62, 207, 122, .75); }
+#shotMeter .sm-winlbl { margin-top: 1px; text-align: center; font-size: 9.5px; font-weight: 800; letter-spacing: -.1px; color: #bfe9cf; text-shadow: 0 1px 4px #000; white-space: nowrap; font-variant-numeric: tabular-nums; }

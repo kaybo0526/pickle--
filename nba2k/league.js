@@ -1,8 +1,10 @@
-/* NBA 2K27 Web v3.4.0 — league.js
+/* NBA 2K27 Web v3.5.0 — league.js
  * 리그 모드: 정규시즌 82경기 → 플레이인(7~10위) → 플레이오프(1라운드·컨퍼런스 준결승·결승·NBA 파이널, 7전 4선승)
  * NBA 컵 없음 · 실제 동부/서부 컨퍼런스 반영 · 경기(직접/자동) · 전체 순위 · 개인 순위 · 기록지
  * v3.1.1: 플레이오프/플레이인 매치업을 항상 내 팀(lg.my) 기준으로 고정·검증, 자동진행 원 일일 1,000원 한도,
  *         리그 일일 보상(하루 10경기) · 리그 레벨/상대 팀 능력치 보너스 · 업적 카운터 연동
+ * v3.5.0: 어워드 — 정규시즌 MVP(30팀 개인 기록 종합 스코어) · 플레이오프 라운드별 시리즈 MVP(1R/CSF/CF/FIN) · 파이널 MVP(파엠)
+ *         lg.awards(현재 시즌) · st.awardHistory(과거 시즌 영구 기록) · 수상 탭 · 업적 연동
  */
 (function (global) {
   'use strict';
@@ -11,6 +13,7 @@
   const CARD = () => global.NBA2K_CARD;
   const POS_LIST = ['PG', 'SG', 'SF', 'PF', 'C'];
   const ROUND_NAME = { 1: '1라운드', 2: '컨퍼런스 준결승', 3: '컨퍼런스 결승', 4: 'NBA 파이널' };
+  const ROUND_SHORT = { 1: '1R', 2: 'CSF', 3: 'CF', 4: 'FIN' };
   const HOME_PATTERN = ['hi', 'hi', 'lo', 'lo', 'hi', 'lo', 'hi'];
   const LG = { tab: 'match', standConf: 'E', sortKey: 'ppg', auto: null, autoLog: [], TOTAL_MS: 5000 };
   const P = () => global.NBA2K_PROGRESS;
@@ -21,6 +24,187 @@
   function teamName(abbr) { const t = D.TEAM_BY_ABBR[abbr]; return t ? t.city + ' ' + t.name : abbr; }
   function myConfOf(lg) { const t = D.TEAM_BY_ABBR[lg.my]; return t ? t.conf : 'W'; }
   function rngNow() { return Math.random; }
+
+  // ────────────────────────── v3.5.0: 어워드 (정규시즌 MVP · 라운드 MVP · 파이널 MVP / 파엠) ──────────────────────────
+  // 정규시즌 MVP: 82경기 종료 시 전체 30팀 개인 기록(lg.stats)의 경기 평균 종합 스코어 + 팀 승률 보너스가 가장 높은 선수.
+  // 라운드 MVP: 플레이오프 각 시리즈가 끝날 때마다 승리 팀 선수 중 그 시리즈 누적 기록(내부 버퍼 series.pool) 최우수 선수 1명.
+  //   - 직접플레이 경기(res.box)도 개인 순위(lg.stats)에는 넣지 않고 시리즈 MVP 산정용 버퍼에만 합산한다.
+  //   - 버퍼가 비어 있으면(직접플레이→자동 전환만으로 끝난 시리즈·구버전 세이브) 승리 팀 최고 OVR 선수로 폴백.
+  // 파이널 MVP(파엠): NBA 파이널(FIN) 시리즈 MVP와 동일한 선수를 finalsMvp 트로피로 강조 저장.
+  const AWARD_MIN_GP_RATIO = 0.3, AWARD_MIN_GP_CAP = 20, SEASON_MVP_WIN_BONUS = 8;
+  function blankAwards() { return { seasonMvp: null, roundMvps: [], finalsMvp: null, notices: [] }; }
+  function ensureAwardsShape(lg) {
+    if (!lg) return null;
+    if (!lg.awards || typeof lg.awards !== 'object') lg.awards = blankAwards();
+    const a = lg.awards;
+    if (!('seasonMvp' in a)) a.seasonMvp = null;
+    if (!Array.isArray(a.roundMvps)) a.roundMvps = [];
+    if (!('finalsMvp' in a)) a.finalsMvp = null;
+    if (!Array.isArray(a.notices)) a.notices = [];
+    return a;
+  }
+  function cloneJson(o) { try { return JSON.parse(JSON.stringify(o)); } catch (e) { return o; } }
+  function r1(v) { return Math.round((Number(v) || 0) * 10) / 10; }
+  function f1(v) { return (Math.round((Number(v) || 0) * 10) / 10).toFixed(1); }
+  function mvpPerfScore(p) { return (p.pts || 0) * 1.0 + (p.reb || 0) * 0.7 + (p.ast || 0) * 0.8 + (p.stl || 0) * 1.0 + (p.blk || 0) * 1.0; }
+  function teamWinPct(lg, abbr) { const t = lg && lg.teams ? lg.teams[abbr] : null; const gp = t ? ((t.w || 0) + (t.l || 0)) : 0; return gp ? (t.w || 0) / gp : 0; }
+  function playerMetaOf(name) {
+    let pid = null, faceId = null, pos = '';
+    try {
+      const S1 = global.NBA2K_SEASON1; const s1 = S1 && S1.find ? S1.find(name) : null;
+      if (s1) { pid = s1.id || null; faceId = s1.id || null; if (s1.pos) pos = s1.pos; }
+      const AS = global.NBA2K_ALLSTAR; const as = AS && AS.find ? AS.find(name) : null;
+      if (as) { if (!faceId && as.id) faceId = as.id; if (!pos && as.pos) pos = as.pos; }
+      const pd = D.PLAYER_BY_NAME && D.PLAYER_BY_NAME[name];
+      if (pd) { if (!pid && pd.id) pid = pd.id; if (!pos && pd.pos) pos = pd.pos; }
+    } catch (e) { }
+    return { pid, faceId, pos };
+  }
+  function pushNotice(lg, kind, text, ref) {
+    const a = ensureAwardsShape(lg); if (!a) return;
+    a.notices.push({ id: kind + '_' + Date.now().toString(36) + Math.floor(Math.random() * 46636).toString(36), kind, text, ref: ref || null, ts: Date.now() });
+    if (a.notices.length > 8) a.notices = a.notices.slice(a.notices.length - 8);
+  }
+  function mvpStatLine(m) {
+    if (!m) return '';
+    if (m.fallback) return '시리즈 기록 없음';
+    return f1(m.pts) + '점 ' + f1(m.reb) + '리바 ' + f1(m.ast) + '어시';
+  }
+  function computeSeasonMvp(lg) {
+    if (!lg) return null;
+    const stats = lg.stats || {};
+    const rows = Object.keys(stats).map(k => stats[k]).filter(s => s && s.name && s.team && (s.gp || 0) > 0);
+    if (!rows.length) {
+      // 기록이 전혀 없는 비정상 세이브 — 승률 1위 팀의 최고 OVR 선수로 안전 폴백
+      const ts = sortedStandings(lg, null); const t = ts[0]; if (!t) return null;
+      const roster = (rosterFor(lg, t.abbr) || []).slice().sort((a, b) => (b.ovr || 0) - (a.ovr || 0));
+      const p = roster[0]; if (!p) return null;
+      const meta = playerMetaOf(p.name); const wp = teamWinPct(lg, t.abbr);
+      return { name: p.name, team: t.abbr, pos: p.pos || meta.pos || '', pid: meta.pid, faceId: meta.faceId, gp: 0, pts: 0, reb: 0, ast: 0, stl: 0, blk: 0, winPct: Math.round(wp * 1000) / 1000, score: r1(wp * SEASON_MVP_WIN_BONUS), isMyTeam: t.abbr === lg.my, season: lg.season || 1, fallback: true };
+    }
+    const maxGp = rows.reduce((m, s) => Math.max(m, s.gp || 0), 0);
+    // 1경기만 뛴 선수가 왜곡 없이 MVP가 되지 않도록 최소 경기 수 기준 (최다 경기의 30%, 최대 20경기)
+    const minGp = Math.max(1, Math.min(AWARD_MIN_GP_CAP, Math.round(maxGp * AWARD_MIN_GP_RATIO)));
+    let pool = rows.filter(s => (s.gp || 0) >= minGp); if (!pool.length) pool = rows;
+    let best = null;
+    pool.forEach(s => {
+      const gp = s.gp || 1;
+      const avg = { pts: (s.pts || 0) / gp, reb: (s.reb || 0) / gp, ast: (s.ast || 0) / gp, stl: (s.stl || 0) / gp, blk: (s.blk || 0) / gp };
+      const winPct = teamWinPct(lg, s.team);
+      const score = mvpPerfScore(avg) + winPct * SEASON_MVP_WIN_BONUS;
+      const cand = { name: s.name, team: s.team, pos: s.pos || '', gp, pts: avg.pts, reb: avg.reb, ast: avg.ast, stl: avg.stl, blk: avg.blk, winPct, score };
+      if (!best || score > best.score || (score === best.score && gp > best.gp)) best = cand;
+    });
+    if (!best) return null;
+    const meta = playerMetaOf(best.name);
+    return { name: best.name, team: best.team, pos: best.pos || meta.pos || '', pid: meta.pid, faceId: meta.faceId, gp: best.gp,
+      pts: r1(best.pts), reb: r1(best.reb), ast: r1(best.ast), stl: r1(best.stl), blk: r1(best.blk),
+      winPct: Math.round(best.winPct * 1000) / 1000, score: r1(best.score), isMyTeam: best.team === lg.my, season: lg.season || 1 };
+  }
+  // 시리즈 누적 버퍼 (팀 → 선수명 → 누적 스탯). 개인 순위(lg.stats)와 완전히 분리된 MVP 산정 전용.
+  function addSeriesPool(series, abbr, box) {
+    if (!series || !abbr || !Array.isArray(box) || !box.length) return;
+    if (!series.pool || typeof series.pool !== 'object') series.pool = {};
+    const team = series.pool[abbr] || (series.pool[abbr] = {});
+    box.forEach(p => {
+      if (!p || !p.name) return;
+      const clampN = v => Math.max(0, Math.round(Number(v) || 0));
+      let e = team[p.name];
+      if (!e) e = team[p.name] = { name: p.name, pos: p.pos || '', team: abbr, gp: 0, pts: 0, reb: 0, ast: 0, stl: 0, blk: 0 };
+      e.gp++; e.pts += clampN(p.pts); e.reb += clampN(p.reb); e.ast += clampN(p.ast); e.stl += clampN(p.stl); e.blk += clampN(p.blk);
+      if (!e.pos && p.pos) e.pos = p.pos;
+    });
+  }
+  function pickSeriesMvp(lg, series) {
+    const winner = series.winner; const pool = (series.pool && series.pool[winner]) || {};
+    let best = null;
+    Object.keys(pool).forEach(k => {
+      const t = pool[k]; if (!t || !t.gp) return;
+      const avg = { pts: (t.pts || 0) / t.gp, reb: (t.reb || 0) / t.gp, ast: (t.ast || 0) / t.gp, stl: (t.stl || 0) / t.gp, blk: (t.blk || 0) / t.gp };
+      const score = mvpPerfScore(avg);
+      if (!best || score > best.score || (score === best.score && t.gp > best.gp)) best = { name: t.name, pos: t.pos || '', gp: t.gp, pts: avg.pts, reb: avg.reb, ast: avg.ast, stl: avg.stl, blk: avg.blk, score };
+    });
+    if (best) {
+      const meta = playerMetaOf(best.name);
+      return { name: best.name, team: winner, pos: best.pos || meta.pos || '', pid: meta.pid, faceId: meta.faceId, gp: best.gp, pts: r1(best.pts), reb: r1(best.reb), ast: r1(best.ast), stl: r1(best.stl), blk: r1(best.blk), score: r1(best.score), isMyTeam: winner === lg.my, season: lg.season || 1, round: series.round, fallback: false };
+    }
+    // 폴백: 시리즈 기록이 비어 있을 때 승리 팀 최고 OVR(+득점·패스 기여) 선수로 안정 선정
+    const roster = (rosterFor(lg, winner) || []).slice().sort((x, y) => ((y.ovr || 0) - (x.ovr || 0)) || (((y.attrs && ((y.attrs.three || 0) + (y.attrs.pass || 0))) || 0) - ((x.attrs && ((x.attrs.three || 0) + (x.attrs.pass || 0))) || 0)));
+    const p = roster[0] || null;
+    const meta = p ? playerMetaOf(p.name) : {};
+    return { name: p ? p.name : '—', team: winner, pos: p ? (p.pos || meta.pos || '') : (meta.pos || ''), pid: meta.pid, faceId: meta.faceId, gp: 0, pts: 0, reb: 0, ast: 0, stl: 0, blk: 0, score: 0, isMyTeam: winner === lg.my, season: lg.season || 1, round: series.round, fallback: true };
+  }
+  function finalizeSeriesMvp(lg, series) {
+    if (!series || !series.winner || !validAbbr(series.winner)) return null;
+    const a = ensureAwardsShape(lg);
+    const sid = series.id || ('r' + series.round + '_' + series.hi + '_' + series.lo);
+    const existing = a.roundMvps.find(x => x && x.sid === sid);
+    if (existing) return existing;
+    const winner = series.winner, loser = winner === series.hi ? series.lo : series.hi;
+    const wins = winner === series.hi ? (series.winsHi || 0) : (series.winsLo || 0);
+    const losses = winner === series.hi ? (series.winsLo || 0) : (series.winsHi || 0);
+    const mvp = pickSeriesMvp(lg, series);
+    const entry = { sid, round: series.round, label: ROUND_NAME[series.round] || ('라운드 ' + series.round), short: ROUND_SHORT[series.round] || '', conf: series.conf || '', winner, loser, score: wins + '-' + losses, games: (series.games || []).length, mvp, season: lg.season || 1, counted: false, at: Date.now() };
+    a.roundMvps.push(entry);
+    if (series.round === 4) {
+      a.finalsMvp = Object.assign(cloneJson(mvp), { sid, round: 4, label: 'NBA 파이널', winner, loser, seriesScore: entry.score });
+    }
+    const mine = winner === lg.my || loser === lg.my;
+    if (mine || series.round === 4) {
+      const tag = series.round === 4 ? '👑 파이널 MVP' : ('🏅 ' + (ROUND_NAME[series.round] || '라운드') + ' MVP');
+      pushNotice(lg, series.round === 4 ? 'finalsMvp' : 'roundMvp', tag + ': ' + mvp.name + ' (' + mvp.team + ') — ' + mvpStatLine(mvp) + (mvp.isMyTeam ? ' · 내 팀' : ''), sid);
+    }
+    // MVP 확정 후 시리즈 버퍼는 정리(세이브 용량 절약). awards.roundMvps 에 영구 보관된다.
+    try { delete series.pool; } catch (e) { }
+    return entry;
+  }
+  // 세이브 마이그레이션·누락 보정: 정규시즌 MVP/각 시리즈 MVP/파엠이 빠진 세이브도 자동으로 채운다 (기존 데이터 삭제 없음)
+  function ensureAwards(lg) {
+    if (!lg) return false;
+    const a = ensureAwardsShape(lg); let changed = false;
+    const regDone = (lg.day || 0) >= 82 || !!lg.regSeeds || !!lg.playoffs || lg.phase === 'playin' || lg.phase === 'done';
+    if (regDone && !a.seasonMvp) {
+      const mvp = computeSeasonMvp(lg);
+      if (mvp) {
+        a.seasonMvp = mvp; changed = true;
+        pushNotice(lg, 'seasonMvp', '🏆 정규시즌 MVP: ' + mvp.name + ' (' + mvp.team + ') — ' + f1(mvp.pts) + '점 ' + f1(mvp.reb) + '리바 ' + f1(mvp.ast) + '어시' + (mvp.isMyTeam ? ' · 내 팀' : ''), 'seasonMvp');
+      }
+    }
+    if (lg.playoffs && Array.isArray(lg.playoffs.series)) {
+      lg.playoffs.series.forEach(s => {
+        if (!s || !s.winner || !validAbbr(s.winner)) return;
+        if (a.roundMvps.some(x => x && x.sid === s.id)) return;
+        if (finalizeSeriesMvp(lg, s)) changed = true;
+      });
+      const fin = lg.playoffs.series.find(s => s && s.round === 4 && s.winner);
+      if (fin && !a.finalsMvp) {
+        const ent = a.roundMvps.find(x => x && x.sid === fin.id);
+        if (ent) { a.finalsMvp = Object.assign(cloneJson(ent.mvp), { sid: ent.sid, round: 4, label: 'NBA 파이널', winner: ent.winner, loser: ent.loser, seriesScore: ent.score }); changed = true; }
+      }
+      if (a.finalsMvp && lg.champion && a.finalsMvp.champion !== lg.champion) { a.finalsMvp.champion = lg.champion; changed = true; }
+    }
+    if (changed && (a.seasonMvp || a.roundMvps.length || a.finalsMvp)) recordAwardHistory(lg);
+    return changed;
+  }
+  // 과거 시즌 수상 이력(st.awardHistory, 최근 시즌 위). 시즌마다 한 건을 upsert 하고 다음 시즌 시작에도 보존된다. 클라우드 백업에도 자동 포함.
+  function recordAwardHistory(lg) {
+    const st = stNow(); if (!st || !lg) return;
+    const a = ensureAwardsShape(lg);
+    if (!a.seasonMvp && !(a.roundMvps && a.roundMvps.length) && !a.finalsMvp) return;
+    if (!Array.isArray(st.awardHistory)) st.awardHistory = [];
+    const rec = {
+      season: lg.season || 1, leagueLevel: Math.max(1, Math.round(Number(st.leagueLevel) || 1)),
+      champion: lg.champion || (lg.playoffs && lg.playoffs.champion) || null,
+      seasonMvp: a.seasonMvp ? cloneJson(a.seasonMvp) : null,
+      roundMvps: cloneJson(a.roundMvps || []),
+      finalsMvp: a.finalsMvp ? cloneJson(a.finalsMvp) : null,
+      updatedAt: Date.now()
+    };
+    const i = st.awardHistory.findIndex(x => x && x.season === rec.season);
+    if (i >= 0) st.awardHistory[i] = rec; else st.awardHistory.push(rec);
+    st.awardHistory.sort((x, y) => (Number(y && y.season) || 0) - (Number(x && x.season) || 0));
+    if (st.awardHistory.length > 30) st.awardHistory.length = 30;
+  }
 
   // ────────────────────────── schedule / league creation ──────────────────────────
   function buildSchedule(my, rng) {
@@ -44,16 +228,19 @@
     const my = st.team; const rng = D.mulberry32((CARD().hashStr('league|' + my + '|' + (seasonNo || 1) + '|' + (Date.now() % 100000))) >>> 0);
     const teams = {};
     D.TEAMS.forEach(t => { teams[t.abbr] = { abbr: t.abbr, conf: t.conf, w: 0, l: 0, pf: 0, pa: 0, streak: 0, st: '' }; });
-    return { v: 1, my, season: seasonNo || 1, lvStart: Math.max(1, Math.round(Number(st && st.leagueLevel) || 1)), phase: 'regular', day: 0, schedule: buildSchedule(my, rng), teams, log: [], stats: {}, playin: null, playoffs: null, poSeeds: null, champion: null, created: Date.now() };
+    return { v: 1, my, season: seasonNo || 1, lvStart: Math.max(1, Math.round(Number(st && st.leagueLevel) || 1)), phase: 'regular', day: 0, schedule: buildSchedule(my, rng), teams, log: [], stats: {}, playin: null, playoffs: null, poSeeds: null, champion: null, awards: blankAwards(), created: Date.now() };
   }
   function ensureLeague() {
     const st = stNow(); if (!st || !st.team) return null;
     if (!st.league || st.league.v !== 1 || st.league.my !== st.team) { st.league = createLeague(st, 1); CARD().save(); }
     const lg = st.league;
+    // v3.5.0: 어워드 저장소 안전 마이그레이션 (기존 v3.4.1 이하 세이브에 awards 가 없어도 삭제 없이 빈 값으로 초기화)
+    ensureAwardsShape(lg);
     if (!lg.stats) lg.stats = {}; if (!Array.isArray(lg.log)) lg.log = [];
     if (typeof lg.lvStart !== 'number') lg.lvStart = Math.max(1, Math.round(Number(st.leagueLevel) || 1));
     sanitizeLeague(lg);
     if (lg.phase === 'regular' && lg.day >= 82) { finishRegular(lg); CARD().save(); }
+    if (ensureAwards(lg)) CARD().save();
     if (P()) P().checkLeague(lg);
     return lg;
   }
@@ -292,6 +479,16 @@
     return arr;
   }
   function finishRegular(lg) {
+    // v3.5.0: 정규시즌(82경기) 종료 — 전체 30팀 개인 기록으로 정규시즌 MVP 자동 선정
+    ensureAwardsShape(lg);
+    if (!lg.awards.seasonMvp) {
+      const smvp = computeSeasonMvp(lg);
+      if (smvp) {
+        lg.awards.seasonMvp = smvp;
+        pushNotice(lg, 'seasonMvp', '🏆 정규시즌 MVP: ' + smvp.name + ' (' + smvp.team + ') — ' + f1(smvp.pts) + '점 ' + f1(smvp.reb) + '리바 ' + f1(smvp.ast) + '어시' + (smvp.isMyTeam ? ' · 내 팀' : ''), 'seasonMvp');
+        recordAwardHistory(lg);
+      }
+    }
     const seeds = { E: sortedStandings(lg, 'E').map(t => t.abbr), W: sortedStandings(lg, 'W').map(t => t.abbr) };
     lg.regSeeds = seeds;
     const mkConf = (conf) => ({
@@ -404,6 +601,8 @@
     if (winner === series.hi) series.winsHi++; else series.winsLo++;
     if (series.winsHi >= 4) series.winner = series.hi; else if (series.winsLo >= 4) series.winner = series.lo;
     addStats(lg, home, sim.box.home); addStats(lg, away, sim.box.away);
+    addSeriesPool(series, home, sim.box.home); addSeriesPool(series, away, sim.box.away);
+    if (series.winner) finalizeSeriesMvp(lg, series);
     return sim;
   }
   function simSeriesToEnd(lg, series) { let guard = 0; while (!series.winner && series.games.length < 7 && guard++ < 10) simSeriesGame(lg, series); }
@@ -424,7 +623,14 @@
     if (mySeries && !mySeries.winner) { lg.phase = 'playoffs'; return; }
     const all = po.series.filter(s => s.round === round);
     if (!all.length || !all.every(s => !!s.winner)) return;
-    if (round >= 4) { po.done = true; po.champion = all[0].winner; lg.champion = po.champion; lg.phase = 'done'; return; }
+    if (round >= 4) {
+      po.done = true; po.champion = all[0].winner; lg.champion = po.champion; lg.phase = 'done';
+      // v3.5.0: 파이널 MVP(파엠) 확정 + 수상 이력 최종 기록(우승 팀 포함)
+      const fin = po.series.find(s => s && s.round === 4 && s.winner);
+      if (fin) finalizeSeriesMvp(lg, fin);
+      ensureAwards(lg); recordAwardHistory(lg);
+      return;
+    }
     buildNextRound(lg, round + 1);
     advancePlayoffs(lg);
   }
@@ -487,7 +693,7 @@
   // v3.1.1: 결과 반영 → 일일 리그 경기 수 + 업적/레벨 마일스톤까지 한 곳에서 처리
   function advanceWithMyResult(lg, ctx, o) {
     const r = applyMyResult(lg, ctx, o);
-    if (r) { if (P()) { P().onLeagueGame(); P().checkLeague(lg); } }
+    if (r) { ensureAwards(lg); if (P()) { P().onLeagueGame(); P().checkLeague(lg); } }
     return r;
   }
   function applyMyResult(lg, ctx, o) {
@@ -524,7 +730,10 @@
       if (winner === s.hi) s.winsHi++; else if (winner === s.lo) s.winsLo++;
       if (s.winsHi >= 4) s.winner = s.hi; else if (s.winsLo >= 4) s.winner = s.lo;
       if (!direct) { addStats(lg, my, o.boxMy); addStats(lg, other, o.boxOpp); }
+      // v3.5.0: 직접플레이 경기(res.box)도 개인 순위에는 넣지 않고 시리즈 MVP 산정용 내부 버퍼에만 합산한다
+      addSeriesPool(s, my, o.boxMy); addSeriesPool(s, other, o.boxOpp);
       addLogEntry(lg, { phase: 'playoffs', label: ROUND_NAME[s.round] + ' G' + p.gameNo, opp: other, home: nomHome === my, myScore: o.myScore, oppScore: o.oppScore, boxMy: o.boxMy, boxOpp: o.boxOpp, qMy: o.qMy, qOpp: o.qOpp, direct, mixed: o.mixed });
+      if (s.winner) finalizeSeriesMvp(lg, s);
       advancePlayoffs(lg);
       return { label: ROUND_NAME[s.round] + ' G' + p.gameNo, myScore: o.myScore, oppScore: o.oppScore, win: o.myScore > o.oppScore, opp: other, direct };
     }
@@ -592,7 +801,9 @@
     const ctx = cfg.leagueCtx;
     const myScore = res.score.home, oppScore = res.score.away;
     const qs = res.quarterScores || { home: [], away: [] };
-    const o = { myScore, oppScore, qMy: qs.home || [], qOpp: qs.away || [], label: ctx.label, direct: true };
+    // v3.5.0: res.box.home(내 팀) · res.box.away(상대)는 시리즈 MVP 버퍼에만 넘긴다 (리그 개인 순위엔 미집계)
+    const o = { myScore, oppScore, qMy: qs.home || [], qOpp: qs.away || [], label: ctx.label, direct: true,
+      boxMy: (res.box && res.box.home) || null, boxOpp: (res.box && res.box.away) || null };
     const info = nextGameInfo(lg);
     if (!info || info.type !== ctx.type) { console.warn('league ctx mismatch', info, ctx); }
     advanceWithMyResult(lg, { type: ctx.type }, o);
@@ -603,7 +814,8 @@
   function finishDirectAsAuto(sim, cfg, playedQ) {
     const lg = ensureLeague(); if (!lg || !cfg || !cfg.leagueCtx) return;
     const ctx = cfg.leagueCtx;
-    const o = { myScore: sim.score.home, oppScore: sim.score.away, qMy: [], qOpp: [], label: ctx.label, direct: true, mixed: true };
+    const o = { myScore: sim.score.home, oppScore: sim.score.away, qMy: [], qOpp: [], label: ctx.label, direct: true, mixed: true,
+      boxMy: (sim.box && sim.box.home) || null, boxOpp: (sim.box && sim.box.away) || null };
     advanceWithMyResult(lg, { type: ctx.type }, o);
     CARD().save();
   }
@@ -754,12 +966,12 @@
   }
 
   // ────────────────────────── UI: render ──────────────────────────
-  const TABS = [['match', '🏀 경기'], ['stand', '📊 전체 순위'], ['leaders', '👑 개인 순위'], ['log', '📋 기록지']];
+  const TABS = [['match', '🏀 경기'], ['stand', '📊 전체 순위'], ['leaders', '👑 개인 순위'], ['log', '📋 기록지'], ['awards', '🏆 수상']];
   function renderLeague() {
     const el = $('#view-league'); if (!el) return;
     const st = stNow(); if (!st || !st.team) return;
     const lg = ensureLeague(); if (!lg) return;
-    if (['match', 'stand', 'leaders', 'log'].indexOf(LG.tab) < 0) LG.tab = 'match';
+    if (['match', 'stand', 'leaders', 'log', 'awards'].indexOf(LG.tab) < 0) LG.tab = 'match';
     const t = D.TEAM_BY_ABBR[st.team]; const rec = lg.teams[st.team];
     const lvNow = P() ? P().level(st) : 1; const bonusNow = P() ? P().aiBonus(st) : aiBonusNow(st);
     const isReg = lg.phase === 'regular';
@@ -768,7 +980,8 @@
     if (LG.tab === 'match') body = matchHtml(lg, st);
     else if (LG.tab === 'stand') body = standHtml(lg, st);
     else if (LG.tab === 'leaders') body = leadersHtml(lg, st);
-    else body = logHtml(lg, st);
+    else if (LG.tab === 'log') body = logHtml(lg, st);
+    else body = awardsHtml(lg, st);
     el.innerHTML = `
       <div class="win-head">
         <div><div class="kick">LEAGUE MODE · ${lg.season}시즌</div><h1>리그 모드</h1><p>${esc(t.city)} ${esc(t.name)}의 실제 <b>${t.conf === 'E' ? '동부' : '서부'} 컨퍼런스</b> 소속으로 치르는 <b>정규시즌 82경기 → 플레이인(7~10위) → 플레이오프(7전 4승)</b> 시즌입니다. (NBA 컵 없음)</p></div>
@@ -784,6 +997,7 @@
     else if (LG.tab === 'stand') bindStand(lg);
     else if (LG.tab === 'leaders') bindLeaders();
     else if (LG.tab === 'log') bindLog(lg, st);
+    else bindAwards(lg, st);
     updateAutoDom();
   }
 
@@ -803,7 +1017,7 @@
     const my = st.team; const t = D.TEAM_BY_ABBR[my]; const myRec = lg.teams[my];
     const info = nextGameInfo(lg);
     // v3.1.1: 리그 진행 카드(일일 보상 10경기 · 오늘 자동진행 보상 N/1,000원 · 리그 레벨/상대 팀 보너스 · 확률표)
-    let html = autoPanelHtml() + (P() ? P().leagueProgressHtml(lg, st) : '');
+    let html = autoPanelHtml() + noticesHtml(lg) + (P() ? P().leagueProgressHtml(lg, st) : '');
     if (info) {
       const opp = D.TEAM_BY_ABBR[info.opp]; const oRec = lg.teams[info.opp];
       let seedTxt = '';
@@ -841,6 +1055,7 @@
         <h2>${champ === my ? 'NBA 우승 달성!' : '시즌 종료'}</h2>
         <div class="ch-line">${ct ? CARD().logoHtml(champ, 54) + '<div><b>' + esc(ct.city) + ' ' + esc(ct.name) + '</b><span>' + lg.season + '시즌 NBA 챔피언</span></div>' : '<div><b>시즌이 끝났습니다</b></div>'}</div>
         <p class="small muted">${esc(t.city)} ${esc(t.name)} 최종 성적: 정규시즌 ${myRecT.w}승 ${myRecT.l}패${lg.playoffs ? (lg.champion === my ? ' · 🏆 우승' : ' · 플레이오프 진출') : ''}</p>
+        ${champAwardsHtml(lg)}
         ${lvLine}
         <button class="btn" id="lgNewSeason" type="button">🔄 ${lg.season + 1}시즌 시작</button>
       </div>`;
@@ -853,12 +1068,21 @@
     return html;
   }
   function seriesDetailHtml(lg, s) {
+    const a = lg.awards || {};
+    const ent = (a.roundMvps || []).find(x => x && x.sid === s.id);
+    const m = ent && ent.mvp;
+    const mvpLine = m ? `<div class="ser-mvp"><span>${s.round === 4 ? '👑' : '🏅'} 시리즈 MVP <b>${esc(m.name)}</b>${m.isMyTeam ? ' <em class="aw-mine">내 팀</em>' : ''}</span><small>${esc(teamName(m.team))} · ${m.fallback ? '시리즈 기록 없음 (OVR 기준)' : (f1(m.pts) + '점 ' + f1(m.reb) + '리바 ' + f1(m.ast) + '어시 · ' + (m.gp || 0) + '경기')}</small></div>` : '';
     return `<div class="card series-box"><h3>${esc(ROUND_NAME[s.round])} · ${s.hi} vs ${s.lo} <span class="badge ${s.hi === lg.my ? 'o' : ''}">${s.winsHi} - ${s.winsLo}</span></h3>
-      <div class="series-games">${s.games.map((g, i) => `<div class="sg-row"><span>G${i + 1}</span><b>${g.away} ${g.as} : ${g.hs} ${g.home}</b><em class="${g.winner === lg.my ? 'w' : 'l'}">${g.winner === lg.my ? '승' : '패'}</em></div>`).join('') || '<span class="small muted">아직 치른 경기가 없습니다</span>'}</div></div>`;
+      <div class="series-games">${s.games.map((g, i) => `<div class="sg-row"><span>G${i + 1}</span><b>${g.away} ${g.as} : ${g.hs} ${g.home}</b><em class="${g.winner === lg.my ? 'w' : 'l'}">${g.winner === lg.my ? '승' : '패'}</em></div>`).join('') || '<span class="small muted">아직 치른 경기가 없습니다</span>'}</div>${mvpLine}</div>`;
   }
   function bindMatch(lg, st) {
     const start = $('#lgStart'); if (start) start.addEventListener('click', () => { SFX.init(); SFX.ui(); openStartModal(); });
     if (P()) P().bindLeagueProgress(() => renderLeague());
+    $$('#view-league [data-awnotice]').forEach(b => b.addEventListener('click', () => {
+      const a = ensureAwardsShape(lg); if (!a) return;
+      const i = a.notices.findIndex(n => n && n.id === b.dataset.awnotice);
+      if (i >= 0) { a.notices.splice(i, 1); SFX.ui(); CARD().save(); renderLeague(); }
+    }));
     const ns = $('#lgNewSeason'); if (ns) ns.addEventListener('click', () => {
       const st2 = stNow(); st2.league = createLeague(st2, (st2.league ? st2.league.season : 1) + 1); CARD().save();
       SFX.good(); const lv = P() ? P().level(st2) : 1; const bn = P() ? P().aiBonus(st2) : aiBonusNow(st2);
@@ -1002,6 +1226,107 @@
     if (global.NBA2K_PLAYER) global.NBA2K_PLAYER.bind($('#modalRoot'), () => openBoxModal(lg, e));
   }
 
+  // ────────────────────────── v3.5.0: 수상(어워드) UI ──────────────────────────
+  function noticesHtml(lg) {
+    const a = ensureAwardsShape(lg); if (!a || !a.notices.length) return '';
+    return `<div class="aw-notices">${a.notices.map(n => `<div class="card aw-notice ${esc(n.kind || '')}"><span class="aw-n-ico">${n.kind === 'seasonMvp' ? '🏆' : (n.kind === 'finalsMvp' ? '👑' : '🏅')}</span><span class="aw-n-tx">${esc(n.text)}</span><button type="button" class="btn sm ghost aw-n-x" data-awnotice="${esc(n.id)}">확인</button></div>`).join('')}</div>`;
+  }
+  function champAwardsHtml(lg) {
+    const a = ensureAwardsShape(lg); if (!a) return '';
+    const sm = a.seasonMvp, fm = a.finalsMvp; if (!sm && !fm) return '';
+    return `<div class="ch-awards">
+      ${sm ? `<span>🏆 정규시즌 MVP <b>${esc(sm.name)}</b> (${esc(sm.team)})${sm.isMyTeam ? ' <em class="aw-mine">내 팀</em>' : ''}</span>` : ''}
+      ${fm ? `<span>👑 파이널 MVP (파엠) <b>${esc(fm.name)}</b> (${esc(fm.team)})${fm.isMyTeam ? ' <em class="aw-mine">내 팀</em>' : ''}</span>` : ''}
+    </div>`;
+  }
+  function mvpFaceHtml(mvp, sizeCls) {
+    if (!mvp) return '';
+    const t = D.TEAM_BY_ABBR[mvp.team];
+    const disp = { name: mvp.name, pos: mvp.pos, prof: D.profileFor ? D.profileFor(mvp.name) : null };
+    return `<span class="aw-face ${sizeCls || ''}" style="--tc:${t ? t.c1 : '#2a3a52'}">${APP.faceHtml(disp, 'fill', t ? t.c1 : '#2a3a52')}</span>`;
+  }
+  function awStatsHtml(mvp) {
+    if (!mvp) return '';
+    if (mvp.fallback) return '<span class="aw-stat muted">시리즈 기록 없음 · OVR 기준 선정</span>';
+    return `<span class="aw-stat"><i>PTS</i><b>${f1(mvp.pts)}</b><i>REB</i><b>${f1(mvp.reb)}</b><i>AST</i><b>${f1(mvp.ast)}</b><i>STL</i><b>${f1(mvp.stl)}</b><i>BLK</i><b>${f1(mvp.blk)}</b></span>`;
+  }
+  function awTileHtml(lg, kind, mvp, placeholder) {
+    const info = kind === 'seasonMvp' ? { ico: '🏆', label: '정규시즌 MVP' } : { ico: '👑', label: '파이널 MVP (파엠)' };
+    if (!mvp) return `<div class="aw-tile empty ${kind}"><div class="aw-ico">${info.ico}</div><div class="aw-info"><span class="aw-label">${info.label}</span><b class="aw-ph">${esc(placeholder)}</b></div></div>`;
+    const t = D.TEAM_BY_ABBR[mvp.team];
+    const sub = kind === 'seasonMvp'
+      ? ('팀 승률 ' + (Number(mvp.winPct || 0) * 100).toFixed(1) + '% · MVP 스코어 ' + f1(mvp.score) + ' · 시즌 ' + (mvp.season || lg.season))
+      : ('파이널 ' + (mvp.seriesScore || '') + (mvp.winner ? ' · ' + mvp.winner + ' 우승' : '') + ' · 시리즈 스코어 ' + f1(mvp.score) + ' · 시즌 ' + (mvp.season || lg.season));
+    return `<div class="aw-tile ${mvp.isMyTeam ? 'mine' : ''} ${kind}">
+      <div class="aw-ico">${info.ico}</div>
+      <div class="aw-face-wrap">${mvpFaceHtml(mvp)}</div>
+      <div class="aw-info">
+        <span class="aw-label">${info.label}${mvp.isMyTeam ? ' <em class="aw-mine">내 팀</em>' : ''}</span>
+        <b class="aw-nm">${esc(mvp.name)}</b>
+        <span class="aw-tm">${CARD().logoHtml(mvp.team, 20)}<span>${esc(t ? t.city + ' ' + t.name : mvp.team)} · ${esc(mvp.pos || '')}${mvp.gp ? ' · ' + mvp.gp + '경기' : ''}</span></span>
+        ${awStatsHtml(mvp)}
+        <span class="aw-sub">${esc(sub)}</span>
+      </div></div>`;
+  }
+  function awRowHtml(lg, r, opts) {
+    const mvp = (r && r.mvp) || {}; const t = D.TEAM_BY_ABBR[mvp.team];
+    const o = opts || {};
+    return `<div class="aw-row ${mvp.isMyTeam ? 'mine' : ''}">
+      <span class="aw-rk">${esc(r.short || ROUND_SHORT[r.round] || '')}</span>
+      ${mvpFaceHtml(mvp, 'sm')}
+      <span class="aw-rmain">
+        <b>${esc(mvp.name || '—')}${mvp.isMyTeam ? ' <em class="aw-mine">내 팀</em>' : ''}</b>
+        <small>${esc(r.label || ROUND_NAME[r.round] || '')} · ${esc(t ? t.abbr : (mvp.team || ''))} ${esc(r.winner || '')} ${esc(r.score || '')} ${esc(r.loser || '')}</small>
+        <small class="aw-rst">${mvp.fallback ? '시리즈 기록 없음 · OVR 기준' : (f1(mvp.pts) + '점 ' + f1(mvp.reb) + '리바 ' + f1(mvp.ast) + '어시 · ' + (mvp.gp || 0) + '경기')}</small>
+      </span>
+      ${o.showSeason ? `<span class="awh-sea">${esc(r.season || '')}시즌</span>` : ''}
+    </div>`;
+  }
+  function histSeasonHtml(h) {
+    const champ = h.champion ? D.TEAM_BY_ABBR[h.champion] : null;
+    const lines = [];
+    if (h.seasonMvp) lines.push({ k: '🏆 정규시즌 MVP', mvp: h.seasonMvp, extra: (f1(h.seasonMvp.pts) + '점 ' + f1(h.seasonMvp.reb) + '리바 ' + f1(h.seasonMvp.ast) + '어시') });
+    (h.roundMvps || []).forEach(r => { if (r && r.mvp && r.round !== 4) lines.push({ k: '🏅 ' + (r.label || '라운드 MVP'), mvp: r.mvp, extra: (r.winner + ' ' + r.score + ' ' + r.loser + ' · ' + (r.mvp.fallback ? '시리즈 기록 없음' : (f1(r.mvp.pts) + '점 ' + f1(r.mvp.reb) + '리바 ' + f1(r.mvp.ast) + '어시'))) }); });
+    if (h.finalsMvp) lines.push({ k: '👑 파이널 MVP (파엠)', mvp: h.finalsMvp, extra: ((h.finalsMvp.winner ? h.finalsMvp.winner + ' ' + (h.finalsMvp.seriesScore || '') + ' ' + h.finalsMvp.loser + ' · ' : '') + (h.finalsMvp.fallback ? '시리즈 기록 없음' : (f1(h.finalsMvp.pts) + '점 ' + f1(h.finalsMvp.reb) + '리바 ' + f1(h.finalsMvp.ast) + '어시'))) });
+    else { const fin = (h.roundMvps || []).find(r => r && r.round === 4 && r.mvp); if (fin) lines.push({ k: '👑 파이널 MVP (파엠)', mvp: fin.mvp, extra: (f1(fin.mvp.pts) + '점 ' + f1(fin.mvp.reb) + '리바 ' + f1(fin.mvp.ast) + '어시') }); }
+    return `<details class="aw-hist-item"><summary><span class="aw-hs"><b>${esc(h.season)}시즌</b> <span>${champ ? ('🏆 ' + esc(teamName(h.champion))) : '우승 팀 없음'} · 리그 Lv.${esc(h.leagueLevel || 1)}</span></span><span class="small muted">${h.finalsMvp ? ('파엠 ' + esc(h.finalsMvp.name)) : (lines.length + '개 수상')}</span></summary>
+      <div class="aw-hb">${lines.map(x => `<div class="aw-hist-line ${x.mvp.isMyTeam ? 'mine' : ''}"><em class="k">${x.k}</em><b>${esc(x.mvp.name)}</b><span class="small muted">${esc(x.mvp.team || '')}${x.mvp.isMyTeam ? ' · 내 팀' : ''} · ${esc(x.extra)}</span></div>`).join('') || '<p class="aw-empty">수상 기록이 없습니다.</p>'}</div>
+    </details>`;
+  }
+  function awardsHtml(lg, st) {
+    const a = ensureAwardsShape(lg);
+    const rounds = a.roundMvps || [];
+    const myRounds = rounds.filter(r => r && (r.winner === lg.my || r.loser === lg.my)).sort((x, y) => (y.round - x.round));
+    const allRounds = rounds.slice().sort((x, y) => (x.round - y.round) || String(x.sid).localeCompare(String(y.sid)));
+    const hist = (st && Array.isArray(st.awardHistory) ? st.awardHistory : []).filter(h => h && h.season !== lg.season).sort((x, y) => (Number(y.season) || 0) - (Number(x.season) || 0));
+    const champ = lg.champion ? D.TEAM_BY_ABBR[lg.champion] : null;
+    const smPh = lg.phase === 'regular' ? ('정규시즌 ' + (lg.day || 0) + ' / 82경기 — 82경기를 마치면 전체 30팀 개인 기록으로 자동 선정됩니다') : '아직 선정되지 않았습니다';
+    const fmPh = lg.playoffs ? '플레이오프 진행 중 — NBA 파이널이 끝나면 선정됩니다' : (lg.phase === 'playin' ? '플레이인 진행 중 — NBA 파이널이 끝나면 선정됩니다' : (lg.phase === 'done' ? '아직 선정되지 않았습니다' : '정규시즌 진행 중 — NBA 파이널이 끝나면 선정됩니다'));
+    const phaseTxt = lg.phase === 'regular' ? ('정규시즌 ' + (lg.day || 0) + '/82') : (lg.phase === 'playin' ? '플레이인' : (lg.phase === 'playoffs' ? '플레이오프' : '시즌 종료'));
+    return `<div class="aw-wrap">
+      <div class="card aw-hero">
+        <div class="aw-hero-head">
+          <div><div class="kick">AWARDS · ${esc(lg.season)}시즌 수상</div><h2>🏆 시즌 어워드</h2></div>
+          <div class="aw-champ"><span>${esc(phaseTxt)}</span>${champ ? `<span>·</span>${CARD().logoHtml(champ.abbr, 22)}<b>${esc(teamName(champ.abbr))}</b><span>우승</span>` : ''}</div>
+        </div>
+        <div class="aw-grid">
+          ${awTileHtml(lg, 'seasonMvp', a.seasonMvp, smPh)}
+          ${awTileHtml(lg, 'finalsMvp', a.finalsMvp, fmPh)}
+        </div>
+      </div>
+      <div class="card aw-rounds">
+        <h3>🏅 플레이오프 라운드별 MVP <small class="muted">1R · 컨퍼런스 준결승 · 컨퍼런스 결승 · NBA 파이널 — 시리즈가 끝날 때마다 승리 팀 최우수 선수 선정</small></h3>
+        ${myRounds.length ? `<div class="aw-list">${myRounds.map(r => awRowHtml(lg, r)).join('')}</div>` : '<p class="aw-empty">아직 내 팀이 치른 플레이오프 시리즈가 없습니다. 정규시즌 상위 6위(또는 플레이인 통과)로 플레이오프에 올라가면 각 라운드 MVP가 여기에 표시됩니다.</p>'}
+        ${allRounds.length ? `<details class="aw-det" ${myRounds.length ? '' : 'open'}><summary>전체 시리즈 MVP <span>${allRounds.length}개 시리즈</span></summary><div class="aw-list">${allRounds.map(r => awRowHtml(lg, r)).join('')}</div></details>` : ''}
+      </div>
+      <div class="card aw-history">
+        <h3>📜 지난 시즌 수상 기록 <small class="muted">과거 시즌 영구 보존 · 최근 시즌 위</small></h3>
+        ${hist.length ? hist.map(histSeasonHtml).join('') : '<p class="aw-empty">아직 지난 시즌 수상 기록이 없습니다. 시즌이 끝난 뒤 <b>다음 시즌 시작</b>을 누르면 이번 시즌 수상 내역이 여기에 영구 보존됩니다.</p>'}
+      </div>
+    </div>`;
+  }
+  function bindAwards(lg, st) { /* details/summary 네이티브 토글만 사용 — 별도 바인딩 없음 */ }
+
   // ── bracket ──
   function seriesCardHtml(lg, s) {
     const isMe = s.hi === lg.my || s.lo === lg.my;
@@ -1038,5 +1363,6 @@
   }
 
   APP.modes.league = renderLeague;
-  global.NBA2K_LEAGUE = { LG, ensureLeague, nextGameInfo, maxAutoCount, autoStep, startAuto, stopAuto, startDirectGame, onDirectEnd, finishDirectAsAuto, renderLeague, openStartModal, openBoxModal, openTeamRoster, advancePlayin, createLeague, finishRegular, simOtherGamesForDay, sanitizeLeague, rosterFor, aiRosterBoosted, buildMyTeamFromLineup, seriesPendingGame };
+  global.NBA2K_LEAGUE = { LG, ensureLeague, nextGameInfo, maxAutoCount, autoStep, startAuto, stopAuto, startDirectGame, onDirectEnd, finishDirectAsAuto, renderLeague, openStartModal, openBoxModal, openTeamRoster, advancePlayin, createLeague, finishRegular, simOtherGamesForDay, sanitizeLeague, rosterFor, aiRosterBoosted, buildMyTeamFromLineup, seriesPendingGame,
+    blankAwards, computeSeasonMvp, pickSeriesMvp, finalizeSeriesMvp, ensureAwards, recordAwardHistory, awardsHtml };
 })(window);
