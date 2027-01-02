@@ -161,7 +161,11 @@
     });
   }
   function addLogEntry(lg, o) {
-    const e = { id: 'g' + lg.season + '_' + Date.now().toString(36) + Math.floor(Math.random() * 46656).toString(36), ts: Date.now(), phase: o.phase, label: o.label, opp: o.opp, oppName: teamName(o.opp), home: !!o.home, myScore: o.myScore, oppScore: o.oppScore, win: o.myScore > o.oppScore, quarters: { my: o.qMy || [], opp: o.qOpp || [] }, box: { my: o.boxMy || [], opp: o.boxOpp || [] }, totals: { my: totalsOf(o.boxMy), opp: totalsOf(o.boxOpp) } };
+    const direct = !!o.direct;
+    const e = { id: 'g' + lg.season + '_' + Date.now().toString(36) + Math.floor(Math.random() * 46656).toString(36), ts: Date.now(), phase: o.phase, label: o.label, opp: o.opp, oppName: teamName(o.opp), home: !!o.home, myScore: o.myScore, oppScore: o.oppScore, win: o.myScore > o.oppScore, direct, mixed: !!o.mixed,
+      quarters: { my: o.qMy || [], opp: o.qOpp || [] },
+      box: direct ? { my: [], opp: [] } : { my: o.boxMy || [], opp: o.boxOpp || [] },
+      totals: direct ? { my: totalsOf([]), opp: totalsOf([]) } : { my: totalsOf(o.boxMy), opp: totalsOf(o.boxOpp) } };
     lg.log.push(e); return e;
   }
 
@@ -354,18 +358,19 @@
   function seriesScoreText(lg, s) { return s.hi === lg.my ? (lg.my + ' ' + s.winsHi + ' - ' + s.winsLo + ' ' + s.lo) : (s.hi + ' ' + s.winsHi + ' - ' + s.winsLo + ' ' + lg.my); }
 
   // ────────────────────────── advance season with my result ──────────────────────────
+  // v3.1.0 기록 정책: 자동 진행 경기만 기록지 상세(박스스코어)·개인 순위 스탯에 집계. 직접플레이는 승패(팀 순위/전적)만 반영.
   function advanceWithMyResult(lg, ctx, o) {
-    // o: { myScore, oppScore, boxMy, boxOpp, qMy, qOpp, label }
-    const my = lg.my;
+    // o: { myScore, oppScore, boxMy, boxOpp, qMy, qOpp, label, direct, mixed }
+    const my = lg.my; const direct = !!o.direct;
     if (ctx.type === 'regular') {
       const g = lg.schedule[lg.day]; const opp = g.opp;
       applyStanding(lg, my, o.myScore, o.oppScore); applyStanding(lg, opp, o.oppScore, o.myScore);
-      addStats(lg, my, o.boxMy); addStats(lg, opp, o.boxOpp);
-      addLogEntry(lg, { phase: 'regular', label: g.label || ('정규시즌 ' + (lg.day + 1) + '경기 / 82'), opp, home: g.home, myScore: o.myScore, oppScore: o.oppScore, boxMy: o.boxMy, boxOpp: o.boxOpp, qMy: o.qMy, qOpp: o.qOpp });
+      if (!direct) { addStats(lg, my, o.boxMy); addStats(lg, opp, o.boxOpp); }
+      addLogEntry(lg, { phase: 'regular', label: g.label || ('정규시즌 ' + (lg.day + 1) + '경기 / 82'), opp, home: g.home, myScore: o.myScore, oppScore: o.oppScore, boxMy: o.boxMy, boxOpp: o.boxOpp, qMy: o.qMy, qOpp: o.qOpp, direct, mixed: o.mixed });
       simOtherGamesForDay(lg, lg.day, opp);
       lg.day++;
       if (lg.day >= 82) finishRegular(lg);
-      return { label: '정규시즌 ' + lg.day + '경기', myScore: o.myScore, oppScore: o.oppScore, win: o.myScore > o.oppScore, opp };
+      return { label: '정규시즌 ' + lg.day + '경기', myScore: o.myScore, oppScore: o.oppScore, win: o.myScore > o.oppScore, opp, direct };
     }
     if (ctx.type === 'playin' && lg.playin) {
       const conf = myConfOf(lg); const pc = lg.playin[conf];
@@ -373,11 +378,11 @@
       if (!slot) return null;
       const myIsHi = slot.hi === my;
       const hs = myIsHi ? o.myScore : o.oppScore, as = myIsHi ? o.oppScore : o.myScore;
-      addStats(lg, my, o.boxMy); addStats(lg, slot.hi === my ? slot.lo : slot.hi, o.boxOpp);
-      addLogEntry(lg, { phase: 'playin', label: '플레이인 ' + slot.name, opp: myIsHi ? slot.lo : slot.hi, home: myIsHi, myScore: o.myScore, oppScore: o.oppScore, boxMy: o.boxMy, boxOpp: o.boxOpp, qMy: o.qMy, qOpp: o.qOpp });
+      if (!direct) { addStats(lg, my, o.boxMy); addStats(lg, slot.hi === my ? slot.lo : slot.hi, o.boxOpp); }
+      addLogEntry(lg, { phase: 'playin', label: '플레이인 ' + slot.name, opp: myIsHi ? slot.lo : slot.hi, home: myIsHi, myScore: o.myScore, oppScore: o.oppScore, boxMy: o.boxMy, boxOpp: o.boxOpp, qMy: o.qMy, qOpp: o.qOpp, direct, mixed: o.mixed });
       resolvePlayinSlot(lg, conf, slot, hs, as);
       advancePlayin(lg);
-      return { label: '플레이인 ' + slot.name, myScore: o.myScore, oppScore: o.oppScore, win: o.myScore > o.oppScore, opp: myIsHi ? slot.lo : slot.hi };
+      return { label: '플레이인 ' + slot.name, myScore: o.myScore, oppScore: o.oppScore, win: o.myScore > o.oppScore, opp: myIsHi ? slot.lo : slot.hi, direct };
     }
     if (ctx.type === 'playoffs' && lg.playoffs) {
       const p = seriesPendingGame(lg); if (!p) return null;
@@ -386,10 +391,10 @@
       s.games.push({ home: nomHome, away: other, hs, as, winner: hs > as ? nomHome : other });
       if (hs > as) { if (nomHome === s.hi) s.winsHi++; else s.winsLo++; } else { if (other === s.hi) s.winsHi++; else s.winsLo++; }
       if (s.winsHi >= 4) s.winner = s.hi; else if (s.winsLo >= 4) s.winner = s.lo;
-      addStats(lg, my, o.boxMy); addStats(lg, other, o.boxOpp);
-      addLogEntry(lg, { phase: 'playoffs', label: ROUND_NAME[s.round] + ' G' + p.gameNo, opp: other, home: nomHome === my, myScore: o.myScore, oppScore: o.oppScore, boxMy: o.boxMy, boxOpp: o.boxOpp, qMy: o.qMy, qOpp: o.qOpp });
+      if (!direct) { addStats(lg, my, o.boxMy); addStats(lg, other, o.boxOpp); }
+      addLogEntry(lg, { phase: 'playoffs', label: ROUND_NAME[s.round] + ' G' + p.gameNo, opp: other, home: nomHome === my, myScore: o.myScore, oppScore: o.oppScore, boxMy: o.boxMy, boxOpp: o.boxOpp, qMy: o.qMy, qOpp: o.qOpp, direct, mixed: o.mixed });
       advancePlayoffs(lg);
-      return { label: ROUND_NAME[s.round] + ' G' + p.gameNo, myScore: o.myScore, oppScore: o.oppScore, win: o.myScore > o.oppScore, opp: other };
+      return { label: ROUND_NAME[s.round] + ' G' + p.gameNo, myScore: o.myScore, oppScore: o.oppScore, win: o.myScore > o.oppScore, opp: other, direct };
     }
     return null;
   }
@@ -406,8 +411,9 @@
       const boxMy = myHome ? sim.box.home : sim.box.away, boxOpp = myHome ? sim.box.away : sim.box.home;
       const qMy = myHome ? sim.quarters.home : sim.quarters.away, qOpp = myHome ? sim.quarters.away : sim.quarters.home;
       const r = advanceWithMyResult(lg, { type: 'regular' }, { myScore: ms, oppScore: os, boxMy, boxOpp, qMy, qOpp });
+      if (r) { r.won = 10; if (global.NBA2K_CARD) global.NBA2K_CARD.addWon(10); }
       if (!skipSave) CARD().save();
-      return Object.assign(r, { text: info.label + ' · ' + teamName(my) + ' ' + ms + ' : ' + os + ' ' + teamName(g.opp) + ' — ' + (ms > os ? '승리' : '패배') });
+      return Object.assign(r, { text: info.label + ' · ' + teamName(my) + ' ' + ms + ' : ' + os + ' ' + teamName(g.opp) + ' — ' + (ms > os ? '승리' : '패배') + ' · +10원' });
     }
     if (info.type === 'playin') {
       const slot = info.slot; const myIsHi = slot.hi === my;
@@ -416,8 +422,9 @@
       const boxMy = myIsHi ? sim.box.home : sim.box.away, boxOpp = myIsHi ? sim.box.away : sim.box.home;
       const qMy = myIsHi ? sim.quarters.home : sim.quarters.away, qOpp = myIsHi ? sim.quarters.away : sim.quarters.home;
       const r = advanceWithMyResult(lg, { type: 'playin' }, { myScore: ms, oppScore: os, boxMy, boxOpp, qMy, qOpp });
+      if (r) { r.won = 10; if (global.NBA2K_CARD) global.NBA2K_CARD.addWon(10); }
       if (!skipSave) CARD().save();
-      return Object.assign(r, { text: r.label + ' · ' + ms + ' : ' + os + ' — ' + (ms > os ? '승리' : '패배') });
+      return Object.assign(r, { text: r.label + ' · ' + ms + ' : ' + os + ' — ' + (ms > os ? '승리' : '패배') + ' · +10원' });
     }
     if (info.type === 'playoffs') {
       const p = seriesPendingGame(lg); if (!p) return null;
@@ -428,21 +435,30 @@
       const boxMy = myIsHome ? sim.box.home : sim.box.away, boxOpp = myIsHome ? sim.box.away : sim.box.home;
       const qMy = myIsHome ? sim.quarters.home : sim.quarters.away, qOpp = myIsHome ? sim.quarters.away : sim.quarters.home;
       const r = advanceWithMyResult(lg, { type: 'playoffs' }, { myScore: ms, oppScore: os, boxMy, boxOpp, qMy, qOpp });
+      if (r) { r.won = 10; if (global.NBA2K_CARD) global.NBA2K_CARD.addWon(10); }
       if (!skipSave) CARD().save();
-      return Object.assign(r, { text: info.label + ' · ' + ms + ' : ' + os + ' — ' + (ms > os ? '승리' : '패배') });
+      return Object.assign(r, { text: info.label + ' · ' + ms + ' : ' + os + ' — ' + (ms > os ? '승리' : '패배') + ' · +10원' });
     }
     return null;
   }
 
-  // direct game from 3D engine (my team always engine home)
+  // direct game from 3D engine (my team always engine home) — v3.1.0: 직접플레이는 승패만 반영 (개인 스탯·박스스코어 미집계)
   function onDirectEnd(res, cfg) {
     const lg = ensureLeague(); if (!lg || !cfg || !cfg.leagueCtx) return;
     const ctx = cfg.leagueCtx;
     const myScore = res.score.home, oppScore = res.score.away;
     const qs = res.quarterScores || { home: [], away: [] };
-    const o = { myScore, oppScore, boxMy: res.box.home, boxOpp: res.box.away, qMy: qs.home || [], qOpp: qs.away || [], label: ctx.label };
+    const o = { myScore, oppScore, qMy: qs.home || [], qOpp: qs.away || [], label: ctx.label, direct: true };
     const info = nextGameInfo(lg);
     if (!info || info.type !== ctx.type) { console.warn('league ctx mismatch', info, ctx); }
+    advanceWithMyResult(lg, { type: ctx.type }, o);
+    CARD().save();
+  }
+  // v3.1.0: 직접플레이 도중 자동 진행으로 전환 — 남은 쿼터는 시뮬레이션 결과(승패)만 반영, 직접플레이 정책 유지
+  function finishDirectAsAuto(sim, cfg, playedQ) {
+    const lg = ensureLeague(); if (!lg || !cfg || !cfg.leagueCtx) return;
+    const ctx = cfg.leagueCtx;
+    const o = { myScore: sim.score.home, oppScore: sim.score.away, qMy: [], qOpp: [], label: ctx.label, direct: true, mixed: true };
     advanceWithMyResult(lg, { type: ctx.type }, o);
     CARD().save();
   }
@@ -496,6 +512,7 @@
     if (changed) {
       if (!a.lastSave || now - a.lastSave >= 400) { CARD().save(); a.lastSave = now; }
       if (S.view === 'league') renderLeague(); else { APP.renderTop(); updateAutoDom(); }
+      APP.renderTop();
     } else updateAutoDom();
   }
   function startAuto(n) {
@@ -522,17 +539,24 @@
   function openStartModal() {
     const lg = ensureLeague(); const info = nextGameInfo(lg); if (!info) return;
     const max = maxAutoCount(lg); const my = lg.my;
+    const tac = global.NBA2K_CARD ? global.NBA2K_CARD.tacticsOf(stNow()) : { off: 'spacing', def: 'man' };
+    const tacLabel = (global.NBA2K_TACTICS ? ('공격 ' + global.NBA2K_TACTICS.label(global.NBA2K_TACTICS.OFF_TACTICS, tac.off) + ' · 수비 ' + global.NBA2K_TACTICS.label(global.NBA2K_TACTICS.DEF_TACTICS, tac.def)) : '');
     const body = `
       <div class="start-modal">
         <div class="sm-match"><b>${esc(teamName(my))}</b> <span>vs</span> <b>${esc(teamName(info.opp))}</b><div class="small muted">${esc(info.label)} · ${info.home ? '홈 경기' : '원정 경기'}</div></div>
         <div class="start-opt">
+          <div class="so-ico">📋</div>
+          <div class="so-info"><b>전술 설정</b><span id="lgTacLabel">${esc(tacLabel)}</span></div>
+          <button class="btn sm ghost" id="lgTacticsBtn" type="button">전술 설정</button>
+        </div>
+        <div class="start-opt">
           <div class="so-ico">🎮</div>
-          <div class="so-info"><b>직접 플레이</b><span>쿼터당 <strong>2분 × 4쿼터</strong> (8분 풀게임) · 기존 3D 엔진으로 직접 조작 · 종료 시 리그 결과와 개인 스탯이 반영됩니다</span></div>
+          <div class="so-info"><b>직접 플레이</b><span>쿼터당 <strong>2분 × 4쿼터</strong> · 3D 엔진 직접 조작 · <strong>쿼터당 100원</strong>(4쿼터 완주 시 400원) · 종료 시 <strong>승패만</strong> 리그 순위에 반영 (개인 스탯·기록지 박스스코어는 미집계) · 도중에 자동 진행으로 전환 가능</span></div>
           <button class="btn" id="lgPlayDirect" type="button">직접 플레이</button>
         </div>
         <div class="start-opt">
           <div class="so-ico">⏩</div>
-          <div class="so-info"><b>자동 진행</b><span>경기 수와 상관없이 <strong>총 5초</strong> · 진행 바 / 5초→0초 카운트다운 / 경기 결과가 순서대로 토스트·로그에 반영 · 중간에 일시정지·중단 가능</span>
+          <div class="so-info"><b>자동 진행</b><span>경기 수와 상관없이 <strong>총 5초</strong> · 경기당 <strong>10원</strong> · 결과가 기록지(박스스코어)·개인 순위 스탯에 집계 · 중간에 일시정지·중단 가능</span>
             <label class="auto-range-lbl" for="lgAutoRange">진행할 경기 수 <b id="lgAutoVal">1</b>경기 <span class="small muted">(최대 ${max}경기)</span></label>
             <input type="range" id="lgAutoRange" min="1" max="${max}" value="1" step="1" aria-label="자동 진행 경기 수">
           </div>
@@ -544,6 +568,10 @@
     if (rg) rg.addEventListener('input', () => { if (vv) vv.textContent = rg.value; });
     const d = $('#lgPlayDirect'); if (d) d.addEventListener('click', () => { APP.closeModal(); SFX.init(); SFX.good(); startDirectGame(); });
     const a = $('#lgAutoStart'); if (a) a.addEventListener('click', () => { const n = rg ? parseInt(rg.value, 10) : 1; APP.closeModal(); SFX.init(); SFX.good(); startAuto(n); });
+    const tb = $('#lgTacticsBtn'); if (tb) tb.addEventListener('click', () => { SFX.ui(); if (global.NBA2K_TACTICS) global.NBA2K_TACTICS.open(() => {
+      const t2 = global.NBA2K_CARD.tacticsOf(stNow()); const el = $('#lgTacLabel');
+      if (el) el.textContent = '공격 ' + global.NBA2K_TACTICS.label(global.NBA2K_TACTICS.OFF_TACTICS, t2.off) + ' · 수비 ' + global.NBA2K_TACTICS.label(global.NBA2K_TACTICS.DEF_TACTICS, t2.def);
+    }); });
   }
 
   // ────────────────────────── UI: render ──────────────────────────
@@ -573,7 +601,7 @@
       <div id="lgBody">${body}</div>`;
     $$('#view-league [data-lgtab]').forEach(b => b.addEventListener('click', () => { SFX.ui(); LG.tab = b.dataset.lgtab; renderLeague(); }));
     if (LG.tab === 'match') bindMatch(lg, st);
-    else if (LG.tab === 'stand') bindStand();
+    else if (LG.tab === 'stand') bindStand(lg);
     else if (LG.tab === 'leaders') bindLeaders();
     else if (LG.tab === 'log') bindLog(lg, st);
     updateAutoDom();
@@ -660,7 +688,7 @@
       const gb = ((leader.w - t.w) + (t.l - leader.l)) / 2; const diff = t.pf - t.pa;
       return `<tr class="${t.abbr === st.team ? 'me' : ''}">
         <td class="num">${i + 1}</td>
-        <td><div class="st-team">${CARD().logoHtml(t.abbr, 26)}<b>${t.abbr}</b><span class="st-city">${esc(tm.city)} ${esc(tm.name)}</span></div></td>
+        <td><button type="button" class="st-team st-link" data-roster="${t.abbr}" title="팀 로스터 · 선수 세부 능력치 보기">${CARD().logoHtml(t.abbr, 26)}<b>${t.abbr}</b><span class="st-city">${esc(tm.city)} ${esc(tm.name)}</span><i class="st-go">›</i></button></td>
         <td class="num"><b>${t.w}</b></td><td class="num">${t.l}</td>
         <td class="num">${gp ? pct.toFixed(3).replace(/^0/, '') : '.000'}</td>
         <td class="num">${gb === 0 ? '—' : gb.toFixed(1)}</td>
@@ -674,8 +702,34 @@
       <div class="table-wrap"><table class="tbl stand-tbl"><thead><tr><th class="num">#</th><th>팀</th><th class="num">승</th><th class="num">패</th><th class="num">승률</th><th class="num">GB</th><th class="num">연속</th><th class="num">득실</th><th class="num st-pfpa">득점:실점</th></tr></thead><tbody>${rows}</tbody></table></div>
     </div>`;
   }
-  function bindStand() {
+  function bindStand(lg) {
     $$('#lgStandConf [data-sc]').forEach(b => b.addEventListener('click', () => { SFX.ui(); LG.standConf = b.dataset.sc; renderLeague(); }));
+    $$('#view-league [data-roster]').forEach(b => b.addEventListener('click', () => { SFX.ui(); openTeamRoster(lg, b.dataset.roster); }));
+  }
+  // v3.1.0: 팀별 로스터 모달 — 선수를 누르면 세부 능력치 + 3D 페이스 온
+  function openTeamRoster(lg, abbr) {
+    const t = D.TEAM_BY_ABBR[abbr]; if (!t) return;
+    const cards = rosterFor(lg, abbr).slice().sort((a, b) => (b.ovr - a.ovr));
+    const rec = lg.teams[abbr] || { w: 0, l: 0 };
+    const rows = cards.map(c => {
+      const tier = CARD().tierOf(c.ovr);
+      const disp = { name: c.name, pos: c.pos, num: c.num, prof: D.profileFor(c.name) };
+      return `<button type="button" class="roster-row" data-pd-team="${esc(abbr)}" data-pd-name="${esc(c.name)}" data-pd-pos="${esc(c.pos)}" style="--rc:${tier.color}">
+        <span class="rr-face">${APP.faceHtml(disp, 'fill', t.c1)}</span>
+        <span class="rr-ovr">${c.ovr}</span>
+        <span class="rr-pos">${esc(c.pos)}</span>
+        <span class="rr-nm"><b>${esc(c.name)}</b><small>#${esc(c.num)} · ${esc(c.archetype || (c.kind === 'ai' ? '리그 로스터' : '내 카드'))}</small></span>
+        <span class="rr-go">능력치 · 3D ›</span>
+      </button>`;
+    }).join('') || '<p class="small muted">로스터 정보가 없습니다.</p>';
+    const body = `<div class="roster-head" style="--c1:${t.c1};--c2:${t.c2}">
+        ${CARD().logoHtml(abbr, 46)}
+        <div><b>${esc(t.city)} ${esc(t.name)}</b><span>${t.conf === 'E' ? '동부' : '서부'} 컨퍼런스 · ${rec.w}승 ${rec.l}패 · 팀 OVR ${t.ovr}${abbr === lg.my ? ' · 나의 팀' : ''}</span></div>
+      </div>
+      <p class="small muted" style="margin:0 0 8px">선수를 누르면 세부 능력치 20개(자유투 포함)와 3D 페이스 온이 열립니다.</p>
+      <div class="roster-list">${rows}</div>`;
+    APP.modal('🧍 ' + esc(t.city) + ' ' + esc(t.name) + ' — 팀 로스터', body, '<button class="btn ghost" data-close="1" type="button">닫기</button>');
+    if (global.NBA2K_PLAYER) global.NBA2K_PLAYER.bind($('#modalRoot'), () => openTeamRoster(lg, abbr));
   }
 
   // ── 개인 순위 ──
@@ -697,30 +751,32 @@
       <div class="table-wrap"><table class="tbl leaders-tbl"><thead><tr><th class="num">#</th><th>선수</th><th>팀</th><th class="num">경기</th>${head}</tr></thead>
       <tbody>${rows.map((r, i) => `<tr class="${r.key.indexOf(myPrefix) === 0 ? 'me' : ''}">
         <td class="num">${i + 1}</td>
-        <td><b>${esc(r.name)}</b> <small class="muted">${esc(r.pos)}</small></td>
+        <td><button type="button" class="pl-link" data-pd-team="${esc(r.team)}" data-pd-name="${esc(r.name)}" data-pd-pos="${esc(r.pos)}"><b>${esc(r.name)}</b></button> <small class="muted">${esc(r.pos)}</small></td>
         <td><span class="lt-team">${CARD().logoHtml(r.team, 22)}<b>${r.team}</b></span></td>
         <td class="num">${r.gp}</td>
         <td class="num"><b>${r.ppg.toFixed(1)}</b></td><td class="num">${r.rpg.toFixed(1)}</td><td class="num">${r.apg.toFixed(1)}</td><td class="num">${r.spg.toFixed(1)}</td><td class="num">${r.bpg.toFixed(1)}</td><td class="num">${r.fgp ? r.fgp.toFixed(1) + '%' : '—'}</td>
       </tr>`).join('') || '<tr><td colspan="10" class="muted" style="padding:16px;text-align:center">경기가 진행되면 개인 기록이 집계됩니다</td></tr>'}</tbody></table></div>
+      <p class="small muted" style="margin:8px 0 0">※ 직접 플레이한 경기는 개인 순위(스탯 누적)에 포함되지 않습니다 — 자동 진행 경기만 집계. 선수를 누르면 세부 능력치와 3D 페이스 온을 볼 수 있습니다.</p>
     </div>`;
   }
   function bindLeaders() {
     $$('#view-league [data-lgsort]').forEach(b => b.addEventListener('click', () => { SFX.ui(); LG.sortKey = b.dataset.lgsort; renderLeague(); }));
+    if (global.NBA2K_PLAYER) global.NBA2K_PLAYER.bind($('#view-league'));
   }
 
   // ── 기록지 ──
   function logHtml(lg, st) {
     const list = lg.log.slice().reverse();
     if (!list.length) return '<div class="card"><p class="small muted" style="margin:0">아직 완료된 경기가 없습니다. <b>경기</b> 탭에서 첫 경기를 시작해 보세요.</p></div>';
-    return `<div class="card lg-loglist"><div class="stand-bar"><span class="small muted">완료된 내 팀 경기 ${lg.log.length}경기 — 스코어 · 쿼터 점수 · 팀·선수 박스스코어</span></div>
+    return `<div class="card lg-loglist"><div class="stand-bar"><span class="small muted">완료된 내 팀 경기 ${lg.log.length}경기 — 자동 진행 경기만 개인 스탯·박스스코어 집계 · 직접 플레이는 승패만 반영</span></div>
       <div class="log-rows">${list.map(e => {
         const opp = D.TEAM_BY_ABBR[e.opp];
         return `<button type="button" class="log-row ${e.win ? 'w' : 'l'}" data-log="${esc(e.id)}">
           <span class="lr-res">${e.win ? '승' : '패'}</span>
           ${CARD().logoHtml(e.opp, 30)}
-          <span class="lr-info"><b>${esc(e.label)}</b><small>${e.home ? '홈' : '원정'} vs ${esc(opp ? opp.city + ' ' + opp.name : e.opp)}</small></span>
+          <span class="lr-info"><b>${esc(e.label)}</b><small>${e.home ? '홈' : '원정'} vs ${esc(opp ? opp.city + ' ' + opp.name : e.opp)}${e.direct ? ` <em class="lr-badge">${e.mixed ? '직접플레이→자동 (승패만 반영)' : '직접플레이(승패만 반영)'}</em>` : ' <em class="lr-badge auto">자동 진행</em>'}</small></span>
           <span class="lr-sc"><b>${e.myScore}</b> : ${e.oppScore}</span>
-          <span class="lr-go">박스스코어 ›</span>
+          <span class="lr-go">${e.direct ? '요약 ›' : '박스스코어 ›'}</span>
         </button>`;
       }).join('')}</div></div>`;
   }
@@ -731,24 +787,30 @@
   }
   function boxTable(lg, title, abbr, box, tot) {
     const t = D.TEAM_BY_ABBR[abbr];
+    const cell = p => (global.NBA2K_PLAYER && abbr) ? `<button type="button" class="pl-link" data-pd-team="${esc(abbr)}" data-pd-name="${esc(p.name)}" data-pd-pos="${esc(p.pos || '')}">${esc(p.name)}</button> <small class="muted">${esc(p.pos || '')}</small>` : `${esc(p.name)} <small class="muted">${esc(p.pos || '')}</small>`;
     return `<div class="bs-team"><div class="h"><span class="bar" style="background:${t.c1}"></span><b>${esc(title)}</b><span class="badge">${tot.fgm}/${tot.fga} FG (${tot.fga ? Math.round(tot.fgm / tot.fga * 100) : 0}%) · ${tot.tpm}/${tot.tpa} 3P · ${tot.ftm}/${tot.fta} FT</span><span class="ts">${tot.pts}</span></div>
       <div class="table-wrap"><table class="tbl"><thead><tr><th>선수</th><th class="num">PTS</th><th class="num">REB</th><th class="num">AST</th><th class="num">STL</th><th class="num">BLK</th><th class="num">FG</th><th class="num">3P</th><th class="num">FT</th><th class="num">TO</th><th class="num">PF</th></tr></thead><tbody>
-      ${box.map(p => `<tr><td>${esc(p.name)} <small class="muted">${esc(p.pos || '')}</small></td><td class="num"><b>${p.pts}</b></td><td class="num">${p.reb}</td><td class="num">${p.ast}</td><td class="num">${p.stl}</td><td class="num">${p.blk}</td><td class="num">${p.fgm}/${p.fga}</td><td class="num">${p.tpm}/${p.tpa}</td><td class="num">${p.ftm}/${p.fta}</td><td class="num">${p.tov}</td><td class="num">${p.pf}</td></tr>`).join('')}
+      ${box.map(p => `<tr><td>${cell(p)}</td><td class="num"><b>${p.pts}</b></td><td class="num">${p.reb}</td><td class="num">${p.ast}</td><td class="num">${p.stl}</td><td class="num">${p.blk}</td><td class="num">${p.fgm}/${p.fga}</td><td class="num">${p.tpm}/${p.tpa}</td><td class="num">${p.ftm}/${p.fta}</td><td class="num">${p.tov}</td><td class="num">${p.pf}</td></tr>`).join('')}
       </tbody></table></div></div>`;
   }
   function openBoxModal(lg, e) {
     const mine = e.win; const opp = D.TEAM_BY_ABBR[e.opp];
-    const qMy = e.quarters.my || [], qOpp = e.quarters.opp || []; const nq = Math.max(qMy.length, qOpp.length, 4);
+    const qMy = e.quarters.my || [], qOpp = e.quarters.opp || []; const nq = Math.max(qMy.length, qOpp.length, e.direct ? 0 : 4);
     const qh = []; for (let i = 0; i < nq; i++) qh.push(i < 4 ? (i + 1) + 'Q' : 'OT' + (i > 4 ? i - 3 : ''));
     const qrow = (name, abbr, arr, total) => `<tr><td><span class="lt-team">${CARD().logoHtml(abbr, 22)}<b>${esc(name)}</b></span></td>${qh.map((_, i) => `<td class="num">${arr[i] === undefined ? '-' : arr[i]}</td>`).join('')}<td class="num"><b>${total}</b></td></tr>`;
     const myT = D.TEAM_BY_ABBR[lg.my], oppT = opp;
-    const body = `<div class="lg-box-head"><span class="badge ${e.win ? 'g' : 'b'}">${e.win ? '승리' : '패배'}</span> <b>${esc(e.label)}</b> <span class="small muted">${e.home ? '홈' : '원정'}</span></div>
-      <div class="table-wrap"><table class="tbl q-tbl"><thead><tr><th>팀</th>${qh.map(q => `<th class="num">${q}</th>`).join('')}<th class="num">T</th></tr></thead><tbody>
+    let body = `<div class="lg-box-head"><span class="badge ${e.win ? 'g' : 'b'}">${e.win ? '승리' : '패배'}</span> <b>${esc(e.label)}</b> <span class="small muted">${e.home ? '홈' : '원정'}</span>${e.direct ? ' <span class="badge o">' + (e.mixed ? '직접플레이→자동 · 승패만 반영' : '직접플레이 · 승패만 반영') + '</span>' : ''}</div>`;
+    if (qh.length) body += `<div class="table-wrap"><table class="tbl q-tbl"><thead><tr><th>팀</th>${qh.map(q => `<th class="num">${q}</th>`).join('')}<th class="num">T</th></tr></thead><tbody>
       ${qrow(myT.city + ' ' + myT.name, myT.abbr, qMy, e.myScore)}${qrow(oppT ? oppT.city + ' ' + oppT.name : e.opp, e.opp, qOpp, e.oppScore)}
-      </tbody></table></div>
-      ${boxTable(lg, myT.city + ' ' + myT.name, myT.abbr, e.box.my, e.totals.my)}
-      ${boxTable(lg, oppT ? oppT.city + ' ' + oppT.name : e.opp, e.opp, e.box.opp, e.totals.opp)}`;
-    APP.modal('📋 ' + esc(e.label) + ' — 박스스코어', body, '<button class="btn ghost" data-close="1" type="button">닫기</button>');
+      </tbody></table></div>`;
+    if (e.direct) {
+      body += `<div class="direct-note"><b>직접 플레이 경기로 기록되었습니다.</b><span>리그 팀 순위·시즌 전적에는 승패가 반영되지만, 개인 순위(스탯 누적)와 기록지 박스스코어에는 기록되지 않습니다. (기록지는 자동 진행 경기만 집계)</span></div>`;
+    } else {
+      body += boxTable(lg, myT.city + ' ' + myT.name, myT.abbr, e.box.my, e.totals.my)
+        + boxTable(lg, oppT ? oppT.city + ' ' + oppT.name : e.opp, e.opp, e.box.opp, e.totals.opp);
+    }
+    APP.modal('📋 ' + esc(e.label) + ' — ' + (e.direct ? '경기 요약' : '박스스코어'), body, '<button class="btn ghost" data-close="1" type="button">닫기</button>');
+    if (global.NBA2K_PLAYER) global.NBA2K_PLAYER.bind($('#modalRoot'), () => openBoxModal(lg, e));
   }
 
   // ── bracket ──
@@ -787,5 +849,5 @@
   }
 
   APP.modes.league = renderLeague;
-  global.NBA2K_LEAGUE = { LG, ensureLeague, nextGameInfo, maxAutoCount, autoStep, startAuto, stopAuto, startDirectGame, onDirectEnd, renderLeague, openStartModal, openBoxModal, advancePlayin, createLeague, finishRegular, simOtherGamesForDay };
+  global.NBA2K_LEAGUE = { LG, ensureLeague, nextGameInfo, maxAutoCount, autoStep, startAuto, stopAuto, startDirectGame, onDirectEnd, finishDirectAsAuto, renderLeague, openStartModal, openBoxModal, openTeamRoster, advancePlayin, createLeague, finishRegular, simOtherGamesForDay };
 })(window);

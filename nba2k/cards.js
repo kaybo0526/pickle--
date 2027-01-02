@@ -1,19 +1,20 @@
-/* NBA 2K27 Web v3.0.0 — cards.js
- * 세부 능력치(100점 만점) · OVR = 세부 능력치 평균 반올림 정수
- * 카드 생성(대표 선수 60~70 / 무료 팩 30~50, PG·SG·SF·PF·C 분포) · 계정별 상태 저장 · 우편함 · 팀 엠블럼 · 3D 엔진 능력치 변환
+/* NBA 2K27 Web v3.1.0 — cards.js
+ * 세부 능력치(100점 만점, 20개: 신체 7 + 농구 13 — 자유투 포함) · OVR = 세부 능력치 평균 반올림 정수
+ * 카드 생성(대표 선수 60~70 / 무료 팩 30~50, PG·SG·SF·PF·C 분포) · 실제 선수 성향(3점/자유투/돌파·골밑) 반영 ·
+ * 계정별 상태 저장(잔액 원 · 전술 설정) · 우편함 · 팀 엠블럼 · 3D 엔진 능력치 변환
  */
 (function (global) {
   'use strict';
   const APP = global.NBA2K_APP; const D = APP.D;
   const { clamp, esc } = APP;
 
-  // ── 세부 능력치 정의 (신체 7 + 농구 12 = 19개, 100점 만점) ──
+  // ── 세부 능력치 정의 (신체 7 + 농구 13 = 20개, 100점 만점 — v3.1.0: 자유투(FT) 추가) ──
   const ATTR_GROUPS = [
     { key: 'phys', name: '신체 능력치', icon: '💪', attrs: [
       ['speed', '속력'], ['acceleration', '가속력'], ['agility', '민첩성'], ['balance', '밸런스'], ['stamina', '스테미너'], ['strength', '힘'], ['vertical', '점프력']
     ] },
     { key: 'ball', name: '농구 능력치', icon: '🏀', attrs: [
-      ['closeShot', '골 밑 슛'], ['layup', '레이업'], ['floater', '플로터'], ['midRange', '미드레인지'], ['three', '3점 슛'], ['deepThree', '딥쓰리'],
+      ['closeShot', '골 밑 슛'], ['layup', '레이업'], ['floater', '플로터'], ['midRange', '미드레인지'], ['three', '3점 슛'], ['deepThree', '딥쓰리'], ['freeThrow', '자유투'],
       ['pass', '패스'], ['ballHandle', '드리블'], ['steal', '스틸'], ['block', '블록'], ['defense', '수비'], ['rebound', '리바운드']
     ] }
   ];
@@ -23,19 +24,19 @@
   const POS_KR = { PG: '포인트가드', SG: '슈팅가드', SF: '스몰포워드', PF: '파워포워드', C: '센터' };
 
   const POS_MOD = {
-    PG: { speed: 8, acceleration: 9, agility: 9, balance: 1, stamina: 4, strength: -11, vertical: -3, closeShot: -10, layup: 3, floater: 6, midRange: 2, three: 4, deepThree: 5, pass: 10, ballHandle: 10, steal: 4, block: -14, defense: -1, rebound: -13 },
-    SG: { speed: 5, acceleration: 6, agility: 6, balance: 2, stamina: 3, strength: -5, vertical: 2, closeShot: -4, layup: 4, floater: 5, midRange: 5, three: 6, deepThree: 5, pass: 0, ballHandle: 5, steal: 3, block: -9, defense: 0, rebound: -8 },
-    SF: { speed: 1, acceleration: 1, agility: 1, balance: 1, stamina: 2, strength: 2, vertical: 2, closeShot: 2, layup: 2, floater: 2, midRange: 2, three: 2, deepThree: 1, pass: 0, ballHandle: 0, steal: 1, block: -3, defense: 3, rebound: -2 },
-    PF: { speed: -4, acceleration: -4, agility: -5, balance: 3, stamina: 1, strength: 7, vertical: 4, closeShot: 7, layup: 2, floater: -2, midRange: 1, three: -4, deepThree: -6, pass: -3, ballHandle: -7, steal: -2, block: 5, defense: 3, rebound: 7 },
-    C: { speed: -8, acceleration: -8, agility: -9, balance: 5, stamina: 1, strength: 11, vertical: 5, closeShot: 10, layup: 2, floater: -3, midRange: -2, three: -10, deepThree: -13, pass: -4, ballHandle: -12, steal: -4, block: 9, defense: 4, rebound: 11 }
+    PG: { speed: 8, acceleration: 9, agility: 9, balance: 1, stamina: 4, strength: -11, vertical: -3, closeShot: -10, layup: 3, floater: 6, midRange: 2, three: 4, deepThree: 5, freeThrow: 5, pass: 10, ballHandle: 10, steal: 4, block: -14, defense: -1, rebound: -13 },
+    SG: { speed: 5, acceleration: 6, agility: 6, balance: 2, stamina: 3, strength: -5, vertical: 2, closeShot: -4, layup: 4, floater: 5, midRange: 5, three: 6, deepThree: 5, freeThrow: 5, pass: 0, ballHandle: 5, steal: 3, block: -9, defense: 0, rebound: -8 },
+    SF: { speed: 1, acceleration: 1, agility: 1, balance: 1, stamina: 2, strength: 2, vertical: 2, closeShot: 2, layup: 2, floater: 2, midRange: 2, three: 2, deepThree: 1, freeThrow: 1, pass: 0, ballHandle: 0, steal: 1, block: -3, defense: 3, rebound: -2 },
+    PF: { speed: -4, acceleration: -4, agility: -5, balance: 3, stamina: 1, strength: 7, vertical: 4, closeShot: 7, layup: 2, floater: -2, midRange: 1, three: -4, deepThree: -6, freeThrow: -3, pass: -3, ballHandle: -7, steal: -2, block: 5, defense: 3, rebound: 7 },
+    C: { speed: -8, acceleration: -8, agility: -9, balance: 5, stamina: 1, strength: 11, vertical: 5, closeShot: 10, layup: 2, floater: -3, midRange: -2, three: -10, deepThree: -13, freeThrow: -7, pass: -4, ballHandle: -12, steal: -4, block: 9, defense: 4, rebound: 11 }
   };
   const ARCHETYPES = [
-    { key: 'shooter', name: '슈터', mod: { three: 10, deepThree: 12, midRange: 8, closeShot: -6, layup: -3, strength: -4, rebound: -4, block: -4 } },
-    { key: 'slasher', name: '슬래셔', mod: { speed: 8, acceleration: 9, vertical: 8, layup: 8, closeShot: 6, three: -6, deepThree: -8 } },
-    { key: 'playmaker', name: '플레이메이커', mod: { pass: 11, ballHandle: 11, agility: 6, three: 2, rebound: -4, block: -4, strength: -4 } },
+    { key: 'shooter', name: '슈터', mod: { three: 10, deepThree: 12, freeThrow: 8, midRange: 8, closeShot: -6, layup: -3, strength: -4, rebound: -4, block: -4 } },
+    { key: 'slasher', name: '슬래셔', mod: { speed: 8, acceleration: 9, vertical: 8, layup: 8, closeShot: 6, three: -6, deepThree: -8, freeThrow: -2 } },
+    { key: 'playmaker', name: '플레이메이커', mod: { pass: 11, ballHandle: 11, agility: 6, three: 2, freeThrow: 4, rebound: -4, block: -4, strength: -4 } },
     { key: 'lockdown', name: '수비수', mod: { defense: 10, steal: 10, block: 5, agility: 6, stamina: 5, three: -3, closeShot: -3 } },
-    { key: 'post', name: '포스트', mod: { strength: 10, rebound: 10, block: 8, closeShot: 9, vertical: 4, speed: -5, three: -8, deepThree: -9 } },
-    { key: 'allround', name: '올라운드', mod: { speed: 2, acceleration: 2, layup: 2, midRange: 2, three: 2, pass: 2, ballHandle: 2, defense: 2, rebound: 2 } }
+    { key: 'post', name: '포스트', mod: { strength: 10, rebound: 10, block: 8, closeShot: 9, vertical: 4, speed: -5, three: -8, deepThree: -9, freeThrow: -5 } },
+    { key: 'allround', name: '올라운드', mod: { speed: 2, acceleration: 2, layup: 2, midRange: 2, three: 2, freeThrow: 2, pass: 2, ballHandle: 2, defense: 2, rebound: 2 } }
   ];
 
   function rngOf(seed) { return D.mulberry32((seed >>> 0) || 1); }
@@ -73,11 +74,62 @@
   }
 
   let _uidTmp = 0;
+  // ── v3.1.0: 실제 선수 성향 반영 — 카드 세부 능력치의 3점/자유투/돌파·골밑을 실제 성향으로 뚜렷하게 나눈다 ──
+  function canonOf(name) { return (D.PLAYER_BY_NAME && D.PLAYER_BY_NAME[name]) || null; }
+  function canonMean(p) { let s = 0; const a = p.attrs; const ks = ['three', 'mid', 'layup', 'dunk', 'pass', 'handle', 'def', 'reb', 'block', 'steal', 'speed', 'ft']; for (const k of ks) s += Number(a[k] || 0); return s / ks.length; }
+  function rebalanceAttrs(attrs, target, lock, rng) {
+    const n = ATTR_KEYS.length, free = ATTR_KEYS.filter(k => !lock[k]);
+    for (let iter = 0; iter < 3000; iter++) {
+      let sum = 0; for (const k of ATTR_KEYS) sum += attrs[k];
+      if (Math.round(sum / n) === target) return;
+      const dir = (target * n - sum) > 0 ? 1 : -1;
+      let moved = false;
+      for (let t = 0; t < 24; t++) {
+        const k = free[Math.floor(rng() * free.length)]; const nv = attrs[k] + dir;
+        if (nv >= 5 && nv <= 99) { attrs[k] = nv; moved = true; break; }
+      }
+      if (moved) continue;
+      // 자유 능력치가 한계에 몰리면 잠금 능력치 중 편차가 큰 것부터 미세 조정
+      const order = ATTR_KEYS.slice().sort((a, b) => Math.abs(attrs[b] - target) - Math.abs(attrs[a] - target));
+      let done = false;
+      for (const k of order) { const nv = attrs[k] + dir; if (nv >= 5 && nv <= 99) { attrs[k] = nv; done = true; break; } }
+      if (!done) return;
+    }
+  }
+  function applyTendency(attrs, target, name, rng) {
+    const p = canonOf(name); if (!p) return;
+    const ca = p.attrs;
+    // 절대 기준(75~78)으로 카드 스케일(OVR 30~70)에 투영 — 슈터형과 비슷슈터·빅맨형이 뚜렷하게 나뉜다
+    attrs.three = Math.round(clamp(target + (Number(ca.three || 0) - 74) * 1.05 + 2, 10, 99));
+    attrs.deepThree = Math.round(clamp(attrs.three + (attrs.three >= 80 ? 3 : -7), 8, 99));
+    attrs.freeThrow = Math.round(clamp(target + (Number(ca.ft || 0) - 78) * 1.15, 10, 99));
+    const inZ = (Number(ca.dunk || 0) + Number(ca.layup || 0)) / 2 - 76;
+    attrs.closeShot = Math.round(clamp(attrs.closeShot + inZ * 0.9, 8, 99));
+    attrs.layup = Math.round(clamp(attrs.layup + inZ * 0.9, 8, 99));
+    attrs.floater = Math.round(clamp(attrs.floater + inZ * 0.5, 8, 99));
+    attrs.vertical = Math.round(clamp(attrs.vertical + inZ * 0.45, 8, 99));
+    attrs.midRange = Math.round(clamp(attrs.midRange + (Number(ca.mid || 0) - 76) * 0.8, 8, 99));
+    const lock = { three: 1, deepThree: 1, freeThrow: 1, closeShot: 1, layup: 1, floater: 1, midRange: 1, vertical: 1 };
+    rebalanceAttrs(attrs, target, lock, rng);
+  }
+  function archFromCanon(name) {
+    const p = canonOf(name); if (!p) return null;
+    const a = p.attrs, m = canonMean(p);
+    const t3 = a.three - m, inZ = (a.dunk + a.layup) / 2 - m, pl = a.pass + a.handle - 2 * m, df = a.def + a.steal + a.block - 3 * m, rb = a.reb + a.block - 2 * m;
+    if (t3 >= 4 && t3 >= inZ * 0.8) return 'shooter';
+    if (inZ >= 4 && rb >= 3) return 'post';
+    if (inZ >= 2) return 'slasher';
+    if (pl >= 5) return 'playmaker';
+    if (df >= 5) return 'lockdown';
+    return 'allround';
+  }
   function makeCard(opts) {
     const pos = POS_LIST.indexOf(opts.pos) >= 0 ? opts.pos : 'SF';
     const target = clamp(Math.round(opts.targetOvr), 30, 70);
     const seed = (opts.seed || hashStr(String(opts.name) + '|' + pos + '|' + target)) >>> 0;
-    const g = genAttrs(target, pos, seed, opts.arch);
+    const arch = opts.arch || archFromCanon(opts.name) || undefined;
+    const g = genAttrs(target, pos, seed, arch);
+    applyTendency(g.attrs, target, opts.name, rngOf(seed ^ 0x9e3779b1));
     return {
       uid: opts.uid || ('c' + (+new Date()).toString(36) + (++_uidTmp).toString(36)),
       name: String(opts.name || '선수'), pos, num: opts.num === undefined || opts.num === null ? 7 : opts.num,
@@ -167,7 +219,7 @@
     return {
       v: 3, accId, team: null, onboarded: false, onboardedAt: 0,
       cards: [], lineup: { PG: null, SG: null, SF: null, PF: null, C: null }, mailbox: [], seq: 1,
-      league: null, friend: { recent: [], saved: [] }, createdAt: Date.now()
+      league: null, friend: { recent: [], saved: [] }, won: 0, tactics: { off: 'spacing', def: 'man' }, createdAt: Date.now()
     };
   }
   function cardByUid(state, uid) { if (!state || !uid) return null; return state.cards.find(c => c.uid === uid) || null; }
@@ -185,6 +237,10 @@
     if (!st.friend || typeof st.friend !== 'object') st.friend = { recent: [], saved: [] };
     if (!Array.isArray(st.friend.recent)) st.friend.recent = [];
     if (!Array.isArray(st.friend.saved)) st.friend.saved = [];
+    if (typeof st.won !== 'number' || !isFinite(st.won) || st.won < 0) st.won = 0;
+    if (!st.tactics || typeof st.tactics !== 'object') st.tactics = {};
+    if (['spacing', 'inside', 'highlow', 'corner', 'pnr'].indexOf(st.tactics.off) < 0) st.tactics.off = 'spacing';
+    if (['man', 'zone23', 'zone32', 'press'].indexOf(st.tactics.def) < 0) st.tactics.def = 'man';
     return st;
   }
   function setAccount(accId) {
@@ -203,6 +259,19 @@
     try { localStorage.setItem(KEY_PREFIX + CUR.accId, JSON.stringify(CUR.state)); } catch (e) { console.warn('state save failed', e); }
   }
   function nextUid(st, prefix) { st.seq = (st.seq || 1) + 1; return (prefix || 'c') + (st.seq).toString(36) + Math.floor(Math.random() * 1296).toString(36).padStart(2, '0'); }
+
+  // ── v3.1.0: 계정 잔액(원) · 전술 설정 · 카드 추가 ──
+  function wonOf(st) { st = st || state(); return st ? Math.max(0, Math.round(Number(st.won) || 0)) : 0; }
+  function addWon(n) { const st = state(); if (!st) return 0; st.won = Math.max(0, Math.round((Number(st.won) || 0) + Number(n || 0))); save(); return st.won; }
+  function spendWon(n) { const st = state(); if (!st) return false; n = Math.round(Number(n) || 0); if ((Number(st.won) || 0) < n) return false; st.won = (Number(st.won) || 0) - n; save(); return true; }
+  function addCardToState(card) { const st = state(); if (!st || !card) return null; st.cards.push(card); autoFillLineup(st); save(); return card; }
+  function tacticsOf(st) { st = st || state(); return (st && st.tactics) || { off: 'spacing', def: 'man' }; }
+  function setTactics(off, def) {
+    const st = state(); if (!st) return null; if (!st.tactics) st.tactics = { off: 'spacing', def: 'man' };
+    if (off && ['spacing', 'inside', 'highlow', 'corner', 'pnr'].indexOf(off) >= 0) st.tactics.off = off;
+    if (def && ['man', 'zone23', 'zone32', 'press'].indexOf(def) >= 0) st.tactics.def = def;
+    save(); return st.tactics;
+  }
 
   // ── 온보딩: 대표 선수 카드 1장 + 무료 팩 10장을 우편함으로 ──
   function completeOnboarding(teamAbbr, repIdx) {
@@ -321,7 +390,7 @@
       block: sc(a.block),
       steal: sc(a.steal),
       speed: sc(a.speed * 0.55 + a.acceleration * 0.45),
-      ft: sc((a.midRange + a.three) / 2),
+      ft: sc(a.freeThrow !== undefined ? a.freeThrow : ((a.midRange + a.three) / 2)),
       height: Math.round((hBase + hJit) * 10000) / 10000
     };
   }
@@ -353,6 +422,7 @@
     state, setAccount, accId, save, nextUid, cardByUid, lineupCards, starters, slotOfCard,
     completeOnboarding, autoFillLineup, bestLineup, assignSlot, benchCard,
     unclaimed, claimedList, claimMail, claimAll,
+    wonOf, addWon, spendWon, addCardToState, tacticsOf, setTactics,
     engineAttrs, enginePlayer, myTeamEngine, teamOvrOfCards, netSnapshot, hashStr
   };
 })(window);

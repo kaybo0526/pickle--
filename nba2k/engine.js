@@ -43,6 +43,12 @@
       this.onEvent = this.opts.onEvent || function () { };
       this.onEnd = this.opts.onEnd || function () { };
       this.lockSlot = (this.opts.lockSlot === undefined || this.opts.lockSlot === null) ? null : this.opts.lockSlot;
+      // v3.1.0: 쿼터 수(친구 매치 1~4쿼터) · 자동 선수 교체 ON/OFF · 직접 전술
+      this.qCount = clamp(Math.round(this.opts.quarters || 4), 1, 4);
+      this.allowSubs = this.opts.subs !== false;
+      this.tactics = { off: (this.opts.tactics && this.opts.tactics.off) || 'spacing', def: (this.opts.tactics && this.opts.tactics.def) || 'man' };
+      // 친구 매치: 게스트(어웨이)의 전술 설정
+      this.tacticsAway = { off: (this.opts.tacticsAway && this.opts.tacticsAway.off) || 'spacing', def: (this.opts.tacticsAway && this.opts.tacticsAway.def) || 'man' };
 
       this.quarter = 1; this.clock = this.qLen; this.otLen = Math.max(30, Math.min(300, this.qLen));
       this.score = { home: 0, away: 0 };
@@ -70,7 +76,8 @@
       this.camBasis = { rx: 1, ry: 0, fx: 0, fy: -1 };
       this.refArm = 0;        // referee arm-raise timer (foul / violation / made bucket)
       this.thrillT = 0;       // crowd cheer intensity timer
-      this.input = { post: false, hands: false, sprint: false };
+      this.input = { post: false, hands: false, sprint: false, defend: false };
+      this.dbl = null; this.dblCd = 0; this.deadSpot = null; this.inboundLoc = null;
       this.ctrl = 0;
       this.rimFx = { left: 0, right: 0 };
       this.rimDir = { left: { x: 0, z: 1 }, right: { x: 0, z: 1 } };
@@ -245,6 +252,8 @@
         case 'Space': return 'shoot';
         case 'KeyJ': return 'steal';
         case 'KeyI': return 'jnb';
+        case 'KeyF': return 'defend';
+        case 'KeyG': return 'double';
         case 'KeyK': case 'KeyX': return 'pass';
         case 'KeyL': case 'KeyO': return 'lob';
         case 'KeyQ': return 'pnr';
@@ -286,7 +295,7 @@
     // ───────────────────────── remote human controller (friend match guest) ─────────────────────────
     enableRemote(side) {
       side = side || 'away';
-      this.remote = { side, keys: {}, joy: { x: 0, y: 0 }, basis: null, input: { sprint: false, post: false, hands: false }, ctrlP: null, slot: 0, q: [], switchPending: false };
+      this.remote = { side, keys: {}, joy: { x: 0, y: 0 }, basis: null, input: { sprint: false, post: false, hands: false, defend: false }, ctrlP: null, slot: 0, q: [], switchPending: false };
       this._resolveRemoteCtrl();
       return this.remote;
     }
@@ -355,6 +364,8 @@
         case 'sprint': R.input.sprint = down; break;
         case 'post': R.input.post = down; break;
         case 'hands': R.input.hands = down; break;
+        case 'defend': R.input.defend = down; break;
+        case 'double': if (down) this.callDoubleTeam(side, p); break;
         case 'shoot':
           if (down) {
             if (this.state === 'ft') { if (this.ft && this.ft.shooter === p) this.ftShootDown(); return; }
@@ -418,6 +429,8 @@
         case 'sprint': this.input.sprint = down; break;
         case 'post': this.input.post = down; break;
         case 'hands': this.input.hands = down; break;
+        case 'defend': this.input.defend = down; break;
+        case 'double': if (down) this.callDoubleTeam('home', this.ctrlP); break;
         case 'shoot': down ? this.onShootDown() : this.onShootUp(); break;
         case 'steal':
           if (this.state === 'live' && this.poss !== 'home') { if (down) this.trySteal(this.ctrlP); }
@@ -447,6 +460,18 @@
       if (this.state === 'over') return;
       this.paused = !this.paused;
       this.emit({ type: 'pause', paused: this.paused });
+      SFX.ui();
+    }
+    // v3.1.0: 수비 더블팀 — 가장 가까운 아군 수비수를 보내 볼 핸들러를 1.8초간 압박
+    callDoubleTeam(side, p) {
+      if (this.state !== 'live' || this.poss === side) return;
+      if ((this.dblCd || 0) > 0) return;
+      const carrier = this.ball.carrier; if (!carrier || carrier.side === side) return;
+      const arr = this.teams[side].start; let best = null, bd = 1e9;
+      for (const d of arr) { if (d === p) continue; const dd = dst(d, carrier); if (dd < bd) { bd = dd; best = d; } }
+      if (!best) return;
+      this.dbl = { side, slot: best.slot, t: 1.8 }; this.dblCd = 3.2;
+      if (side === 'home') this.toast('더블팀! ' + best.name + ' 압박', 'good');
       SFX.ui();
     }
     context() {
@@ -788,24 +813,28 @@
     }
 
     // ───────────────────────── passing ─────────────────────────
+    // v3.1.0: 패스 — 조이스틱(입력) 방향의 아군을 우선 선택, 중립이면 가장 가까운/유리한 아군
     bestPassTarget(p, inpO) {
       const inp = inpO || this.userInputDir();
+      const hasDir = Math.abs(inp.x) + Math.abs(inp.y) > 0.3;
       const dir = this.attackDir(p.side);
       let best = null, bestScore = -1e9;
-      for (const m of this.home.concat([])) { /* noop */ }
       for (const m of this.teams[p.side].start) {
         if (m === p) continue;
         const dx = m.x - p.x, dy = m.y - p.y, d = Math.hypot(dx, dy) || 1;
         let sc = 0;
-        if (Math.abs(inp.x) + Math.abs(inp.y) > 0.2) {
-          sc += ((dx / d) * inp.x + (dy / d) * inp.y) * 3;
-        }
-        sc -= d * 0.06;
-        // prefer open teammates
         const od = this.nearestOpp(m).d;
-        sc += Math.min(4, od) * 0.25;
-        // prefer ahead toward hoop
-        sc += (m.x - p.x) * dir * 0.03;
+        if (hasDir) {
+          const dot = ((dx / d) * inp.x + (dy / d) * inp.y) / (Math.hypot(inp.x, inp.y) || 1);
+          sc += dot * 12;
+          if (dot < 0.15) sc -= 6;
+          sc -= d * 0.02;
+          sc += Math.min(4, od) * 0.18;
+        } else {
+          sc -= d * 0.075;
+          sc += Math.min(4, od) * 0.5;
+          sc += (m.x - p.x) * dir * 0.03;
+        }
         if (sc > bestScore) { bestScore = sc; best = m.slot; }
       }
       return best;
@@ -916,38 +945,78 @@
         if (c) { let bs = 0, bd = 1e9; this.home.forEach((p, i) => { const d = Math.hypot(p.x - c.x, p.y - c.y); if (d < bd) { bd = d; bs = i; } }); this.setCtrl(bs); }
       }
     }
-    startInbound(side, reason) {
+    // v3.1.0: 파울·바이얼레이션 지점 → 인바운드 위치 (사이드라인 / 홈·원정 베이스라인)
+    deriveInboundLoc(side, spot) {
+      if (!spot) return null;
+      const x = clamp(spot.x, 1, 93), y = clamp(spot.y, 1, 49);
+      const leftBase = x <= 4.5, rightBase = x >= 89.5;
+      if (leftBase || rightBase) {
+        return { kind: 'baseline', end: leftBase ? 'left' : 'right', x: leftBase ? 0.6 : 93.4, y: clamp(y, 6, 44), label: leftBase ? '홈 베이스라인 인바운드' : '원정 베이스라인 인바운드' };
+      }
+      const top = y <= 25;
+      return { kind: 'sideline', end: top ? 'top' : 'bottom', x: clamp(x, 3, 91), y: top ? 0.6 : 49.4, label: top ? '사이드라인(위쪽) 인바운드' : '사이드라인(아래쪽) 인바운드' };
+    }
+    startInbound(side, reason, loc) {
       this.poss = side; this.state = 'inbound'; this.inboundSide = side; this.possN = (this.possN || 0) + 1;
       this.inboundT = 5.0; this.inboundAuto = (side === 'away' && !(this.remote && this.remote.side === 'away')) ? rnd(0.5, 1.1) : 2.4;
       this.ball.state = 'held'; this.ball.carrier = null; this.ball.shot = null; this.ball.pass = null; this.shotClock = 24;
       const dir = this.attackDir(side), hoop = this.attackHoop(side);
-      const dirOpp = this.attackDir(other(side)), oppHoop = this.attackHoop(other(side));
       this.pnr = null;
       // offense formation — v2.2.0: the nearest big man takes the ball out, the point guard receives it
       const off = this.teams[side].start, def = this.teams[other(side)].start;
       const baseX = side === 'home' ? -1.1 : 95.1, farBase = p => Math.hypot(p.x - baseX, p.y - 25);
       let inb = off[4]; if (farBase(off[3]) + 4 < farBase(off[4])) inb = off[3];
       if (this.lockSlot !== null && side === 'home' && inb.slot === this.lockSlot) inb = inb === off[4] ? off[3] : off[4];
-      const recv = off[0]; let k = 2; this.inbSpots = [];
-      off.forEach((p, i) => { const sp = p === inb ? INBOUND_SPOTS[0] : p === recv ? INBOUND_SPOTS[1] : INBOUND_SPOTS[k++]; this.inbSpots[i] = { x: p === inb ? baseX : (side === 'home' ? sp.d : 94 - sp.d), y: sp.y }; });
-      // everybody runs there when it is close enough, otherwise cut (dead-ball situations far away / new quarter)
-      let far = 0; off.forEach((p, i) => { far = Math.max(far, Math.hypot(p.x - this.inbSpots[i].x, p.y - this.inbSpots[i].y)); });
-      const cut = reason === 'start' || reason === 'quarter' || farBase(inb) > 34 || far > 62; this.cutN = (this.cutN || 0) + (cut ? 1 : 0);
-      off.forEach((p, i) => { if (cut) { p.x = this.inbSpots[i].x; p.y = this.inbSpots[i].y; p.vx = p.vy = 0; p.fx = this.attackDir(side); p.fy = 0; } p.hasBall = false; p.charge = null; p.paintT = 0; p.driving = false; p.gathered = false; p.passTarget = false; p.handsUp = false; p.tight = false; p.crash = null; p.rebT = 0; });
-      def.forEach((p, i) => {
-        const m = this.inbSpots[i]; const dx = this.ownHoop(p.side).x - m.x, dy = 25 - m.y; const l = Math.hypot(dx, dy) || 1;
-        if (cut) { p.x = clamp(m.x + dx / l * (off[i] === inb ? 24 : 9), 1, 93); p.y = clamp(m.y + dy / l * 6, 1, 49); p.vx = p.vy = 0; p.fx = -this.attackDir(side); p.fy = 0; }
+      const recv = off[0]; this.inbSpots = []; let cut = false;
+      const defTactic = this.defTactic(other(side));
+      const press = defTactic === 'press';
+      // v3.1.0: 데드볼 인바운드는 파울·바이얼레이션 위치를 따른다 (사이드라인 / 베이스라인)
+      let useLoc = null;
+      if ((reason === 'dead' || reason === 'violation') && loc) useLoc = loc;
+      else if (reason === 'violation' && this.inboundLoc && this.inboundLoc.kind !== 'baseline') useLoc = this.inboundLoc;
+      if (useLoc) {
+        const loc0 = useLoc;
+        this.inboundLoc = { kind: loc0.kind, end: loc0.end, x: loc0.x, y: loc0.y, label: loc0.label };
+        if (loc0.kind === 'sideline') {
+          const top = loc0.y <= 25; const sideY = top ? 0.5 : 49.5; const tw = top ? 1 : -1;
+          const bx = clamp(loc0.x, 3, 91);
+          this.inbSpots[inb.slot] = { x: bx, y: sideY };
+          const offs = [{ dx: dir * 2.0, dy: tw * 8.0 }, { dx: dir * 9.5, dy: tw * 5.5 }, { dx: dir * 17, dy: tw * 12 }, { dx: -dir * 5, dy: tw * 5 }];
+          let oi = 0;
+          off.forEach(p => { if (p === inb) return; const o = offs[oi++]; this.inbSpots[p.slot] = { x: clamp(bx + o.dx, 2.5, 91.5), y: clamp(sideY + o.dy, 3, 47) }; });
+        } else {
+          const leftBase = loc0.end === 'left';
+          this.inbSpots[inb.slot] = { x: leftBase ? 0.6 : 93.4, y: clamp(loc0.y, 6, 44) };
+          let k = 1;
+          off.forEach(p => { if (p === inb) return; const sp = INBOUND_SPOTS[k++]; this.inbSpots[p.slot] = { x: leftBase ? sp.d : 94 - sp.d, y: sp.y }; });
+        }
+        cut = true;
+      } else {
+        this.inboundLoc = { kind: 'baseline', end: side === 'home' ? 'left' : 'right', x: side === 'home' ? 0.6 : 93.4, y: 25, label: side === 'home' ? '홈 베이스라인 인바운드' : '원정 베이스라인 인바운드' };
+        let k = 2;
+        off.forEach((p, i) => { const sp = p === inb ? INBOUND_SPOTS[0] : p === recv ? INBOUND_SPOTS[1] : INBOUND_SPOTS[k++]; this.inbSpots[i] = { x: p === inb ? baseX : (side === 'home' ? sp.d : 94 - sp.d), y: sp.y }; });
+        let far = 0; off.forEach((p, i) => { far = Math.max(far, Math.hypot(p.x - this.inbSpots[i].x, p.y - this.inbSpots[i].y)); });
+        cut = reason === 'start' || reason === 'quarter' || farBase(inb) > 34 || far > 62;
+      }
+      this.cutN = (this.cutN || 0) + (cut ? 1 : 0);
+      off.forEach((p) => { const sp = this.inbSpots[p.slot]; if (cut && sp) { p.x = sp.x; p.y = sp.y; p.vx = p.vy = 0; p.fx = this.attackDir(side); p.fy = 0; } p.hasBall = false; p.charge = null; p.paintT = 0; p.driving = false; p.gathered = false; p.passTarget = false; p.handsUp = false; p.tight = false; p.crash = null; p.rebT = 0; });
+      def.forEach((p) => {
+        const m = this.inbSpots[p.slot]; if (!m) return; const oh = this.ownHoop(p.side); const dx = oh.x - m.x, dy = oh.y - m.y; const l = Math.hypot(dx, dy) || 1;
+        const g0 = press ? 3.0 : (m === this.inbSpots[inb.slot] ? 24 : 9);
+        if (cut) { p.x = clamp(m.x + dx / l * g0, 1, 93); p.y = clamp(m.y + dy / l * (press ? 4 : 6), 1, 49); p.vx = p.vy = 0; p.fx = -this.attackDir(side); p.fy = 0; }
         p.hasBall = false; p.charge = null; p.handsUp = false; p.tight = false; p.paintT = 0; p.crash = null; p.rebT = 0;
       });
       this.inbounder = inb; this.inbReceiver = recv; this.inbReady = false; this.inbWait = 0; this.inbQueued = false;
       if (cut) this._inbReadyNow();
       if (this.lockSlot === null) this.setCtrl(side === 'home' ? inb.slot : this.nearestHomeDefender()); else this.setCtrl(this.lockSlot);
-      this.emit({ type: 'inbound', side });
+      this.emit({ type: 'inbound', side, kind: this.inboundLoc.kind, label: this.inboundLoc.label });
     }
     nearestHomeDefender() { const r = this.inbReceiver; let bs = 0, bd = 1e9; this.home.forEach((p, i) => { const d = r ? Math.hypot(p.x - r.x, p.y - r.y) : i; if (d < bd) { bd = d; bs = i; } }); return bs; }
     _inbReadyNow() { const inb = this.inbounder; if (!inb) return; this.inbReady = true; inb.hasBall = true; inb.charge = null; this.ball.carrier = inb; this.ball.state = 'held'; this.ball.x = inb.x; this.ball.y = inb.y; this.ball.z = 3; }
     beginDead(text, pending, delay) {
       this.state = 'dead'; this.deadT = delay || 1.15; this.pending = pending;
+      // v3.1.0: 데드볼이 된 지점을 기록 → 인바운드 위치(사이드라인/베이스라인) 결정에 사용
+      this.deadSpot = { x: clamp(Number(this.ball.x) || 47, 1, 93), y: clamp(Number(this.ball.y) || 25, 1, 49) };
       this.ball.carrier = null; this.ball.state = 'dead'; this.ball.shot = null; this.ball.pass = null; this.refArm = Math.max(this.refArm, 1.6);
       for (const q of this.all()) { q.hasBall = false; q.charge = null; q.passTarget = false; }
       if (text) this.toast(text, 'warn');
@@ -963,7 +1032,8 @@
       this.refArm = Math.max(this.refArm, 1.9); this.thrillT = Math.max(this.thrillT, 0.5);
       defPlayer.fouls++; defPlayer.stats.pf++;
       this.teamFouls[defPlayer.side]++;
-      this.emit({ type: 'foul', name: defPlayer.name, side: defPlayer.side, fouls: defPlayer.fouls });
+      if (this.teamFouls[defPlayer.side] === 5) this.toast(defPlayer.side === 'away' ? '상대 팀파울 5 — 보너스! 이후 파울은 자유투 2개' : '우리 팀파울 5 — 보너스 진입', 'warn');
+      this.emit({ type: 'foul', name: defPlayer.name, side: defPlayer.side, fouls: defPlayer.fouls, teamFouls: this.teamFouls[defPlayer.side] });
       SFX.whistle();
       if (defPlayer.fouls >= 6) this.foulOut(defPlayer);
     }
@@ -1031,23 +1101,45 @@
       if (this.state === 'made' || this.state === 'dead' || this.state === 'ft') return;
       this.endQuarter();
     }
+    // v3.1.0: 쿼터·연장 종료 — 쿼터 수(qCount: 친구 매치 1~4쿼터)와 쿼터 버저
     endQuarter() {
       this.buzzerPending = false;
-      SFX.buzzer();
+      SFX.quarterBuzzer();
       const tied = this.score.home === this.score.away;
-      if (this.quarter >= 4 && !tied) { this.endGame(); return; }
+      if (this.quarter >= this.qCount && !tied) { this.endGame(); return; }
       this.quarter++;
-      this.clock = this.quarter >= 5 ? this.otLen : this.qLen;
+      this.clock = this.quarter > this.qCount ? this.otLen : this.qLen;
       this.teamFouls = { home: 0, away: 0 };
       this.timeouts = { home: Math.max(this.timeouts.home, 2), away: Math.max(this.timeouts.away, 2) };
       for (const q of this.all()) q.stamina = Math.min(1, q.stamina + 0.35);
-      this.emit({ type: 'quarter', quarter: this.quarter, score: { home: this.score.home, away: this.score.away } });
+      if (this.allowSubs) this.autoSubs();
+      this.emit({ type: 'quarter', quarter: this.quarter, qCount: this.qCount, score: { home: this.score.home, away: this.score.away } });
       this.startInbound(this.quarter % 2 === 0 ? 'home' : 'away', 'quarter');
+    }
+    // v3.1.0: 자동 선수 교체 (친구 매치 '선수 교체 ON') — 쿼터 사이 지친 선수·파울 트러블 선수를 벤치 선수로 교체
+    swapPlayer(p, b) {
+      const fields = ['name', 'pos', 'ovr', 'number', 'attrs', 'look', 'prof', 'faceUrl', 'stats', 'fouls', 'subbedIn', 'stamina'];
+      for (const f of fields) { const t = p[f]; p[f] = b[f]; b[f] = t; }
+      p.charge = null; p.stun = 0; p.burstT = 0;
+    }
+    autoSubs() {
+      for (const sd of ['home', 'away']) {
+        const arr = this.teams[sd].start, bench = this.bench[sd]; if (!bench || !bench.length) continue;
+        for (const p of arr) {
+          const tired = p.stamina < 0.52 || p.fouls >= 4;
+          if (!tired) continue;
+          const b = bench.slice().sort((x, y) => (y.stamina - x.stamina) || (y.ovr - x.ovr))[0];
+          if (!b || b.ovr + 6 < p.ovr) continue;
+          const outName = p.name, inName = b.name;
+          this.swapPlayer(p, b);
+          if (sd === 'home') this.emit({ type: 'sub', text: '교체: ' + outName + ' OUT → ' + inName + ' IN' });
+        }
+      }
     }
     endGame() {
       if (this.state === 'over') return;
       this.state = 'over';
-      SFX.buzzer();
+      SFX.quarterBuzzer();
       const res = this.result();
       this.emit({ type: 'end', result: res });
       this.onEnd(res);
@@ -1058,7 +1150,8 @@
       return { score: { home: this.score.home, away: this.score.away }, winner: win, quarter: this.quarter, box, home: this.opts.home, away: this.opts.away };
     }
     boxScore() {
-      const side = s => this.teams[s].start.concat((this.gone && this.gone[s]) || []).map(p => ({
+      const played = s => (this.bench[s] || []).filter(p => { const st = p.stats; return st.pts || st.reb || st.ast || st.stl || st.blk || st.fgm || st.fga || st.fta || st.tov || st.pf; });
+      const side = s => this.teams[s].start.concat(played(s)).concat((this.gone && this.gone[s]) || []).map(p => ({
         name: p.name, pos: p.pos, ovr: p.ovr, number: p.number, slot: p.slot,
         pts: p.stats.pts, reb: p.stats.reb, ast: p.stats.ast, stl: p.stats.stl, blk: p.stats.blk,
         fgm: p.stats.fgm, fga: p.stats.fga, tpm: p.stats.tpm, tpa: p.stats.tpa, ftm: p.stats.ftm, fta: p.stats.fta, tov: p.stats.tov, pf: p.stats.pf
@@ -1124,6 +1217,8 @@
         }
       }
       if (this.callBallT > 0) this.callBallT -= dt;
+      if (this.dblCd > 0) this.dblCd -= dt;
+      if (this.dbl) { this.dbl.t -= dt; if (this.dbl.t <= 0) this.dbl = null; }
       if (this.refArm > 0) this.refArm -= dt;
       if (this.thrillT > 0) this.thrillT -= dt;
       this.crowdLvl = this.crowdLevel();
@@ -1146,8 +1241,8 @@
     crowdLevel() {
       const margin = Math.abs(this.score.home - this.score.away);
       const close = clamp(1 - margin / 18, 0.12, 1);
-      const late = this.quarter >= 5 ? 1.25 : (this.quarter === 4 ? 1 : (this.quarter === 3 ? 0.6 : 0.32));
-      const clutch = ((this.quarter >= 4) && this.clock < 120) ? 1 : 0;
+      const late = this.quarter > this.qCount ? 1.25 : (this.quarter === this.qCount ? 1 : (this.quarter === this.qCount - 1 ? 0.6 : 0.32));
+      const clutch = ((this.quarter >= this.qCount) && this.clock < 120) ? 1 : 0;
       const lvl = 10 + close * 52 * late + clutch * 34 + Math.min(22, Math.max(0, this.thrillT) * 12);
       return clamp(lvl, 0, 100);
     }
@@ -1182,8 +1277,8 @@
       p.x = clamp(p.x + p.vx * dt, -1.0, 95.0); p.y = clamp(p.y + p.vy * dt, -1.0, 51.0);
       if (sp > 1.4) { p.fx = p.vx / sp; p.fy = p.vy / sp; }
       // stamina
-      if (sprint && sp > 8) p.stamina = Math.max(0, p.stamina - 0.058 * dt);
-      else p.stamina = Math.min(1, p.stamina + (sp < 1.5 ? 0.085 : 0.042) * dt);
+      if (sprint && sp > 8) p.stamina = Math.max(0, p.stamina - 0.115 * dt);
+      else p.stamina = Math.min(1, p.stamina + (sp < 1.5 ? 0.10 : (sp < 8 ? 0.075 : 0.02)) * dt);
       // squeak on hard cuts
       if (sp > 13 && Math.random() < dt * 0.9) SFX.squeak();
     }
@@ -1252,14 +1347,18 @@
       const off = this.teams[side].start, def = this.teams[other(side)].start;
       const inb = this.inbounder;
       const spots = this.inbSpots || []; const sprintTo = (p, x, y, mul) => { const d = Math.hypot(x - p.x, y - p.y); p.sprinting = d > 12 && p.stamina > 0.15; this.moveTo(p, x, y, dt, mul); if (d < 0.8) { const fx = this.attackDir(p.side); p.fx += (fx - p.fx) * Math.min(1, dt * 8); p.fy += (0 - p.fy) * Math.min(1, dt * 8); } };
-      const s0 = spots[inb.slot] || { x: inb.x, y: 25 }; sprintTo(inb, s0.x, s0.y, 1.05);
-      if (!this.inbReady) { this.inboundT = 5.0; this.inbWait += dt; if (Math.hypot(inb.x - s0.x, inb.y - s0.y) < 1.6 || this.inbWait > 3.2) this._inbReadyNow(); }
+      const s0 = spots[inb.slot] || { x: inb.x, y: 25 };
+      sprintTo(inb, s0.x, s0.y, 1.05);
+      if (!this.inbReady) { this.inboundT = 5.0; this.inbWait += dt; const ds = Math.hypot(inb.x - s0.x, inb.y - s0.y); if (ds < 1.6 || this.inbWait > 3.2) { if (ds > 2.2) { inb.x = s0.x; inb.y = s0.y; inb.vx = inb.vy = 0; } this._inbReadyNow(); } }
       else { this.ball.x = inb.x; this.ball.y = inb.y; this.ball.z = 3.2; }
       for (let i = 0; i < 5; i++) { const p = off[i]; if (p === inb) continue; const sp = spots[i] || { x: p.x, y: p.y }; sprintTo(p, sp.x, sp.y, 1); }
-      const pressD = this.poss === 'home' ? 15 : 13; // pick the ball up near half court instead of crowding the baseline
+      const defSide = other(side);
+      const defTactic = this.defTactic(defSide);
+      const pressD = defTactic === 'press' ? 2.8 : (this.poss === 'home' ? 15 : 13); // pick the ball up near half court instead of crowding the baseline
       for (let i = 0; i < 5; i++) {
-        const p = def[i]; const m = off[i]; const oh = this.ownHoop(p.side); const dx = oh.x - m.x, dy = oh.y - m.y, l = Math.hypot(dx, dy) || 1; const g0 = m === inb ? 34 : pressD;
-        sprintTo(p, clamp(m.x + dx / l * g0, 1, 93), clamp(m.y + dy / l * g0 * 0.6, 1, 49), 0.95);
+        const p = def[i]; const m = off[i]; const oh = this.ownHoop(p.side); const dx = oh.x - m.x, dy = oh.y - m.y, l = Math.hypot(dx, dy) || 1; const g0 = m === inb ? (defTactic === 'press' ? 3.0 : 34) : pressD;
+        if (defTactic === 'zone23' || defTactic === 'zone32') { const zs = this.zoneSpot(p.side, p.slot, defTactic); sprintTo(p, zs.x, zs.y, 0.95); continue; }
+        sprintTo(p, clamp(m.x + dx / l * g0, 1, 93), clamp(m.y + dy / l * g0 * (defTactic === 'press' ? 0.5 : 0.6), 1, 49), 0.95);
       }
       // user-driven inbound (the passer is controlled until the ball leaves his hands)
       if (this.lockSlot === null && side === 'home') this.setCtrl(inb.slot);
@@ -1302,32 +1401,58 @@
       // ---------- user controlled player ----------
       const up = this.ctrlP;
       if (up) {
+        const defending = poss !== 'home';
         up.postUp = this.input.post && up.hasBall;
-        up.handsUp = this.input.hands && poss !== 'home';
-        up.tight = this.input.post && poss !== 'home';
+        up.handsUp = (this.input.hands || (this.input.defend && defending)) && defending;
+        up.tight = (this.input.post || this.input.defend) && defending;
         if (this.state === 'live') {
-          const inp = this.userInputDir();
-          if (inp.l > 0.08) {
-            up.sprinting = this.input.sprint && up.stamina > 0.04;
-            this.steer(up, inp.x, inp.y, dt, 1);
-          } else { up.sprinting = false; this.steer(up, 0, 0, dt, 1); }
+          const carrierD = b.carrier;
+          if (this.input.defend && defending && carrierD && carrierD.side !== 'home') {
+            // v3.1.0: 수비 버튼 누르고 있기 → 공 핸들러에게 밀착 수비 (자동 클로즈아웃)
+            const own = this.ownHoop('home'); const dx = own.x - carrierD.x, dy = own.y - carrierD.y, l = Math.hypot(dx, dy) || 1;
+            const tx = carrierD.x + dx / l * 1.2, ty = carrierD.y + dy / l * 1.2;
+            up.sprinting = Math.hypot(tx - up.x, ty - up.y) > 3 && up.stamina > 0.12;
+            this.moveTo(up, tx, ty, dt, 1.05);
+          } else {
+            const inp = this.userInputDir();
+            const jl = Math.hypot(this.joy.x || 0, this.joy.y || 0);
+            const jRun = jl > 0.72;               // v3.1.0: 조이스틱을 많이 당기면 달리기
+            if (inp.l > 0.08) {
+              up.sprinting = (this.input.sprint || jRun) && up.stamina > 0.04;
+              const walkMul = (jl > 0.05 && jl <= 0.72) ? (0.5 + 0.32 * (jl / 0.72)) : 1; // 조금 당기면 걷기
+              const d = inp.l || 1;
+              this.steer(up, inp.x / d, inp.y / d, dt, walkMul);
+            } else { up.sprinting = false; this.steer(up, 0, 0, dt, 1); }
+          }
         }
       }
       // ---------- remote human player (friend match guest) ----------
       const rup = this.remote ? this.remote.ctrlP : null;
       if (this.remote && rup) {
         const R = this.remote;
+        const defendingR = poss !== R.side;
         rup.postUp = R.input.post && rup.hasBall;
-        rup.handsUp = R.input.hands && poss !== R.side;
-        rup.tight = R.input.post && poss !== R.side;
+        rup.handsUp = (R.input.hands || (R.input.defend && defendingR)) && defendingR;
+        rup.tight = (R.input.post || R.input.defend) && defendingR;
         if (this.state === 'live') {
-          const inpR = this._remoteInputDir();
-          if (b.state === 'pass' && b.pass && b.pass.to === rup && inpR.l <= 0.08) {
-            rup.sprinting = true; this.moveTo(rup, b.x, b.y, dt, 1.05);
-          } else if (inpR.l > 0.08) {
-            rup.sprinting = R.input.sprint && rup.stamina > 0.04;
-            this.steer(rup, inpR.x, inpR.y, dt, 1);
-          } else { rup.sprinting = false; this.steer(rup, 0, 0, dt, 1); }
+          const carrierD = b.carrier;
+          if (R.input.defend && defendingR && carrierD && carrierD.side !== R.side) {
+            const own = this.ownHoop(R.side); const dx = own.x - carrierD.x, dy = own.y - carrierD.y, l = Math.hypot(dx, dy) || 1;
+            const tx = carrierD.x + dx / l * 1.2, ty = carrierD.y + dy / l * 1.2;
+            rup.sprinting = Math.hypot(tx - rup.x, ty - rup.y) > 3 && rup.stamina > 0.12;
+            this.moveTo(rup, tx, ty, dt, 1.05);
+          } else {
+            const inpR = this._remoteInputDir();
+            const jlR = Math.hypot(R.joy.x || 0, R.joy.y || 0);
+            if (b.state === 'pass' && b.pass && b.pass.to === rup && inpR.l <= 0.08) {
+              rup.sprinting = true; this.moveTo(rup, b.x, b.y, dt, 1.05);
+            } else if (inpR.l > 0.08) {
+              rup.sprinting = (R.input.sprint || jlR > 0.72) && rup.stamina > 0.04;
+              const walkMul = (jlR > 0.05 && jlR <= 0.72) ? (0.5 + 0.32 * (jlR / 0.72)) : 1;
+              const d = inpR.l || 1;
+              this.steer(rup, inpR.x / d, inpR.y / d, dt, walkMul);
+            } else { rup.sprinting = false; this.steer(rup, 0, 0, dt, 1); }
+          }
         }
       }
       // ---------- AI ----------
@@ -1376,6 +1501,7 @@
         if (this.shotClock <= 0) {
           this.shotClock = 0;
           if (b.carrier) b.carrier.stats.tov++;
+          SFX.shotClockBuzzer();
           this.violation(this.poss, '24초 샷클락 바이얼레이션!');
           return;
         }
@@ -1502,13 +1628,38 @@
     }
 
     // ───────────────────────── AI: off ball offense ─────────────────────────
+    offTactic(side) { return side === 'home' ? this.tactics.off : (this.tacticsAway.off || 'spacing'); }
+    defTactic(side) { return side === 'home' ? this.tactics.def : (this.tacticsAway.def || 'man'); }
     spotFor(side, slot, front) {
       const dir = this.attackDir(side), hoop = this.attackHoop(side);
       if (!front) {
         const y = [25, 10, 40, 6, 34][slot];
         return { x: hoop.x - dir * (slot === 0 ? 20 : 24), y };
       }
-      const sp = SPOTS[slot], flip = (this.possN || 0) % 3 === 1; // one possession in three is run to the other side
+      const flip = (this.possN || 0) % 3 === 1; // one possession in three is run to the other side
+      const tact = this.offTactic(side);
+      // v3.1.0: 직접 전술 설정 — 공 없는 AI 선수 오프볼 포지셔닝
+      if (tact === 'inside') { // 인사이드 포스트: 빅맨 둘이 양쪽 로우 포스트, 가드는 탑·윙
+        const y = [25, 8, 42, flip ? 33.8 : 16.2, flip ? 16.2 : 33.8][slot];
+        const d = [25.6, 20, 20, 3.6, 3.6][slot];
+        return { x: clamp(hoop.x - dir * d, 1.5, 92.5), y };
+      }
+      if (tact === 'highlow') { // 하이-로우: 한 빅맨 엘보우(하이), 한 빅맨 로우 포스트
+        const y = [25, 6.5, 43.5, flip ? 33.8 : 16.2, 25][slot];
+        const d = [25.5, 18, 18, 3.6, 15.5][slot];
+        return { x: clamp(hoop.x - dir * d, 1.5, 92.5), y };
+      }
+      if (tact === 'corner') { // 코너 집중: 양 코너 3점 고정 + 탑·윙·덩커 스팟
+        const y = [25, 2.6, 47.4, flip ? 40 : 10, flip ? 33.8 : 16.2][slot];
+        const d = [25.6, 2.8, 2.8, 19, 5.2][slot];
+        return { x: clamp(hoop.x - dir * d, 1.5, 92.5), y };
+      }
+      if (tact === 'pnr') { // 픽앤롤 중심: 스크리너 빅맨이 탑 외곽까지 올라와 스크린
+        const y = [25, 5.8, 44.2, flip ? 33.8 : 16.2, 27][slot];
+        const d = [25.5, 18.5, 18.5, 5.2, 20.5][slot];
+        return { x: clamp(hoop.x - dir * d, 1.5, 92.5), y };
+      }
+      const sp = SPOTS[slot];
       let y = sp.y, d = sp.d;
       if (slot === 4 && this.teams[side].start[4].attrs.three >= 78 && (this.possN || 0) % 2) { d = 21; y = 38.6; } // stretch big
       if (flip) y = 50 - y;
@@ -1539,7 +1690,10 @@
       }
       if (ballInPaint && p.slot >= 1 && p.slot <= 3 && Math.random() < dt * 1.2) { p.cutT = 0.8; }
       // v2.2.0: players without the ball keep moving — V-cuts, basket cuts, drifting along the arc
-      if (teamFront && p.slot !== 4) {
+      const tact = this.offTactic(side);
+      const holdBig = ((tact === 'inside' || tact === 'highlow') && p.slot >= 3) || (tact === 'pnr' && p.slot >= 3);
+      const holdCorner = tact === 'corner' && (p.slot === 1 || p.slot === 2);
+      if (teamFront && !holdBig && !holdCorner && !(tact === 'spacing' && p.slot === 4)) {
         if (p.offT === undefined) { p.offT = rnd(1, 4); p.offX = 0; p.offY = 0; }
         p.offT -= dt;
         if (p.offT <= 0) {
@@ -1677,8 +1831,9 @@
       }
       let pPass = best.slot !== null ? clamp(0.06 + best.score * (0.11 + (a.pass - 70) * 0.003), 0.03, 0.55) : 0;
       if (def.d < 1.7 && p.slot < 4) pPass += 0.1;
-      // pick & roll call
-      if (p.slot <= 2 && sc < 21 && sc > 6 && !this.pnr && d > 20 && Math.random() < 0.3) {
+      // pick & roll call (v3.1.0: 픽앤롤 중심 전술이면 훨씬 자주 부른다)
+      const pnrTac = this.offTactic(side) === 'pnr';
+      if (p.slot <= 2 && sc < 21 && sc > 6 && !this.pnr && d > 20 && Math.random() < (pnrTac ? 0.78 : 0.3)) {
         this.callPnR(p); if (this.pnr) { const scr = this.teams[side].start[this.pnr.slot]; if (scr && scr.attrs.three >= 76 && Math.random() < 0.5) this.pnr.mode = 'pop'; }
         p.aiT = 0.9; return;
       }
@@ -1702,6 +1857,30 @@
     }
 
     // ───────────────────────── AI: defense ─────────────────────────
+    // v3.1.0: 존 디펜스 포지션 (2-3 존 / 3-2 존) — 공 위치에 따라 존이 볼 쪽으로 이동
+    zoneSpot(side, slot, tactic) {
+      const own = this.ownHoop(side), dir = this.attackDir(side); // dir = 상대 골대 방향
+      const b = this.ball; const bx = b.carrier ? b.carrier.x : b.x, by = b.carrier ? b.carrier.y : b.y;
+      let d, y;
+      if (tactic === 'zone23') { // 가드 2명 탑, SF· PF·C 3명 백라인
+        if (slot === 0) { d = 19.5; y = 19; }
+        else if (slot === 1) { d = 19.5; y = 31; }
+        else if (slot === 2) { d = 6.5; y = 8; }
+        else if (slot === 4) { d = 4.5; y = 25; }
+        else { d = 6.5; y = 42; }
+      } else { // 3-2 존: 가드 3명 외곽, 빅맨 2명 페인트
+        if (slot === 0) { d = 20; y = 25; }
+        else if (slot === 1) { d = 19; y = 14; }
+        else if (slot === 2) { d = 19; y = 36; }
+        else if (slot === 3) { d = 6; y = 20; }
+        else { d = 6; y = 30; }
+      }
+      const ballD = (bx - own.x) * dir;
+      const shiftD = clamp((ballD - d) * 0.22, -6, 5), shiftY = clamp((by - y) * 0.30, -7, 7);
+      let tx = own.x + dir * (d + shiftD), ty = clamp(y + shiftY, 3, 47);
+      if (Math.abs(bx - own.x) < 19 && by > 17 && by < 33) tx = own.x + dir * Math.min(d, 9); // 볼이 페인트에 들어오면 수축
+      return { x: clamp(tx, 2, 92), y: ty };
+    }
     aiDefender(p, dt) {
       const side = p.side, b = this.ball, carrier = b.carrier;
       const own = this.ownHoop(side);
@@ -1709,6 +1888,8 @@
       const man = offTeam[p.slot] || offTeam[0];
       // jumping defenders hold their spot in the air
       let tx, ty, mul = 0.98 * (side === 'away' ? (1 + this.diff.aiSpeed) : 1);
+      const dtact = this.defTactic(side);
+      const press = dtact === 'press';
       if (this.state === 'loose') {
         p.handsUp = false; p.tight = false;
         if (p.rebT > 0) { this.steer(p, 0, 0, dt, 0.6); return; }
@@ -1726,20 +1907,54 @@
         this.moveTo(p, clamp(own.x - this.attackDir(side) * Math.cos(ang) * rr, 1, 93), clamp(25 + Math.sin(ang) * rr, 2, 48), dt, 1);
         return;
       }
+      // v3.1.0: 더블팀 — 지정된 수비수가 볼 핸들러를 1.8초간 강하게 압박
+      if (this.dbl && this.dbl.side === side && this.dbl.slot === p.slot && carrier && carrier.side !== side) {
+        const dx = own.x - carrier.x, dy = own.y - carrier.y, l = Math.hypot(dx, dy) || 1;
+        p.handsUp = true; p.tight = true;
+        const d = dst(p, carrier);
+        p.sprinting = d > 2.4 && p.stamina > 0.12;
+        if (p.stealCd <= 0 && d < 2.4 && Math.random() < dt * 0.9) { this.trySteal(p); return; }
+        if (p.jumpT > 0) { this.steer(p, 0, 0, dt, 0.4); return; }
+        this.moveTo(p, carrier.x + dx / l * 1.05, carrier.y + dy / l * 1.05, dt, 1.04);
+        return;
+      }
+      // v3.1.0: 존 디펜스 (2-3 / 3-2) — 매치업 대신 존 위치를 지킨다
+      if ((dtact === 'zone23' || dtact === 'zone32') && carrier) {
+        const zs = this.zoneSpot(side, p.slot, dtact);
+        let onBall = null, bd0 = 1e9;
+        for (const q of this.teams[side].start) { const dd = dst(q, carrier); if (dd < bd0) { bd0 = dd; onBall = q; } }
+        let zx = zs.x, zy = zs.y;
+        if (p === onBall || dst(p, carrier) < 4.2) {
+          const dx = own.x - carrier.x, dy = own.y - carrier.y, l = Math.hypot(dx, dy) || 1;
+          const gap = p.tight ? 1.3 : 1.9; zx = carrier.x + dx / l * gap; zy = carrier.y + dy / l * gap;
+        } else if (man && !this.isThree(man.x, man.y, other(side))) {
+          zx = lerp(zx, man.x, 0.35); zy = lerp(zy, man.y, 0.35); // 근처 상대를 놓치지 않게 살그머니 따라감
+        }
+        p.handsUp = !!(carrier.charge && dst(p, carrier) < 5.2);
+        p.tight = false;
+        p.sprinting = Math.hypot(zx - p.x, zy - p.y) > 6 && p.stamina > 0.12;
+        if (p.jumpT > 0) { this.steer(p, 0, 0, dt, 0.4); return; }
+        if (p.stealCd <= 0 && p === onBall && dst(p, carrier) < 2.6) {
+          const a = this.eff(p);
+          if (Math.random() < dt * clamp(0.04 + (a.steal - 70) * 0.003, 0.02, 0.15) * this.diff.aiReact) { this.trySteal(p); return; }
+        }
+        this.moveTo(p, zx, zy, dt, mul);
+        return;
+      }
       const isOnBall = carrier && man === carrier;
       if (isOnBall) {
         const dx = own.x - man.x, dy = own.y - man.y, l = Math.hypot(dx, dy) || 1;
-        const gap = p.tight ? 1.35 : 2.5;
+        const gap = p.tight ? 1.35 : (press ? 1.6 : 2.5);
         tx = man.x + dx / l * gap; ty = man.y + dy / l * gap;
         const d = dst(p, man);
         // hands up when shooter charging nearby
         p.handsUp = (man.charge && d < 5.2) || (this.isControlled(p) && this.input.hands);
-        if (this.isControlled(p)) p.tight = this.input.post;
-        else p.tight = d > 4.5;
+        if (this.isControlled(p)) p.tight = this.input.post || this.input.defend; // 수비 버튼을 누르면 밀착
+        else p.tight = d > 4.5 || press;
         // AI steal attempts
         if (!this.isControlled(p) && p.stealCd <= 0 && d < 2.6) {
           const a = this.eff(p);
-          if (Math.random() < dt * clamp(0.05 + (a.steal - 70) * 0.003, 0.02, 0.15) * (this.isControlled(man) ? 2.2 : 1) * this.diff.aiReact) { this.trySteal(p); return; } // v2.2.0: no constant reaching
+          if (Math.random() < dt * clamp(0.05 + (a.steal - 70) * 0.003, 0.02, 0.15) * (this.isControlled(man) ? 2.2 : 1) * this.diff.aiReact * (press ? 1.7 : 1)) { this.trySteal(p); return; } // v2.2.0: no constant reaching
         }
         p.sprinting = d > gap + 1.2 && p.stamina > 0.12;
       } else {
@@ -1750,7 +1965,8 @@
         const gx = lerp(bx, own.x, 0.42), gy = lerp(by, own.y, 0.42);
         const dx = gx - man.x, dy = gy - man.y, l = Math.hypot(dx, dy) || 1;
         const mh = Math.hypot(own.x - man.x, own.y - man.y);
-        const sag = coming ? 3.2 : Math.min(mh * 0.42, clamp(far * 0.27, 2.6, 8.4) + (man.attrs.three < 70 && mh > 20 ? 2 : 0));
+        const oppFront = this.frontcourt(other(side), bx);
+        const sag = press ? (oppFront ? Math.min(mh * 0.3, 4.2) : 1.9) : (coming ? 3.2 : Math.min(mh * 0.42, clamp(far * 0.27, 2.6, 8.4) + (man.attrs.three < 70 && mh > 20 ? 2 : 0)));
         tx = man.x + dx / l * sag; ty = man.y + dy / l * sag;
         // the defender closest to the rim steps in front of a drive
         if (carrier && carrier !== man) {
@@ -1993,7 +2209,7 @@
         if (!pd) { this.startInbound(this.poss, 'dead'); return; }
         if (pd.type === 'inbound') {
           if (this.clock <= 0) { this.endQuarter(); return; }
-          this.startInbound(pd.side, 'dead');
+          this.startInbound(pd.side, 'dead', this.deriveInboundLoc(pd.side, this.deadSpot));
         } else if (pd.type === 'ft') {
           this.startFT(pd.shooter, pd.count);
         }
@@ -2118,7 +2334,7 @@
       const ft = this.ft; const sh = ft.shooter;
       const made = ft.lastMade;
       this.ft = null; sh.hasBall = false;
-      if (this.clock <= 0 && this.quarter >= 4 && this.score.home !== this.score.away) { this.endQuarter(); return; }
+      if (this.clock <= 0 && this.quarter >= this.qCount && this.score.home !== this.score.away) { this.endQuarter(); return; }
       if (made) { this.startInbound(other(sh.side), 'ft'); return; }
       // missed last FT → live rebound
       const hoop = this.attackHoop(sh.side);
@@ -2131,7 +2347,7 @@
     getHud() {
       const st = this.state;
       return {
-        state: st, paused: this.paused, quarter: this.quarter, clock: Math.max(0, this.clock), clockStr: fmtClock(this.clock),
+        state: st, paused: this.paused, quarter: this.quarter, qCount: this.qCount, clock: Math.max(0, this.clock), clockStr: fmtClock(this.clock),
         shotClock: Math.max(0, this.shotClock), shotOn: st === 'live' && !!this.ball.carrier && this.ball.carrier.side === this.poss && !this.backcourtDone ? true : (st === 'live' && !!this.ball.carrier),
         score: { home: this.score.home, away: this.score.away },
         teamFouls: { home: this.teamFouls.home, away: this.teamFouls.away },
@@ -2142,7 +2358,9 @@
         takeoverAway: { shoot: this.takeoverAway.shoot, finish: this.takeoverAway.finish, play: this.takeoverAway.play, def: this.takeoverAway.def, reb: this.takeoverAway.reb },
         takeoverActiveAway: this.takeoverActiveAway, takeoverKindAway: this.takeoverKindAway,
         ft: st === 'ft' && this.ft ? { left: this.ft.left, total: this.ft.total, idx: Math.min(this.ft.total, this.ft.total - this.ft.left + (this.ft.phase === 'result' ? 0 : 1)), phase: this.ft.phase, m: this.ft.charge ? this.ft.charge.m : 0 } : null,
-        inbound: st === 'inbound' ? { t: this.inboundT, side: this.inboundSide } : null,
+        inbound: st === 'inbound' ? { t: this.inboundT, side: this.inboundSide, kind: this.inboundLoc ? this.inboundLoc.kind : 'baseline', label: this.inboundLoc ? this.inboundLoc.label : '' } : null,
+        stamina: this.ctrlP ? this.ctrlP.stamina : 1,
+        tactics: { off: this.tactics.off, def: this.tactics.def },
         context: this.context(),
         charge: this.ctrlP && this.ctrlP.charge ? { m: this.ctrlP.charge.m, g: this.ctrlP.charge.g, win: this.ctrlP.charge.win } : null,
         ctrlName: this.ctrlP ? this.ctrlP.name : '',

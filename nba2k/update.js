@@ -1,9 +1,26 @@
-/* NBA 2K27 Web v3.0.0 — update.js : version.json check + patch notes (ℹ️ modal) */
+/* NBA 2K27 Web v3.1.0 — update.js : version.json check + patch notes (ℹ️ modal) */
 (function (global) {
   'use strict';
   const APP = global.NBA2K_APP; if (!APP) return;
   const VERSION = APP.APP_VERSION;
   const PATCH_NOTES = [
+    {
+      version: '3.1.0', date: '2027-01-02', items: [
+        '📋 [리그 기록 정책 분리] 자동 진행으로 치른 경기만 기록지 상세(쿼터 점수·박스스코어)와 개인 순위(박스스코어·개인 스탯 누적)에 기록됩니다. 직접 플레이는 승패(팀 순위·시즌 전적)만 반영하고 개인 스탯에는 넣지 않으며, 기록지 목록에 “직접플레이(승패만 반영)” 배지로 구분됩니다',
+        '🏀 [경기 룰] 파울·바이얼레이션 위치에 따라 사이드라인 / 홈·원정 베이스라인에서 인바운드 진행. 쿼터별 양 팀 팀파울 카운트 HUD 표시(5번째 팀파울부터 보너스 자유투)',
+        '🔊 [사운드] 샷클락 버저 · 쿼터 버저 추가 — Web Audio로 합성한 낮고 따뜻한 실제 경기장 버저 느낌(음소거 설정 존중)',
+        '📋 [직접 전술 설정] 나의 팀 / 리그 경기 전 / 일시정지 메뉴에서 설정. 공격: 스페이싱(전체 분포)[기본] · 인사이드 포스트 · 하이-로우 · 코너 집중 · 픽앤롤 중심. 수비: 맨투맨[기본] · 2-3 존 · 3-2 존 · 풀코트 프레스. 실제 engine.js AI 오프볼 포지셔닝·수비 매치업·인바운드 압박에 반영',
+        '🎮 [터치 조작 개편] 수비: 가운데 수비 버튼을 누르면 공 핸들러에게 밀착 수비, 누른 채 왼쪽(스틸) / 왼쪽 위(더블팀) / 위(블록)로 쓸어서 발동(개별 터치도 가능). 공격: 가운데는 비워 두고 왼쪽 패스(조이스틱 방향의 아군, 중립이면 가장 가까운/유리한 아군) · 왼쪽 위 픽 · 위 슛',
+        '🏃 [걷기/달리기 + 스태미너] 조이스틱을 조금 당기면 걷기, 많이 당기면 달리기(스프린트). 달리면 스태미너가 빠르게 소모되고 걷기·정지 시 회복. HUD에 현재 선수의 스태미너 바를 항상 표시',
+        '🛒 [상점 탭 + 원(₩) 재화] 상단 네비게이션에 상점 탭 추가(시즌 그룹 구조로 향후 시즌 팩 확장 가능). 일반 시즌 카드팩 100원(30팀 랜덤 선수 카드), 팀 선택 일반 시즌 카드팩 200원(팀 선택 후 해당 팀 선수 카드). 계정별 잔액 저장·헤더와 상점에 보유 금액 표시·구매/개봉 연출',
+        '💰 [원 보상] 리그 자동 진행 경기당 10원 · 리그 직접 플레이 쿼터당 100원(4쿼터 완주 400원) · 친구와 매치 쿼터당 100원',
+        '⏩ [직접플레이 → 자동 진행 전환] 일시정지 메뉴와 경기 상단 버튼에서 전환 가능. 진행한 쿼터는 직접플레이 보상(쿼터당 100원) 지급, 남은 쿼터는 현재 점수·스코어링 페이스·팀 능력치 기반으로 자동 마무리 후 바로 리그 화면으로 복귀(승패만 리그 반영)',
+        '👥 [친구와 매치 설정] 쿼터 수(1쿼터/2쿼터/3쿼터/4쿼터) 선택 · 선수 교체 ON/OFF 토글. Firebase 방 데이터(meta/cfg)에 저장되어 게스트 화면에도 동일 적용. 쿼터당 100원 보상',
+        '📊 [선수 능력치 성향 현실화] 세부 능력치에 자유투(FT) 추가(총 20개, OVR=평균 반올림 정수). 주요 100명 + 전체 300명 로스터에 현재 시즌·실제 성향 반영 — 3점이 높은 슈터형과 자유투·돌파·골밑이 높은 유형이 뚜렷하게 나뉘고, AI 리그 시뮬레이션·3D 경기 능력치에도 반영',
+        '🧍 [타 팀 선수 열람 + 3D 페이스 온] 전체 순위→팀별 로스터, 개인 순위, 기록지 박스스코어, 경기 결과 박스스코어 어디서든 선수를 클릭하면 세부 능력치 20개(자유투 포함)와 얼굴/전신 3D 뷰어(드래그 회전) 모달이 열립니다',
+        '🐛 기타 수정 및 버전 v3.1.0 · 캐시 버스트 ?v=310'
+      ]
+    },
     {
       version: '3.0.1', date: '2027-01-02', items: [
         '🖼️ [팀 로고] 30팀 실제 팀 로고 이미지 적용 — 보준님이 보내주신 로고 30장(동부 15 · 서부 15)을 팀별로 식별해 흰 배경을 제거하고 192×192 경량 WebP(assets/logos/<TEAM>.webp)로 최적화. 어두운 UI에서도 잘 보이도록 흰 둥근 사각 배지 안에 비율을 유지한 채 중앙 정렬(object-fit: contain)',
@@ -135,7 +152,7 @@
     }
   }
   function openPatchNotes() {
-    const body = `<div class="version-line"><span class="badge o">v${VERSION}</span><span class="small muted">최신 버전 · 2027-01-02 · build 20270102f</span>${latest && cmp(latest.version, VERSION) > 0 ? `<span class="badge g">새 버전 v${latest.version} 있음</span>` : ''}</div>`
+    const body = `<div class="version-line"><span class="badge o">v${VERSION}</span><span class="small muted">최신 버전 · 2027-01-02 · build 20270102g</span>${latest && cmp(latest.version, VERSION) > 0 ? `<span class="badge g">새 버전 v${latest.version} 있음</span>` : ''}</div>`
       + PATCH_NOTES.map(n => `<h4 style="margin:14px 0 4px;font-size:14px">v${n.version} <span class="small muted" style="font-weight:400">${n.date}</span></h4>` + n.items.map(i => `<div class="pt-item">${APP.esc(i)}</div>`).join('')).join('');
     APP.modal('ℹ️ 패치 노트 · 버전 정보', body, '<button class="btn ghost" id="updCheck" type="button">🔄 업데이트 확인</button><button class="btn" data-close="1" type="button">닫기</button>');
     const uc = document.getElementById('updCheck'); if (uc) uc.addEventListener('click', () => check(true));

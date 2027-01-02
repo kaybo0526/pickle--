@@ -1,4 +1,4 @@
-/* NBA 2K27 Web v3.0.0 — app.js : shell (게이트 · 5개 탭), game start/HUD, 3D overlay, touch controls, event capture */
+/* NBA 2K27 Web v3.1.0 — app.js : shell (게이트 · 6개 탭), game start/HUD, 3D overlay, touch controls (수비 스와이프 · 공격 방향 패스 · 걷기/달리기), event capture, 재화 보상 */
 (function (global) {
   'use strict';
   const D = global.NBA2K_DATA, SFX = global.NBA2K_SFX;
@@ -64,6 +64,8 @@
     const mb = $('#muteBtn'); if (mb) mb.textContent = S.muted ? '🔇' : '🔊';
     const sb = $('#soundBtn'); if (sb) sb.textContent = S.muted ? '🔇' : '🔊';
     $$('#wnav .wtab').forEach(b => b.classList.toggle('on', b.dataset.view === S.view));
+    const wv = $('#wonVal');
+    if (wv) { const st = cardState(); wv.textContent = String(st ? (global.NBA2K_CARD ? global.NBA2K_CARD.wonOf(st) : 0) : 0); }
     updateMailBadge();
   }
   function updateMailBadge() {
@@ -97,13 +99,14 @@
     if (cb && dueToClose) cb();
   }
 
-  // ── routing: 5 windows ──
-  const VIEWS = ['myteam', 'league', 'friend', 'contest', 'mailbox'];
+  // ── routing: 6 windows ──
+  const VIEWS = ['myteam', 'league', 'friend', 'shop', 'contest', 'mailbox'];
   function renderers() {
     return {
       myteam: () => APP.modes.myteam && APP.modes.myteam(),
       league: () => APP.modes.league && APP.modes.league(),
       friend: () => APP.modes.friend && APP.modes.friend(),
+      shop: () => APP.modes.shop && APP.modes.shop(),
       contest: () => APP.modes.contest && APP.modes.contest(),
       mailbox: () => APP.modes.mailbox && APP.modes.mailbox()
     };
@@ -152,6 +155,9 @@
     const g = new global.NBA2K_GAME({
       home: cfg.home, away: cfg.away, court: cfg.court, quarterMinutes: cfg.quarterMinutes, difficulty: cfg.difficulty,
       lockSlot: cfg.lockSlot === undefined ? null : cfg.lockSlot,
+      quarters: cfg.quarters || 4, subs: cfg.subs !== false,
+      tactics: cfg.tactics || (cardState() && global.NBA2K_CARD ? global.NBA2K_CARD.tacticsOf(cardState()) : { off: 'spacing', def: 'man' }),
+      tacticsAway: cfg.tacticsAway || null,
       onEvent: onGameEvent, onEnd: res => onGameEnd(res, cfg)
     });
     g.friendMode = cfg.friend ? true : false;
@@ -230,9 +236,14 @@
     const PR = global.NBA2K_PROFILES; const solid = t => (PR ? PR.kitFor(t, false).base : t.colors.c1); const ch = solid(h), ca = solid(a); const ink = c => (PR && PR.lumHex(c) > 0.45 ? '#10141c' : '#ffffff');
     $('#sbBarH').style.background = ch; $('#sbBarA').style.background = ca; $('#sb .tm.h').style.color = ink(ch); $('#sb .tm.a').style.color = ink(ca);
     $('#sbScH').textContent = '0'; $('#sbScA').textContent = '0';
-    $('#sbFoulH').textContent = '파울 0'; $('#sbFoulA').textContent = '파울 0'; lastHud = {};
+    $('#sbFoulH').textContent = '팀파울 0'; $('#sbFoulA').textContent = '팀파울 0'; lastHud = {};
     $('#sbClock').textContent = cfg.quarterMinutes + ':00'; $('#sbQ').textContent = '1쿼터'; $('#sbShot').textContent = '24';
-    if (!S.touch) $('#helpHint').innerHTML = 'WASD 이동 · Shift 스프린트 · Space 슛(길게) · K 패스 · L 로브 · Q 픽앤롤 · E 포스트/밀착 · U 핸즈업 · J 스틸 · I 블록 · 1~5 지정패스 · C/V/B/Z 드리블 · T 타임아웃 · P 일시정지';
+    const sf = $('#stamFill'); if (sf) sf.style.width = '100%'; const sv = $('#stamVal'); if (sv) sv.textContent = '100';
+    const canAutoFinish = !!(cfg.mode === 'league' && cfg.leagueCtx && !cfg.friend && !cfg.replay);
+    const af1 = $('#autoFinishBtn'), af2 = $('#autoFinishBtn2');
+    if (af1) af1.classList.toggle('hidden', !canAutoFinish);
+    if (af2) af2.style.display = canAutoFinish ? '' : 'none';
+    if (!S.touch) $('#helpHint').innerHTML = 'WASD 이동 · Shift 스프린트 · Space 슛(길게) · K 패스 · Q 픽 · E/F 밀착수비 · J 스틸 · G 더블팀 · I 점프/블록 · L 로브 · U 핸즈업 · C/V/B/Z 드리블 · T 타임아웃 · P 일시정지';
     else $('#helpHint').innerHTML = '';
     $('#pauseInfo').textContent = cfg.label ? cfg.label + ' · P 로 재개' : 'P 또는 재개 버튼으로 계속';
     const camBtn = $('#camBtn'); if (camBtn) camBtn.textContent = camLabel(S.r3d && S.r3d.cameraMode);
@@ -252,13 +263,22 @@
     const set = (id, v) => { if (lastHud[id] !== v) { lastHud[id] = v; const el = $(id); if (el) el.textContent = v; } };
     set('#sbScH', String(h.score.home)); set('#sbScA', String(h.score.away));
     set('#sbClock', h.clockStr);
-    set('#sbQ', h.quarter <= 4 ? h.quarter + '쿼터' : '연장' + (h.quarter > 5 ? h.quarter - 4 : ''));
+    const qc = h.qCount || 4;
+    set('#sbQ', h.quarter <= qc ? h.quarter + '쿼터' : '연장' + (h.quarter > qc + 1 ? h.quarter - qc : ''));
     const scEl = $('#sbShot');
     const scTxt = h.state === 'ft' || h.state === 'dead' ? '—' : (h.state === 'shot' ? '●' : (h.shotClock > 9.95 ? String(Math.ceil(h.shotClock)) : h.shotClock.toFixed(1)));
     if (lastHud.sc !== scTxt) { lastHud.sc = scTxt; scEl.textContent = scTxt; }
     scEl.classList.toggle('low', h.state === 'live' && h.shotClock < 5);
-    set('#sbFoulH', h.teamFouls.home > 4 ? '보너스' : '파울 ' + h.teamFouls.home);
-    set('#sbFoulA', h.teamFouls.away > 4 ? '보너스' : '파울 ' + h.teamFouls.away);
+    set('#sbFoulH', h.teamFouls.home >= 5 ? '보너스 · 팀파울 ' + h.teamFouls.home : '팀파울 ' + h.teamFouls.home);
+    set('#sbFoulA', h.teamFouls.away >= 5 ? '보너스 · 팀파울 ' + h.teamFouls.away : '팀파울 ' + h.teamFouls.away);
+    // v3.1.0: 현재 조작 선수의 스태미너 HUD
+    const stamPct = Math.round(clamp(typeof h.stamina === 'number' ? h.stamina : 1, 0, 1) * 100);
+    if (lastHud.stam !== stamPct) {
+      lastHud.stam = stamPct;
+      const sf = $('#stamFill'), sv = $('#stamVal');
+      if (sf) { sf.style.width = stamPct + '%'; sf.style.background = stamPct > 50 ? 'linear-gradient(90deg,#3ecf7a,#8be9a4)' : (stamPct > 22 ? 'linear-gradient(90deg,#f2c94c,#ffb648)' : 'linear-gradient(90deg,#ef4b4b,#ff8a4c)'); }
+      if (sv) sv.textContent = String(stamPct);
+    }
     $$('#to .tg').forEach(el => {
       const k = el.dataset.k, v = h.takeover[k] || 0;
       el.classList.toggle('full', v >= 100);
@@ -332,7 +352,8 @@
     } else pb.classList.add('hidden');
     const ib = $('#inboundBadge');
     if (g.state === 'inbound' && (g.inboundSide === 'home' || (g.remote && g.remote.side === g.inboundSide)) && !g.replay) {
-      const label = (g.inboundSide === 'home' ? '패스 버튼으로 인바운드 · ' : '인바운드를 보내세요 · ') + Math.max(0, g.inboundT).toFixed(1) + '초';
+      const loc = g.inboundLoc ? g.inboundLoc.label.replace(' 인바운드', '') : '';
+      const label = (g.inboundSide === 'home' ? '패스 버튼으로 인바운드' : '인바운드를 보내세요') + (loc ? ' · ' + loc : '') + ' · ' + Math.max(0, g.inboundT).toFixed(1) + '초';
       ib.classList.remove('hidden'); ib.textContent = label;
     } else ib.classList.add('hidden');
   }
@@ -340,20 +361,47 @@
     ['#shotMeter', '#ftMeter', '#handsBadge', '#paintBadge', '#inboundBadge'].forEach(id => { const el = $(id); if (el) el.classList.add('hidden'); });
   }
 
+  // v3.1.0: 새 터치 버튼(가운데 수비(스와이프) / 왼쪽 스틸·패스 / 왼쪽 위 더블·픽 / 위 블록·슛) 라벨
   function relabelTouch(ctx, state, g) {
-    const map = {
-      shoot: { 'off-has': '슛', 'off-ball': '슛', 'def': '블록', 'ft': '자유투', 'inbound': '인바운드' },
-      pass: { 'off-has': '패스', 'off-ball': '공 요청', 'def': '교체', 'ft': '—', 'inbound': '인바운드' },
-      drive: { 'off-has': '돌파', 'off-ball': '스프린트', 'def': '스프린트', 'ft': '—', 'inbound': '—' },
-      skill: { 'off-has': '스크린', 'off-ball': '공 요청', 'def': '스틸', 'ft': '—', 'inbound': '—' }
+    const set = (el, lbl, sub, off, asDef, empty) => {
+      if (!el) return;
+      const key = lbl + '|' + (sub || '') + '|' + (off ? 1 : 0) + (asDef ? 1 : 0) + (empty ? 1 : 0);
+      if (el.dataset.lbl !== key) {
+        el.dataset.lbl = key;
+        const b = el.querySelector('b'); if (b) b.textContent = lbl;
+        const sp = el.querySelector('span'); if (sp) { sp.textContent = sub || ''; sp.style.display = sub ? '' : 'none'; }
+        el.classList.toggle('off', !!off); el.classList.toggle('def', !!asDef); el.classList.toggle('empty', !!empty);
+      }
     };
-    $$('#tbtns .tbtn').forEach(b => {
-      const key = b.dataset.tact; const m = map[key]; if (!m) return;
-      const lbl = m[ctx] || b.textContent;
-      if (b.dataset.lbl !== lbl) { b.dataset.lbl = lbl; const bb = b.querySelector('b'); if (bb) bb.textContent = lbl; }
-      b.classList.toggle('off', lbl === '—'); const sp = b.querySelector('span'); if (sp) sp.hidden = !(ctx === 'off-has' || (key === 'shoot' && ctx === 'ft'));
-      b.classList.toggle('def', ctx === 'def' || ctx === 'inbound');
-    });
+    const center = $('#tbtns .b-center'), left = $('#tbtns .b-left'), ul = $('#tbtns .b-upleft'), up = $('#tbtns .b-up');
+    if (ctx === 'def') {
+      set(center, '수비', '밀착 · 스와이프', false, true, false);
+      set(left, '스틸', '←', false, true, false);
+      set(ul, '더블', '↖', false, true, false);
+      set(up, '블록', '↑', false, true, false);
+    } else if (ctx === 'off-has') {
+      set(center, '', '', true, false, true);
+      set(left, '패스', '방향', false, false, false);
+      set(ul, '픽', '스크린', false, false, false);
+      set(up, '슛', '길게', false, false, false);
+    } else if (ctx === 'off-ball') {
+      set(center, '', '', true, false, true);
+      set(left, '공 요청', '', false, false, false);
+      set(ul, '—', '', true, false, false);
+      set(up, '슛', '', false, false, false);
+    } else if (ctx === 'ft') {
+      set(center, '', '', true, false, true);
+      set(left, '—', '', true, false, false);
+      set(ul, '—', '', true, false, false);
+      set(up, '자유투', '길게', false, false, false);
+    } else if (ctx === 'inbound') {
+      set(center, '', '', true, false, true);
+      set(left, '인바운드', '', false, false, false);
+      set(ul, '—', '', true, false, false);
+      set(up, '—', '', true, false, false);
+    } else {
+      [center, left, ul, up].forEach(el => set(el, '', '', true, false, true));
+    }
   }
 
   // ── input routing (host vs guest) ──────────────────────────────────────
@@ -370,7 +418,9 @@
     g.setJoy(x, y);
   }
 
-  // ── touch controls (joystick + 4 big buttons) ──────────────────────────
+  // ── touch controls v3.1.0: 조이스틱(걷기/달리기) + 4버튼 클러스터 ──
+  //   수비: 가운데=수비(누르면 밀착, 누른 채 왼쪽=스틸 / 왼쪽 위=더블팀 / 위=블록 스와이프) · 왼쪽=스틸 · 왼쪽 위=더블 · 위=블록
+  //   공격: 가운데=비어 있음 · 왼쪽=패스(조이스틱 방향) · 왼쪽 위=픽 · 위=슛
   function setupTouch() {
     const coarse = ('ontouchstart' in window) || navigator.maxTouchPoints > 0 || (window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
     S.touch = !!(coarse || window.innerWidth <= 820);
@@ -397,37 +447,74 @@
       const joyEnd = ev => { if (joyId === ev.pointerId) { joyId = null; gJoy(0, 0); knob.style.transform = 'translate(0,0)'; } };
       joy.addEventListener('pointerup', joyEnd); joy.addEventListener('pointercancel', joyEnd);
     }
-    $$('#tbtns .tbtn').forEach(b => {
-      const key = b.dataset.tact;
-      let downT = 0;
-      const down = ev => {
-        ev.preventDefault(); SFX.init(); b.classList.add('down'); downT = performance.now();
-        const g = S.game; const ctx = g ? g.context() : 'off-has';
-        if (key === 'shoot' || key === 'pass') gPress(key, true);
-        else if (key === 'drive') { if (ctx === 'off-has' || ctx === 'off-ball' || ctx === 'def') gPress('sprint', true); }
-        else if (key === 'skill') {
-          if (ctx === 'def') { gPress('steal', true); gPress('steal', false); }
-          else if (ctx === 'off-has') { gPress('pnr', true); gPress('pnr', false); }
-          else if (ctx === 'off-ball') { gPress('pass', true); gPress('pass', false); }
-        }
+    const ctxNow = () => { const g = S.game; return g ? g.context() : 'off-has'; };
+    // 가운데 버튼: 수비 시 누르고 있으면 밀착 수비, 누른 채 스와이프해서 스틸/더블팀/블록
+    const center = $('#tbtns .b-center');
+    if (center) {
+      let cId = null, sx = 0, sy = 0, fired = {}, holding = false;
+      const flash = cls => { center.classList.add(cls); setTimeout(() => center.classList.remove(cls), 240); };
+      const endHold = () => { if (holding) { holding = false; gPress('defend', false); } };
+      center.addEventListener('pointerdown', ev => {
+        ev.preventDefault(); SFX.init();
+        if (ctxNow() !== 'def') return; // 공격 시 가운데는 비어 있음
+        cId = ev.pointerId; try { center.setPointerCapture(cId); } catch (e) { }
+        sx = ev.clientX; sy = ev.clientY; fired = {}; holding = true;
+        center.classList.add('down');
+        gPress('defend', true);
+      });
+      center.addEventListener('pointermove', ev => {
+        if (cId !== ev.pointerId || !holding) return;
+        ev.preventDefault();
+        const dx = ev.clientX - sx, dy = ev.clientY - sy;
+        if (Math.hypot(dx, dy) < 12) { fired = {}; return; }
+        if (dx < -14 && dy < -14 && !fired.ul) { fired.ul = 1; flash('sw-ul'); gPress('double', true); gPress('double', false); }
+        else if (dy < -26 && Math.abs(dy) >= Math.abs(dx) && !fired.up) { fired.up = 1; flash('sw-up'); gPress('jnb', true); gPress('jnb', false); }
+        else if (dx < -22 && Math.abs(dx) > Math.abs(dy) && !fired.left) { fired.left = 1; flash('sw-left'); gPress('steal', true); gPress('steal', false); }
+      });
+      const cUp = ev => {
+        if (!holding && cId === null) return;
+        if (ev && ev.pointerId !== undefined && cId !== null && ev.pointerId !== cId) return;
+        cId = null; center.classList.remove('down'); endHold();
       };
-      const up = ev => {
-        if (!b.classList.contains('down')) return;
-        ev.preventDefault(); b.classList.remove('down');
-        const g = S.game; const ctx = g ? g.context() : 'off-has';
-        if (key === 'shoot' || key === 'pass') gPress(key, false);
-        else if (key === 'drive') {
-          gPress('sprint', false);
-          if ((ctx === 'off-has' || ctx === 'off-ball') && performance.now() - downT < 220) { gPress('cross', true); gPress('cross', false); }
-        }
-      };
-      b.addEventListener('pointerdown', down);
-      b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up); b.addEventListener('pointerleave', up);
+      center.addEventListener('pointerup', cUp); center.addEventListener('pointercancel', cUp);
+    }
+    // 왼쪽 / 왼쪽 위 / 위 버튼 (개별 터치)
+    const bindBtn = (sel, onDown, onUp) => {
+      const b = $(sel); if (!b) return;
+      let down = false;
+      const dn = ev => { ev.preventDefault(); SFX.init(); if (b.classList.contains('off') || b.classList.contains('empty')) return; down = true; b.classList.add('down'); onDown(b); };
+      const upF = ev => { if (!down) return; ev.preventDefault(); down = false; b.classList.remove('down'); if (onUp) onUp(b); };
+      b.addEventListener('pointerdown', dn); b.addEventListener('pointerup', upF); b.addEventListener('pointercancel', upF); b.addEventListener('pointerleave', upF);
+    };
+    bindBtn('#tbtns .b-left', () => {
+      const ctx = ctxNow();
+      if (ctx === 'def') { gPress('steal', true); gPress('steal', false); }
+      else if (ctx === 'off-has' || ctx === 'off-ball' || ctx === 'inbound') { gPress('pass', true); gPress('pass', false); }
     });
+    bindBtn('#tbtns .b-upleft', () => {
+      const ctx = ctxNow();
+      if (ctx === 'def') { gPress('double', true); gPress('double', false); }
+      else if (ctx === 'off-has') { gPress('pnr', true); gPress('pnr', false); }
+    });
+    bindBtn('#tbtns .b-up',
+      () => {
+        const ctx = ctxNow();
+        if (ctx === 'def') { gPress('jnb', true); gPress('jnb', false); }
+        else if (ctx === 'ft' || ctx === 'off-has' || ctx === 'off-ball') gPress('shoot', true);
+        else if (ctx === 'inbound') { gPress('shoot', true); gPress('shoot', false); }
+      },
+      () => { const ctx = ctxNow(); if (ctx === 'ft' || ctx === 'off-has' || ctx === 'off-ball') gPress('shoot', false); }
+    );
   }
 
   function bindStaticOnce() {
     $$('#wnav .wtab').forEach(b => b.addEventListener('click', () => { SFX.init(); SFX.ui(); setView(b.dataset.view); }));
+    const wc = $('#wonChip'); if (wc) wc.addEventListener('click', () => { SFX.ui(); setView('shop'); });
+    const ptb = $('#pauseTacBtn'); if (ptb) ptb.addEventListener('click', () => { SFX.ui(); if (global.NBA2K_TACTICS) global.NBA2K_TACTICS.open(() => { if (S.gameCfg) S.gameCfg.tactics = global.NBA2K_CARD ? global.NBA2K_CARD.tacticsOf(cardState()) : S.gameCfg.tactics; if (S.game) { const t = S.gameCfg.tactics; if (t) S.game.tactics = { off: t.off, def: t.def }; } }); });
+    const afb = $('#autoFinishBtn'), afb2 = $('#autoFinishBtn2');
+    const doAuto = () => { if (S.game && S.game.paused) { S.game.paused = false; $('#pause').classList.remove('on'); } convertToAutoFinish(); };
+    if (afb) afb.addEventListener('click', () => { SFX.ui(); doAuto(); });
+    if (afb2) afb2.addEventListener('click', () => { SFX.ui(); doAuto(); });
     $('#brandHome').addEventListener('click', () => { if (!S.game) setView('myteam'); });
     $('#muteBtn').addEventListener('click', () => { SFX.init(); toggleMute(); SFX.ui(); });
     $('#soundBtn').addEventListener('click', toggleMute);
@@ -522,7 +609,7 @@
       case 'foul': addToast('🔔 파울 — ' + ev.name + ' (' + ev.fouls + '번째)', 'warn'); break;
       case 'violation': showBanner(ev.text, '', 'bad', 1300); addToast(ev.text, 'warn'); break;
       case 'takeover': showBanner('🔥 테이크오버!', TO_NAME[ev.kind] + ' 발동 — 팀 전체 능력치 상승 22초', 'green', 1800); if (S.r3d) S.r3d.cheer('takeover', ev); break;
-      case 'quarter': showBanner(ev.quarter <= 4 ? ev.quarter + '쿼터 시작' : '연장 ' + (ev.quarter - 4) + ' 시작', '점수 ' + ev.score.home + ' : ' + ev.score.away, 'warn', 1500); break;
+      case 'quarter': showBanner(ev.quarter <= (ev.qCount || 4) ? ev.quarter + '쿼터 시작' : '연장 ' + (ev.quarter - (ev.qCount || 4)) + ' 시작', '점수 ' + ev.score.home + ' : ' + ev.score.away, 'warn', 1500); break;
       case 'move': addToast(ev.text, 'good'); break;
       case 'paintWarn': addToast('⚠ 3초! 페인트존을 벗어나세요', 'warn'); break;
       case 'sub': addToast(ev.text, 'info'); break;
@@ -558,6 +645,7 @@
   // ── end of game ────────────────────────────────────────────────────────
   function onGameEnd(res, cfg) {
     SFX.good();
+    if (S._noEnd) return;
     try { res.quarterScores = calcQuarters(res, cfg); } catch (e) { res.quarterScores = null; }
     try {
       if (cfg.friend && S.friendRole === 'host' && global.NBA2K_FREC) global.NBA2K_FREC.addFromResult('host', res, cfg, S.liveHl);
@@ -565,7 +653,14 @@
       if (cfg.friend && S.friendRole === 'host' && global.NBA2K_FRIEND) global.NBA2K_FRIEND.hostGameEnded(res);
     } catch (e) { console.warn('onGameEnd', e); }
     const rw = computeReward(res, cfg);
+    try { awardReward(rw); } catch (e) { }
     showResultModal(res, cfg, rw);
+  }
+  function awardReward(rw) {
+    if (!rw || !rw.won) return 0;
+    const bal = global.NBA2K_CARD ? global.NBA2K_CARD.addWon(rw.won) : 0;
+    renderTop();
+    return bal;
   }
   function showResultModal(res, cfg, rw) {
     const win = res.winner === 'home';
@@ -581,6 +676,7 @@
     const root = $('#modalRoot');
     const bk = root.querySelector('[data-act="back"]');
     if (bk) bk.addEventListener('click', () => { closeModal(); onResultBack(cfg); });
+    if (global.NBA2K_PLAYER) global.NBA2K_PLAYER.bind(root, () => { try { showResultModal(res, cfg, rw); } catch (e) { } });
   }
   function onResultBack(cfg) {
     if (cfg.friend && global.NBA2K_FRIEND) { const r = global.NBA2K_FRIEND.leaveFromGame(); if (r === 'handled') return; }
@@ -592,20 +688,72 @@
     const an = (res.away && res.away.name) || (cfg && cfg.away && cfg.away.name) || '원정';
     const hc = (res.home && res.home.colors) || (cfg && cfg.home && cfg.home.colors) || { c1: '#e8873a' };
     const ac = (res.away && res.away.colors) || (cfg && cfg.away && cfg.away.colors) || { c1: '#4ea1ff' };
-    const team = (list, tot, name, colors, score) => `
+    const ha = (res.home && res.home.abbr) || (cfg && cfg.home && cfg.home.abbr) || '';
+    const aa = (res.away && res.away.abbr) || (cfg && cfg.away && cfg.away.abbr) || '';
+    const pcell = (p, abbr) => (global.NBA2K_PLAYER && abbr) ? `<button type="button" class="pl-link" data-pd-team="${esc(abbr)}" data-pd-name="${esc(p.name)}" data-pd-pos="${esc(p.pos || '')}">${esc(p.name)}</button> <small class="muted">${esc(p.pos)}</small>` : `${esc(p.name)} <small class="muted">${p.pos}</small>`;
+    const team = (list, tot, name, colors, score, abbr) => `
       <div class="bs-team">
         <div class="h"><span class="bar" style="background:${colors.c1}"></span><b>${esc(name)}</b><span class="badge">${tot.fgm}/${tot.fga} FG (${pctStr(tot.fgm, tot.fga)}) · ${tot.tpm}/${tot.tpa} 3P · ${tot.ftm}/${tot.fta} FT</span><span class="ts">${score}</span></div>
         <div class="table-wrap"><table class="tbl"><thead><tr><th>선수</th><th class="num">PTS</th><th class="num">REB</th><th class="num">AST</th><th class="num">STL</th><th class="num">BLK</th><th class="num">FG</th><th class="num">3P</th><th class="num">TO</th><th class="num">PF</th></tr></thead>
-        <tbody>${list.map(p => `<tr><td>${esc(p.name)} <small class="muted">${p.pos}</small></td><td class="num"><b>${p.pts}</b></td><td class="num">${p.reb}</td><td class="num">${p.ast}</td><td class="num">${p.stl}</td><td class="num">${p.blk}</td><td class="num">${p.fgm}/${p.fga}</td><td class="num">${p.tpm}/${p.tpa}</td><td class="num">${p.tov}</td><td class="num">${p.pf}</td></tr>`).join('')}</tbody></table></div>
+        <tbody>${list.map(p => `<tr><td>${pcell(p, abbr)}</td><td class="num"><b>${p.pts}</b></td><td class="num">${p.reb}</td><td class="num">${p.ast}</td><td class="num">${p.stl}</td><td class="num">${p.blk}</td><td class="num">${p.fgm}/${p.fga}</td><td class="num">${p.tpm}/${p.tpa}</td><td class="num">${p.tov}</td><td class="num">${p.pf}</td></tr>`).join('')}</tbody></table></div>
       </div>`;
-    return team(res.box.home, res.box.homeTot, hn, hc, res.score.home)
-      + team(res.box.away, res.box.awayTot, an, ac, res.score.away);
+    return team(res.box.home, res.box.homeTot, hn, hc, res.score.home, ha)
+      + team(res.box.away, res.box.awayTot, an, ac, res.score.away, aa);
   }
+  // v3.1.0: 원(₩) 보상 — 리그 직접플레이 쿼터당 100원, 친구 매치 쿼터당 100원 (리그 자동 진행 10원/경기는 league.js)
   function computeReward(res, cfg) {
     const win = res.winner === 'home';
     const extra = [{ k: '결과', v: win ? '승리' : '패배' }];
-    const note = cfg && cfg.mode === 'league' && cfg.leagueCtx ? (cfg.leagueCtx.label + ' · 리그 결과가 반영되었습니다') : (cfg && cfg.friend ? '친구 대전 기록이 저장되었습니다' : '');
-    return { vc: 0, extra, note };
+    const notes = [];
+    let won = 0;
+    if (cfg && cfg.mode === 'league' && cfg.leagueCtx) {
+      const q = Math.min(4, Math.max(1, Math.round(res.quarter || 1)));
+      won = q * 100;
+      extra.push({ k: '원 보상 · 쿼터당 100원 (' + q + '쿼터)', v: '+' + won + '원' });
+      notes.push(cfg.leagueCtx.label + ' · 직접플레이(승패만 리그 순위 반영, 개인 스탯 미집계)');
+    } else if (cfg && cfg.friend) {
+      const qc = cfg.quarters || 4; const q = Math.min(qc, Math.max(1, Math.round(res.quarter || 1)));
+      won = q * 100;
+      extra.push({ k: '원 보상 · 쿼터당 100원 (' + q + '쿼터)', v: '+' + won + '원' });
+      notes.push('친구 대전 기록이 저장되었습니다');
+    }
+    return { vc: 0, won, extra, note: notes.join(' · ') };
+  }
+
+  // ── v3.1.0: 직접플레이 도중 → 자동 진행 전환 ─────────────────────────────
+  //  이미 진행한 쿼터는 직접플레이 보상(쿼터당 100원)으로 지급, 남은 쿼터는 현재 점수·스코어링 페이스·팀 능력치 기반 승률로 자동 마무리.
+  //  경기 결과는 승패만 리그에 반영(개인 스탯 누적 없음)되고 잔여 쿼터에 대한 추가 보상은 없습니다.
+  function simulateAutoRemaining(g, cfg) {
+    const qLen = g.qLen || 120;
+    const qCount = g.qCount || 4;
+    const elapsed = (g.quarter - 1) + (1 - clamp(g.clock / qLen, 0, 1));
+    const playedQ = clamp(Math.floor(elapsed + 1e-6), 0, qCount);
+    const rem = Math.max(0, qCount - elapsed);
+    const prior = 16; // 쿼터당 평균 기대 득점(2분 쿼터 기준)
+    const rateH = (g.score.home + prior) / (elapsed + 1), rateA = (g.score.away + prior) / (elapsed + 1);
+    const ovrH = (cfg.home && cfg.home.ovr) || 60, ovrA = (cfg.away && cfg.away.ovr) || 60;
+    const ovrDiff = (ovrH - ovrA) * 0.05;
+    const noise = Math.sqrt(Math.max(0.2, rem)) * 6.5;
+    let addH = Math.max(0, Math.round(rem * (rateH + ovrDiff) + (Math.random() - 0.5) * noise));
+    let addA = Math.max(0, Math.round(rem * (rateA - ovrDiff) + (Math.random() - 0.5) * noise));
+    let hs = g.score.home + addH, as = g.score.away + addA;
+    if (hs === as) { if (Math.random() < 0.5 + ovrDiff * 0.1) hs += 2; else as += 2; }
+    return { score: { home: hs, away: as }, winner: hs > as ? 'home' : 'away', quarter: qCount, playedQ, simulated: true };
+  }
+  function convertToAutoFinish() {
+    const g = S.game, cfg = S.gameCfg; if (!g || !cfg) return;
+    if (!(cfg.mode === 'league' && cfg.leagueCtx && !cfg.friend) || S.friendRole) { toastGlobal('리그 직접플레이 경기에서만 자동 진행으로 전환할 수 있습니다'); return; }
+    const sim = simulateAutoRemaining(g, cfg);
+    const playedQ = sim.playedQ; const won = playedQ * 100;
+    S._noEnd = true;
+    try { g.paused = false; g.state = 'over'; } catch (e) { }
+    try { if (global.NBA2K_LEAGUE && global.NBA2K_LEAGUE.finishDirectAsAuto) global.NBA2K_LEAGUE.finishDirectAsAuto(sim, cfg, playedQ); } catch (e) { console.warn('finishDirectAsAuto', e); }
+    if (won > 0 && global.NBA2K_CARD) global.NBA2K_CARD.addWon(won);
+    S._noEnd = false;
+    try { SFX.good(); } catch (e) { }
+    quitGame();
+    const win = sim.score.home > sim.score.away;
+    toastGlobal('⏩ 자동 진행으로 전환 — 최종 ' + sim.score.home + ' : ' + sim.score.away + (win ? ' 승리' : ' 패배') + (won ? ' · 직접 플레이 ' + playedQ + '쿼터 보상 +' + won + '원' : '') + ' (남은 쿼터 자동 시뮬레이션 · 승패만 반영)');
   }
 
   // ── contest (coming soon) ───────────────────────────────────────────────
@@ -627,7 +775,8 @@
   // ── public API ─────────────────────────────────────────────────────────
   const APP = global.NBA2K_APP = {
     S, K, D, SFX, APP_VERSION, portraitCss, faceHtml, load, save, fmt, esc, rnd, pick, clamp, $, $$,
-    setView, renderTop, toastGlobal, modal, closeModal, startGame, quitGame, toGameTeam, leagueEngineTeam, boxHtml, showResultModal, computeReward,
+    setView, renderTop, toastGlobal, modal, closeModal, startGame, quitGame, toGameTeam, leagueEngineTeam, boxHtml, showResultModal, computeReward, awardReward,
+    convertToAutoFinish, simulateAutoRemaining,
     myGameTeam, myTeamAbbr, lookOverride,
     isModalOpen: () => $('#modalRoot').classList.contains('on'),
     updateOrientationHint, tryLockLandscape, updateMailBadge, routeAfterAuth, hideGate, renderContest,

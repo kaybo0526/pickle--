@@ -8,7 +8,7 @@
 
   function cardDisplay(card) { return { name: card.name, pos: card.pos, num: card.num, prof: D.profileFor(card.name) || null }; }
   function cardFace(card, team, cls) { return APP.faceHtml(cardDisplay(card), cls || 'fill', team ? team.c1 : '#2a3a52'); }
-  function cardKindLabel(card) { return card.kind === 'rep' ? '대표 선수 일반카드' : (card.kind === 'ai' ? '리그 로스터' : '무료팩 카드'); }
+  function cardKindLabel(card) { return card.kind === 'rep' ? '대표 선수 일반카드' : (card.kind === 'ai' ? '리그 로스터' : (card.kind === 'shop' ? '상점 카드팩' : '무료팩 카드')); }
   function dtStr(ts) {
     try { const d = new Date(ts); const p = n => String(n).padStart(2, '0'); return (d.getMonth() + 1) + '월 ' + d.getDate() + '일 ' + p(d.getHours()) + ':' + p(d.getMinutes()); } catch (e) { return ''; }
   }
@@ -23,6 +23,7 @@
     const teamOvr = starters.length ? Math.round(starters.reduce((s, c) => s + c.ovr, 0) / starters.length) : 0;
     const lg = st.league && st.league.teams ? st.league.teams[st.team] : null;
     const un = CARD().unclaimed(st).length;
+    const won = CARD().wonOf(st);
 
     const slotHtml = POS_LIST.map((pos, i) => {
       const c = lineup[i];
@@ -54,13 +55,17 @@
         <div><div class="kick">MY TEAM · 나의 카드 팀</div><h1>나의 팀</h1><p>선택한 팀의 <b>대표 선수 카드</b>와 <b>무료 팩</b>으로 꾸린 나의 팀입니다. 카드를 누르면 신체·농구 세부 능력치 전체가 열리고, PG·SG·SF·PF·C 선발 라인업을 바꿀 수 있습니다.</p></div>
         <div class="mt-badge" style="--c1:${team.c1};--c2:${team.c2}">
           ${CARD().logoHtml(team.abbr, 46)}
-          <div><b>${esc(team.city)} ${esc(team.name)}</b><span>${team.conf === 'E' ? '동부 컨퍼런스' : '서부 컨퍼런스'} · 팀 OVR <strong>${teamOvr}</strong>${lg ? ' · ' + lg.w + '승 ' + lg.l + '패' : ''}</span></div>
+          <div><b>${esc(team.city)} ${esc(team.name)}</b><span>${team.conf === 'E' ? '동부 컨퍼런스' : '서부 컨퍼런스'} · 팀 OVR <strong>${teamOvr}</strong>${lg ? ' · ' + lg.w + '승 ' + lg.l + '패' : ''} · 보유 <strong>${fmt(won)}원</strong></span></div>
         </div>
       </div>
       <div class="card mt3-lineup">
         <div class="sec-h mt3-lh"><h3>선발 라인업 <small>포지션 슬롯을 누르면 가진 카드로 교체할 수 있습니다</small></h3>
           <div class="mt3-acts"><button class="btn ghost sm" id="mtBest" type="button">⚡ OVR 순 자동 편성</button><button class="btn sm" id="mtGoMail" type="button">📬 우편함${un ? ' (' + un + ')' : ''}</button></div></div>
         <div class="lu-slots">${slotHtml}</div>
+      </div>
+      <div class="card mt3-tactics">
+        <div class="sec-h mt3-lh"><h3>📋 직접 전술 설정 <small>공 없는 AI 선수들의 오프볼 위치·수비 매치업 — 리그·친구 매치에 적용됩니다</small></h3></div>
+        ${APP.tacticsPanelHtml ? APP.tacticsPanelHtml() : ''}
       </div>
       <div class="sec">
         <h2>보유 선수 카드 <small>${st.cards.length}장 · 카드를 눌러 세부 능력치 보기</small></h2>
@@ -72,6 +77,7 @@
       CARD().bestLineup(st); SFX.good(); APP.toastGlobal('OVR 순으로 선발 라인업을 편성했습니다'); renderMyTeam();
     });
     const gm = $('#mtGoMail'); if (gm) gm.addEventListener('click', () => { SFX.ui(); APP.setView('mailbox'); });
+    if (APP.bindTacticsPanel) APP.bindTacticsPanel(el, () => renderMyTeam());
   }
 
   function openSlotPicker(pos) {
@@ -204,7 +210,7 @@
   }
 
   // ════════════════════════════ 가이드 ════════════════════════════
-  const GTABS = [['intro', '입문 순서'], ['buttons', '버튼 대응표'], ['controls', '조작 요약'], ['pnr', '픽앤롤'], ['mistakes', '초보 실수'], ['changes', 'v3.0.0 변경점'], ['rules', 'NBA 룰'], ['proplay', 'ProPLAY'], ['facescan', '페이스 스캔'], ['codex', '30팀 도감']];
+  const GTABS = [['intro', '입문 순서'], ['buttons', '버튼 대응표'], ['controls', '조작 요약'], ['pnr', '픽앤롤'], ['mistakes', '초보 실수'], ['changes', 'v3.1.0 변경점'], ['rules', 'NBA 룰'], ['proplay', 'ProPLAY'], ['facescan', '페이스 스캔'], ['codex', '30팀 도감']];
   function guidePanelHtml(tab) {
     const G = D.GUIDE;
     if (tab === 'intro') return `<h2>${esc(G.intro.title)}</h2>${G.intro.steps.map(s => `<div class="gstep"><div class="n">${s[0]}</div><div><b>${esc(s[1])}</b><span>${esc(s[2])}</span></div></div>`).join('')}`;
@@ -213,16 +219,16 @@
       <h3 class="gh3">🛡️ 수비</h3><table class="gtable"><tbody>${G.controls.defense.map(r => `<tr><td style="width:130px">${esc(r[0])}</td><td>${esc(r[1])}</td></tr>`).join('')}</tbody></table>`;
     if (tab === 'pnr') return `<h2>${esc(G.pnr.title)}</h2>${G.pnr.steps.map(s => `<div class="gstep"><div class="n">${s[0][0]}</div><div><b>${esc(s[0])}</b><span>${esc(s[1])}</span></div></div>`).join('')}`;
     if (tab === 'mistakes') return `<h2>${esc(G.mistakes.title)}</h2><ul class="glist">${G.mistakes.items.map(x => `<li>${esc(x)}</li>`).join('')}</ul>`;
-    if (tab === 'changes') return `<h2>v3.0.0 변경점</h2><ul class="glist">
-      <li>🔐 입장 시 회원가입·로그인 게이트 — 섯다·서바이벌 공용 계정(pickle.accounts.v1, SHA-256)과 호환</li>
-      <li>🏀 로그인 후 30팀 중 1팀 선택 → 대표 선수 2명(1옵션·2옵션) 중 1명 선택 → 일반카드(OVR 60~70) + 무료 팩 10장을 우편함으로 지급</li>
-      <li>🎴 무료 팩 10장은 PG·SG·SF·PF·C 각 2명, OVR 30~50 선수로 포지션을 골고루 채워 줍니다</li>
-      <li>📊 세부 능력치(신체 7 + 농구 12, 100점 만점) — 모든 카드의 OVR은 세부 능력치 평균을 반올림한 정수</li>
-      <li>🏆 리그 모드 — 실제 동부/서부 컨퍼런스 반영, 정규시즌 82경기 → 플레이인(7~10위) → 플레이오프(7전 4선승). NBA 컵 없음</li>
-      <li>🏀 경기 탭 — 팀 로고 VS 매치업, 직접 플레이(2분×4쿼터, 3D 엔진) 또는 자동 진행(드래그 슬라이더, 경기 수와 상관없이 총 5초, 일시정지·중단)</li>
-      <li>📈 전체 순위(동부/서부/전체) · 개인 순위(PPG/RPG/APG/SPG/BPG/FG%) · 기록지(쿼터 점수·박스스코어)</li>
-      <li>👥 친구와 매치 — 나의 카드 팀으로 실시간 대전, 최근 10경기 · 24시간 하이라이트 · 최대 5경기 영구 저장 · 선수별 평균/최다 득점</li>
-      <li>🎮 콘테스트는 커밍순 화면으로 정리</li></ul>`;
+    if (tab === 'changes') return `<h2>v3.1.0 변경점</h2><ul class="glist">
+      <li>📋 리그 기록 정책 분리 — <b>자동 진행</b> 경기만 기록지 상세(박스스코어)·개인 순위에 기록. <b>직접 플레이</b>는 승패(팀 순위·시즌 전적)만 반영하고 기록지에는 “직접플레이(승패만 반영)” 배지로 표시</li>
+      <li>🏀 경기 룰·사운드 — 파울·바이얼레이션 <b>위치별 인바운드</b>(사이드라인·홈/원정 베이스라인), 쿼터별 <b>팀파울</b> 카운트 HUD(5번째부터 보너스 자유투), <b>샷클락·쿼터 버저</b> 사운드 추가</li>
+      <li>📋 <b>직접 전술 설정</b> — 나의 팀 / 리그 경기 전 / 일시정지 메뉴에서 공격(스페이싱[기본]·인사이드 포스트·하이-로우·코너 집중·픽앤롤 중심)과 수비(맨투맨[기본]·2-3 존·3-2 존·풀코트 프레스)를 설정하고 실제 AI 움직임에 반영</li>
+      <li>🎮 <b>터치 조작 개편</b> — 수비: 가운데 수비 버튼 누르고 밀착, 누른 채 왼쪽(스틸)/왼쪽 위(더블팀)/위(블록)로 스와이프. 공격: 가운데 비움, 왼쪽 패스(조이스틱 방향 아군), 왼쪽 위 픽, 위 슛. 조이스틱 조금(걷기)/많이(달리기) + 스태미너 HUD</li>
+      <li>🛒 <b>상점 탭 + 원(₩) 재화</b> — 일반 시즌 카드팩 100원(30팀 랜덤), 팀 선택 일반 시즌 카드팩 200원(팀 선택). 리그 자동 경기당 10원 · 리그 직접 쿼터당 100원 · 친구 매치 쿼터당 100원</li>
+      <li>⏩ <b>직접플레이 → 자동 진행 전환</b> — 진행한 쿼터는 직접플레이 보상(쿼터당 100원), 남은 쿼터는 점수·승률 기반 자동 마무리 후 리그 화면으로 복귀(승패만 반영)</li>
+      <li>👥 <b>친구와 매치 설정</b> — 쿼터 수(1~4쿼터) 선택·선수 교체 ON/OFF, 방 데이터로 게스트 화면에도 동일 적용, 쿼터당 100원</li>
+      <li>📊 <b>세부 능력치 20개</b> — 자유투(FT) 추가, 실제 선수 성향(3점 슈터형 ↔ 자유투·돌파·골밑형) 반영. 전체 순위→팀 로스터 · 개인 순위 · 기록지 박스스코어에서 선수를 누르면 <b>세부 능력치 + 3D 페이스 온</b> 모달</li>
+      <li>🏟️ 기존 3D 선수·아레나·로그인·온보딩·우편함·친구 대전 기능 유지</li></ul>`;
     if (tab === 'rules') return `<h2>${esc(G.rules.title)}</h2><ul class="glist">${G.rules.items.map(x => `<li>${esc(x)}</li>`).join('')}</ul>`;
     if (tab === 'proplay') return `<h2>${esc(G.proplay.title)}</h2><ul class="glist">${G.proplay.items.map(x => `<li>${esc(x)}</li>`).join('')}</ul>`;
     if (tab === 'facescan') return `<h2>${esc(G.facescan.title)}</h2>${G.facescan.steps.map(s => `<div class="gstep"><div class="n">${s[0]}</div><div><b>${esc(s[1])}</b><span>${esc(s[2])}</span></div></div>`).join('')}`;

@@ -18,6 +18,7 @@
     room: null, role: null,   // host | guest
     nick: load(APP.K.nick, '') || '',
     team: null, ready: false,
+    cfg: Object.assign({ quarters: 4, subs: true }, load('nba2k27_friend_cfg_v1', {}) || {}),
     meta: { host: null, guest: null, state: null, cfg: null },
     server: { state: 'checking', msg: '' },
     err: '',
@@ -42,7 +43,7 @@
   // v3.0.0: 나의 카드 팀(선발 라인업·카드 능력치)을 메타에 실어 친구와 대전한다
   function myMetaInfo() {
     const tm = APP.myGameTeam();
-    return { nick: myNick(), team: (tm && tm.abbr) || APP.myTeamAbbr() || 'LAL', teamName: tm ? tm.name : '', teamOvr: tm ? tm.ovr : 0, roster: tm ? tm.players : [], ready: false, present: true, ts: Date.now() };
+    return { nick: myNick(), team: (tm && tm.abbr) || APP.myTeamAbbr() || 'LAL', teamName: tm ? tm.name : '', teamOvr: tm ? tm.ovr : 0, roster: tm ? tm.players : [], tactics: global.NBA2K_CARD ? global.NBA2K_CARD.tacticsOf() : null, ready: false, present: true, ts: Date.now() };
   }
   function teamFromMeta(meta) {
     if (meta && meta.roster && meta.roster.length) {
@@ -270,7 +271,21 @@ Firebase 콘솔 → Realtime Database → 규칙에 기존 규칙을 유지한 �
   function teamOptionsHtml(sel, disableAbbr) {
     return D.TEAMS.map(t => `<option value="${t.abbr}" ${sel === t.abbr ? 'selected' : ''} ${disableAbbr === t.abbr ? 'disabled' : ''}>[${t.conf}] ${t.abbr} ${esc(t.city)} ${esc(t.name)} (${t.ovr})</option>`).join('');
   }
+  function cfgView() {
+    if (F.role === 'guest' && F.meta.cfg) return Object.assign({ quarters: 4, subs: true }, F.meta.cfg);
+    return F.cfg;
+  }
+  function pushCfg() {
+    if (F.role !== 'host' || !F.room) return;
+    const base = Object.assign({}, F.meta.cfg || {}, { court: 'today', quarterMinutes: 2, difficulty: 'pro', quarters: F.cfg.quarters, subs: !!F.cfg.subs });
+    if (!base.homeAbbr && F.meta.host) base.homeAbbr = F.meta.host.team;
+    if (!base.awayAbbr && F.meta.guest) base.awayAbbr = F.meta.guest.team;
+    F.meta.cfg = base;
+    try { T.set('meta/cfg', base); } catch (e) { }
+  }
   function roomHtml() {
+    const cv = cfgView();
+    const isHost = F.role === 'host';
     return `
       <div class="ft-room">
         <div class="room-code card">
@@ -282,9 +297,15 @@ Firebase 콘솔 → Realtime Database → 규칙에 기존 규칙을 유지한 �
           <span id="ftCopyMsg" class="small">${esc(F.copyMsg)}</span>
         </div>
         <div class="ft-slots">
-          <div class="card slot" id="ftSlotHost" style="--c1:${D.TEAM_BY_ABBR[(F.meta.host && F.meta.host.team) || S.ai.opp || 'LAL'].c1}"></div>
+          <div class="card slot" id="ftSlotHost" style="--c1:${D.TEAM_BY_ABBR[(F.meta.host && F.meta.host.team) || (F.team || 'LAL')].c1}"></div>
           <div class="vs">VS</div>
           <div class="card slot" id="ftSlotGuest"></div>
+        </div>
+        <div class="card ft-settings">
+          <h3>⚙️ 경기 설정 <small class="muted" style="font-weight:400;font-size:11.5px">${isHost ? '호스트가 정하면 게스트 화면에도 동일하게 적용됩니다' : '호스트가 설정한 값을 그대로 적용합니다'}</small></h3>
+          <div class="ft-set-row"><span>쿼터 수</span><div class="seg" id="ftQuarters">${[1, 2, 3, 4].map(n => `<button type="button" data-fq="${n}" class="${Number(cv.quarters) === n ? 'on' : ''}" ${isHost ? '' : 'disabled'}>${n}쿼터</button>`).join('')}</div></div>
+          <div class="ft-set-row"><span>선수 교체</span><div class="seg" id="ftSubs"><button type="button" data-fs="1" class="${cv.subs !== false ? 'on' : ''}" ${isHost ? '' : 'disabled'}>ON</button><button type="button" data-fs="0" class="${cv.subs === false ? 'on' : ''}" ${isHost ? '' : 'disabled'}>OFF</button></div></div>
+          <p class="small muted" style="margin:6px 0 0">쿼터당 <b>100원</b> 보상 (경기 종료 시 진행한 쿼터만큼 지급)${cv.subs === false ? ' · 선수 교체 OFF: 쿼터 사이 자동 교체 없음(6반칙 퇴장 때만 교체)' : ' · 선수 교체 ON: 쿼터 사이 지친 선수를 벤치 선수로 자동 교체'}</p>
         </div>
         <div class="ft-room-actions">
           <button class="btn lg ${F.ready ? 'good' : ''}" id="ftReady" type="button">${F.ready ? '✅ 준비 완료 (취소)' : '준비'}</button>
@@ -359,6 +380,12 @@ Firebase 콘솔 → Realtime Database → 규칙에 기존 규칙을 유지한 �
     const rd = $('#ftReady'); if (rd) rd.addEventListener('click', toggleReady);
     const stt = $('#ftStart'); if (stt) stt.addEventListener('click', hostStartGame);
     const lv = $('#ftLeave'); if (lv) lv.addEventListener('click', leaveRoom);
+    $$('#ftQuarters [data-fq]').forEach(b => b.addEventListener('click', () => {
+      if (F.role !== 'host') return; SFX.ui(); F.cfg.quarters = Number(b.dataset.fq) || 4; save('nba2k27_friend_cfg_v1', F.cfg); pushCfg(); renderWindow();
+    }));
+    $$('#ftSubs [data-fs]').forEach(b => b.addEventListener('click', () => {
+      if (F.role !== 'host') return; SFX.ui(); F.cfg.subs = b.dataset.fs === '1'; save('nba2k27_friend_cfg_v1', F.cfg); pushCfg(); renderWindow();
+    }));
   }
 
   function copyCode() {
@@ -401,6 +428,7 @@ Firebase 콘솔 → Realtime Database → 규칙에 기존 규칙을 유지한 �
       await T.set('meta/state', 'lobby');
       F.err = '';
     } catch (e) { F.phase = 'lobby'; F.role = null; F.room = null; updateRoomUI(); if (!F.err) setErr(PERM_MSG); return; }
+    pushCfg();
     SFX.good(); renderWindow();
     if (global.NBA2K_ACCT) { try { global.NBA2K_ACCT.publishRoom(F.room); } catch (e) { } }
   }
@@ -429,7 +457,7 @@ Firebase 콘솔 → Realtime Database → 규칙에 기존 규칙을 유지한 �
     T.onDisconnectRemove('meta/guest');
     T.on('meta/host', v => { onHostMeta(v); });
     T.on('meta/state', v => { F.meta.state = v; onStateChange(v); });
-    T.on('meta/cfg', v => { F.meta.cfg = v; });
+    T.on('meta/cfg', v => { F.meta.cfg = v; if (F.phase === 'room' && !S.game) renderWindow(); });
     T.on('st', v => onSnap(v));
     T.on('res', v => onRes(v));
     try { await T.set('meta/guest', guestMeta); }
@@ -497,14 +525,17 @@ Firebase 콘솔 → Realtime Database → 규칙에 기존 규칙을 유지한 �
     if (!F.meta.guest.ready || !F.meta.host.ready) return;
     F.err = '';
     const hostAbbr = F.meta.host.team, guestAbbr = F.meta.guest.team;
-    const cfg = { homeAbbr: hostAbbr, awayAbbr: guestAbbr, court: 'today', quarterMinutes: 2, difficulty: 'pro', hostNick: F.meta.host.nick, guestNick: F.meta.guest.nick };
+    const cfg = { homeAbbr: hostAbbr, awayAbbr: guestAbbr, court: 'today', quarterMinutes: 2, difficulty: 'pro', quarters: Number(F.cfg.quarters) || 4, subs: F.cfg.subs !== false, hostNick: F.meta.host.nick, guestNick: F.meta.guest.nick };
     SFX.good();
     const home = teamFromMeta(F.meta.host);
     const away = teamFromMeta(F.meta.guest);
     const finfo = { myNick: F.meta.host.nick, oppNick: F.meta.guest.nick };
     const gcfg = {
       mode: 'friend', friend: true, remote: true, returnView: 'friend', home, away, court: cfg.court, quarterMinutes: cfg.quarterMinutes, difficulty: cfg.difficulty,
-      label: '친구 대전 · ' + (cfg.hostNick || '호스트') + ' vs ' + (cfg.guestNick || '게스트'),
+      quarters: cfg.quarters, subs: cfg.subs,
+      tactics: global.NBA2K_CARD ? global.NBA2K_CARD.tacticsOf() : null,
+      tacticsAway: (F.meta.guest && F.meta.guest.tactics) || null,
+      label: '친구 대전 · ' + (cfg.hostNick || '호스트') + ' vs ' + (cfg.guestNick || '게스트') + ' · ' + cfg.quarters + '쿼터' + (cfg.subs ? ' · 교체 ON' : ' · 교체 OFF'),
       friendInfo: finfo, onStart: hostSetupNet
     };
     S.friendRole = 'host';
@@ -590,7 +621,8 @@ Firebase 콘솔 → Realtime Database → 규칙에 기존 규칙을 유지한 �
       mode: 'friend', friend: true, replay: true, returnView: 'friend',
       home: teamFromMeta(F.meta.guest), away: teamFromMeta(F.meta.host),
       court: cfg.court || 'today', quarterMinutes: cfg.quarterMinutes || 2, difficulty: cfg.difficulty || 'pro',
-      label: '친구 대전 · ' + ((F.meta.guest && F.meta.guest.nick) || '나') + ' vs ' + ((F.meta.host && F.meta.host.nick) || '호스트'),
+      quarters: Number(cfg.quarters) || 4, subs: cfg.subs !== false,
+      label: '친구 대전 · ' + ((F.meta.guest && F.meta.guest.nick) || '나') + ' vs ' + ((F.meta.host && F.meta.host.nick) || '호스트') + ' · ' + (Number(cfg.quarters) || 4) + '쿼터',
       friendInfo: { myNick: (F.meta.guest && F.meta.guest.nick) || myNick(), oppNick: (F.meta.host && F.meta.host.nick) || '호스트' },
       onStart: guestSetupNet
     };
@@ -634,10 +666,12 @@ Firebase 콘솔 → Realtime Database → 규칙에 기존 규칙을 유지한 �
     try { if (global.NBA2K_FREC && S.gameCfg) global.NBA2K_FREC.addFromResult('guest', res, S.gameCfg, S.liveHl); } catch (e) { console.warn('frec guest', e); }
     // 결과 모달은 게스트 시점(내 팀 = home)으로 뒤집어서 보여 준다
     const gv = { score: { home: res.score.away, away: res.score.home }, winner: res.winner === 'home' ? 'away' : (res.winner === 'away' ? 'home' : 'tie'),
+      quarter: res.quarter || (S.gameCfg && S.gameCfg.quarters) || 4,
       quarterScores: res.quarterScores ? { home: res.quarterScores.away, away: res.quarterScores.home } : null,
       box: { home: res.box.away, away: res.box.home, homeTot: res.box.awayTot, awayTot: res.box.homeTot },
       home: res.away, away: res.home };
     const rw = APP.computeReward(gv, S.gameCfg);
+    try { APP.awardReward(rw); } catch (e) { }
     APP.showResultModal(gv, S.gameCfg, rw);
   }
   function applyPlayerPose(p, a, b, f) {

@@ -153,6 +153,23 @@
       this._tone(170, 0.95, 'sawtooth', 0.2, { cut: 700 });
       this._tone(172.5, 0.95, 'square', 0.08, { cut: 600 });
     },
+    // v3.1.0: 샷클락 버저 — 경기장 샷클락 혼을 닮은 짧은 2연타 (낮고 따뜻한 톤, 귀를 찌르지 않음)
+    shotClockBuzzer() {
+      if (!this._ok('shotclk', 450)) return;
+      for (const d of [0, 0.2]) {
+        this._tone(196, 0.15, 'sawtooth', 0.15, { cut: 600, delay: d });
+        this._tone(293.7, 0.15, 'triangle', 0.09, { cut: 850, delay: d });
+      }
+      this._noise(0.14, 0.035, 'lowpass', 520, 320, 0.5, { delay: 0.2 });
+    },
+    // v3.1.0: 쿼터 버저 — 경기장 장혼 느낌의 화음 (부드러운 어택, 낮은 로우패스)
+    quarterBuzzer() {
+      if (!this._ok('qbuzzer', 300)) return;
+      this._tone(185, 1.0, 'sawtooth', 0.16, { cut: 640 });
+      this._tone(246.9, 1.0, 'triangle', 0.12, { cut: 820, delay: 0.01 });
+      this._tone(293.7, 0.95, 'sine', 0.09, { cut: 1000, delay: 0.02 });
+      this._noise(0.55, 0.04, 'lowpass', 600, 380, 0.5, { attack: 0.05 });
+    },
     green() {
       if (!this._ok('green', 120)) return;
       this._tone(523, 0.16, 'sine', 0.16, { cut: 2400 });
