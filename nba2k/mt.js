@@ -1,23 +1,20 @@
-/* NBA 2K27 Web v2.1.0 — mt.js : MY TEAM sub-tabs — 라인업/프로필, 선수팩 뽑기, 선수 키우기(MyCAREER), 감독 모드(MyNBA) */
+/* NBA 2K27 Web v2.2.0 — mt.js : MY TEAM sub-tabs — 라인업/프로필, 선수팩 뽑기, 선수 키우기(MyCAREER), 감독 모드(MyNBA) */
 (function (global) {
   'use strict';
   const APP = global.NBA2K_APP; const D = APP.D, S = APP.S, SFX = APP.SFX, K = APP.K;
   const { $, $$, esc, fmt, save, clamp } = APP;
   const POS_ORDER = APP.POS_ORDER;
   const ATTR_LIST = [['three', '3점'], ['mid', '미드레인지'], ['layup', '레이업'], ['dunk', '덩크'], ['pass', '패스'], ['handle', '드리블'], ['def', '수비'], ['reb', '리바운드'], ['block', '블록'], ['steal', '스틸'], ['speed', '스피드'], ['ft', '자유투']];
-  const STAR_NUM = { wembanyama: 1, doncic: 77, giannis: 34, curry: 30, sga: 2, jokic: 15, edwards: 5, tatum: 0, cunningham: 2, durant: 35, lebron: 23 };
   const FACE_ATTRS = ['three', 'layup', 'dunk', 'pass', 'handle', 'def', 'reb', 'speed'];
-  const HAIR_STYLES = [['short', '짧은 머리'], ['fade', '페이드'], ['curls', '곱슬'], ['curlsFade', '곱슬 페이드'], ['afro', '아프로'], ['braids', '브레이드']];
-  const BEARDS = [['none', '없음'], ['chin', '턱수염'], ['full', '풀비어드']];
+  const HAIR_STYLES = [['buzz', '버즈컷'], ['fade', '페이드'], ['short', '짧은 머리'], ['waves', '웨이브'], ['curls', '곱슬'], ['curlsFade', '곱슬 페이드'], ['twists', '트위스트'], ['afro', '아프로'], ['hightop', '하이톱'], ['braids', '콘로우'], ['dreads', '드레드'], ['crew', '스포츠 머리'], ['side', '옆가르마'], ['messy', '자연스러운 머리'], ['wavy', '웨이브 펌'], ['bun', '묶은 머리'], ['bald', '민머리']];
+  const BEARDS = [['none', '없음'], ['mustache', '콧수염'], ['stubble', '옅은 수염'], ['chin', '염소수염'], ['short', '짧은 턱수염'], ['full', '풀비어드']];
   const ACCESS = [['', '없음'], ['headband', '머리띠'], ['armband', '암밴드']];
   const ERAS = [['현대', '현대 (3점 중심)'], ['2000년대', '2000년대 (중거리·수비)'], ['90년대', '90년대 (몸싸움·미드레인지)'], ['80년대', '80년대 (포스트·패스)']];
   const ERA_MOD = { '현대': {}, '2000년대': { three: -3, mid: 2, def: 2 }, '90년대': { three: -7, mid: 3, def: 3, layup: 1 }, '80년대': { three: -10, mid: 3, handle: -3, layup: 2, pass: 2 } };
 
   // ───────────────────────── shared UI helpers ─────────────────────────
   function faceSrc(pid, prof) {
-    if (S.faces[pid]) return S.faces[pid];
-    if (prof && prof.portrait) return prof.portrait;
-    return null;
+    return S.faces[pid] || null; // only a picture the user uploaded himself; everybody else uses the 3D-rendered portrait
   }
   function avatarHtml(skin, hair, number, accessory, color) {
     return `<div class="avatar"><div class="hd" style="background:${skin}"></div><div class="hr" style="background:${hair}"></div>${accessory === 'headband' ? '<div class="hb"></div>' : ''}<div class="bd" style="background:${color}"></div><div class="nb">${esc(number)}</div></div>`;
@@ -26,6 +23,7 @@
     const prof = p.prof || (p.name ? D.profileFor(p.name) : null);
     const src = faceSrc(p.id, prof);
     const st = size ? `width:${size}px;height:${size}px;` : '';
+    if (!src && APP.portraitCss(p)) return `<span class="pt" style="${st}">${APP.faceHtml(p, 'fill', team ? team.c1 : null)}</span>`;
     if (src) return `<span class="pt" style="${st}"><img src="${esc(src)}" alt="${esc(p.name)}"></span>`;
     const teamC = team ? team.c1 : '#2a3a52';
     const skin = (p.look && p.look.skin) || ((prof && prof.app && prof.app.skin) || '#c99262');
@@ -34,22 +32,32 @@
   }
   function readImageFile(file, cb) {
     const fr = new FileReader();
-    fr.onload = () => {
-      const img = new Image();
-      img.onload = () => {
-        try {
-          const cv = document.createElement('canvas'); cv.width = 256; cv.height = 256;
-          const c = cv.getContext('2d');
-          const s = Math.min(img.width, img.height);
-          c.drawImage(img, (img.width - s) / 2, Math.max(0, (img.height - s) * 0.25), s, s, 0, 0, 256, 256);
-          cb(cv.toDataURL('image/jpeg', 0.84));
-        } catch (e) { cb(null); }
-      };
-      img.onerror = () => cb(null);
-      img.src = fr.result;
-    };
+    fr.onload = () => { const img = new Image(); img.onload = () => alignFace(img, cb); img.onerror = () => cb(null); img.src = fr.result; };
     fr.onerror = () => cb(null);
     fr.readAsDataURL(file);
+  }
+  // v2.2.0: the picture is moved and zoomed until eyes and mouth sit on the guide lines — the 3D face uses the same proportions
+  function alignFace(img, cb) {
+    const W = 296, H = 384, st = { s: 1, x: 0, y: 0, r: 0 }, fit = Math.max(W / img.width, H / img.height); let done = false;
+    APP.modal('📷 얼굴 위치 맞추기', `<div class="fa"><canvas id="faCv" width="${W}" height="${H}" aria-label="사진 위치 조정"></canvas>
+      <p class="small muted">사진을 끌어서 움직이고 크기를 조절해 <b>눈과 입을 점선에</b> 맞춰 주세요. 정면을 보고 밝은 곳에서 찍은 사진이 가장 자연스럽습니다.</p>
+      <label class="fa-r"><span>크기</span><input type="range" id="faZ" min="40" max="500" value="100"></label><label class="fa-r"><span>기울기</span><input type="range" id="faR" min="-30" max="30" step="0.5" value="0"></label></div>`,
+      '<button class="btn ghost" data-close="1" type="button">취소</button><button class="btn" id="faOk" type="button">적용</button>');
+    const cv = $('#faCv'), c = cv.getContext('2d'); cv.style.touchAction = 'none';
+    const draw = guide => {
+      c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = '#1a212c'; c.fillRect(0, 0, W, H); c.save(); c.translate(W / 2 + st.x, H / 2 + st.y); c.rotate(st.r * Math.PI / 180); c.scale(fit * st.s, fit * st.s); c.drawImage(img, -img.width / 2, -img.height / 2); c.restore(); if (!guide) return;
+      c.lineWidth = 2; c.setLineDash([7, 6]); c.strokeStyle = 'rgba(255,209,102,.95)'; c.beginPath(); c.ellipse(W / 2, H * 0.5, W * 0.39, H * 0.40, 0, 0, Math.PI * 2); c.stroke();
+      c.strokeStyle = 'rgba(255,255,255,.95)'; for (const k of [-1, 1]) { c.beginPath(); c.ellipse(W * (0.5 + 0.172 * k), H * 0.406, 25, 12, 0, 0, Math.PI * 2); c.stroke(); } c.beginPath(); c.moveTo(W * 0.37, H * 0.67); c.lineTo(W * 0.63, H * 0.67); c.stroke(); c.setLineDash([]);
+    };
+    const pts = new Map(); let base = null; const snap = () => { const a = [...pts.values()]; base = { s: st.s, x: st.x, y: st.y, cx: a.reduce((q, p) => q + p.x, 0) / a.length, cy: a.reduce((q, p) => q + p.y, 0) / a.length, d: a.length > 1 ? Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y) : 0 }; };
+    const pos = e => { const b = cv.getBoundingClientRect(); return { x: (e.clientX - b.left) * W / b.width, y: (e.clientY - b.top) * H / b.height }; };
+    cv.addEventListener('pointerdown', e => { try { cv.setPointerCapture(e.pointerId); } catch (er) { } pts.set(e.pointerId, pos(e)); snap(); e.preventDefault(); });
+    cv.addEventListener('pointermove', e => { if (!pts.has(e.pointerId) || !base) return; pts.set(e.pointerId, pos(e)); const a = [...pts.values()], cx = a.reduce((q, p) => q + p.x, 0) / a.length, cy = a.reduce((q, p) => q + p.y, 0) / a.length; if (a.length > 1 && base.d > 8) { st.s = clamp(base.s * Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y) / base.d, 0.4, 5); $('#faZ').value = st.s * 100; } const k = st.s / base.s; st.x = cx - W / 2 - (base.cx - W / 2 - base.x) * k; st.y = cy - H / 2 - (base.cy - H / 2 - base.y) * k; draw(true); });
+    const up = e => { pts.delete(e.pointerId); if (pts.size) snap(); else base = null; }; cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+    $('#faZ').addEventListener('input', e => { const n = e.target.value / 100, k = n / st.s; st.s = n; st.x *= k; st.y *= k; draw(true); });
+    $('#faR').addEventListener('input', e => { st.r = +e.target.value; draw(true); });
+    $('#faOk').addEventListener('click', () => { if (done) return; done = true; draw(false); let u = null; try { u = cv.toDataURL('image/jpeg', 0.86); } catch (er) { } APP.closeModal(); cb(u); });
+    draw(true);
   }
 
   // ═══════════════════════════════════════════════════════════════════
@@ -58,7 +66,7 @@
   function rowHtml(p, isStarter, sel) {
     const r = D.rarityOf(p.ovr);
     return `<button type="button" class="prow ${isStarter ? 'st' : 'bn'} ${sel ? 'sel' : ''}" data-pid="${p.id}" style="--rc:${r.color}">
-      <span class="pos">${p.pos}</span>
+      <span class="pos">${p.pos}</span>${APP.faceHtml(p, 'sm', (D.TEAM_BY_ABBR[p.team] || {}).c1)}
       <span class="nm">${esc(p.name)}${p.isMine ? ' <em class="mine">내 선수</em>' : ''}${p.viaCard ? ' <em class="mine cardm">카드</em>' : ''}${p.star ? ' ★' : ''}</span>
       <span class="num">#${esc(p.number)}</span>
       <span class="lvl">${p.boostLvl ? '강화 +' + p.boostLvl : ''}</span>
@@ -134,19 +142,61 @@
 
   function profHtml(p, prof) {
     if (!prof) {
-      const h = p.attrs && p.attrs.height ? Math.round(p.attrs.height * 30.48) : null;
-      return `<div class="prof-card"><div class="prof-line"><b>신체</b><span>${h ? '키 약 ' + h + 'cm' : '표준 체격'}</span></div><p class="small muted">이 선수는 일반 로스터 선수입니다. 11명 슈퍼스타 프로필(신체 수치·스타일·장단점·성격·실제 얼굴 사진)은 스타 카드에서 확인할 수 있습니다.</p></div>`;
+      const h = (p.look && p.look.h) || (p.attrs && p.attrs.height ? Math.round(p.attrs.height * 30.48) : null);
+      return `<div class="prof-card"><div class="prof-chips"><span><em>키</em><b>${h ? h + 'cm' : '—'}</b></span>${p.look && p.look.w ? `<span><em>몸무게</em><b>${p.look.w}kg</b></span>` : ''}<span><em>포지션</em><b>${esc(p.pos)}</b></span><span><em>등번호</em><b>#${esc(p.number)}</b></span></div><p class="small muted" style="margin:2px 0 0">${p.isMine ? '내가 만든 선수입니다. 외형은 선수 키우기 탭에서 바꿀 수 있어요.' : '팀의 빈 자리를 채우는 가상의 롤 플레이어입니다.'}</p></div>`;
     }
     return `<div class="prof-card">
       <div class="prof-chips">
-        <span><em>키</em><b>${prof.h}cm</b></span><span><em>몸무게</em><b>${prof.w}kg</b></span><span><em>윙스팬</em><b>${prof.ws}cm</b></span><span><em>포지션</em><b>${esc(prof.pos)}</b></span><span><em>팀</em><b>${esc(prof.team)}</b></span>
+        <span><em>키</em><b>${prof.h}cm</b></span><span><em>몸무게</em><b>${prof.w}kg</b></span><span><em>윙스팬</em><b>${prof.wsApprox ? '약 ' : ''}${prof.ws}cm</b></span><span><em>포지션</em><b>${esc(p.pos || prof.pos)}</b></span><span><em>등번호</em><b>#${esc(p.number)}</b></span><span><em>팀</em><b>${esc(prof.team)}</b></span>
       </div>
       <div class="prof-line"><b>스타일</b><span>${esc(prof.style)}</span></div>
       <div class="prof-line"><b>장점</b><span class="good-t">${prof.strengths.map(esc).join(' · ')}</span></div>
       <div class="prof-line"><b>단점</b><span class="bad-t">${prof.weaknesses.map(esc).join(' · ')}</span></div>
-      <div class="prof-line"><b>성격</b><span>${esc(prof.personality)}</span></div>
+      <div class="prof-line"><b>성향</b><span>${esc(prof.personality)}</span></div>
       <div class="prof-line"><b>얼굴·헤어</b><span>${esc(prof.faceShape || '')}${prof.faceShape ? ' · ' : ''}${esc(prof.hairDesc || '')}${prof.beardDesc ? ' · ' + esc(prof.beardDesc) : ''}</span></div>
     </div>`;
+  }
+
+  // ── 3D viewer + player encyclopedia (v2.2.0) ─────────────────────────
+  function mount3d(box, p, team, view) {
+    if (!box) return; const R3 = global.NBA2K_R3D;
+    if (!R3 || !R3.hasWebGL()) { box.classList.remove('on', 'tall'); box.innerHTML = '<div class="v3-no">' + APP.faceHtml(p, 'v3f', team.c1) + '<p class="small muted">이 기기에서는 3D 보기를 지원하지 않아 그림으로 보여 드립니다.</p></div>'; return; }
+    box.innerHTML = '<canvas class="v3-cv" aria-label="3D 선수 보기"></canvas><div class="v3-seg"><button type="button" data-v3="body">전신</button><button type="button" data-v3="face">얼굴</button></div><div class="v3-tip">좌우로 드래그하면 돌아갑니다</div>';
+    box.classList.add('on'); box.style.setProperty('--c1', team.c1); box.style.setProperty('--c2', team.c2);
+    const set = v => { box.querySelectorAll('[data-v3]').forEach(b => b.classList.toggle('on', b.dataset.v3 === v)); if (box._lb) box._lb.setView(v); }; let cur = view || 'face'; set(cur);
+    box.querySelectorAll('[data-v3]').forEach(b => b.addEventListener('click', () => { SFX.ui(); cur = b.dataset.v3; set(cur); }));
+    setTimeout(() => {
+      const cv = box.querySelector('canvas'); if (!cv || !document.body.contains(cv)) return;
+      try {
+        const lb = new R3.Lobby3D(cv); if (!lb.ok) return;
+        const fo = S.faces[p.id]; lb.setPlayer({ name: p.name, number: p.number, look: p.look || null, attrs: p.attrs, prof: p.prof || D.profileFor(p.name) || null, faceUrl: fo || p.faceUrl || null }, { c1: team.c1, c2: team.c2, abbr: team.abbr });
+        lb.setView(cur); lb.resize(); box._lb = lb;
+      } catch (e) { console.warn('viewer3d', e); }
+    }, 40);
+  }
+  const dex = { q: '', team: '', all: false };
+  function dexList() {
+    const q = dex.q.trim().toLowerCase();
+    return D.PLAYERS.filter(p => (dex.all || p.star) && (!dex.team || p.team === dex.team) && (!q || p.name.toLowerCase().includes(q) || ((p.prof && p.prof.en) || '').toLowerCase().includes(q))).sort((a, b) => b.ovr - a.ovr);
+  }
+  function openDex() {
+    const grid = () => { const L = dexList(); return L.length ? L.map(p => { const t = D.TEAM_BY_ABBR[p.team]; return `<button type="button" class="dx" data-dx="${esc(p.id)}">${APP.faceHtml(p, 'dxf', t.c1)}<b>${esc(p.name)}</b><span>${esc(p.team)} · ${esc(p.pos)} · ${p.ovr}</span></button>`; }).join('') : '<p class="small muted">찾는 선수가 없습니다.</p>'; };
+    const bindGrid = () => $$('#dxGrid [data-dx]').forEach(b => b.addEventListener('click', () => { SFX.ui(); openDexPlayer(b.dataset.dx); }));
+    APP.modal('📖 선수 도감', `<div class="dx-bar"><input type="text" id="dxQ" placeholder="이름 검색" value="${esc(dex.q)}"><select id="dxT"><option value="">전체 팀</option>${D.TEAMS.map(t => `<option value="${t.abbr}" ${dex.team === t.abbr ? 'selected' : ''}>${t.abbr} ${esc(t.name)}</option>`).join('')}</select><button type="button" class="btn ghost sm" id="dxA">${dex.all ? '전체 300명' : '주요 선수 100명'}</button></div><div class="dx-grid" id="dxGrid">${grid()}</div>`, '<button class="btn ghost" data-close="1" type="button">닫기</button>');
+    const re = () => { $('#dxGrid').innerHTML = grid(); bindGrid(); };
+    $('#dxQ').addEventListener('input', e => { dex.q = e.target.value; re(); });
+    $('#dxT').addEventListener('change', e => { dex.team = e.target.value; re(); });
+    $('#dxA').addEventListener('click', e => { dex.all = !dex.all; e.target.textContent = dex.all ? '전체 300명' : '주요 선수 100명'; re(); });
+    bindGrid();
+  }
+  function openDexPlayer(id, view) {
+    const L = dexList(); let i = L.findIndex(p => p.id === id); const p = i >= 0 ? L[i] : D.PLAYERS.find(x => x.id === id); if (!p) return; if (i < 0) i = 0;
+    const t = D.TEAM_BY_ABBR[p.team], prof = p.prof || D.profileFor(p.name);
+    APP.modal('📖 ' + esc(p.name), `<div class="pcm"><div class="v3-box on tall" id="dx3d"></div><div class="dx-nm"><b>${esc(p.name)}</b><span>${prof && prof.en ? esc(prof.en) + ' · ' : ''}${esc(t.city)} ${esc(t.name)} · OVR ${p.ovr}</span></div>${profHtml(p, prof)}</div>`, `<button class="btn ghost" id="dxBack" type="button">목록</button><button class="btn ghost" id="dxPrev" type="button">‹ 이전</button><button class="btn ghost" id="dxNext" type="button">다음 ›</button>`);
+    mount3d($('#dx3d'), p, t, view || 'face'); const cur = () => { const on = $('#dx3d .v3-seg .on'); return on ? on.dataset.v3 : 'face'; };
+    $('#dxBack').addEventListener('click', () => { SFX.ui(); openDex(); });
+    const go = k => { if (!L.length) return; SFX.ui(); openDexPlayer(L[(i + k + L.length) % L.length].id, cur()); };
+    $('#dxPrev').addEventListener('click', () => go(-1)); $('#dxNext').addEventListener('click', () => go(1));
   }
 
   function openPlayerModal(pid) {
@@ -161,28 +211,30 @@
     const body = `
       <div class="pcm" style="--rc:${r.color}">
         <div class="pcm-head">
-          <div class="pcm-portrait" style="--rc:${r.color}">${src ? `<img src="${esc(src)}" alt="${esc(p.name)}">` : avatarHtml((p.look && p.look.skin) || '#c68a5a', (p.look && p.look.hair) || '#15110e', p.number, accCur, team.c1)}</div>
+          <div class="pcm-portrait" style="--rc:${r.color}">${src ? `<img src="${esc(src)}" alt="${esc(p.name)}">` : APP.portraitCss(p) ? APP.faceHtml(p, 'fill', (D.TEAM_BY_ABBR[p.team] || team).c1) : avatarHtml((p.look && p.look.skin) || '#c68a5a', (p.look && p.look.hair) || '#15110e', p.number, accCur, team.c1)}</div>
           <div class="pcm-ov">${p.ovr}<span>OVR</span></div>
           <div style="min-width:0">
             <div class="pcm-nm">${esc(p.name)}${p.isMine ? ' <em class="mine">내 선수</em>' : ''}${p.viaCard ? ' <em class="mine cardm">팩 카드</em>' : ''}</div>
-            <div class="pcm-meta">${p.pos} · #${esc(p.number)} · ${esc(prof ? prof.teamName || prof.team : team.abbr)} · ${r.name} · 강화 ${lvl >= APP.MAX_BOOST ? 'MAX' : '+' + lvl}</div>
+            <div class="pcm-meta">${prof && prof.en ? esc(prof.en) + '<br>' : ''}${p.pos} · #${esc(p.number)} · ${esc(prof ? prof.teamName || prof.team : team.abbr)} · ${r.name} · 강화 ${lvl >= APP.MAX_BOOST ? 'MAX' : '+' + lvl}</div>
           </div>
         </div>
+        <div class="v3-box" id="pm3d"><button class="btn ghost sm" id="pm3dGo" type="button">🔄 3D로 보기 (얼굴 · 전신)</button></div>
         ${profHtml(p, prof)}
         <div class="face-slot">
-          <div class="face-slot-t"><b>📷 얼굴 텍스처 슬롯</b><span class="small muted">${hasCustomFace ? '내가 올린 사진 적용 중' : (prof && prof.face ? '기본 제공 얼굴 사진 적용 중 (assets/faces/' + prof.id + '.webp)' : '사진 없음 — 피부톤·헤어로 3D 모델링')}</span></div>
+          <div class="face-slot-t"><b>📷 내 사진으로 얼굴 바꾸기</b><span class="small muted">${hasCustomFace ? '내가 올린 사진 적용 중' : '기본: 3D로 만든 얼굴'}</span></div>
           <div class="face-slot-btns">
             <label class="btn ghost sm" for="pmFace">얼굴 사진 업로드<input type="file" id="pmFace" accept="image/*" hidden></label>
             ${hasCustomFace ? '<button class="btn ghost sm" id="pmFaceReset" type="button">기본 얼굴로 되돌리기</button>' : ''}
             ${prof && prof.app && prof.app.headbandOpt ? `<button class="btn ghost sm" id="pmHeadband" type="button">${accCur === 'headband' ? '머리띠 제거' : '머리띠 착용'}</button>` : ''}
           </div>
-          <p class="small muted" style="margin:6px 0 0">정면 얼굴 사진을 올리면 3D 머리 메쉬와 프로필 초상화에 바로 적용됩니다 (이 브라우저에 저장).</p>
+          <p class="small muted" style="margin:6px 0 0">정면 사진을 올리면 경기 속 3D 얼굴에도 입혀집니다. 사진은 이 브라우저에만 저장됩니다.</p>
         </div>
         <div class="pcm-attrs">${ATTR_LIST.filter(([k]) => p.attrs[k] !== undefined).map(([k, n]) => `<div class="attr-row"><span class="nm">${n}</span><div class="bar"><i style="width:${clamp(p.attrs[k], 0, 99)}%"></i></div><span class="v">${Math.round(p.attrs[k])}</span></div>`).join('')}</div>
         <div class="pcm-foot"><span class="small muted">강화 1회 = OVR +1 (모든 능력치 +1) · 보유 VC ${fmt(S.vc)} · 능력치 조각 ${mt.shards || 0}</span></div>
       </div>`;
     const footer = `<button class="btn ghost" data-close="1" type="button">닫기</button><button class="btn" id="pmBoost" type="button" ${maxed || S.vc < cost ? 'disabled' : ''}>${maxed ? '최대 강화 (MAX)' : '능력치 강화 +1 · ' + fmt(cost) + ' VC'}</button>`;
     APP.modal('🃏 선수 프로필 — ' + esc(p.name), body, footer);
+    const g3 = $('#pm3dGo'); if (g3) g3.addEventListener('click', () => { SFX.ui(); mount3d($('#pm3d'), p, D.TEAM_BY_ABBR[p.team] || team, 'face'); });
     const bb = $('#pmBoost'); if (bb) bb.addEventListener('click', () => { doBoost(pid); if (APP.isModalOpen()) { APP.closeModal(); openPlayerModal(pid); } });
     const fi = $('#pmFace'); if (fi) fi.addEventListener('change', e => {
       const f = e.target.files && e.target.files[0]; if (!f) return;
@@ -243,6 +295,7 @@
         const r = D.rarityOf(p.ovr);
         return `<div class="gcard" style="--rc:${r.color}">
           <div class="gc-top"><span class="ov">${p.ovr}</span><span class="ps">${p.pos}</span><span class="rar">${r.name}</span></div>
+          <div class="gc-face">${APP.faceHtml(p, 'fill', (D.TEAM_BY_ABBR[p.team] || {}).c1)}</div>
           <div class="gc-nm">${esc(p.name)}${p.star ? ' ★' : ''}</div>
           <div class="gc-meta">#${esc(c.num)} · ${esc(p.team)}${p.prof ? ' · ' + p.prof.h + 'cm / ' + p.prof.w + 'kg' : ''}</div>
           <div class="gc-btns"><button class="btn ghost sm" data-card="${p.id}" type="button">프로필</button></div>
@@ -274,7 +327,7 @@
       msg = '중복 카드! 능력치 조각 +1 · VC +' + fmt(refVc) + ' 환급';
     } else {
       const prof = pl.prof || null;
-      num = (prof && STAR_NUM[prof.id] !== undefined) ? STAR_NUM[prof.id] : 4 + (parseInt(String(pl.id).split('-')[1], 10) || 0);
+      num = pl.number !== undefined ? pl.number : 7;
       mt.cards.push({ id: pl.id, num });
       mt.order.push(pl.id);
       msg = '🎉 새 카드 획득! 내 로스터(벤치)에 추가되었습니다';
@@ -288,7 +341,7 @@
     const mt = APP.ensureMyTeam();
     const pl = D.PLAYERS.find(x => x.id === lp.playerId) || {};
     const prof = pl.prof || D.profileFor(pl.name);
-    const pShow = { id: pl.id, name: pl.name, number: lp.num || 7, prof, look: null };
+    const pShow = { id: pl.id, name: pl.name, number: lp.num, prof, look: null };
     const src = faceSrc(pl.id, prof);
     const team = D.TEAM_BY_ABBR[mt.team];
     const r = lp.rarity;
@@ -299,9 +352,9 @@
         <div class="reveal-card">
           <div class="rc-aura" style="background:radial-gradient(circle,${r.color}88,transparent 70%)"></div>
           <div class="rc-top"><span class="rc-ov">${pl.ovr}</span><span class="rc-pos">${esc(pl.pos)}</span><span class="rc-rar" style="color:${r.color}">${r.name}</span></div>
-          <div class="rc-img">${src ? `<img src="${esc(src)}" alt="${esc(pl.name)}">` : `<span class="rc-num">${esc(lp.num || 7)}</span>`}</div>
+          <div class="rc-img">${src ? `<img src="${esc(src)}" alt="${esc(pl.name)}">` : APP.portraitCss(pl) ? APP.faceHtml(pl, 'fill', (D.TEAM_BY_ABBR[pl.team] || team).c1) : `<span class="rc-num">${esc(lp.num)}</span>`}</div>
           <div class="rc-nm">${esc(pl.name)}${pl.star ? ' ★' : ''}</div>
-          <div class="rc-meta">#${esc(lp.num || 7)} · ${esc(prof ? prof.teamName || prof.team : pl.team)}${prof ? ' · ' + prof.h + 'cm / ' + prof.w + 'kg / 윙스팬 ' + prof.ws + 'cm' : ''}</div>
+          <div class="rc-meta">#${esc(lp.num)} · ${esc(prof ? prof.teamName || prof.team : pl.team)}${prof ? ' · ' + prof.h + 'cm / ' + prof.w + 'kg / 윙스팬 ' + prof.ws + 'cm' : ''}</div>
           <div class="rc-msg ${lp.isDup ? 'dup' : 'new'}">${esc(lp.msg)}</div>
         </div>
         ${lp.viaTicket ? '<div class="pk-note">무료 티켓으로 개봉</div>' : ''}
@@ -520,7 +573,7 @@
   }
   function mnStart(abbr) {
     const rosters = {};
-    D.TEAMS.forEach(t => { rosters[t.abbr] = t.roster.map((p, i) => ({ id: p.id, name: p.name, pos: p.pos, ovr: p.ovr, num: 4 + i })); });
+    D.TEAMS.forEach(t => { rosters[t.abbr] = t.roster.map((p, i) => ({ id: p.id, name: p.name, pos: p.pos, ovr: p.ovr, num: p.number !== undefined ? p.number : 4 + i })); });
     const wins = {}, loss = {}; D.TEAMS.forEach(t => { wins[t.abbr] = 0; loss[t.abbr] = 0; });
     S.mynba = { team: abbr, season: 1, round: 0, wins, loss, rosters, results: [], myResults: [], trades: [], draft: null, playoffs: null, champion: null, claimed: {}, rewardLog: [] };
     mnGenTrades(); mnSave();
@@ -809,7 +862,7 @@
     packs: { html: packsHtml, bind: bindPacks },
     career: { html: careerHtml, bind: bindCareer },
     mynba: { html: mnHtml, bind: bindMynba },
-    openPlayerModal, doBoost, openPack,
+    openPlayerModal, openDex, openDexPlayer, mount3d, doBoost, openPack,
     _mn: { start: mnStart, advance: mnAdvance, startPlayoffs: mnStartPlayoffs, playoffRound: mnPlayoffRound, newSeason: mnNewSeason, genTrades: mnGenTrades },
     _getCareerForm: () => S.careerForm
   };

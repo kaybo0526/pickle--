@@ -1,4 +1,4 @@
-/* NBA 2K27 Web v2.1.0 — modes.js : 나의 팀(MY TEAM) window shell (4 sub-tabs), AI 대전(AI MATCH) window, guide modal */
+/* NBA 2K27 Web v2.2.0 — modes.js : 나의 팀(MY TEAM) window shell (4 sub-tabs), AI 대전(AI MATCH) window, guide modal */
 (function (global) {
   'use strict';
   const APP = global.NBA2K_APP; const D = APP.D, S = APP.S, SFX = APP.SFX, K = APP.K;
@@ -23,6 +23,8 @@
     const starters = APP.myStarters().slice().sort((a, b) => POS_ORDER[a.pos] - POS_ORDER[b.pos]);
     let ace = starters.slice().sort((a, b) => b.ovr - a.ovr)[0] || team.roster[0];
     if (ace && (ace.number === undefined || ace.number === null)) { const ai2 = Math.max(0, team.roster.findIndex(x => x.id === ace.id)); ace = Object.assign({}, ace, { number: 4 + ai2 }); }
+    // career tab: the 3D preview shows my own player while I edit him
+    const bodyHtml = APP.MT[tab].html(); let showP = ace; if (tab === 'career') { if (mt.career) showP = APP.playerPoly('MYP') || APP.careerAsPlayer() || ace; else if (S.careerForm) { const f = S.careerForm; showP = { id: 'MYP', name: f.name || '내 선수', number: f.number, pos: f.pos, ovr: 0, attrs: { height: (f.h || 193) / 30.48 }, look: { h: f.h, w: f.w, skin: f.skin, hair: f.hair, hairStyle: f.hairStyle, beard: f.beard, accessory: f.accessory }, prof: null, faceUrl: S.faces.MYP || null }; } }
     const tix = Object.values(mt.tickets || {}).reduce((a, b) => a + b, 0);
     el.innerHTML = `
       <div class="win-head">
@@ -35,19 +37,23 @@
       <div class="mt-hero">
         <div class="lobby-card" style="--c1:${team.c1};--c2:${team.c2}">
           <canvas id="lobbyCanvas" aria-label="팀 로비 3D 프리뷰"></canvas>
-          <div class="lobby-cap"><span>ACE</span><b>#${esc(ace.number)} ${esc(ace.name)}</b><small>${esc(ace.pos)} · OVR ${ace.ovr}${ace.prof ? ' · ' + ace.prof.h + 'cm · ' + ace.prof.w + 'kg' : ''}</small></div>
+          <div class="v3-seg" id="lobbyView"><button type="button" data-lv="body" class="${S.lobbyView === 'face' ? '' : 'on'}">전신</button><button type="button" data-lv="face" class="${S.lobbyView === 'face' ? 'on' : ''}">얼굴</button></div>
+          <div class="lobby-cap"><span>${showP === ace ? 'ACE' : '내 선수'}</span><b>#${esc(showP.number)} ${esc(showP.name)}</b><small>${esc(showP.pos)}${showP.ovr ? ' · OVR ' + showP.ovr : ''}${showP.prof ? ' · ' + showP.prof.h + 'cm · ' + showP.prof.w + 'kg' : ''}</small></div>
         </div>
         <div class="mt-main">
           <div class="mt-bar">
             <div class="seg mt-tabs">${TABS.map(([k, n, em]) => `<button type="button" data-mttab="${k}" class="${tab === k ? 'on' : ''}">${em} ${n}${k === 'packs' && tix > 0 ? ' <i class="tixdot">' + tix + '</i>' : ''}</button>`).join('')}</div>
             <button class="btn ghost sm" id="mtChangeTeam" type="button">🔄 팀 변경 (30팀)</button>
+            <button class="btn ghost sm" id="mtDex" type="button">📖 선수 도감 (3D)</button>
           </div>
-          <div id="mtBody">${APP.MT[tab].html()}</div>
+          <div id="mtBody">${bodyHtml}</div>
         </div>
       </div>`;
     el.querySelectorAll('[data-mttab]').forEach(b => b.addEventListener('click', () => { S.mtTab = b.dataset.mttab; S.mtSel = null; SFX.ui(); renderMyTeam(); }));
     const ct = $('#mtChangeTeam'); if (ct) ct.addEventListener('click', openTeamModal);
-    bindLobby(ace, team);
+    const dx = $('#mtDex'); if (dx) dx.addEventListener('click', () => { SFX.ui(); APP.MT.openDex(); });
+    el.querySelectorAll('[data-lv]').forEach(b => b.addEventListener('click', () => { S.lobbyView = b.dataset.lv; SFX.ui(); el.querySelectorAll('[data-lv]').forEach(q => q.classList.toggle('on', q === b)); if (S.lobby3d) S.lobby3d.setView(S.lobbyView); }));
+    bindLobby(showP, team);
     if (APP.MT[tab] && APP.MT[tab].bind) APP.MT[tab].bind();
   }
 
@@ -59,8 +65,8 @@
       try {
         const lb = new global.NBA2K_R3D.Lobby3D(cv);
         if (!lb.ok) return;
-        lb.setPlayer({ name: ace.name, number: ace.number, look: ace.look, attrs: ace.attrs, prof: ace.prof || null, faceUrl: ace.faceUrl || null }, { c1: team.c1, c2: team.c2 });
-        lb.resize();
+        lb.setPlayer({ name: ace.name, number: ace.number, look: ace.look, attrs: ace.attrs, prof: ace.prof || null, faceUrl: ace.faceUrl || null }, { c1: team.c1, c2: team.c2, abbr: team.abbr });
+        lb.setView(S.lobbyView || 'body'); lb.resize();
         S.lobby3d = lb;
       } catch (e) { console.warn('lobby3d', e); }
     }, 30);
@@ -114,12 +120,12 @@
       <div class="matchup">
         <div class="tcard my" style="--c1:${my.c1};--c2:${my.c2}">
           <div class="tc-top"><div class="ab">${esc(my.abbr)}</div><div><div class="nm">나의 팀 (홈 · 직접 조작)</div><b>${esc(my.city)} ${esc(my.name)}</b></div><div class="ovr">${myOvr}</div></div>
-          <ul>${starters.map(p => `<li><span class="p">${p.pos}</span>${esc(p.name)}${p.isMine ? ' <em class="mine">내 선수</em>' : ''}${p.viaCard ? ' <em class="mine cardm">카드</em>' : ''}<span class="o">${p.ovr}</span></li>`).join('')}</ul>
+          <ul>${starters.map(p => `<li><span class="p">${p.pos}</span>${APP.faceHtml(p, 'xs', (D.TEAM_BY_ABBR[p.team] || my).c1)}${esc(p.name)}${p.isMine ? ' <em class="mine">내 선수</em>' : ''}${p.viaCard ? ' <em class="mine cardm">카드</em>' : ''}<span class="o">${p.ovr}</span></li>`).join('')}</ul>
         </div>
         <div class="vs">VS</div>
         <div class="tcard opp" style="--c1:${opp.c1};--c2:${opp.c2}">
           <div class="tc-top"><div class="ab">${esc(opp.abbr)}</div><div><div class="nm">상대 팀 (AI)</div><b>${esc(opp.city)} ${esc(opp.name)}</b></div><div class="ovr">${opp.ovr}</div></div>
-          <ul>${opp.starters.map(p => `<li><span class="p">${p.pos}</span>${esc(p.name)}${p.star ? '' : ' <small class="muted">(롤)</small>'}<span class="o">${p.ovr}</span></li>`).join('')}</ul>
+          <ul>${opp.starters.map(p => `<li><span class="p">${p.pos}</span>${APP.faceHtml(p, 'xs', opp.c1)}${esc(p.name)}${p.star ? '' : ' <small class="muted">(롤)</small>'}<span class="o">${p.ovr}</span></li>`).join('')}</ul>
         </div>
       </div>
       <div class="sec">
@@ -172,18 +178,18 @@
     if (tab === 'buttons') return `<h2>${esc(G.buttons.title)}</h2><div class="table-wrap"><table class="gtable"><thead><tr>${G.buttons.cols.map(c => `<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${G.buttons.rows.map(r => `<tr>${r.map(c => `<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
     if (tab === 'controls') return `<h2>${esc(G.controls.title)}</h2><h3 class="gh3">🏀 공격</h3><table class="gtable"><tbody>${G.controls.offense.map(r => `<tr><td style="width:130px">${esc(r[0])}</td><td>${esc(r[1])}</td></tr>`).join('')}</tbody></table>
       <h3 class="gh3">🛡️ 수비</h3><table class="gtable"><tbody>${G.controls.defense.map(r => `<tr><td style="width:130px">${esc(r[0])}</td><td>${esc(r[1])}</td></tr>`).join('')}</tbody></table>
-      <h3 class="gh3">📱 모바일 (v2.1.0)</h3><table class="gtable"><tbody>
+      <h3 class="gh3">📱 모바일</h3><table class="gtable"><tbody>
         <tr><td style="width:130px">좌하단 조이스틱</td><td>이동 — <b>화면 기준</b>으로 밀면 화면 위/아래/왼쪽/오른쪽으로 그대로 이동합니다 (2K 캠 공격·수비·방송 캠 모두 동일)</td></tr>
         <tr><td>슛 / 블록</td><td>공격: 길게 눌러 리듬 미터 초록 존에서 떼기 · 수비: 블록 점프</td></tr>
         <tr><td>패스 / 교체</td><td>공격: 패스 · 수비: 수비수 교체 · 인바운드: 패스</td></tr>
         <tr><td>돌파 / 스프린트</td><td>길게 누르면 스프린트, 톡 누르면 크로스오버</td></tr>
         <tr><td>스크린 / 스틸</td><td>공격: 픽앤롤 스크린 · 수비: 스틸</td></tr>
       </tbody></table>
-      <h3 class="gh3">🖥️ 데스크톱 키보드</h3><p class="small muted">WASD / 방향키도 화면 기준으로 이동합니다. 🎥 버튼으로 2K 캠 ↔ 방송 캠을 바꿔도 이동 방향은 항상 화면 기준입니다.</p>`;
+      <h3 class="gh3">🖥️ 데스크톱 키보드</h3><p class="small muted">WASD / 방향키도 화면 기준으로 이동합니다. 🎥 버튼으로 2K 캠 → 방송 캠 → 액션 캠을 바꿔도 이동 방향은 항상 화면 기준입니다.</p>`;
     if (tab === 'pnr') return `<h2>${esc(G.pnr.title)}</h2>${G.pnr.steps.map(s => `<div class="gstep"><div class="n">${s[0][0]}</div><div><b>${esc(s[0])}</b><span>${esc(s[1])}</span></div></div>`).join('')}`;
     if (tab === 'mistakes') return `<h2>${esc(G.mistakes.title)}</h2><ul class="glist">${G.mistakes.items.map(x => `<li>${esc(x)}</li>`).join('')}</ul>`;
     if (tab === 'changes') return `<h2>${esc(G.changes.title)}</h2><ul class="glist">${G.changes.items.map(x => `<li>${esc(x)}</li>`).join('')}</ul>
-      <h2 style="margin-top:14px">v2.1.0 변경점</h2><ul class="glist"><li>조이스틱·키보드 이동을 카메라(2K 캠 공/수 · 방송 캠) 기준 화면 방향으로 수정</li><li>11명 슈퍼스타 실제 신체 수치(키·몸무게·윙스팬)·얼굴 사진·헤어·수염을 3D 모델에 반영</li><li>시네마틱 아레나: 그림자·빛줄기·하드우드 반사·림라이트·비네트·홈구장 로고·심판 2명·기립 관중·벤치·기록석</li><li>풍부한 액션: 드리블 손 싱크, 크로스오버/스핀/스텝백, 덩크·레이업·플로터, 슛 팔로스루, 페이크, 수비 스탠스·블록·스틸, 리바운드 캐치</li><li>선수팩 뽑기 · 선수 키우기(MyCAREER) · 감독 모드(MyNBA) 부활</li></ul>`;
+      <h2 style="margin-top:14px">v2.2.0 변경점</h2><ul class="glist"><li>등록 선수 100명 전원: 실제 키·몸무게·등번호·포지션, 3D로 만든 얼굴과 머리·수염, 플레이 스타일·장단점 프로필</li><li>몸 전체가 이어지는 새 동작: 드리블, 크로스오버, 점프슛, 레이업, 덩크, 수비 스텝, 블록, 리바운드, 세리머니</li><li>새 아레나: 실제 규격 코트 라인, 바닥 반사, 관중, 전광판, 골대와 그물, 득점 클로즈업 카메라</li><li>그래픽 품질 자동 조절 (일시정지 화면에서 직접 선택 가능)</li></ul>`;
     if (tab === 'rules') return `<h2>${esc(G.rules.title)}</h2><ul class="glist">${G.rules.items.map(x => `<li>${esc(x)}</li>`).join('')}</ul>`;
     if (tab === 'proplay') return `<h2>${esc(G.proplay.title)}</h2><ul class="glist">${G.proplay.items.map(x => `<li>${esc(x)}</li>`).join('')}</ul>`;
     if (tab === 'facescan') return `<h2>${esc(G.facescan.title)}</h2>${G.facescan.steps.map(s => `<div class="gstep"><div class="n">${s[0]}</div><div><b>${esc(s[1])}</b><span>${esc(s[2])}</span></div></div>`).join('')}`;

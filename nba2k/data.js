@@ -5,7 +5,7 @@
 (function (global) {
   'use strict';
 
-  const VERSION = '2.1.0';
+  const VERSION = '2.2.0';
 
   // ── Team definitions. stars: [name, ovr, pos] as provided by the user ──
   const TEAM_DEFS = [
@@ -16,7 +16,7 @@
     { abbr: 'CHA', city: '샬럿', name: '호네츠', conf: 'E', ovr: 80, c1: '#1D1160', c2: '#00788C', stars: [['크니플', 84, 'SF'], ['브랜든 밀러', 82, 'SG'], ['코비 화이트', 82, 'PG'], ['나즈 리드', 81, 'C']] },
     { abbr: 'CHI', city: '시카고', name: '불스', conf: 'E', ovr: 81, c1: '#CE1141', c2: '#111111', stars: [['기디', 83, 'PG'], ['노먼 파월', 83, 'SG'], ['부젤리스', 82, 'PF'], ['케일럽 윌슨', 82, 'SF']] },
     { abbr: 'CLE', city: '클리블랜드', name: '캐벌리어스', conf: 'E', ovr: 82, c1: '#860038', c2: '#FDBB30', stars: [['도노반 미첼', 91, 'PG'], ['모블리', 86, 'C'], ['재럿 앨런', 84, 'PF'], ['하든', 83, 'SG']] },
-    { abbr: 'DET', city: '디트로이트', name: '피스턴스', conf: 'E', ovr: 83, c1: '#C8102E', c2: '#1D42BA', stars: [['커닝햄', 95, 'PG'], ['아사르 톰슨', 86, 'PF'], ['듀런', 85, 'C']] },
+    { abbr: 'DET', city: '디트로이트', name: '피스턴스', conf: 'E', ovr: 83, c1: '#1D42BA', c2: '#C8102E', stars: [['커닝햄', 95, 'PG'], ['아사르 톰슨', 86, 'PF'], ['듀런', 85, 'C']] },
     { abbr: 'IND', city: '인디애나', name: '페어서스', conf: 'E', ovr: 82, c1: '#002D62', c2: '#FDBB30', stars: [['할리버튼', 91, 'PG'], ['시아캄', 88, 'PF'], ['주바치', 84, 'C']] },
     { abbr: 'MIA', city: '마이애미', name: '히트', conf: 'E', ovr: 82, c1: '#98002E', c2: '#F9A01B', stars: [['아데토쿤보', 97, 'PF'], ['아데바요', 88, 'C'], ['데이비온 미첼', 83, 'SG']] },
     { abbr: 'MIL', city: '밀워키', name: '벅스', conf: 'E', ovr: 79, c1: '#00471B', c2: '#EEE1C6', stars: [['히로', 84, 'SG']] },
@@ -268,10 +268,20 @@
       fx: { color: '#f5b041', label: 'KING' }
     }
   ];
+  // ── v2.2.0: profiles.js adds all 100 registered stars (body, number, real position, 3D look). The 11 original
+  //    profiles keep their text; everything else comes from the new list. ──
+  const EXT = global.NBA2K_PROFILES || null;
+  const LEGACY = {}; PROFILES.forEach(p => { LEGACY[p.match] = 1; });
+  if (EXT) EXT.LIST.forEach(e => {
+    const old = PROFILES.find(p => p.match === e.match); const tm = TEAM_DEFS.find(t => t.abbr === e.team); const star = tm && tm.stars.find(s => s[0] === e.match);
+    if (old) { ['en', 'num', 'look', 'back', 'faceShape', 'hairDesc', 'beardDesc'].forEach(k => { old[k] = e[k]; }); old.posReal = e.pos; old.wsApprox = false; }
+    else PROFILES.push(Object.assign({}, e, { posReal: e.pos, teamName: tm ? tm.city + ' ' + tm.name : e.team, ovr: star ? star[1] : 80, fx: { color: tm ? tm.c2 : '#ffd166', label: e.back } }));
+  });
+  const PROF_BY = {}; PROFILES.forEach(p => { PROF_BY[p.match] = p; }); const PROF_KEYS = Object.keys(PROF_BY).sort((a, b) => b.length - a.length);
   function profileFor(name) {
     if (!name) return null;
-    const s = String(name);
-    for (let i = 0; i < PROFILES.length; i++) if (s.indexOf(PROFILES[i].match) >= 0) return PROFILES[i];
+    const s = String(name); if (PROF_BY[s]) return PROF_BY[s];
+    for (const k of PROF_KEYS) if (s.indexOf(k) >= 0) return PROF_BY[k];
     return null;
   }
 
@@ -340,8 +350,8 @@
       }
     }
     const prof = name ? profileFor(name) : null;
-    if (prof) {
-      a.height = Math.round((prof.h / 30.48) * 100) / 100;
+    if (prof) a.height = Math.round((prof.h / 30.48) * 100) / 100;
+    if (prof && LEGACY[prof.match]) {
       // 프로필 스타일 보정: 장점은 소폭 상승, 단점은 소폭 하락 (능력치 느낌 살리기)
       const boost = { '블록': 'block', '3점': 'three', '패스': 'pass', '드리블': 'handle', '덩크': 'dunk', '속공': 'speed', '스틸': 'steal', '리바운드': 'reb', '중거리슛': 'mid', '자유투': 'ft', '수비': 'def', '포스트 기술': 'layup' };
       const low = { '3점슛과 자유투': ['three', 'ft'], '수비와 스피드': ['def', 'speed'], '작은 체격': ['reb', 'block'], '점프력과 스피드': ['speed', 'dunk'], '골밑 블록': ['block'], '마른 체형이라 힘센 센터와의 몸싸움': ['reb'], '체중이 가벼움': ['reb'], '3점이 주무기는 아니고 체중이 가벼움': ['three'] };
@@ -390,6 +400,15 @@
       bi++;
     }
     const roster = starters.concat(bench.slice(0, 5)).map((p, i) => Object.assign({ id: def.abbr + '-' + i }, p));
+    // v2.2.0: ids stay exactly as before (saved line-ups, cards), but every star now plays his real position and wears his real number
+    if (EXT) {
+      const nums = {}; roster.forEach(p => { if (p.prof && p.prof.num !== undefined) { p.number = p.prof.num; nums[p.number] = 1; if (p.prof.posReal) p.pos = p.prof.posReal; } });
+      roster.forEach((p, i) => { if (p.number !== undefined) return; const r = mulberry32(ti * 131 + i * 17 + 3); let n; do { n = Math.floor(r() * 55) + 1; } while (nums[n]); nums[n] = 1; p.number = n; });
+      const five = []; const left = roster.slice(); POS_LIST.forEach(pos => { const c = left.filter(p => p.star && p.pos === pos).sort((a, b) => b.ovr - a.ovr)[0]; if (c) { five.push([pos, c]); left.splice(left.indexOf(c), 1); } });
+      POS_LIST.forEach((pos, pi) => { if (five.some(f => f[0] === pos)) return; let c = left.filter(p => !p.star && p.pos === pos).sort((a, b) => b.ovr - a.ovr)[0]; if (!c) { c = left.filter(p => !p.star).sort((a, b) => b.ovr - a.ovr)[0]; if (c) { c.pos = pos; c.attrs = makeAttrs(c.ovr, pos, 7000 + ti * 71 + pi * 17); } } if (c) { five.push([pos, c]); left.splice(left.indexOf(c), 1); } });
+      five.sort((a, b) => POS_LIST.indexOf(a[0]) - POS_LIST.indexOf(b[0])); left.sort((a, b) => b.ovr - a.ovr); roster.length = 0; five.forEach(f => roster.push(f[1])); left.forEach(p => roster.push(p));
+      roster.forEach(p => { if (!p.star) { const q = mulberry32(parseInt(p.id.split('-')[1], 10) * 97 + ti * 7 + 1); p.attrs.height = Math.round((POS_MOD[p.pos].height + (q() - 0.5) * 0.28) * 100) / 100; } });
+    }
     const team = {
       abbr: def.abbr, city: def.city, name: def.name, conf: def.conf, ovr: def.ovr,
       c1: def.c1, c2: def.c2, roster,
@@ -550,7 +569,7 @@
       title: '2K HQ 페이스 스캔 순서',
       steps: [
         ['1', '2K HQ 앱 설치', '스마트폰에 2K HQ 앱을 설치하고 2K 계정으로 로그인합니다.'],
-        ['2', 'Play Now / MyCAREER 진입', '게임에서 MyCAREER → MyPLAYER → 외모 편집 → 페이스 스캔 → 2K HQ 스캔을 선택해 QR 코드를 표시합니다.'],
+        ['2', '앱에서 Face Scan 선택', 'NBA 2K HQ 앱 홈 화면의 Face Scan을 누릅니다. 게임과 같은 계정으로 로그인되어 있어야 스캔이 내 선수에 연결됩니다.'],
         ['3', '밝은 조명 · 단색 배경', '정면을 비추는 밝은 조명(창문 앞 권장)과 단색 배경에서 머리카락을 뒤로 넘겨 이마를 드러냅니다.'],
         ['4', '얼굴 순서대로 촬영', '정면 → 왼쪽 45° → 오른쪽 45° → 입·턱을 카메라 가이드에 맞춰 촬영합니다. 안경·모자는 벗습니다.'],
         ['5', '업로드 · 확인', '앱이 스캔을 업로드하면 게임에서 "스캔한 얼굴 다운로드"를 눌러 적용합니다. 이 웹게임의 간단 커스터마이저(피부톤·헤어·유니폼 번호·악세서리)로 미리 또는 대신 꾸밀 수 있습니다.']

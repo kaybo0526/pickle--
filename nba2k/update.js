@@ -1,9 +1,24 @@
-/* NBA 2K27 Web v2.1.0 — update.js : version.json check + patch notes (ℹ️ modal) */
+/* NBA 2K27 Web v2.2.0 — update.js : version.json check + patch notes (ℹ️ modal) */
 (function (global) {
   'use strict';
   const APP = global.NBA2K_APP; if (!APP) return;
   const VERSION = APP.APP_VERSION;
   const PATCH_NOTES = [
+    {
+      version: '2.2.0', date: '2027-01-02', items: [
+        '🧑 주요 선수 100명 전원 3D 얼굴 — 얼굴형·턱·코·눈·눈썹·입술·피부톤·헤어(페이드, 곱슬, 아프로, 콘로우, 드레드, 트위스트, 번 등)·수염을 선수마다 따로 모델링. 사진을 붙인 것이 아니라 얼굴 자체를 입체로 만든 방식이며, 롤 플레이어 200명도 서로 다른 얼굴',
+        '💪 체형 — 실제 키·몸무게·윙스팬으로 어깨, 몸통, 팔 길이, 다리 굵기를 계산해 선수마다 몸이 다름. 이름과 등번호, 팀 색 유니폼, 슬리브·타이츠·양말·신발까지 반영',
+        '📖 선수 도감 — 나의 팀 화면에서 300명을 검색해 얼굴과 전신을 3D로 돌려 보고 키·몸무게·윙스팬·스타일·장점·단점·성향을 확인',
+        '🏃 동작 전면 교체 — 발이 바닥에 붙는 달리기와 수비 스텝, 손과 공이 맞는 드리블, 크로스오버·스핀·스텝백, 점프슛, 레이업, 덩크 후 림 매달리기, 블록, 패스와 캐치, 세리머니',
+        '🏟️ 경기장 — 광택 있는 나무 코트와 반사, 실제 비율의 라인, 출렁이는 그물, 수천 명 관중, LED 보드, 전광판, 벤치, 기록석, 심판',
+        '🎥 중계 화면 — 2K 시점, 방송 시점, 액션 시점. 경기 시작 인트로, 득점 선수 클로즈업과 이름 자막, 자유투 전용 시점',
+        '🏀 공 — 실제 중력에 맞춘 슛 포물선, 림과 백보드에 맞고 튀는 움직임, 공중에서 잡는 리바운드',
+        '🧠 AI — 3점슛·픽앤롤·돌파 후 킥아웃·플로터를 상황에 맞게 선택, 도움 수비와 속공 수비 복귀, 리바운드는 가까운 선수만 경합, 무리한 스틸 시도 감소',
+        '📷 내 사진 얼굴 — 사진을 올린 뒤 눈과 입 위치를 맞추는 화면 추가, 피부색 자동 보정',
+        '⚙️ 그래픽 — 일시정지 화면에서 자동·낮음·보통·높음 선택. 자동은 기기 속도에 맞춰 조절',
+        '🐛 수정 — 주요 선수의 등번호와 포지션을 실제 기록에 맞춤, 인바운드 패스가 아웃으로 처리되던 문제, 리바운드 때 수비가 반대편으로 뛰던 문제, 자유투 서는 위치'
+      ]
+    },
     {
       version: '2.1.0', date: '2027-01-02', items: [
         '🎮 [최우선 버그 수정] 조이스틱·키보드 이동 방향 반전 수정 — 이제 어느 카메라(2K 캠 공격/수비 180° 스윙, 방송 캠)에서도 조이스틱을 위로 밀면 화면 위(코트 안쪽), 아래로 당기면 화면 아래, 왼쪽/오른쪽으로 밀면 화면의 그 방향으로 선수가 이동합니다 (매 프레임 카메라 forward/right 벡터를 XZ 평면에 투영해 입력을 월드 좌표로 변환, 친구 대전 게스트 입력에도 동일 적용)',
@@ -95,7 +110,7 @@
     }
   }
   function openPatchNotes() {
-    const body = `<div class="version-line"><span class="badge o">v${VERSION}</span><span class="small muted">최신 버전 · 2027-01-02 · build 20270102c</span>${latest && cmp(latest.version, VERSION) > 0 ? `<span class="badge g">새 버전 v${latest.version} 있음</span>` : ''}</div>`
+    const body = `<div class="version-line"><span class="badge o">v${VERSION}</span><span class="small muted">최신 버전 · 2027-01-02 · build 20270102d</span>${latest && cmp(latest.version, VERSION) > 0 ? `<span class="badge g">새 버전 v${latest.version} 있음</span>` : ''}</div>`
       + PATCH_NOTES.map(n => `<h4 style="margin:14px 0 4px;font-size:14px">v${n.version} <span class="small muted" style="font-weight:400">${n.date}</span></h4>` + n.items.map(i => `<div class="pt-item">${APP.esc(i)}</div>`).join('')).join('');
     APP.modal('ℹ️ 패치 노트 · 버전 정보', body, '<button class="btn ghost" id="updCheck" type="button">🔄 업데이트 확인</button><button class="btn" data-close="1" type="button">닫기</button>');
     const uc = document.getElementById('updCheck'); if (uc) uc.addEventListener('click', () => check(true));

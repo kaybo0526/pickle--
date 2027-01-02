@@ -226,7 +226,7 @@
   function updateOrientationHint() {
     const scr = $('#gameScreen'); if (!scr) return;
     const portrait = S.touch && window.innerHeight > window.innerWidth;
-    scr.classList.toggle('portrait', !!portrait);
+    scr.classList.toggle('portrait', !!portrait && !S.portraitOk); scr.classList.toggle('tall', !!portrait && !!S.portraitOk);
   }
   function tryLockLandscape() {
     try {
@@ -248,6 +248,7 @@
       onEvent: onGameEvent, onEnd: res => onGameEnd(res, cfg)
     });
     g.friendMode = cfg.friend ? true : false;
+    if (cfg.replay) g.replay = true; // the renderer needs to know this before it builds the court
     S.game = g;
     const screen = $('#gameScreen');
     screen.classList.add('on');
@@ -278,7 +279,6 @@
     $('#r3dOverlay').classList.toggle('on', !!S.r3d);
     g.resize();
     if (S.r3d) S.r3d.resize();
-    if (cfg.replay) g.replay = true;
     if (cfg.remote) g.enableRemote('away');
     if (typeof cfg.onStart === 'function') cfg.onStart(g);
     g.start();
@@ -304,15 +304,27 @@
     S.gameCfg = null;
     setView(rv);
   }
-  function camLabel(mode) { return S.touch ? (mode === 'broadcast' ? '📺' : '🎥') : (mode === 'broadcast' ? '📺 방송 캠' : '🎥 2K 캠'); }
+  const CAMS = { '2k': ['🎥', '2K 캠'], broadcast: ['📺', '방송 캠'], action: ['🏃', '액션 캠'] };
+  function camLabel(mode) { const c = CAMS[mode] || CAMS['2k']; return S.touch ? c[0] : c[0] + ' ' + c[1]; }
+  // v2.2.0: 3D-rendered portrait sheets — every player in the league has his own face in menus too
+  let _p3 = null;
+  function portraitCss(p) {
+    const PR = global.NBA2K_PROFILES; if (!PR || !p) return '';
+    if (!_p3) { _p3 = {}; PR.LIST.forEach((e, i) => { _p3[e.match] = ['stars', i, 10, Math.ceil(PR.LIST.length / 10)]; }); const role = D.PLAYERS.filter(x => !x.star); role.forEach((x, i) => { _p3[x.id] = ['roles', i, 20, Math.ceil(role.length / 20)]; }); }
+    const prof = p.prof || null; const c = (prof && _p3[prof.match]) || _p3[p.id] || _p3[p.name]; if (!c) return '';
+    const src = (global.NBA2K_IMG && global.NBA2K_IMG[c[0]]) || 'assets/faces3d/' + c[0] + '.webp?v=220';
+    return "background-image:url('" + src + "');background-size:" + c[2] * 100 + '% ' + c[3] * 100 + '%;background-position:' + (c[1] % c[2]) / (c[2] - 1) * 100 + '% ' + Math.floor(c[1] / c[2]) / Math.max(1, c[3] - 1) * 100 + '%;';
+  }
+  function faceHtml(p, cls, color) { const own = S.faces[p.id]; if (own) return '<span class="p3 ' + (cls || '') + '" style="--tc:' + (color || '#2a3a52') + '"><img src="' + esc(own) + '" alt=""></span>'; const st = portraitCss(p); return '<span class="p3 ' + (cls || '') + '" style="--tc:' + (color || '#2a3a52') + '">' + (st ? '<i style="' + st + '"></i>' : '<b>' + esc(p.number === undefined || p.number === null ? '' : p.number) + '</b>') + '</span>'; }
   function setupHudStatic(cfg) {
     const h = cfg.home, a = cfg.away;
     $('#sbAbH').textContent = h.abbr; $('#sbAbA').textContent = a.abbr;
     $('#sbNopH').textContent = h.name || '홈'; $('#sbNopA').textContent = a.name || '원정';
-    $('#sbBarH').style.background = h.colors.c1; $('#sbBarA').style.background = a.colors.c1;
+    const PR = global.NBA2K_PROFILES; const solid = t => (PR ? PR.kitFor(t, false).base : t.colors.c1); const ch = solid(h), ca = solid(a); const ink = c => (PR && PR.lumHex(c) > 0.45 ? '#10141c' : '#ffffff');
+    $('#sbBarH').style.background = ch; $('#sbBarA').style.background = ca; $('#sb .tm.h').style.color = ink(ch); $('#sb .tm.a').style.color = ink(ca);
     $('#sbScH').textContent = '0'; $('#sbScA').textContent = '0';
-    $('#sbFoulH').textContent = '팀파울 0'; $('#sbFoulA').textContent = '팀파울 0';
-    $('#sbClock').textContent = cfg.quarterMinutes + ':00'; $('#sbQ').textContent = '1Q'; $('#sbShot').textContent = '24';
+    $('#sbFoulH').textContent = '파울 0'; $('#sbFoulA').textContent = '파울 0'; lastHud = {};
+    $('#sbClock').textContent = cfg.quarterMinutes + ':00'; $('#sbQ').textContent = '1쿼터'; $('#sbShot').textContent = '24';
     if (!S.touch) $('#helpHint').innerHTML = 'WASD 이동 · Shift 스프린트 · Space 슛(길게) · K 패스 · L 로브 · Q 픽앤롤 · E 포스트/밀착 · U 핸즈업 · J 스틸 · I 블록 · 1~5 지정패스 · C/V/B/Z 드리블 · T 타임아웃 · P 일시정지';
     else $('#helpHint').innerHTML = '';
     $('#pauseInfo').textContent = cfg.label ? cfg.label + ' · P 로 재개' : 'P 또는 재개 버튼으로 계속';
@@ -333,13 +345,13 @@
     const set = (id, v) => { if (lastHud[id] !== v) { lastHud[id] = v; const el = $(id); if (el) el.textContent = v; } };
     set('#sbScH', String(h.score.home)); set('#sbScA', String(h.score.away));
     set('#sbClock', h.clockStr);
-    set('#sbQ', h.quarter <= 4 ? h.quarter + 'Q' : 'OT' + (h.quarter - 4));
+    set('#sbQ', h.quarter <= 4 ? h.quarter + '쿼터' : '연장' + (h.quarter > 5 ? h.quarter - 4 : ''));
     const scEl = $('#sbShot');
     const scTxt = h.state === 'ft' || h.state === 'dead' ? '—' : (h.state === 'shot' ? '●' : (h.shotClock > 9.95 ? String(Math.ceil(h.shotClock)) : h.shotClock.toFixed(1)));
     if (lastHud.sc !== scTxt) { lastHud.sc = scTxt; scEl.textContent = scTxt; }
     scEl.classList.toggle('low', h.state === 'live' && h.shotClock < 5);
-    set('#sbFoulH', '팀파울 ' + h.teamFouls.home + (h.teamFouls.home > 4 ? ' · 보너스' : ''));
-    set('#sbFoulA', '팀파울 ' + h.teamFouls.away + (h.teamFouls.away > 4 ? ' · 보너스' : ''));
+    set('#sbFoulH', h.teamFouls.home > 4 ? '보너스' : '파울 ' + h.teamFouls.home);
+    set('#sbFoulA', h.teamFouls.away > 4 ? '보너스' : '파울 ' + h.teamFouls.away);
     $$('#to .tg').forEach(el => {
       const k = el.dataset.k, v = h.takeover[k] || 0;
       el.classList.toggle('full', v >= 100);
@@ -437,6 +449,7 @@
       const key = b.dataset.tact; const m = map[key]; if (!m) return;
       const lbl = m[ctx] || b.textContent;
       if (b.dataset.lbl !== lbl) { b.dataset.lbl = lbl; const bb = b.querySelector('b'); if (bb) bb.textContent = lbl; }
+      b.classList.toggle('off', lbl === '—'); const sp = b.querySelector('span'); if (sp) sp.hidden = !(ctx === 'off-has' || (key === 'shoot' && ctx === 'ft')); // v2.2.0: no empty or doubled labels
       b.classList.toggle('def', ctx === 'def' || ctx === 'inbound');
     });
   }
@@ -525,12 +538,14 @@
     });
     window.addEventListener('resize', () => { updateOrientationHint(); if (S.r3d) S.r3d.resize(); });
     window.addEventListener('orientationchange', () => { setTimeout(() => { updateOrientationHint(); if (S.r3d) S.r3d.resize(); }, 120); });
+    const rs = $('#rhSkip'); if (rs) rs.addEventListener('click', () => { S.portraitOk = true; updateOrientationHint(); if (S.r3d) S.r3d.resize(); SFX.ui(); }); // v2.2.0: phones with rotation lock
     $('#camBtn').addEventListener('click', () => {
       if (!S.r3d) return;
       const m = S.r3d.toggleCamera();
       $('#camBtn').textContent = camLabel(m);
       SFX.ui();
     });
+    const gq = $('#gfxSeg'); if (gq) { const R3 = global.NBA2K_R3D; const paint = () => { const cur = R3 && R3.gfxSetting ? R3.gfxSetting() : 'auto'; $$('#gfxSeg button').forEach(b => b.classList.toggle('on', b.dataset.g === cur)); }; paint(); $$('#gfxSeg button').forEach(b => b.addEventListener('click', () => { try { localStorage.setItem('nba2k27w_gfx', b.dataset.g); } catch (e) { } paint(); SFX.ui(); if (S.r3d && S.game) { const g = S.game, mode = S.r3d.cameraMode; try { S.r3d.dispose(); } catch (e) { } const hold = g.friendMode; g.friendMode = true; S.r3d = new R3.R3D(g, $('#glCanvas')); g.friendMode = hold; S.r3d.cameraMode = mode; } })); }
     $('#guideBtn').addEventListener('click', () => { SFX.ui(); if (APP.modes.guideModal) APP.modes.guideModal(); });
     $('#infoBtn').addEventListener('click', () => { SFX.ui(); if (global.NBA2K_UPDATE) global.NBA2K_UPDATE.openPatchNotes(); });
     document.addEventListener('keydown', e => {
@@ -556,7 +571,7 @@
     const el = document.createElement('div');
     el.className = 'toast ' + (kind || ''); el.textContent = text;
     box.appendChild(el);
-    while (box.children.length > 4) box.removeChild(box.firstChild);
+    const mx = window.innerHeight < 540 ? 2 : 4; while (box.children.length > mx) box.removeChild(box.firstChild);
     setTimeout(() => { if (el.parentNode === box) box.removeChild(el); }, 2600);
   }
   function showBanner(big, small, cls, ms) {
@@ -572,14 +587,13 @@
     const g = S.game;
     switch (ev.type) {
       case 'toast': addToast(ev.text, ev.kind); break;
-      case 'green': showBanner('GREEN RELEASE!', ev.name + ' · 완벽한 릴리스', 'green', 1000); if (S.r3d) { S.r3d.punch(0.5); S.r3d.cheer('green', ev); } break;
+      case 'green': if (ev.side !== 'away') addToast('🟢 완벽한 릴리스! ' + ev.name, 'good'); if (S.r3d) S.r3d.cheer('green', ev); break;
       case 'made': {
         const home = ev.side === 'home';
-        if (ev.green) showBanner('GREEN! +' + ev.pts, ev.name + (ev.foul ? ' · 앤드원!' : ''), 'green', 1200);
-        else showBanner('+' + ev.pts + (ev.shotType === 'dunk' ? ' 덩크!' : ev.shotType === 'three' ? ' 3점!' : ''), ev.name, home ? '' : 'warn', 1100);
+        const what = ev.shotType === 'dunk' ? '덩크' : ev.shotType === 'three' ? '3점슛' : ev.shotType === 'layup' ? '레이업' : ev.shotType === 'floater' ? '플로터' : '점프슛';
+        showBanner('+' + ev.pts + ' ' + what + (ev.foul ? ' · 앤드원!' : ''), ev.name + (ev.green ? ' · GREEN' : ''), ev.green ? 'green' : home ? '' : 'warn', 1100);
         flashScore(ev.side);
         if (S.r3d) { S.r3d.emitFx(ev.shotType === 'dunk' ? 'dunk' : 'shot'); S.r3d.cheer('made', ev); }
-        flashScreen(ev.shotType === 'dunk' ? 0.45 : 0.22);
         if (ev.shotType === 'dunk' && g && !g.replay) g.freeze = 0.05;
         break;
       }
@@ -681,11 +695,11 @@
 
   // ── public API ─────────────────────────────────────────────────────────
   const APP = global.NBA2K_APP = {
-    S, K, D, SFX, APP_VERSION, load, save, saveWallet, addVC, spendVC, fmt, esc, rnd, pick, clamp, $, $$,
+    S, K, D, SFX, APP_VERSION, portraitCss, faceHtml, load, save, saveWallet, addVC, spendVC, fmt, esc, rnd, pick, clamp, $, $$,
     setView, renderTop, toastGlobal, modal, closeModal, startGame, quitGame, toGameTeam, boxHtml, showResultModal, computeReward,
     myGameTeam, ensureMyTeam, myRoster, playerPoly, myStarters, myBench, myTeamOvr, myTeamAbbr, boostCost, MAX_BOOST,
     CAREER_ARCH, ovrOf, careerFullAttrs, SKINS, HAIRS, POS_ORDER, POS_H,
-    careerAddXp, careerNeed, lookOverride,
+    careerAddXp, careerNeed, careerAsPlayer, lookOverride,
     isModalOpen: () => $('#modalRoot').classList.contains('on'),
     updateOrientationHint, tryLockLandscape,
     modes: {}, onGameEvent, gPress, gJoy, flashScreen

@@ -3,20 +3,20 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
-<title>NBA 2K27 v2.1.0 — Web Edition 3D</title>
-<meta name="description" content="NBA 2K27 웹게임 v2.1.0 — 진짜 3D 코트 5대5 농구. 조이스틱 수정 · 11명 슈퍼스타 3D 모델링 · 시네마틱 아레나 · 선수팩/선수키우기/감독모드.">
+<title>NBA 2K27 v2.2.0 — Web Edition 3D</title>
+<meta name="description" content="NBA 2K27 웹게임 v2.2.0 — 선수 100명 3D 얼굴·체형·프로필, 자연스러운 농구 동작, 사실적인 아레나의 5대5 농구.">
 <meta name="theme-color" content="#0f141d">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/svg+xml" href="icon.svg">
 <link rel="apple-touch-icon" href="icon-180.png">
-<link rel="stylesheet" href="styles.css?v=210">
+<link rel="stylesheet" href="styles.css?v=220">
 </head>
 <body>
 <div id="app">
   <header id="topbar">
     <div class="brand" role="button" tabindex="0" id="brandHome" aria-label="나의 팀으로">
       <span class="logo">🏀</span>
-      <div><b>NBA 2K27</b><small>v2.1.0 · Web Edition 3D</small></div>
+      <div><b>NBA 2K27</b><small>v2.2.0 · Web Edition 3D</small></div>
     </div>
     <nav id="wnav" aria-label="메인 창 3개">
       <button class="wtab" type="button" data-view="myteam">🃏 <b>나의 팀</b><span>MY TEAM</span></button>
@@ -79,13 +79,14 @@
       <div id="banner"><div class="b1"></div><div class="b2"></div></div>
       <div id="toasts"></div>
       <div id="helpHint"></div>
-      <button id="camBtn" class="interactive" type="button" title="카메라 전환 (2K 캠 ↔ 방송 캠)">🎥 2K 캠</button>
+      <button id="camBtn" class="interactive" type="button" title="카메라 전환 (2K 캠 → 방송 캠 → 액션 캠)">🎥 2K 캠</button>
       <button id="soundBtn" class="interactive" type="button" aria-label="사운드">🔊</button>
       <button id="pauseBtn" class="interactive" type="button" aria-label="일시정지">❚❚</button>
       <div id="pause">
         <div class="box">
           <h3>일시정지</h3>
           <div class="ps" id="pauseInfo">P 또는 재개 버튼으로 계속</div>
+          <div class="gfx-row"><span>그래픽</span><div class="seg" id="gfxSeg"><button type="button" data-g="auto">자동</button><button type="button" data-g="0">낮음</button><button type="button" data-g="1">보통</button><button type="button" data-g="2">높음</button></div></div>
           <div class="btns">
             <button class="btn" id="resumeBtn" type="button">계속하기</button>
             <button class="btn ghost" id="quitGameBtn" type="button">경기 나가기</button>
@@ -98,6 +99,7 @@
       <div class="rh-ico">📱↻</div>
       <b>가로로 돌려주세요</b>
       <span>경기는 가로모드(landscape)에 최적화되어 있습니다.<br>기기를 가로로 돌리면 바로 이어서 플레이됩니다.</span>
+      <button class="btn ghost sm interactive" id="rhSkip" type="button">세로 화면으로 계속하기</button>
     </div>
 
     <div id="touch">
@@ -115,18 +117,22 @@
   <div id="gtoast"></div>
 </div>
 
-<script src="vendor/three.min.js?v=210"></script>
-<script src="vendor/firebase-app-compat.js?v=210"></script>
-<script src="vendor/firebase-database-compat.js?v=210"></script>
-<script src="data.js?v=210"></script>
-<script src="sound.js?v=210"></script>
-<script src="engine.js?v=210"></script>
-<script src="renderer3d.js?v=210"></script>
-<script src="app.js?v=210"></script>
-<script src="account.js?v=210"></script>
-<script src="modes.js?v=210"></script>
-<script src="mt.js?v=210"></script>
-<script src="friend.js?v=210"></script>
-<script src="update.js?v=210"></script>
+<script src="vendor/three.min.js?v=220"></script>
+<script src="vendor/firebase-app-compat.js?v=220"></script>
+<script src="vendor/firebase-database-compat.js?v=220"></script>
+<script src="human3d.js?v=220"></script>
+<script src="profiles.js?v=220"></script>
+<script src="data.js?v=220"></script>
+<script src="sound.js?v=220"></script>
+<script src="engine.js?v=220"></script>
+<script src="anim3d.js?v=220"></script>
+<script src="arena3d.js?v=220"></script>
+<script src="renderer3d.js?v=220"></script>
+<script src="app.js?v=220"></script>
+<script src="account.js?v=220"></script>
+<script src="modes.js?v=220"></script>
+<script src="mt.js?v=220"></script>
+<script src="friend.js?v=220"></script>
+<script src="update.js?v=220"></script>
 </body>
 </html>

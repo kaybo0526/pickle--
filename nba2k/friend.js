@@ -505,7 +505,17 @@ Firebase 콘솔 → Realtime Database → 규칙에 기존 규칙을 유지한 �
     let f = 0;
     if (p.hasBall) f |= 1; if (p.handsUp) f |= 2; if (p.tight) f |= 4; if (p.sprinting) f |= 8;
     if (p.charge) f |= 16; if (p.jumpT > 0) f |= 32; if (p.stun > 0.15) f |= 64; if (p.postUp) f |= 128;
+    // v2.2.0: motion details for the guest's 3D players
+    if (p.stealT > 0) f |= 256; if (p.gathered) f |= 512; if (p.spinT > 0) f |= 1024; if (p.stepbackT > 0.1) f |= 2048; if (p.moveT > 0 && p.moveKind === 'cross') f |= 4096; if (p.catchT > 0) f |= 8192; if (p.followT > 0.05) f |= 16384;
     return f;
+  }
+  const STYPES = ['three', 'mid', 'layup', 'dunk', 'floater', 'ft'], FTPH = ['setup', 'ready', 'flight', 'result']; let evId = 0;
+  const pid = (g, p) => (p.side === 'home' ? 0 : 5) + p.slot; const r2 = v => Math.round(v * 100) / 100;
+  function actionSnap(g) { // shot / pass / free throw / inbound in progress → lets the guest play the same animation
+    const b = g.ball, o = {}; if (b.shot) { const s = b.shot; s._id = s._id || ++evId; o.sh = [s._id, pid(g, s.p), STYPES.indexOf(s.type), s.make ? 1 : 0, r2(s.t), r2(s.dur), r2(s.sx), r2(s.sy), s.oop ? 1 : 0]; }
+    if (b.state === 'pass' && b.pass) { const q = b.pass; q._id = q._id || ++evId; o.ps = [q._id, pid(g, q.from), pid(g, q.to), q.lob ? 1 : 0, r2(q.t), r2(q.dur), q.lob ? r2(q.tx) : 0, q.lob ? r2(q.ty) : 0]; }
+    if (g.state === 'ft' && g.ft) { const f = g.ft; o.ft = [pid(g, f.shooter), FTPH.indexOf(f.phase), r2(f.t), f.made ? 1 : 0, f.left, f.total, f.charge ? r2(f.charge.m) : -1, f.lastMade ? 1 : 0]; }
+    if (g.state === 'inbound' && g.inbounder) o.ib = [pid(g, g.inbounder), g.inbReady ? 1 : 0]; o.cu = g.cutN || 0; return o;
   }
   function buildSnap(g) {
     const pl = [];
@@ -526,7 +536,7 @@ Firebase 콘솔 → Realtime Database → 규칙에 기존 규칙을 유지한 �
       to: [Math.round(g.takeover.shoot), Math.round(g.takeover.finish), Math.round(g.takeover.play), Math.round(g.takeover.def), Math.round(g.takeover.reb)],
       ta: Math.round(g.takeoverActive * 10) / 10, tk: g.takeoverKind,
       toA: [Math.round(g.takeoverAway.shoot), Math.round(g.takeoverAway.finish), Math.round(g.takeoverAway.play), Math.round(g.takeoverAway.def), Math.round(g.takeoverAway.reb)],
-      taA: Math.round(g.takeoverActiveAway * 10) / 10, tkA: g.takeoverKindAway, ev: F.evq.splice(0, 8)
+      taA: Math.round(g.takeoverActiveAway * 10) / 10, tkA: g.takeoverKindAway, ev: F.evq.splice(0, 8), ax: actionSnap(g)
     };
   }
   function hostSetupNet(g) {
@@ -617,12 +627,14 @@ Firebase 콘솔 → Realtime Database → 규칙에 기존 규칙을 유지한 �
     const fl = b[5];
     p.hasBall = !!(fl & 1); p.handsUp = !!(fl & 2); p.tight = !!(fl & 4); p.sprinting = !!(fl & 8);
     p.jumpT = (fl & 32) ? 0.3 : 0; p.stun = (fl & 64) ? 0.25 : 0; p.postUp = !!(fl & 128);
+    p.stealT = (fl & 256) ? Math.max(0.05, (p.stealT || 0.38) - F.dt) : 0; p.gathered = !!(fl & 512); p.spinT = (fl & 1024) ? 0.3 : 0; p.stepbackT = (fl & 2048) ? 0.4 : 0; if (fl & 4096) { p.moveKind = 'cross'; p.moveT = Math.max(0.03, (p.moveT || 0.44) - F.dt); } else p.moveT = 0; p.catchT = (fl & 8192) ? 0.3 : 0; if (fl & 16384) p.followT = p.followT > 0.06 ? p.followT - F.dt : 0.68; else p.followT = 0;
+    if (fl & 16) { p._cm = Math.min(1.25, (p._cm || 0) + F.dt / 0.62); p._ch = { m: p._cm, g: 0.72, win: 0.05, ai: true, t: 0, dur: 1 }; } else { p._cm = 0; p._ch = null; }
     // velocity estimate for run animation (snap interval ~ 55ms)
     p.vx = (b[0] - a[0]) * 14; p.vy = (b[1] - a[1]) * 14;
   }
   function guestReplayFrame(g) {
     const snaps = F.snaps; if (!snaps.length) return;
-    const now = Date.now();
+    const now = Date.now(); F.dt = Math.min(0.1, Math.max(0.001, (now - (F.lastRep || now)) / 1000)); F.lastRep = now;
     const renderT = now - 95;
     let a = snaps[0], b = snaps[snaps.length - 1];
     for (let i = snaps.length - 1; i > 0; i--) { if (snaps[i - 1].ts <= renderT) { a = snaps[i - 1]; b = snaps[i]; break; } }
@@ -648,13 +660,20 @@ Firebase 콘솔 → Realtime Database → 규칙에 기존 규칙을 유지한 �
     g.takeoverAway.shoot = theirTo[0]; g.takeoverAway.finish = theirTo[1]; g.takeoverAway.play = theirTo[2]; g.takeoverAway.def = theirTo[3]; g.takeoverAway.reb = theirTo[4];
     g.takeoverActiveAway = lb.ta || 0; g.takeoverKindAway = lb.tk || null;
     // controlled player (guest) = local home[lb.rc]
-    for (const p of g.all()) p.charge = null;
+    for (const p of g.all()) p.charge = p._ch || null;
     const cp = g.home[clamp(lb.rc | 0, 0, 4)] || g.home[0];
     g.ctrl = cp.slot; g.ctrlP = cp;
     if (lb.chg) {
       const side = lb.chg[0]; const p = side === 1 ? g.home[clamp(lb.chg[1] | 0, 0, 4)] : g.away[clamp(lb.chg[1] | 0, 0, 4)];
       if (p) p.charge = { m: lb.chg[2], g: lb.chg[3], win: lb.chg[4], ai: side === 0, t: 0, dur: 1 };
     }
+    // v2.2.0: rebuild the running action so shots, passes and free throws are animated exactly like on the host
+    const ax = lb.ax; if (!ax) return; const who = i => i < 5 ? g.away[i] : g.home[i - 5], late = Math.min(0.25, Math.max(0, (now - lb.ts) / 1000 - 0.095)); const B = g.ball; g.cutN = ax.cu;
+    if (ax.sh) { const q = ax.sh; if (!F.gSh || F.gSh._id !== q[0]) { const p = who(q[1]); const hx = q[1] < 5 ? 88.75 : 5.25; p.lastShotType = STYPES[q[2]]; F.gSh = { _id: q[0], p, type: STYPES[q[2]], make: !!q[3], dur: q[5], sx: q[6], sy: q[7], hoop: { x: hx, y: 25 }, oop: !!q[8], t: 0 }; } F.gSh.t = Math.min(F.gSh.dur, q[4] + late); B.shot = F.gSh; B.state = 'shot'; B.carrier = null; } else { B.shot = null; F.gSh = null; }
+    if (ax.ps) { const q = ax.ps; if (!F.gPs || F.gPs._id !== q[0]) F.gPs = { _id: q[0], from: who(q[1]), to: who(q[2]), lob: !!q[3], dur: q[5], tx: q[6], ty: q[7], t: 0 }; F.gPs.t = Math.min(F.gPs.dur, q[4] + late); B.pass = F.gPs; B.state = 'pass'; } else { B.pass = null; F.gPs = null; }
+    if (ax.ft) { const q = ax.ft; const f = g.ft && g.ft._g ? g.ft : (g.ft = { _g: 1, results: [], autoT: 1 }); f.shooter = who(q[0]); f.phase = FTPH[q[1]]; f.t = q[2] + late; f.made = !!q[3]; f.left = q[4]; f.total = q[5]; f.charge = q[6] >= 0 ? { m: q[6] } : null; f.lastMade = !!q[7]; } else g.ft = null;
+    if (ax.ib) { g.inbounder = who(ax.ib[0]); g.inbReady = !!ax.ib[1]; }
+    if (!ax.sh && !ax.ps && (lb.st === 'loose' || lb.st === 'made' || lb.st === 'dead')) B.state = lb.st === 'loose' ? 'loose' : 'dead';
   }
 
   // ───────────────────────── leaving from game screen ─────────────────────────
