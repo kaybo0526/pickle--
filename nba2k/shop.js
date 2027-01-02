@@ -1,4 +1,4 @@
-/* NBA 2K27 Web v3.1.1 — shop.js
+/* NBA 2K27 Web v3.2.0 — shop.js
  * 상점 탭(시즌 그룹 구조) · 계정 재화(원) · 카드팩 구매/개봉 연출 · 전술 설정 UI(나의 팀 / 리그 경기 전 / 일시정지)
  */
 (function (global) {
@@ -108,7 +108,7 @@
   }
 
   function openTeamPick(season, pack) {
-    const body = `<p class="small muted" style="margin:0 0 10px"><b>${esc(pack.name)}</b> (${wonFmt(pack.cost)}원) — 선수를 받을 팀을 선택하세요. 선택한 팀의 10명 로스터에서 1명이 나옵니다.</p>
+    const body = `<p class="small muted" style="margin:0 0 10px"><b>${esc(pack.name)}</b> (${wonFmt(pack.cost)}원) — 선수를 받을 팀을 선택하세요. 선택한 팀의 2026-27 시즌 로스터에서 1명이 나옵니다.</p>
       <div class="tp-grid">${D.TEAMS.map(t => `<button type="button" class="tp-team" data-tpteam="${t.abbr}" style="--c1:${t.c1};--c2:${t.c2}">${CARD().logoHtml(t.abbr, 34)}<span><b>${esc(t.city)} ${esc(t.name)}</b><small>${t.abbr} · ${t.conf === 'E' ? '동부' : '서부'}</small></span></button>`).join('')}</div>`;
     APP.modal('🎽 팀 선택 — ' + esc(pack.name), body, '<button class="btn ghost" data-close="1" type="button">취소</button>');
     $$('#modalRoot [data-tpteam]').forEach(b => b.addEventListener('click', () => {
@@ -135,14 +135,8 @@
   }
 
   function rollShopCard(pack, teamAbbr) {
-    const pool = pack.type === 'team' ? D.TEAM_BY_ABBR[teamAbbr].roster : D.PLAYERS;
-    const p = pool[Math.floor(Math.random() * pool.length)];
-    const ab = teamAbbr || p.team;
-    const target = D.shopPackCard(p, pack.id);
-    return CARD().makeCard({
-      name: p.name, pos: p.pos, num: p.number !== undefined ? p.number : (p.number === 0 ? 0 : p.number), targetOvr: target,
-      seed: CARD().hashStr('shop|' + pack.id + '|' + Date.now() + '|' + Math.random()), kind: 'shop', teamAbbr: ab
-    });
+    const S1 = global.NBA2K_SEASON1;
+    return S1.toCard(S1.roll(pack.type === 'team' ? teamAbbr : null), { kind: 'shop' });
   }
 
   function buyPack(season, pack, teamAbbr) {
@@ -161,17 +155,21 @@
     const tier = CARD().tierOf(card.ovr);
     const st = CARD().state(); const won = CARD().wonOf(st);
     const slot = CARD().slotOfCard(st, card.uid);
+    const sInfo = CARD().seasonOf(card);
+    const pl = D.PLAYER_BY_NAME && D.PLAYER_BY_NAME[card.name];
     const body = `<div class="shop-reveal" style="--rc:${tier.color};--pc:${pack.color}">
         <div class="sr-burst"></div>
         <div class="sr-kicker">${esc(pack.icon)} ${esc(pack.name)} 개봉!</div>
-        <div class="sr-card">
-          <div class="sr-top"><span class="sr-ovr">${card.ovr}<small>OVR</small></span><span class="sr-tier">${esc(tier.name)}</span></div>
-          <div class="sr-face">${APP.faceHtml({ name: card.name, pos: card.pos, num: card.num, prof: D.profileFor(card.name) }, 'fill', team.c1)}</div>
-          <div class="sr-nm">${esc(card.name)}</div>
-          <div class="sr-meta">${esc(card.pos)} · #${esc(card.num)} · ${esc(card.archetype)}</div>
-          <div class="sr-team">${CARD().logoHtml(team.abbr, 22)} ${esc(team.city)} ${esc(team.name)}</div>
-          <div class="sr-new">${slot ? '선발 ' + slot + ' 자동 배치' : '나의 팀 카드에 추가'}${card.attrs && card.attrs.freeThrow !== undefined ? ' · 자유투 ' + card.attrs.freeThrow : ''}</div>
+        <div class="sr-card" style="${CARD().cardStyle(card, tier.color)}">
+          <div class="sr-top"><span class="sr-ovr">${card.ovr}<small>OVR</small></span><span class="sr-pos">${esc(card.pos)}</span><span class="sr-tier">${esc(tier.name)}</span></div>
+          <div class="sr-face">${APP.faceHtml({ id: pl ? pl.id : undefined, name: card.name, pos: card.pos, num: card.num, prof: D.profileFor(card.name) }, 'fill', team.c1)}</div>
+          <div class="sr-bottom">
+            <div class="sr-nm">${esc(card.name)}</div>
+            <div class="sr-season">${esc(sInfo.name)}</div>
+            <div class="sr-meta">#${esc(card.num)} · ${esc(card.archetype)} · ${esc(team.city)} ${esc(team.name)}</div>
+          </div>
         </div>
+        <div class="sr-new">${slot ? '선발 ' + slot + ' 자동 배치' : '나의 팀 카드에 추가'}${card.attrs && card.attrs.freeThrow !== undefined ? ' · 자유투 ' + card.attrs.freeThrow : ''}</div>
         <div class="sr-bal">남은 금액 <b>${wonFmt(won)}원</b></div>
       </div>`;
     const canAgain = won >= pack.cost && pack.type !== 'team';

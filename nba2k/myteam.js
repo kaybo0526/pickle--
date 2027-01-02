@@ -6,7 +6,7 @@
   const CARD = () => global.NBA2K_CARD;
   const POS_LIST = ['PG', 'SG', 'SF', 'PF', 'C'];
 
-  function cardDisplay(card) { return { name: card.name, pos: card.pos, num: card.num, prof: D.profileFor(card.name) || null }; }
+  function cardDisplay(card) { const canon = D.PLAYER_BY_NAME && D.PLAYER_BY_NAME[card.name]; return { id: canon ? canon.id : undefined, name: card.name, pos: card.pos, num: card.num, prof: D.profileFor(card.name) || null }; }
   function cardFace(card, team, cls) { return APP.faceHtml(cardDisplay(card), cls || 'fill', team ? team.c1 : '#2a3a52'); }
   function cardKindLabel(card) { return card.kind === 'rep' ? '대표 선수 일반카드' : (card.kind === 'ai' ? '리그 로스터' : (card.kind === 'shop' ? '상점 카드팩' : '무료팩 카드')); }
   function dtStr(ts) {
@@ -41,12 +41,13 @@
     const inLineup = {}; POS_LIST.forEach((p, i) => { if (lineup[i]) inLineup[lineup[i].uid] = p; });
     const cardsHtml = st.cards.slice().sort((a, b) => b.ovr - a.ovr).map(c => {
       const tier = CARD().tierOf(c.ovr); const slot = inLineup[c.uid];
-      return `<button type="button" class="playercard ${slot ? 'is-starter' : ''}" data-card="${esc(c.uid)}" style="--rc:${tier.color}">
-        <div class="pc-top"><span class="pc-ovr">${c.ovr}</span><span class="pc-pos">${c.pos}</span><span class="pc-tier">${tier.name}</span></div>
+      return `<button type="button" class="playercard ${slot ? 'is-starter' : ''}" data-card="${esc(c.uid)}" style="${CARD().cardStyle(c, tier.color)}">
+        <div class="pc-top"><span class="pc-ovr">${c.ovr}</span><span class="pc-pos">${c.pos}</span>${slot ? `<span class="pc-starter">선발 ${slot}</span>` : ''}</div>
         <div class="pc-face">${cardFace(c, team, 'fill')}</div>
-        <div class="pc-nm">${esc(c.name)}</div>
-        <div class="pc-meta">#${esc(c.num)} · ${esc(c.archetype)}${c.kind === 'rep' ? ' · 대표카드' : ''}</div>
-        ${slot ? `<span class="pc-starter">선발 ${slot}</span>` : ''}
+        <div class="pc-bottom">
+          <div class="pc-nm">${esc(c.name)}</div>
+          <div class="pc-season">${esc(CARD().seasonName(c))}</div>
+        </div>
       </button>`;
     }).join('');
 
@@ -118,6 +119,7 @@
     const st = CARD().state(); const card = CARD().cardByUid(st, uid); if (!card) return;
     const team = D.TEAM_BY_ABBR[st.team]; const tier = CARD().tierOf(card.ovr); const slot = CARD().slotOfCard(st, uid);
     const ovrCheck = CARD().ovrOf(card.attrs);
+    const s1Html = (global.NBA2K_PLAYER && global.NBA2K_PLAYER.seasonBlockHtml) ? global.NBA2K_PLAYER.seasonBlockHtml(card.name) : '';
     const body = `
       <div class="pcm c3" style="--rc:${tier.color}">
         <div class="pcm-head">
@@ -125,10 +127,11 @@
           <div class="pcm-ov">${card.ovr}<span>OVR</span></div>
           <div style="min-width:0">
             <div class="pcm-nm">${esc(card.name)} ${slot ? '<em class="mine">선발 ' + slot + '</em>' : ''}</div>
-            <div class="pcm-meta">${card.pos} · #${esc(card.num)} · ${esc(card.archetype)} · ${esc(tier.name)}<br>${esc(cardKindLabel(card))} · ${esc(team.city)} ${esc(team.name)}</div>
+            <div class="pcm-meta">${card.pos} · #${esc(card.num)} · ${esc(card.archetype)} · ${esc(tier.name)}<br>${esc(CARD().seasonName(card))} · ${esc(cardKindLabel(card))} · ${esc(team.city)} ${esc(team.name)}</div>
           </div>
         </div>
         <div class="c3-ovrnote">세부 능력치 ${CARD().ATTR_KEYS.length}개 평균을 반올림한 정수 = <b>OVR ${ovrCheck}</b> (100점 만점)</div>
+        ${s1Html}
         <div class="c3-attrs">${attrGroupHtml(card)}</div>
         <div class="c3-assign"><b>선발 라인업 배치</b><span class="small muted">${slot ? '현재 ' + slot + ' 슬롯' : '현재 벤치'} — 포지션을 누르면 배치됩니다</span></div>
       </div>`;
@@ -210,7 +213,7 @@
   }
 
   // ════════════════════════════ 가이드 ════════════════════════════
-  const GTABS = [['intro', '입문 순서'], ['buttons', '버튼 대응표'], ['controls', '조작 요약'], ['pnr', '픽앤롤'], ['mistakes', '초보 실수'], ['changes', 'v3.1.1 변경점'], ['rules', 'NBA 룰'], ['proplay', 'ProPLAY'], ['facescan', '페이스 스캔'], ['codex', '30팀 도감']];
+  const GTABS = [['intro', '입문 순서'], ['buttons', '버튼 대응표'], ['controls', '조작 요약'], ['pnr', '픽앤롤'], ['mistakes', '초보 실수'], ['changes', 'v3.2.0 변경점'], ['rules', 'NBA 룰'], ['proplay', 'ProPLAY'], ['facescan', '페이스 스캔'], ['codex', '30팀 도감']];
   function guidePanelHtml(tab) {
     const G = D.GUIDE;
     if (tab === 'intro') return `<h2>${esc(G.intro.title)}</h2>${G.intro.steps.map(s => `<div class="gstep"><div class="n">${s[0]}</div><div><b>${esc(s[1])}</b><span>${esc(s[2])}</span></div></div>`).join('')}</div>`;
@@ -219,7 +222,14 @@
       <h3 class="gh3">🛡️ 수비</h3><table class="gtable"><tbody>${G.controls.defense.map(r => `<tr><td style="width:130px">${esc(r[0])}</td><td>${esc(r[1])}</td></tr>`).join('')}</tbody></table>`;
     if (tab === 'pnr') return `<h2>${esc(G.pnr.title)}</h2>${G.pnr.steps.map(s => `<div class="gstep"><div class="n">${s[0][0]}</div><div><b>${esc(s[0])}</b><span>${esc(s[1])}</span></div></div>`).join('')}`;
     if (tab === 'mistakes') return `<h2>${esc(G.mistakes.title)}</h2><ul class="glist">${G.mistakes.items.map(x => `<li>${esc(x)}</li>`).join('')}</ul>`;
-    if (tab === 'changes') return `<h2>v3.1.1 변경점</h2><ul class="glist">
+    if (tab === 'changes') return `<h2>v3.2.0 변경점</h2><ul class="glist">
+      <li>🃏 <b>카드 배경 3종 · 5:7 카드</b> — 나의 팀 카드와 상점 개봉 카드가 세로 5:7 비율에 배경 이미지를 꽉 채워(cover) 깝니다. 배경은 시즌(기본) · 올스타 · 타이틀홀더 3종이며, 시즌 값이 없는 기존 카드는 모두 '시즌'으로 처리됩니다</li>
+      <li>🧍 <b>카드 레이아웃 개편</b> — 왼쪽 위 OVR·포지션, 가운데는 동그란 틀과 배경색을 뺀 투명한 선수 얼굴, 아래는 이름과 시즌 이름</li>
+      <li>📊 <b>2026-27 시즌 카드 537명</b> — 상점 일반 시즌 카드팩(100원)·팀 선택 일반 시즌 카드팩(200원)이 시즌 카드 537명(2026-12-31 기준 · OVR 최고 웸반야마 70) 중에서 나옵니다. 카드 상세 화면에 키·몸무게·나이·시즌 기록·장점·약점을 표시합니다</li>
+      <li>📏 <b>실제 키 반영</b> — 시즌 카드의 키(cm)를 3D 경기 엔진의 키(피트, cm ÷ 30.48)로 그대로 사용합니다</li>
+      <li>🛍️ 올스타·타이틀홀더 카드팩은 아직 상점에 열지 않았습니다 (배경과 카드 처리만 준비)</li>
+    </ul>
+    <h2 style="margin-top:14px">v3.1.1 변경점</h2><ul class="glist">
       <li>🐛 <b>플레이오프 버그 수정</b> — 플레이오프 원정 경기(G3·G4·G6)에서 상대 팀이 홈·원정 양쪽으로 겹쳐 상대 vs 상대(상대 AI 로스터)로 진행되고 내 팀이 패배로 기록되던 문제를 고쳤습니다. 이제 플레이인·플레이오프 모든 경기가 내 팀 vs 상대 팀으로 열리고, 코트 위에는 내 선발 5명·벤치가 그대로 출전합니다</li>
       <li>💰 <b>자동 진행 일일 1,000원 한도</b> — 경기당 10원 그대로, 하루 최대 1,000원까지 (한국 시간 자정 초기화). 리그·상점에 오늘 자동진행 보상 N / 1,000원 표시</li>
       <li>🏅 <b>업적 탭</b> — 직접 플레이 누적 득점 · 한 선수 득점 · 자동 진행 경기 수 · 리그 우승 · 플레이오프 진출 · 친구와 매치. 단계별 진행 바 + 원 보상 받기/모두 받기 (상단 업적 탭 배지)</li>

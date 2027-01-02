@@ -1,4 +1,4 @@
-/* NBA 2K27 Web v3.1.0 — playerdetail.js
+/* NBA 2K27 Web v3.2.0 — playerdetail.js
  * 타 팀 선수 열람: 전체 순위→팀별 로스터 / 개인 순위 / 기록지 박스스코어 / 결과 모달 등 어디서든
  * 선수를 클릭하면 세부 능력치 20개(자유투 포함) + 3D 페이스 온(얼굴·전신 3D 뷰어) 모달을 연다.
  */
@@ -42,6 +42,43 @@
     if (viewer) { try { viewer.dispose(); } catch (e) { } viewer = null; }
   }
 
+  // ── v3.2.0: 2026-27 시즌 카드 상세 정보 — NBA2K_SEASON1.find(이름)의 키·몸무게·나이·시즌 기록·장점·약점 ──
+  function seasonProfile(name) {
+    const S1 = global.NBA2K_SEASON1;
+    if (!S1 || typeof S1.find !== 'function' || !name) return null;
+    return S1.find(name) || null;
+  }
+  function seasonBlockHtml(name) {
+    const p = seasonProfile(name); if (!p) return '';
+    const st = p.stats || {};
+    const has = v => v !== undefined && v !== null && isFinite(Number(v));
+    const av = k => has(st[k]) ? Number(st[k]).toFixed(1) : null;
+    const pc = k => has(st[k]) ? Number(st[k]).toFixed(1) + '%' : null;
+    const cell = (label, val) => val ? `<div class="s1-st"><span>${label}</span><b>${esc(val)}</b></div>` : '';
+    const chips = arr => (arr || []).map(x => `<span class="s1-chip">${esc(x)}</span>`).join('');
+    const bio = [];
+    if (has(p.h)) bio.push(`<div><span>키</span><b>${esc(p.h)}cm</b></div>`);
+    if (has(p.w)) bio.push(`<div><span>몸무게</span><b>${esc(p.w)}kg</b></div>`);
+    if (has(p.age)) bio.push(`<div><span>나이</span><b>${esc(p.age)}세</b></div>`);
+    const stats = [
+      cell('경기', has(st.gp) ? String(st.gp) : null),
+      cell('출전시간', has(st.mpg) ? Number(st.mpg).toFixed(1) + '분' : null),
+      cell('득점', av('ppg')), cell('리바운드', av('rpg')), cell('어시스트', av('apg')),
+      cell('스틸', av('spg')), cell('블록', av('bpg')), cell('턴오버', av('tov')),
+      cell('야투%', pc('fg')), cell('3점%', pc('tp')), cell('자유투%', pc('ft'))
+    ].join('');
+    const good = (p.good && p.good.length) ? `<div class="s1-good"><b>👍 장점</b><div class="s1-chips">${chips(p.good)}</div></div>` : '';
+    const weak = (p.weak && p.weak.length) ? `<div class="s1-weak"><b>👎 약점</b><div class="s1-chips">${chips(p.weak)}</div></div>` : '';
+    const S1 = global.NBA2K_SEASON1 || {};
+    const basis = [p.basis || '', S1.asOf ? S1.asOf + ' 기준' : '', p.team || ''].filter(Boolean).join(' · ');
+    return `<div class="s1-info">
+      <div class="s1-head"><b>📊 ${esc(p.en || p.name)} · 2026-27 시즌 정보</b><span>${esc(basis)}</span></div>
+      ${bio.length ? `<div class="s1-bio">${bio.join('')}</div>` : ''}
+      ${stats ? `<div class="s1-stats">${stats}</div>` : ''}
+      ${(good || weak) ? `<div class="s1-split">${good}${weak}</div>` : ''}
+    </div>`;
+  }
+
   function open(teamAbbr, name, pos, backFn) {
     const found = cardFor(teamAbbr, name, pos);
     if (!found) { APP.toastGlobal('선수 정보를 찾을 수 없습니다'); return; }
@@ -73,6 +110,7 @@
           </div>
           <div class="c3-ovrnote">세부 능력치 ${CARD().ATTR_KEYS.length}개 평균 반올림 = <b>OVR ${ovrCheck}</b> (100점 만점 · 자유투 포함)</div>
           ${prof && prof.style ? `<div class="pd-style">${esc(prof.style)}${prof.h ? ' · ' + prof.h + 'cm / ' + prof.w + 'kg' : ''}</div>` : ''}
+          ${seasonBlockHtml(card.name)}
           <div class="c3-attrs pd-attrs">${attrHtml(card)}</div>
         </div>
       </div>`;
@@ -87,7 +125,7 @@
       if (cv && R3 && R3.hasWebGL && R3.hasWebGL() && R3.Lobby3D) {
         viewer = new R3.Lobby3D(cv);
         if (viewer && viewer.ok) {
-          viewer.setPlayer({ name: card.name, number: num, pos: card.pos, prof: prof, attrs: { height: 6.7 }, look: null }, team);
+          viewer.setPlayer({ name: card.name, number: num, pos: card.pos, prof: prof, attrs: { height: CARD().engineAttrs(card).height || 6.7 }, look: null }, team);
           viewer.setView('face');
         } else { viewer = null; }
       }
@@ -113,5 +151,5 @@
     });
   }
 
-  global.NBA2K_PLAYER = { open, bind, cardFor, disposeViewer };
+  global.NBA2K_PLAYER = { open, bind, cardFor, disposeViewer, seasonProfile, seasonBlockHtml };
 })(window);

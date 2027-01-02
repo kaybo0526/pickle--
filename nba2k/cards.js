@@ -1,4 +1,4 @@
-/* NBA 2K27 Web v3.1.0 — cards.js
+/* NBA 2K27 Web v3.2.0 — cards.js
  * 세부 능력치(100점 만점, 20개: 신체 7 + 농구 13 — 자유투 포함) · OVR = 세부 능력치 평균 반올림 정수
  * 카드 생성(대표 선수 60~70 / 무료 팩 30~50, PG·SG·SF·PF·C 분포) · 실제 선수 성향(3점/자유투/돌파·골밑) 반영 ·
  * 계정별 상태 저장(잔액 원 · 전술 설정) · 우편함 · 팀 엠블럼 · 3D 엔진 능력치 변환
@@ -22,6 +22,19 @@
   const ATTR_NAME = {}; ATTR_GROUPS.forEach(g => g.attrs.forEach(([k, n]) => { ATTR_NAME[k] = n; }));
   const POS_LIST = ['PG', 'SG', 'SF', 'PF', 'C'];
   const POS_KR = { PG: '포인트가드', SG: '슈팅가드', SF: '스몰포워드', PF: '파워포워드', C: '센터' };
+
+  // ── v3.2.0: 카드 시즌(배경) — season(기본) / allstar / title. 값이 없거나 모르는 값은 모두 'season'으로 처리 ──
+  const SEASONS = {
+    season: { key: 'season', name: '시즌', bg: 'assets/cards/season.webp' },
+    allstar: { key: 'allstar', name: '올스타', bg: 'assets/cards/allstar.webp' },
+    title: { key: 'title', name: '타이틀홀더', bg: 'assets/cards/title.webp' }
+  };
+  const SEASON_BG_VER = '320';
+  function seasonKey(card) { const k = card && card.season; return (typeof k === 'string' && SEASONS[k]) ? k : 'season'; }
+  function seasonOf(card) { return SEASONS[seasonKey(card)]; }
+  function seasonName(card) { return seasonOf(card).name; }
+  function seasonBgUrl(card) { return seasonOf(card).bg + '?v=' + SEASON_BG_VER; }
+  function cardStyle(card, tierColor) { return '--rc:' + (tierColor || '#ffb648') + ';background-image:url(\'' + seasonBgUrl(card) + '\')'; }
 
   const POS_MOD = {
     PG: { speed: 8, acceleration: 9, agility: 9, balance: 1, stamina: 4, strength: -11, vertical: -3, closeShot: -10, layup: 3, floater: 6, midRange: 2, three: 4, deepThree: 5, freeThrow: 5, pass: 10, ballHandle: 10, steal: 4, block: -14, defense: -1, rebound: -13 },
@@ -133,6 +146,7 @@
     return {
       uid: opts.uid || ('c' + (+new Date()).toString(36) + (++_uidTmp).toString(36)),
       name: String(opts.name || '선수'), pos, num: opts.num === undefined || opts.num === null ? 7 : opts.num,
+      season: seasonKey({ season: opts.season }),
       ovr: ovrOf(g.attrs), attrs: g.attrs, archetype: g.arch.name, kind: opts.kind || 'pack', teamAbbr: opts.teamAbbr || null, seed
     };
   }
@@ -235,6 +249,9 @@
     POS_LIST.forEach(p => { if (st.lineup[p] === undefined) st.lineup[p] = null; });
     if (typeof st.seq !== 'number') st.seq = st.cards.length + st.mailbox.length + 1;
     // 카드/라인업 정합성
+    // v3.2.0: 시즌 값이 없는 기존 카드는 'season'으로 처리(카드·계정 데이터는 그대로 보존)
+    st.cards.forEach(c => { if (!c.season || !SEASONS[c.season]) c.season = 'season'; });
+    st.mailbox.forEach(m => { if (m && m.card && (!m.card.season || !SEASONS[m.card.season])) m.card.season = 'season'; });
     const valid = {}; st.cards.forEach(c => { valid[c.uid] = 1; if (c.attrs) c.ovr = ovrOf(c.attrs); });
     const used = {};
     POS_LIST.forEach(p => { const u = st.lineup[p]; if (u && (!valid[u] || used[u])) st.lineup[p] = null; else if (u) used[u] = 1; });
@@ -373,6 +390,7 @@
       const rw = m.reward || {};
       card = makeCard({ name: rw.name, pos: rw.pos, num: rw.num, targetOvr: rw.targetOvr, seed: rw.seed, kind: 'pack', teamAbbr: st.team, uid: nextUid(st, 'c') });
     }
+    card.season = seasonKey(card); // v3.2.0: 시즌 값 없는 우편 카드도 'season'으로
     st.cards.push(card);
     m.claimed = true; m.claimedAt = Date.now(); m.resultUid = card.uid;
     autoFillLineup(st);
@@ -409,7 +427,10 @@
       steal: sc(a.steal),
       speed: sc(a.speed * 0.55 + a.acceleration * 0.45),
       ft: sc(a.freeThrow !== undefined ? a.freeThrow : ((a.midRange + a.three) / 2)),
-      height: Math.round((hBase + hJit) * 10000) / 10000
+      // v3.2.0: 시즌 카드에 실제 키(cm, card.h)가 있으면 피트로 환산해 그대로 쓴다 (1ft = 30.48cm)
+      height: (card.h !== undefined && card.h !== null && isFinite(Number(card.h)) && Number(card.h) > 0)
+        ? Number(card.h) / 30.48
+        : Math.round((hBase + hJit) * 10000) / 10000
     };
   }
   function enginePlayer(card, slotPos, idx) {
@@ -435,6 +456,7 @@
 
   global.NBA2K_CARD = {
     ATTR_GROUPS, ATTR_KEYS, ATTR_NAME, POS_LIST, POS_KR, ARCHETYPES,
+    SEASONS, seasonKey, seasonOf, seasonName, seasonBgUrl, cardStyle,
     ovrOf, ovrMean, genAttrs, makeCard, aiRoster, aiTargetOvr, tierOf, logoHtml,
     repPlayers, repTargetOvr, genPackRewards,
     state, setAccount, accId, save, nextUid, cardByUid, lineupCards, starters, slotOfCard,

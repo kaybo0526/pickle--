@@ -1,9 +1,20 @@
-/* NBA 2K27 Web v3.1.1 — update.js : version.json check + patch notes (ℹ️ modal) */
+/* NBA 2K27 Web v3.2.0 — update.js : version.json check + patch notes (ℹ️ modal) */
 (function (global) {
   'use strict';
   const APP = global.NBA2K_APP; if (!APP) return;
   const VERSION = APP.APP_VERSION;
   const PATCH_NOTES = [
+    {
+      version: '3.2.0', date: '2027-01-02', items: [
+        '🃏 [카드 배경 3종 · 5:7 카드] 나의 팀 카드(.playercard)와 카드 개봉 카드(.sr-card)를 세로 5:7 비율(aspect-ratio: 5 / 7)로 바꾸고 배경 이미지를 cover로 꽉 채웠습니다. 카드 데이터에 season 값(season · allstar · title)을 추가했으며, 값이 없는 기존 카드는 모두 season(시즌)으로 처리됩니다. 배경 3종(assets/cards/season.webp · allstar.webp · title.webp)은 보준님이 보내주신 원본 그대로입니다',
+        '🧍 [카드 레이아웃 개편] 왼쪽 위 OVR·포지션, 가운데는 동그란 틀과 배경색을 뺀 투명한 선수 얼굴, 아래는 이름과 시즌 이름(시즌 · 올스타 · 타이틀홀더). 배경 위 글자가 잘 읽히도록 텍스트 섀도우와 위·아래 미세 그라데이션만 덧입혔습니다(배경 이미지 자체는 무변경)',
+        '📊 [2026-27 시즌 카드 537명] season1_cards.js(2026-12-31 기록 기준 · 537명 · 30팀)를 data.js 다음에 추가했습니다. 상점의 일반 시즌 카드팩(100원)과 팀 선택 일반 시즌 카드팩(200원)은 NBA2K_SEASON1.toCard(NBA2K_SEASON1.roll(...))로 시즌 카드를 뽑습니다(OVR 최고 웸반야마 70)',
+        '📋 [카드 상세 확장] 카드를 누르면 나오는 상세 화면과 타 팀 선수 상세 모달에 2026-27 시즌 정보 — 키 · 몸무게 · 나이 · 시즌 기록(경기·출전시간·득점·리바운드·어시스트·스틸·블록·턴오버·야투%·3점%·자유투%) · 장점 · 약점 — 을 표시합니다. 시즌 데이터가 없는 선수는 해당 영역을 깔끔하게 생략합니다',
+        '📏 [실제 키 반영] 엔진 능력치 변환(engineAttrs)에서 카드에 키(card.h, cm)가 있으면 height를 card.h / 30.48(피트)로 사용합니다',
+        '🛍️ 올스타 · 타이틀홀더 카드팩은 아직 상점에 열지 않았습니다 (배경과 카드 처리만 준비). 기존 카드·계정 데이터는 그대로 유지됩니다',
+        '🐛 기타 수정 및 버전 v3.2.0 · 캐시 버스트 ?v=320 (build 20270102i)'
+      ]
+    },
     {
       version: '3.1.1', date: '2027-01-02', items: [
         '🐛 [플레이오프 버그 긴급 수정] 플레이인·플레이오프(1라운드 → 컨퍼런스 준결승 → 결승 → NBA 파이널) 매치업을 항상 내 팀(lg.my) 기준으로 고정하고 검증합니다. 내 팀이 포함된 시리즈는 절대 AI로 시뮬레이션하지 않고, 같은 라운드에 내 팀이 두 시리즈에 들어가거나 같은 팀끼리 맞붙은 손상된 대진표는 불러올 때 자동으로 정리·재구성합니다',
@@ -164,7 +175,7 @@
     }
   }
   function openPatchNotes() {
-    const body = `<div class="version-line"><span class="badge o">v${VERSION}</span><span class="small muted">최신 버전 · 2027-01-02 · build 20270102h</span>${latest && cmp(latest.version, VERSION) > 0 ? `<span class="badge g">새 버전 v${latest.version} 있음</span>` : ''}</div>`
+    const body = `<div class="version-line"><span class="badge o">v${VERSION}</span><span class="small muted">최신 버전 · 2027-01-02 · build 20270102i</span>${latest && cmp(latest.version, VERSION) > 0 ? `<span class="badge g">새 버전 v${latest.version} 있음</span>` : ''}</div>`
       + PATCH_NOTES.map(n => `<h4 style="margin:14px 0 4px;font-size:14px">v${n.version} <span class="small muted" style="font-weight:400">${n.date}</span></h4>` + n.items.map(i => `<div class="pt-item">${APP.esc(i)}</div>`).join('')).join('');
     APP.modal('ℹ️ 패치 노트 · 버전 정보', body, '<button class="btn ghost" id="updCheck" type="button">🔄 업데이트 확인</button><button class="btn" data-close="1" type="button">닫기</button>');
     const uc = document.getElementById('updCheck'); if (uc) uc.addEventListener('click', () => check(true));
