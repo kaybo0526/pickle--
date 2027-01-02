@@ -45,7 +45,7 @@
     el.innerHTML = `
       <div class="gate-wrap">
         <div class="gate-card">
-          <div class="gate-brand"><span class="logo">🏀</span><div><b>NBA 2K27</b><small>v${esc(APP.APP_VERSION || '4.0.0')} · Web Edition 3D</small></div></div>
+          <div class="gate-brand"><span class="logo">🏀</span><div><b>NBA 2K27</b><small>v${esc(APP.APP_VERSION || '4.1.0')} · Web Edition 3D</small></div></div>
           <h1>${isLogin ? '로그인' : '회원가입'}</h1>
           <p class="gate-sub">로그인하고 30개 팀 중 하나를 골라<br>나만의 선수 카드 팀을 만들어 보세요.</p>
           <div class="seg gate-tabs">
@@ -59,7 +59,7 @@
           <button class="btn lg blk" id="gateSubmit" type="button" ${G.busy ? 'disabled' : ''}>${G.busy ? '처리 중…' : (isLogin ? '🔑 로그인' : '✨ 회원가입 · 시작하기')}</button>
           <p class="gate-note">섯다·서바이벌과 같은 공용 계정(<code>pickle.accounts.v1</code>)을 사용합니다. 비밀번호는 salt + SHA-256 해시로만 저장됩니다. 다른 브라우저·홈 화면 앱에서 만든 계정도 로그인됩니다.</p>
           <div class="gate-foot">
-            <span class="gate-ver">v${esc(APP.APP_VERSION || '4.0.0')}${buildTag() ? ' · build ' + esc(buildTag()) : ''}</span>
+            <span class="gate-ver">v${esc(APP.APP_VERSION || '4.1.0')}${buildTag() ? ' · build ' + esc(buildTag()) : ''}</span>
             <button type="button" class="btn ghost sm" id="gateUpdBtn">🔄 업데이트</button>
           </div>
         </div>
@@ -102,7 +102,7 @@
     el.innerHTML = `
       <div class="gate-wrap ob-wrap">
         <div class="ob-top">
-          <div class="gate-brand"><span class="logo">🏀</span><div><b>NBA 2K27</b><small>처음 오신 것을 환영합니다, ${esc(me.nick)}님${buildTag() ? ' · v' + esc(APP.APP_VERSION || '4.0.0') : ''}</small></div></div>
+          <div class="gate-brand"><span class="logo">🏀</span><div><b>NBA 2K27</b><small>처음 오신 것을 환영합니다, ${esc(me.nick)}님${buildTag() ? ' · v' + esc(APP.APP_VERSION || '4.1.0') : ''}</small></div></div>
           <div class="ob-actions">
             <button class="btn ghost sm" id="obUpdBtn" type="button">🔄 업데이트</button>
             <button class="btn ghost sm" id="obLogout" type="button">로그아웃</button>

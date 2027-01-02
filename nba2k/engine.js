@@ -380,7 +380,7 @@
         case 'post': R.input.post = down; break;
         case 'hands': R.input.hands = down; break;
         case 'defend': R.input.defend = down; break;
-        case 'double': if (down) this.callDoubleTeam(side, p); break;
+        case 'double': if (down) this.callDoubleTeam(side, p); else this.releaseDoubleTeam(side); break; // v4.1.0: 홀드 유지 · 떼면 해제
         case 'shoot':
           if (down) {
             if (this.state === 'ft') { if (this.ft && this.ft.shooter === p) this.ftShootDown(); return; }
@@ -454,7 +454,7 @@
         case 'post': this.input.post = down; break;
         case 'hands': this.input.hands = down; break;
         case 'defend': this.input.defend = down; break;
-        case 'double': if (down) this.callDoubleTeam('home', this.ctrlP); break;
+        case 'double': if (down) this.callDoubleTeam('home', this.ctrlP); else this.releaseDoubleTeam('home'); break; // v4.1.0: 홀드 유지 · 떼면 해제
         case 'shoot': down ? this.onShootDown() : this.onShootUp(); break;
         case 'steal':
           if (this.state === 'live' && this.poss !== 'home') { if (down) this.trySteal(this.ctrlP); }
@@ -497,17 +497,63 @@
       this.emit({ type: 'pause', paused: this.paused });
       SFX.ui();
     }
-    // v3.1.0: 수비 더블팀 — 가장 가까운 아군 수비수를 보내 볼 핸들러를 1.8초간 압박
+    // v4.1.0: 진짜 더블팀 — 볼 핸들러의 1차 매치업 수비수 + 볼 핸들러와 가장 가까운 동료 수비수 1명(헬프)이
+    //   볼 핸들러 양옆으로 실제로 달려들어 트랩 압박. 헬프 수비수가 자기 매치업을 비워 오픈 찬스를 주는 리스크-리워드.
     callDoubleTeam(side, p) {
       if (this.state !== 'live' || this.poss === side) return;
-      if ((this.dblCd || 0) > 0) return;
       const carrier = this.ball.carrier; if (!carrier || carrier.side === side) return;
-      const arr = this.teams[side].start; let best = null, bd = 1e9;
-      for (const d of arr) { if (d === p) continue; const dd = dst(d, carrier); if (dd < bd) { bd = dd; best = d; } }
-      if (!best) return;
-      this.dbl = { side, slot: best.slot, t: 1.8 }; this.dblCd = 3.2;
-      if (side === 'home') this.toast('더블팀! ' + best.name + ' 압박', 'good');
+      // 이미 같은 팀이 더블팀 중이면 홀드 갱신만
+      if (this.dbl && this.dbl.side === side) { this.dbl.held = true; this.dbl.heldT = Math.max(this.dbl.heldT || 0, 0.3); this.dbl.t = Math.max(this.dbl.t || 0, 0.4); return; }
+      if ((this.dblCd || 0) > 0) return;
+      const arr = this.teams[side].start;
+      // 1차 매치업 수비수: 볼 핸들러와 같은 슬롯의 수비수 (없으면 가장 가까운 수비수)
+      let primary = arr[carrier.slot] || null;
+      if (!primary || primary.side !== side) { let bd = 1e9; primary = null; for (const d of arr) { const dd = dst(d, carrier); if (dd < bd) { bd = dd; primary = d; } } }
+      if (!primary) return;
+      // 헬프 수비수 = 볼 핸들러와 가장 가까운 동료 수비수 1명 (1차 제외)
+      let helper = null, hb = 1e9;
+      for (const d of arr) { if (d === primary) continue; const dd = dst(d, carrier); if (dd < hb) { hb = dd; helper = d; } }
+      if (!helper) return;
+      // 두 수비수가 서로 다른 쪽(왼쪽/오른쪽 플랭크)에서 트랩하도록 배정
+      const own = this.ownHoop(side);
+      const dx = own.x - carrier.x, dy = own.y - carrier.y, l = Math.hypot(dx, dy) || 1;
+      const px = -dy / l, py = dx / l;
+      const latP = (primary.x - carrier.x) * px + (primary.y - carrier.y) * py;
+      const signP = latP >= 0 ? 1 : -1, signH = -signP;
+      this.dbl = {
+        side, primarySlot: primary.slot, helperSlot: helper.slot, held: true, heldT: 0, t: 1.8, active: true,
+        sideSign: { [primary.slot]: signP, [helper.slot]: signH }, trapT: 0, closeT: 0
+      };
+      this.dblCd = 1.0;
+      if (side === 'home') this.toast('더블팀! ' + primary.name + ' + ' + helper.name + ' 트랩', 'good');
+      this.emit({ type: 'doubleTeam', side, primary: primary.name, helper: helper.name, primarySlot: primary.slot, helperSlot: helper.slot });
       SFX.ui();
+    }
+    // 버튼 해제: 길게 홀드했으면 즉시 해제(헬프 수비수 즉시 자기 매치업 복귀), 짧게 눌렀으면(스와이프·탭) 1.8초 타이머 유지
+    releaseDoubleTeam(side) {
+      const d = this.dbl; if (!d || (side && d.side !== side)) return;
+      if ((d.heldT || 0) >= 0.45) this.endDoubleTeam('release');
+      else { d.held = false; d.t = Math.max(d.t || 0, 1.8 - (d.heldT || 0)); }
+    }
+    endDoubleTeam(reason) {
+      const d = this.dbl; if (!d) return;
+      const helper = this.teams[d.side] && this.teams[d.side].start[d.helperSlot];
+      if (helper) { helper.returnT = 1.25; helper.handsUp = false; helper.tight = false; helper.handsUp = false; helper.screenHold = false; }
+      this.dbl = null;
+      this.dblCd = Math.max(this.dblCd || 0, reason === 'release' ? 0.9 : 0.5);
+      this.emit({ type: 'doubleTeamEnd', reason: reason || 'end' });
+    }
+    isDoubleTeamDefender(p) { const d = this.dbl; return !!(d && p && d.side === p.side && (p.slot === d.primarySlot || p.slot === d.helperSlot)); }
+    isTrappedCarrier(p) { const d = this.dbl; return !!(d && p && this.ball.carrier === p && p.side !== d.side && this.state === 'live'); }
+    // 두 수비수가 볼 핸들러 양옆(골대 쪽 플랭크)에서 트랩할 목표 좌표
+    trapTarget(p) {
+      const d = this.dbl; const c = this.ball.carrier; if (!d || !c || !p) return null;
+      const own = this.ownHoop(d.side);
+      const dx = own.x - c.x, dy = own.y - c.y, l = Math.hypot(dx, dy) || 1;
+      const fx = dx / l, fy = dy / l, px = -fy, py = fx;
+      const s = (d.sideSign && d.sideSign[p.slot]) || 1;
+      // 두 수비수가 서로 다른 플랭크에서 몸이 겹치지 않게(충돌 반경 밖) 붙는다
+      return { x: clamp(c.x + fx * 1.28 + px * s * 1.48, 0.6, 93.4), y: clamp(c.y + fy * 1.28 + py * s * 1.48, 0.6, 49.4) };
     }
     context() {
       if (this.state === 'ft') return 'ft';
@@ -893,6 +939,8 @@
       if (type === 'dunk' && sp < 3) prob *= 0.75;
       if (side === 'away' && !this.remote) prob += this.diff.aiShot;
       if (this.takeoverActiveOf(side) > 0) prob *= 1.12;
+      // v4.1.0: 더블팀 트랩 압박 속 슛 성공률 저하
+      if (this.isTrappedCarrier(p)) prob *= 0.70;
       prob = clamp(prob, 0.02, 0.97);
 
       const made = blocked ? false : (Math.random() < prob);
@@ -990,6 +1038,8 @@
           sc += Math.min(4, od) * 0.5;
           sc += (m.x - p.x) * dir * 0.03;
         }
+        // v4.1.0: 픽앤롤/픽앤팝 — 스크린 후 롤/팝 중인 스크리너에게 패스가 자연스럽게 우선 연결
+        if (this.pnr && this.pnr.side === p.side && this.pnr.handler === p && this.pnr.stage !== 'set' && m.slot === this.pnr.slot) sc += 9;
         if (sc > bestScore) { bestScore = sc; best = m.slot; }
       }
       return best;
@@ -1043,17 +1093,40 @@
       SFX.pass();
       if (p.side === 'home' && this.lockSlot === null) this.setCtrl(best.slot);
     }
+    // v4.1.0: 진짜 픽앤롤 / 픽앤팝 — 빅맨(C/PF) 최우선으로 스크리너를 부르고, 3점 능력치에 따라 롤/팝을 자동 선택
+    pickScreener(handler) {
+      const arr = this.teams[handler.side].start;
+      const tier = m => { const pos = m.pos || ''; return (pos === 'C' || pos === 'PF') ? 3 : (pos === 'SF' ? 2 : 1); };
+      let best = null, bt = -1, bd = 1e9;
+      for (const m of arr) {
+        if (m === handler) continue;
+        const t = tier(m), dd = dst(m, handler);
+        if (t > bt || (t === bt && dd < bd)) { bt = t; bd = dd; best = m; }
+      }
+      return best;
+    }
+    pickRollOrPop(screener) {
+      const a = this.eff(screener) || screener.attrs || {};
+      const three = (a.three !== undefined) ? a.three : (screener.attrs && screener.attrs.three) || 50;
+      // 스트레치 빅맨/포워드(3점 >= 70)는 팝, 인사이더/저 3점 빅맨은 롤
+      return (three >= 70) ? 'pop' : 'roll';
+    }
     callPnR(p) {
-      if (this.pnr && this.pnr.side === p.side) {
+      if (this.state !== 'live' || !p || !p.hasBall) return;
+      if (this.pnr && this.pnr.side === p.side && this.pnr.handler === p) {
+        // 한 번 더 누르면 롤 ↔ 팝 수동 전환 (스크린부터 다시)
         this.pnr.mode = this.pnr.mode === 'roll' ? 'pop' : 'roll';
-        this.pnr.stage = 'set';
-        this.emit({ type: 'move', text: this.pnr.mode === 'roll' ? '픽앤롤 · 롤' : '픽앤롤 · 페이드' });
+        this.pnr.stage = 'set'; this.pnr.t = 0; this.pnr.setT = 0; this.pnr.set = false; this.pnr.hit = false; this.pnr.target = null;
+        this.emit({ type: 'move', text: this.pnr.mode === 'roll' ? '픽앤롤 · 롤' : '픽앤팝 · 팝' });
         SFX.ui();
         return;
       }
-      let slot = 4; if (p.slot === 4) slot = 3; if (p.slot === 3) slot = 4;
-      this.pnr = { side: p.side, handler: p, slot, mode: 'roll', stage: 'set', t: 0, setT: 0 };
-      if (this.isControlled(p)) { this.emit({ type: 'move', text: '스크린! (한 번 더: 롤/페이드)' }); SFX.ui(); }
+      const scr = this.pickScreener(p); if (!scr) return;
+      const mode = this.pickRollOrPop(scr);
+      const a = this.eff(scr) || {}; const three = (a.three !== undefined) ? a.three : (scr.attrs && scr.attrs.three) || 50;
+      this.pnr = { side: p.side, handler: p, slot: scr.slot, mode, stage: 'set', t: 0, setT: 0, set: false, hit: false, target: null, screenTarget: null };
+      this.emit({ type: 'pnr', side: p.side, scr: scr.name, slot: scr.slot, pos: scr.pos, mode, three });
+      if (this.isControlled(p)) { this.emit({ type: 'move', text: '스크린! → ' + (mode === 'pop' ? '팝!' : '롤!') }); SFX.ui(); }
     }
 
     // ───────────────────────── defense actions ─────────────────────────
@@ -1066,6 +1139,8 @@
       sp = clamp(sp, 0.04, 0.46);
       let fp = d <= 2.3 ? 0.06 : (d <= 2.8 ? 0.10 : 0.16);
       if (h.charge) fp *= 0.80;
+      // v4.1.0: 더블팀 트랩 속 볼 핸들러 — 스틸·턴오버 확률 상승, 파울 위험은 낮게
+      if (this.isTrappedCarrier(h)) { sp = clamp(sp + 0.10, 0.04, 0.55); fp *= 0.78; }
       return { chance: sp, foulChance: clamp(fp, 0, 0.30) };
     }
     trySteal(p) {
@@ -1099,6 +1174,7 @@
       this.poss = side; this.possN = (this.possN || 0) + 1;
       this.shotClock = 24; this.backcourtT = 8; this.backcourtDone = false;
       this.pnr = null;
+      if (this.dbl) this.endDoubleTeam('possession'); // v4.1.0: 공수 전환 시 더블팀 해제 → 헬프 수비수 즉시 복귀
       for (const q of this.all()) { q.paintT = 0; q.gathered = false; }
       this.refArm = Math.max(this.refArm, 1.2);
       if (side === 'home') { const c = this.home.find(q => q.hasBall); if (c && this.lockSlot === null) this.setCtrl(c.slot); }
@@ -1385,7 +1461,19 @@
       }
       if (this.callBallT > 0) this.callBallT -= dt;
       if (this.dblCd > 0) this.dblCd -= dt;
-      if (this.dbl) { this.dbl.t -= dt; if (this.dbl.t <= 0) this.dbl = null; }
+      // v4.1.0: 더블팀 유지/종료 — 홀드 중이면 유지, 탭/스와이프는 1.8초 타이머 · 패스/공수 전환/경기 종료 시 즉시 해제
+      if (this.dbl) {
+        const d = this.dbl;
+        if (d.held) d.heldT = (d.heldT || 0) + dt; else d.t -= dt;
+        if (!(d.t > 0)) this.endDoubleTeam('timeout');
+        else if (this.state !== 'live' || this.poss === d.side || !this.ball.carrier || this.ball.carrier.side === d.side) this.endDoubleTeam('possession');
+        else {
+          const c = this.ball.carrier, arr = this.teams[d.side].start;
+          const pd = arr[d.primarySlot], hd = arr[d.helperSlot];
+          if (pd && hd && dst(pd, c) < 3.6 && dst(hd, c) < 3.6) { d.trapT = (d.trapT || 0) + dt; if (dst(pd, c) < 2.2 && dst(hd, c) < 2.2) d.closeT = (d.closeT || 0) + dt; }
+        }
+      }
+      for (const p of this.all()) { if (p.returnT > 0) p.returnT -= dt; }
       if (this.refArm > 0) this.refArm -= dt;
       if (this.thrillT > 0) this.thrillT -= dt;
       this.crowdLvl = this.crowdLevel();
@@ -1420,6 +1508,8 @@
       if (p.hasBall) maxSpeed *= 0.94;
       if (p.postUp) maxSpeed *= 0.55;
       if (p.gathered) maxSpeed *= 0.55;
+      // v4.1.0: 더블팀 트랩에 갇힌 볼 핸들러는 이동 속도 저하
+      if (this.dbl && this.ball.carrier === p && p.side !== this.dbl.side) maxSpeed *= 0.66;
       const sprint = p.sprinting && p.stamina > 0.04;
       if (sprint) maxSpeed *= 1.28;
       if (p.stun > 0) maxSpeed *= 0.35;
@@ -1577,12 +1667,21 @@
           // v3.5.0: 수비 버튼은 '현재 공 핸들러(또는 패스를 받는 선수)의 매치업 수비수(slot 일치)'가 붙는다
           const passToD = (b.state === 'pass' && b.pass && b.pass.to && b.pass.to.side !== 'home') ? b.pass.to : null;
           const defTarget = defending ? ((carrierD && carrierD.side !== 'home') ? carrierD : passToD) : null;
-          if (this.input.defend && defending && defTarget && this.lockSlot === null) {
+          // v4.1.0: 더블팀 트랩 — 조작 수비수가 1차 매치업/헬프로 지정되면 양옆 플랭크로 자동 달려든다
+          const trapActive = defending && this.dbl && this.dbl.side === 'home' && this.isDoubleTeamDefender(up) && carrierD && carrierD.side !== 'home';
+          if (this.input.defend && defending && defTarget && this.lockSlot === null && !trapActive) {
             // 상대 패스로 핸들러가 바뀌면 → 새 핸들러의 매치업 수비수로 자연스럽게 전환 (전 코트를 쫓지 않고 자기 매치업으로 복귀)
             const guard = this.home[defTarget.slot] || null;
             if (guard && (this.ctrl !== defTarget.slot || up !== guard)) { this.setCtrl(defTarget.slot); up = this.ctrlP; }
           }
-          if (this.input.defend && defending && defTarget) {
+          if (trapActive) {
+            const tgt = this.trapTarget(up);
+            if (tgt) {
+              up.handsUp = true; up.tight = true;
+              up.sprinting = Math.hypot(tgt.x - up.x, tgt.y - up.y) > 2.2 && up.stamina > 0.12;
+              this.moveTo(up, tgt.x, tgt.y, dt, 1.06);
+            } else { up.sprinting = false; this.steer(up, 0, 0, dt, 1); }
+          } else if (this.input.defend && defending && defTarget) {
             // v3.1.0/v3.5.0: 수비 버튼 누르고 있기 → 매치업 선수가 공 핸들러에게 밀착 수비 (자동 클로즈아웃)
             const tgt = defTarget;
             up.handsUp = true; up.tight = true;
@@ -1619,11 +1718,19 @@
           const carrierD = b.carrier;
           const passToR = (b.state === 'pass' && b.pass && b.pass.to && b.pass.to.side !== R.side) ? b.pass.to : null;
           const defTargetR = defendingR ? ((carrierD && carrierD.side !== R.side) ? carrierD : passToR) : null;
-          if (R.input.defend && defendingR && defTargetR && this.lockSlot === null) {
+          const trapActiveR = defendingR && this.dbl && this.dbl.side === R.side && this.isDoubleTeamDefender(rup) && carrierD && carrierD.side !== R.side;
+          if (R.input.defend && defendingR && defTargetR && this.lockSlot === null && !trapActiveR) {
             const guard = this.teams[R.side].start[defTargetR.slot] || null;
             if (guard && R.ctrlP !== guard) { R.ctrlP = guard; R.slot = guard.slot; rup = guard; }
           }
-          if (R.input.defend && defendingR && defTargetR) {
+          if (trapActiveR) {
+            const tgt = this.trapTarget(rup);
+            if (tgt) {
+              rup.handsUp = true; rup.tight = true;
+              rup.sprinting = Math.hypot(tgt.x - rup.x, tgt.y - rup.y) > 2.2 && rup.stamina > 0.12;
+              this.moveTo(rup, tgt.x, tgt.y, dt, 1.06);
+            } else { rup.sprinting = false; this.steer(rup, 0, 0, dt, 1); }
+          } else if (R.input.defend && defendingR && defTargetR) {
             const tgt = defTargetR;
             rup.handsUp = true; rup.tight = true;
             const own = this.ownHoop(R.side); const dx = own.x - tgt.x, dy = own.y - tgt.y, l = Math.hypot(dx, dy) || 1;
@@ -1798,23 +1905,56 @@
     updatePnR(dt) {
       const pnr = this.pnr; if (!pnr) return;
       const h = pnr.handler;
-      if (!h || !h.hasBall || h.side !== pnr.side) { this.pnr = null; return; }
+      if (!h || !h.hasBall || h.side !== pnr.side || this.state !== 'live') {
+        const oldScr0 = this.teams[pnr.side] && this.teams[pnr.side].start[pnr.slot]; if (oldScr0) oldScr0.screenHold = false;
+        this.pnr = null; return;
+      }
       const scr = this.teams[pnr.side].start[pnr.slot];
       if (!scr || scr === h) { this.pnr = null; return; }
       const dir = this.attackDir(pnr.side), hoop = this.attackHoop(pnr.side);
-      const hDef = this.nearestOpp(h).p;
+      // on-ball defender = 핸들러와 같은 슬롯의 수비수 (없으면 가장 가까운 수비수)
+      let hDef = this.opp(pnr.side)[h.slot] || null; if (!hDef) hDef = this.nearestOpp(h).p;
       pnr.t += dt;
       if (pnr.stage === 'set') {
-        const tx = h.x + dir * 1.9, ty = clamp((hDef ? (h.y + hDef.y) / 2 : h.y) + (hDef && hDef.y > h.y ? -1.2 : 1.2), 2, 48);
-        scr.screenTarget = { x: tx, y: ty };
-        if (Math.hypot(scr.x - tx, scr.y - ty) < 1.3) {
-          if (hDef && Math.hypot(hDef.x - tx, hDef.y - ty) < 1.8) hDef.stun = Math.max(hDef.stun, 0.06);
+        // v4.1.0: 스크린 위치 = 핸들러의 수비수 옆(source 쪽으로 살짝) — 수비수 동선을 몸으로 막는 각도
+        let tx, ty;
+        if (hDef) {
+          let ux = hDef.x - h.x, uy = hDef.y - h.y; const ul = Math.hypot(ux, uy) || 1; ux /= ul; uy /= ul;
+          const px = -uy, py = ux;
+          const latH = (h.x - hDef.x) * px + (h.y - hDef.y) * py;
+          const sign = latH >= 0 ? 1 : -1;
+          tx = hDef.x + px * sign * 1.15 - ux * 0.85; ty = hDef.y + py * sign * 1.15 - uy * 0.85;
+        } else { tx = h.x + dir * 1.9; ty = clamp(h.y + 1.2, 2, 48); }
+        tx = clamp(tx, 1.5, 92.5); ty = clamp(ty, 1.5, 48.5);
+        pnr.screenTarget = { x: tx, y: ty };
+        scr.screenTarget = pnr.screenTarget;
+        const ds = Math.hypot(scr.x - tx, scr.y - ty);
+        if (ds < 1.05) {
+          pnr.set = true;
+          // 실제 스크린 충돌: 수비수가 스크리너 몸에 걸리면 잠깐 걸림(스턴) + 속도 저하
+          if (hDef && Math.hypot(hDef.x - scr.x, hDef.y - scr.y) < 1.85) {
+            if (!pnr.hit) {
+              pnr.hit = true; hDef.stun = Math.max(hDef.stun || 0, 0.45);
+              this.emit({ type: 'screenHit', side: pnr.side, scr: scr.name, def: hDef.name });
+              if (pnr.side === 'home') this.toast('스크린! ' + hDef.name + ' 걸림', 'good');
+              SFX.ui();
+            }
+          }
           pnr.setT += dt;
-          if (pnr.setT > 0.5 || pnr.t > 2.2) { pnr.stage = pnr.mode; pnr.t = 0; }
+          if (pnr.setT > 0.42 || pnr.t > 2.4) { pnr.stage = pnr.mode; pnr.t = 0; pnr.set = false; }
+        } else {
+          pnr.set = false;
+          if (pnr.t > 3.4) { scr.screenHold = false; this.pnr = null; return; }
         }
       } else {
-        pnr.target = pnr.stage === 'roll' ? { x: hoop.x - dir * 2.5, y: 25 + (scr.y < 25 ? -1 : 1) } : { x: hoop.x - dir * 25, y: 25 };
-        if (pnr.t > 3.5) this.pnr = null;
+        // 롤: 림 쪽으로 강하게 컷 / 팝: 3점 라인 외곽으로 빠져 오픈 슛 창출
+        if (pnr.mode === 'roll') {
+          pnr.target = { x: hoop.x - dir * 2.6, y: clamp(25 + (scr.y < 25 ? -2.4 : 2.4), 19, 31) };
+        } else {
+          const sideY = scr.y < 25 ? 8.8 : 41.2;
+          pnr.target = { x: hoop.x - dir * 23.2, y: sideY };
+        }
+        if (pnr.t > 4.0) { scr.screenHold = false; this.pnr = null; }
       }
     }
 
@@ -1860,11 +2000,19 @@
       const side = p.side, poss = this.poss, dir = this.attackDir(side), hoop = this.attackHoop(side);
       // three seconds: nobody camps in the lane
       if (p.paintT > 1.7) { p.cutT = 0; if (this.pnr && this.pnr.slot === p.slot && this.pnr.side === side) this.pnr = null; const q = this.spotFor(side, p.slot, true); p.sprinting = true; this.moveTo(p, q.x, this.inPaint(q.x, q.y, side) ? (p.y < 25 ? 14 : 36) : q.y, dt, 1.05); return; }
-      // screener
+      // screener — v4.1.0: 스크린 위치로 달려가 몸으로 막고(정지·팔 보호) → 자동 롤/팝
+      if (!(this.pnr && this.pnr.side === side && this.pnr.slot === p.slot)) p.screenHold = false;
       if (this.pnr && this.pnr.side === side && this.pnr.slot === p.slot) {
-        const t = this.pnr.stage === 'set' ? (p.screenTarget || { x: p.x, y: p.y }) : (this.pnr.target || { x: p.x, y: p.y });
-        p.sprinting = this.pnr.stage !== 'set';
-        this.moveTo(p, t.x, t.y, dt, 1.05);
+        if (this.pnr.stage === 'set') {
+          const t = p.screenTarget || this.pnr.screenTarget || { x: p.x, y: p.y };
+          if (this.pnr.set) { p.sprinting = false; p.screenHold = true; this.steer(p, 0, 0, dt, 1); }
+          else { p.sprinting = true; p.screenHold = false; this.moveTo(p, t.x, t.y, dt, 1.08); }
+          return;
+        }
+        p.screenHold = false;
+        const t = this.pnr.target || { x: p.x, y: p.y };
+        p.sprinting = true;
+        this.moveTo(p, t.x, t.y, dt, 1.06);
         return;
       }
       // inbound / bringing up: run to frontcourt spots
@@ -2016,6 +2164,7 @@
         if (m.slot === this.lockSlot && this.callBallT > 0) s += 3;
         if (this.isThree(m.x, m.y, side) && od > 4) s += 0.5 + clamp((m.attrs.three - 74) * 0.03, -0.3, 0.7);
         if (md < 8 && od > 2.6) s += 1.1;
+        if (this.pnr && this.pnr.side === side && this.pnr.handler === p && this.pnr.stage !== 'set' && m.slot === this.pnr.slot && od > 1.6) s += 1.0; // v4.1.0: 롤/팝으로 열린 스크리너
         if (lp && lp.from === m && this.gameTime - lp.time < 2.5) s -= 0.7; // no ping-pong
         s += (m.ovr - 82) * 0.012;
         if (s > best.score) best = { slot: m.slot, score: s };
@@ -2102,16 +2251,24 @@
         this.moveTo(p, clamp(own.x - this.attackDir(side) * Math.cos(ang) * rr, 1, 93), clamp(25 + Math.sin(ang) * rr, 2, 48), dt, 1);
         return;
       }
-      // v3.1.0: 더블팀 — 지정된 수비수가 볼 핸들러를 1.8초간 강하게 압박
-      if (this.dbl && this.dbl.side === side && this.dbl.slot === p.slot && carrier && carrier.side !== side) {
-        const dx = own.x - carrier.x, dy = own.y - carrier.y, l = Math.hypot(dx, dy) || 1;
+      // v4.1.0: 진짜 더블팀 — 1차 매치업 수비수 + 헬프 수비수 두 명이 볼 핸들러 양옆 플랭크에서 트랩 압박
+      if (this.dbl && this.dbl.side === side && (p.slot === this.dbl.primarySlot || p.slot === this.dbl.helperSlot) && carrier && carrier.side !== side) {
         p.handsUp = true; p.tight = true;
+        const tgt = this.trapTarget(p);
         const d = dst(p, carrier);
-        p.sprinting = d > 2.4 && p.stamina > 0.12;
+        p.sprinting = d > 2.6 && p.stamina > 0.12;
         if (isHumanCtl) p.handsUp = !!(humanInput ? humanInput.hands : this.input.hands);
-        if (ctlAI && p.stealCd <= 0 && d < 2.4 && Math.random() < dt * 0.9) { this.trySteal(p); return; }
         if (p.jumpT > 0) { this.steer(p, 0, 0, dt, 0.4); return; }
-        this.moveTo(p, carrier.x + dx / l * 1.05, carrier.y + dy / l * 1.05, dt, 1.04);
+        if (ctlAI && p.stealCd <= 0 && d < 2.7 && Math.random() < dt * (p.slot === this.dbl.helperSlot ? 1.05 : 0.85) * (side === 'away' ? this.diff.aiReact : 1)) { this.trySteal(p); return; }
+        if (tgt) this.moveTo(p, tgt.x, tgt.y, dt, 1.06); else this.moveTo(p, carrier.x, carrier.y, dt, 1.04);
+        return;
+      }
+      // v4.1.0: 더블팀 해제 후 헬프 수비수는 자기 매치업으로 즉시 복귀(스프린트)
+      if (p.returnT > 0 && man && carrier && man !== carrier) {
+        const rdx = own.x - man.x, rdy = own.y - man.y, rl = Math.hypot(rdx, rdy) || 1;
+        p.handsUp = false; p.tight = false; p.sprinting = true;
+        if (p.jumpT > 0) { this.steer(p, 0, 0, dt, 0.4); return; }
+        this.moveTo(p, clamp(man.x + rdx / rl * 1.7, 1.5, 92.5), clamp(man.y + rdy / rl * 1.7, 1.5, 48.5), dt, 1.05);
         return;
       }
       // v3.1.0: 존 디펜스 (2-3 / 3-2) — 매치업 대신 존 위치를 지킨다
@@ -2545,7 +2702,10 @@
     getHud() {
       const st = this.state;
       return {
-        state: st, paused: this.paused, quarter: this.quarter, qCount: this.qCount, clock: Math.max(0, this.clock), clockStr: fmtClock(this.clock),
+        state: st, paused: this.paused, quarter: this.quarter, qCount: this.qCount, qLen: this.qLen, clock: Math.max(0, this.clock), clockStr: fmtClock(this.clock),
+        // v4.1.0: 경기 중 상황 음악·배지용 — 더블팀/픽앤롤 상태
+        dbl: this.dbl ? { side: this.dbl.side, primarySlot: this.dbl.primarySlot, helperSlot: this.dbl.helperSlot, held: !!this.dbl.held, t: this.dbl.t, trapT: this.dbl.trapT || 0, closeT: this.dbl.closeT || 0 } : null,
+        pnr: this.pnr ? { side: this.pnr.side, slot: this.pnr.slot, mode: this.pnr.mode, stage: this.pnr.stage, set: !!this.pnr.set, hit: !!this.pnr.hit } : null,
         shotClock: Math.max(0, this.shotClock), shotOn: st === 'live' && !!this.ball.carrier && this.ball.carrier.side === this.poss && !this.backcourtDone ? true : (st === 'live' && !!this.ball.carrier),
         score: { home: this.score.home, away: this.score.away },
         teamFouls: { home: this.teamFouls.home, away: this.teamFouls.away },
@@ -2863,6 +3023,37 @@
             c.fillStyle = col; c.font = '700 12px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
             c.fillText(lbl, sp.x, sp.y - 33);
           }
+        }
+      }
+      // v4.1.0: 더블팀 트랩 표시(2D) — 두 수비수 연결선 + '트랩' 배지 / 픽앤롤 '스크린! → 롤!/팝!' 상태 배지
+      if (this.dbl && this.state === 'live') {
+        const d = this.dbl, arr = this.teams[d.side].start;
+        const da = arr[d.primarySlot], dh = arr[d.helperSlot], dc = this.ball.carrier;
+        if (da && dh) {
+          const pa = toS(da.x, da.y, 1.2), ph = toS(dh.x, dh.y, 1.2);
+          c.save(); c.strokeStyle = 'rgba(255,179,61,0.92)'; c.lineWidth = 3; c.setLineDash([7, 6]);
+          c.beginPath(); c.moveTo(pa.x, pa.y - 26); c.lineTo(ph.x, ph.y - 26); c.stroke(); c.setLineDash([]); c.restore();
+          if (dc) {
+            const pc = toS(dc.x, dc.y, (dc.z || 0) + ((dc.attrs && dc.attrs.height) || 6.6) + 2.6);
+            const lbl = '더블팀 · 트랩!';
+            c.font = '800 13px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+            const w = c.measureText(lbl).width + 22;
+            c.fillStyle = 'rgba(34,16,6,0.9)'; c.beginPath(); c.roundRect(pc.x - w / 2, pc.y - 30, w, 26, 9); c.fill();
+            c.strokeStyle = 'rgba(255,166,64,0.95)'; c.lineWidth = 1.5; c.stroke();
+            c.fillStyle = '#ffd08a'; c.fillText(lbl, pc.x, pc.y - 16);
+          }
+        }
+      }
+      if (this.pnr && this.state === 'live') {
+        const scr = this.teams[this.pnr.side].start[this.pnr.slot];
+        if (scr) {
+          const ps = toS(scr.x, scr.y, (scr.z || 0) + ((scr.attrs && scr.attrs.height) || 6.6) + 2.6);
+          const lbl = '스크린! → ' + (this.pnr.mode === 'pop' ? '팝!' : '롤!');
+          c.font = '800 13px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+          const w = c.measureText(lbl).width + 22;
+          c.fillStyle = 'rgba(7,20,34,0.9)'; c.beginPath(); c.roundRect(ps.x - w / 2, ps.y - 30, w, 26, 9); c.fill();
+          c.strokeStyle = this.pnr.mode === 'pop' ? 'rgba(255,214,106,0.95)' : 'rgba(108,184,255,0.95)'; c.lineWidth = 1.5; c.stroke();
+          c.fillStyle = this.pnr.mode === 'pop' ? '#ffe08a' : '#bfe3ff'; c.fillText(lbl, ps.x, ps.y - 16);
         }
       }
       // paint 3-sec warning over controlled player

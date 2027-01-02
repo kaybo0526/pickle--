@@ -151,9 +151,12 @@
     renderTop();
     syncBgm();
   }
-  // v4.0.0: 배경음악 모드 동기화 — 리그 플레이오프 대기 화면이면 playoffs 단독 반복, 그 외 기본 BGM 순환
+  // v4.1.0: 배경음악 모드 동기화 — 경기 화면 활성 중이면 game 모드(일반 상황 배경음 정지 · 2쿼터 후반/클러치 공수 음악),
+  //   리그 플레이오프 대기 화면이면 playoffs 단독 반복, 그 외 기본 BGM(bgm1→bgm2→bgm3) 순환
   function syncBgm() {
     const B = global.NBA2K_BGM; if (!B) return;
+    const gs = $('#gameScreen'); const inGame = !!(S.game && gs && gs.classList.contains('on'));
+    if (inGame) { B.setMode('game'); return; }
     let po = false;
     if (S.view === 'league') { const st = cardState(); const lg = st && st.league; po = !!(lg && lg.phase === 'playoffs'); }
     B.setMode(po ? 'playoffs' : 'default');
@@ -201,6 +204,7 @@
     const screen = $('#gameScreen');
     screen.classList.add('on');
     document.body.style.overflow = 'hidden';
+    syncBgm(); // v4.1.0: 경기 시작 → 메뉴 배경음 페이드아웃 · game 모드(클러치/2쿼터 후반 공수 음악)
     $('#pause').classList.remove('on');
     $('#toasts').innerHTML = '';
     $('#banner').className = '';
@@ -345,6 +349,14 @@
     else if (!ta.classList.contains('hidden')) ta.classList.add('hidden');
     if (S.touch) relabelTouch(h.context, h.state, g);
     if (SFX.setCrowd) SFX.setCrowd(g.crowdLvl || 12);
+    // v4.1.0: 경기 중 2쿼터 후반/클러치 공수 음악 — BGM이 상황(공격/수비/정지)을 스스로 판단해 재생·페이드아웃
+    if (global.NBA2K_BGM && global.NBA2K_BGM.setGameState) {
+      global.NBA2K_BGM.setGameState({
+        active: true, over: g.state === 'over', paused: !!g.paused,
+        q: h.quarter, clock: h.clock, qLen: g.qLen || 120, hs: h.score.home, as: h.score.away, poss: h.poss,
+        mySide: S.friendRole === 'guest' ? 'away' : 'home'
+      });
+    }
     if (S.r3d) update3dOverlay(g, h);
     else hide3dOverlay();
   }
@@ -415,9 +427,35 @@
       const label = (g.inboundSide === 'home' ? '패스 버튼으로 인바운드' : '인바운드를 보내세요') + (loc ? ' · ' + loc : '') + ' · ' + Math.max(0, g.inboundT).toFixed(1) + '초';
       ib.classList.remove('hidden'); ib.textContent = label;
     } else ib.classList.add('hidden');
+    // v4.1.0: 더블팀 '트랩' 배지 — 볼 핸들러 머리 위 · 두 수비수는 링으로 강조
+    const tb = $('#trapBadge');
+    if (tb) {
+      const dbl = g.dbl, carrier = g.ball.carrier;
+      if (dbl && carrier && h.state === 'live' && !g.replay && !r3d.cine) {
+        const pr = r3d.project(carrier.x, carrier.y, ((carrier.attrs && carrier.attrs.height) || 6.6) + 3.3);
+        if (!pr.behind) {
+          tb.classList.remove('hidden'); tb.textContent = '더블팀 · 트랩!';
+          tb.style.transform = 'translate(' + Math.round(clamp(pr.x, 70, window.innerWidth - 70)) + 'px,' + Math.round(clamp(pr.y, 110, window.innerHeight - 130)) + 'px) translate(-50%,-100%)';
+        } else tb.classList.add('hidden');
+      } else tb.classList.add('hidden');
+    }
+    // v4.1.0: 픽앤롤/픽앤팝 상태 배지 — 스크리너 머리 위에 '스크린! → 롤!' / '스크린! → 팝!'
+    const pnb = $('#pnrBadge');
+    if (pnb) {
+      const pnr = g.pnr; const scr = pnr ? g.teams[pnr.side].start[pnr.slot] : null;
+      if (pnr && scr && h.state === 'live' && !g.replay && !r3d.cine) {
+        const pr = r3d.project(scr.x, scr.y, ((scr.attrs && scr.attrs.height) || 6.6) + 3.3);
+        if (!pr.behind) {
+          pnb.classList.remove('hidden');
+          pnb.textContent = '스크린! → ' + (pnr.mode === 'pop' ? '팝!' : '롤!');
+          pnb.classList.toggle('pop', pnr.mode === 'pop'); pnb.classList.toggle('ready', pnr.stage !== 'set');
+          pnb.style.transform = 'translate(' + Math.round(clamp(pr.x, 78, window.innerWidth - 78)) + 'px,' + Math.round(clamp(pr.y, 110, window.innerHeight - 130)) + 'px) translate(-50%,-100%)';
+        } else pnb.classList.add('hidden');
+      } else pnb.classList.add('hidden');
+    }
   }
   function hide3dOverlay() {
-    ['#shotMeter', '#ftMeter', '#handsBadge', '#paintBadge', '#inboundBadge'].forEach(id => { const el = $(id); if (el) el.classList.add('hidden'); });
+    ['#shotMeter', '#ftMeter', '#handsBadge', '#paintBadge', '#inboundBadge', '#trapBadge', '#pnrBadge'].forEach(id => { const el = $(id); if (el) el.classList.add('hidden'); });
   }
 
   // v3.1.0: 새 터치 버튼(가운데 수비(스와이프) / 왼쪽 스틸·패스 / 왼쪽 위 더블·픽 / 위 블록·슛) 라벨
@@ -436,13 +474,13 @@
     if (ctx === 'def') {
       set(center, '수비', '매치업 밀착', false, true, false);
       set(left, '스틸', '←', false, true, false);
-      set(ul, '더블', '↖', false, true, false);
+      set(ul, '더블', '트랩', false, true, false);
       set(up, '블록', '↑', false, true, false);
     } else if (ctx === 'off-has') {
       // v4.0.0: 공격 가운데 버튼 = 개인기 (8방향 드래그 휠)
       set(center, '개인기', '드래그', false, false, false);
       set(left, '패스', '방향', false, false, false);
-      set(ul, '픽', '스크린', false, false, false);
+      set(ul, '픽', '롤/팝', false, false, false);
       set(up, '슛', '길게', false, false, false);
     } else if (ctx === 'off-ball') {
       set(center, '', '', true, false, true);
@@ -609,10 +647,15 @@
       if (ctx === 'def') { gPress('steal', true); gPress('steal', false); }
       else if (ctx === 'off-has' || ctx === 'off-ball' || ctx === 'inbound') { gPress('pass', true); gPress('pass', false); }
     });
+    let ulHold = null;
     bindBtn('#tbtns .b-upleft', () => {
       const ctx = ctxNow();
-      if (ctx === 'def') { gPress('double', true); gPress('double', false); }
+      // v4.1.0: 수비 더블 — 누르고 있는 동안 두 수비수가 트랩 유지, 떼면 헬프 수비수 즉시 복귀
+      if (ctx === 'def') { ulHold = 'double'; gPress('double', true); }
       else if (ctx === 'off-has') { gPress('pnr', true); gPress('pnr', false); }
+    }, () => {
+      if (ulHold === 'double') gPress('double', false);
+      ulHold = null;
     });
     // 슛 버튼 v4.0.0 — 드래그 없이 누르면 점프슛 · 위로 드래그 플로터 · 오른쪽 덩크 · 왼쪽 훅슛 · 아래 레이업
     const upBtn = $('#tbtns .b-up');

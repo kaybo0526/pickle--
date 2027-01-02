@@ -3,22 +3,22 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
-<title>NBA 2K27 v4.0.0 — Web Edition 3D</title>
-<meta name="description" content="NBA 2K27 웹게임 v4.0.0 — 카드 성급(★1~3성)·공격 가운데 개인기 8방향 드래그 휠(성급별 해금·커스텀 배치·민첩성/밸런스/속력/가속력 물리 연동)·선수 이름 머리 위 배지·블록/스틸 밸런스·코인+같은 포지션 재료 카드 강화 개편·홈 화면 4카드와 경기 서브메뉴·상단 우편함 고정·7일 출석 체크·이벤트 탭·배경음악(BGM, 플레이오프 전용곡). 2026-27 시즌 카드 537명 + 올스타 카드 68명, 투명 페이스 온, 82경기 리그 모드(플레이인·플레이오프), 업적·상점·친구와 실시간 매치.">
+<title>NBA 2K27 v4.1.0 — Web Edition 3D</title>
+<meta name="description" content="NBA 2K27 웹게임 v4.1.0 — 배경음1(bgm1) 3조각 이어붙이기·bgm1→bgm2→bgm3 순환·경기 중 2쿼터 후반/클러치 공수 음악(offense·defense1/2, 페이드아웃)·진짜 더블팀(1차 매치업+가까운 헬프 수비수 트랩)·진짜 픽앤롤/픽앤팝(빅맨 스크린→롤/팝 자동 분기, 스크린 물리)카드 성급(★1~3성)·공격 가운데 개인기 8방향 드래그 휠(성급별 해금·커스텀 배치·민첩성/밸런스/속력/가속력 물리 연동)·선수 이름 머리 위 배지·블록/스틸 밸런스·코인+같은 포지션 재료 카드 강화 개편·홈 화면 4카드와 경기 서브메뉴·상단 우편함 고정·7일 출석 체크·이벤트 탭·배경음악(BGM, 플레이오프 전용곡). 2026-27 시즌 카드 537명 + 올스타 카드 68명, 투명 페이스 온, 82경기 리그 모드(플레이인·플레이오프), 업적·상점·친구와 실시간 매치.">
 <meta name="theme-color" content="#0f141d">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/svg+xml" href="icon.svg">
 <link rel="apple-touch-icon" href="icon-180.png">
-<link rel="stylesheet" href="styles.css?v=400">
-<link rel="stylesheet" href="v3.css?v=400">
-<link rel="stylesheet" href="v4.css?v=400">
+<link rel="stylesheet" href="styles.css?v=410">
+<link rel="stylesheet" href="v3.css?v=410">
+<link rel="stylesheet" href="v4.css?v=410">
 </head>
 <body class="gated">
 <div id="app">
   <header id="topbar">
     <div class="brand" role="button" tabindex="0" id="brandHome" aria-label="홈으로">
       <span class="logo">🏀</span>
-      <div><b>NBA 2K27</b><small>v4.0.0 · Web Edition 3D</small></div>
+      <div><b>NBA 2K27</b><small>v4.1.0 · Web Edition 3D</small></div>
     </div>
     <nav id="wnav" aria-label="메인 메뉴">
       <button class="wtab" type="button" data-view="home">🏠 <b class="full">홈</b><b class="short">홈</b><i id="homeBadge" class="navbadge hidden">0</i></button>
@@ -76,6 +76,8 @@
       <div id="handsBadge" class="hidden">약</div>
       <div id="paintBadge" class="hidden">3초!</div>
       <div id="inboundBadge" class="hidden"></div>
+      <div id="trapBadge" class="gmBadge hidden">더블팀 · 트랩!</div>
+      <div id="pnrBadge" class="gmBadge hidden">스크린! → 롤!</div>
     </div>
 
     <div id="hud">
@@ -148,34 +150,34 @@
 <!-- ── 업데이트 · 패치 노트 오버레이 (게이트 화면에서도 보이도록 #app 밖에 둠) ── -->
 <div id="updOverlay" aria-live="polite"></div>
 
-<script src="vendor/three.min.js?v=400"></script>
-<script src="vendor/firebase-app-compat.js?v=400"></script>
-<script src="vendor/firebase-database-compat.js?v=400"></script>
-<script src="human3d.js?v=400"></script>
-<script src="profiles.js?v=400"></script>
-<script src="data.js?v=400"></script>
-<script src="season1_cards.js?v=400"></script>
-<script src="season1_faces.js?v=400"></script>
-<script src="allstar_cards.js?v=400"></script>
-<script src="sound.js?v=400"></script>
-<script src="bgm.js?v=400"></script>
-<script src="engine.js?v=400"></script>
-<script src="anim3d.js?v=400"></script>
-<script src="arena3d.js?v=400"></script>
-<script src="renderer3d.js?v=400"></script>
-<script src="app.js?v=400"></script>
-<script src="account.js?v=400"></script>
-<script src="cards.js?v=400"></script>
-<script src="dribble.js?v=400"></script>
-<script src="progress.js?v=400"></script>
-<script src="gate.js?v=400"></script>
-<script src="myteam.js?v=400"></script>
-<script src="playerdetail.js?v=400"></script>
-<script src="shop.js?v=400"></script>
-<script src="home.js?v=400"></script>
-<script src="league.js?v=400"></script>
-<script src="friendlog.js?v=400"></script>
-<script src="friend.js?v=400"></script>
-<script src="update.js?v=400"></script>
+<script src="vendor/three.min.js?v=410"></script>
+<script src="vendor/firebase-app-compat.js?v=410"></script>
+<script src="vendor/firebase-database-compat.js?v=410"></script>
+<script src="human3d.js?v=410"></script>
+<script src="profiles.js?v=410"></script>
+<script src="data.js?v=410"></script>
+<script src="season1_cards.js?v=410"></script>
+<script src="season1_faces.js?v=410"></script>
+<script src="allstar_cards.js?v=410"></script>
+<script src="sound.js?v=410"></script>
+<script src="bgm.js?v=410"></script>
+<script src="engine.js?v=410"></script>
+<script src="anim3d.js?v=410"></script>
+<script src="arena3d.js?v=410"></script>
+<script src="renderer3d.js?v=410"></script>
+<script src="app.js?v=410"></script>
+<script src="account.js?v=410"></script>
+<script src="cards.js?v=410"></script>
+<script src="dribble.js?v=410"></script>
+<script src="progress.js?v=410"></script>
+<script src="gate.js?v=410"></script>
+<script src="myteam.js?v=410"></script>
+<script src="playerdetail.js?v=410"></script>
+<script src="shop.js?v=410"></script>
+<script src="home.js?v=410"></script>
+<script src="league.js?v=410"></script>
+<script src="friendlog.js?v=410"></script>
+<script src="friend.js?v=410"></script>
+<script src="update.js?v=410"></script>
 </body>
 </html>

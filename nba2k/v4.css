@@ -214,3 +214,18 @@
   #shotAim .sa-up { top: -50px; } #shotAim .sa-down { top: 50px; } #shotAim .sa-left { left: -54px; } #shotAim .sa-right { left: 54px; }
   #shotAim .sa-opt { padding: 5px 7px; font-size: 10.5px; }
 }
+
+/* ══════════════ v4.1.0: 경기 중 상황 배지 — 더블팀 트랩 · 픽앤롤 스크린/롤/팝 ══════════════ */
+.gmBadge { position: absolute; left: 0; top: 0; z-index: 8; padding: 5px 12px; border-radius: 10px; font-size: 12px; font-weight: 900; letter-spacing: .2px; white-space: nowrap; pointer-events: none; will-change: transform; }
+.gmBadge.hidden { display: none; }
+#trapBadge { background: linear-gradient(135deg, rgba(42, 19, 6, .93), rgba(18, 10, 5, .9)); color: #ffd08a; border: 1.5px solid rgba(255, 166, 64, .92); box-shadow: 0 4px 14px rgba(0, 0, 0, .45), 0 0 12px rgba(255, 150, 50, .22); }
+#pnrBadge { background: linear-gradient(135deg, rgba(7, 20, 34, .93), rgba(6, 12, 20, .9)); color: #bfe3ff; border: 1.5px solid rgba(108, 184, 255, .85); box-shadow: 0 4px 14px rgba(0, 0, 0, .45); }
+#pnrBadge.pop { color: #ffe08a; border-color: rgba(255, 214, 106, .92); }
+#pnrBadge.ready { animation: pnrPulse .55s ease-in-out infinite alternate; }
+@keyframes pnrPulse {
+  from { box-shadow: 0 4px 14px rgba(0, 0, 0, .45); }
+  to { box-shadow: 0 4px 16px rgba(108, 184, 255, .5), 0 0 0 2px rgba(108, 184, 255, .22); }
+}
+@media (max-width: 560px) { .gmBadge { font-size: 10.5px; padding: 4px 9px; } }
+#gameScreen.cine #trapBadge, #gameScreen.cine #pnrBadge { opacity: 0 !important; }
+@media (prefers-reduced-motion: reduce) { #pnrBadge.ready { animation: none; } }

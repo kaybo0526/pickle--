@@ -485,7 +485,7 @@
   }
 
   // ════════════════════════════ 가이드 ════════════════════════════
-  const GTABS = [['intro', '입문 순서'], ['buttons', '버튼 대응표'], ['controls', '조작 요약'], ['pnr', '픽앤롤'], ['mistakes', '초보 실수'], ['changes', 'v4.0.0 변경점'], ['rules', 'NBA 룰'], ['proplay', 'ProPLAY'], ['facescan', '페이스 스캔'], ['codex', '30팀 도감']];
+  const GTABS = [['intro', '입문 순서'], ['buttons', '버튼 대응표'], ['controls', '조작 요약'], ['pnr', '픽앤롤'], ['mistakes', '초보 실수'], ['changes', 'v4.1.0 변경점'], ['rules', 'NBA 룰'], ['proplay', 'ProPLAY'], ['facescan', '페이스 스캔'], ['codex', '30팀 도감']];
   function guidePanelHtml(tab) {
     const G = D.GUIDE;
     if (tab === 'intro') return `<h2>${esc(G.intro.title)}</h2>${G.intro.steps.map(s => `<div class="gstep"><div class="n">${s[0]}</div><div><b>${esc(s[1])}</b><span>${esc(s[2])}</span></div></div>`).join('')}</div>`;
@@ -503,7 +503,14 @@
       </tbody></table>`;
     if (tab === 'pnr') return `<h2>${esc(G.pnr.title)}</h2>${G.pnr.steps.map(s => `<div class="gstep"><div class="n">${s[0][0]}</div><div><b>${esc(s[0])}</b><span>${esc(s[1])}</span></div></div>`).join('')}`;
     if (tab === 'mistakes') return `<h2>${esc(G.mistakes.title)}</h2><ul class="glist">${G.mistakes.items.map(x => `<li>${esc(x)}</li>`).join('')}</ul>`;
-    if (tab === 'changes') return `<h2>v4.0.0 변경점</h2><ul class="glist">
+    if (tab === 'changes') return `<h2>v4.1.0 변경점</h2><ul class="glist">
+      <li>🎵 <b>배경음 1(bgm1) · 3곡 순환</b> — 배경음 1의 3조각을 순서대로 이어 붙인 bgm1.mp3(약 158초)가 추가되어 메뉴 BGM이 <b>bgm1 → bgm2 → bgm3</b> 순서로, 각 곡 종료 후 10초 정적 대기 후 순환합니다. 리그 플레이오프 대기 화면은 playoffs.mp3 단독 반복 그대로입니다</li>
+      <li>🏀 <b>경기 중 2쿼터 후반 / 클러치 공수 음악</b> — 경기 중 평소에는 배경음이 완전히 정지합니다. 2쿼터 후반(2분 쿼터 기준 45초 이하) 또는 클러치(4쿼터 이후 60초 이하 · 점수차 8점 이내 90초 이하 · 연장 포함)에 내 팀 공격이면 offense, 수비면 defense1 ↔ defense2를 교대 재생하고 공수 전환·상황 종료 시 0.8~1.2초 페이드아웃으로 자연스럽게 전환합니다</li>
+      <li>🛡️ <b>진짜 더블팀</b> — 수비에서 더블 버튼(홀드 또는 스와이프)을 누르면 볼 핸들러의 1차 매치업 수비수 + 가장 가까운 헬프 수비수 1명이 양옆에서 실제로 트랩합니다. 버튼을 떼거나 패스·공수 전환이 되면 헬프 수비수가 자기 매치업으로 즉시 복귀하며, 트랩에 갇힌 핸들러는 느려지고 슛이 떨어지는 대신 비워진 매치업이 열립니다. 트랩 배지·링으로 표시됩니다</li>
+      <li>🏀 <b>진짜 픽앤롤 / 픽앤팝</b> — 공격에서 픽 버튼을 누르면 빅맨(C/PF)이 스크린 위치로 달려가 실제 몸 스크린을 서고(수비수 충돌 시 걸림), 3점 70 이상이면 3점 라인 외곽으로 <b>팝</b>, 아니면 골밑으로 <b>롤</b>로 자동 분기합니다. "스크린! → 롤!/팝!" 배지가 표시되고 그때 패스하면 롤/팝 선수에게 우선 연결됩니다</li>
+      <li>🐛 버전 v4.1.0 · 캐시 버스트 ?v=410 (build 20270103b)</li>
+    </ul>
+    <h2 style="margin-top:14px">v4.0.0 변경점</h2><ul class="glist">
       <li>⭐ <b>카드 성급(1~3성)</b> — 시즌 카드는 OVR 55 미만 ★(1성)·55 이상 ★★(2성), 올스타 카드와 타이틀홀더 카드는 ★★★(3성). 카드(.playercard·.sr-card)·상세 모달·개인기 안내에 별로 표시되며 원본 능력치 데이터는 그대로입니다</li>
       <li>🏀 <b>공격 가운데 버튼 = 개인기 (8방향 드래그 휠)</b> — 버튼을 누른 채 8방향으로 드래그해 하이라이트된 기술에서 떼면 발동. 12시부터 시계방향 기본 배치: 크로스오버 · 스텝백 · 인앤아웃 · 비하인드 백 · 턴어라운드 · 더블 클러치. ⚙ 개인기 설정에서 8방향 슬롯을 자유롭게 바꿔 계정별로 저장합니다</li>
       <li>🔓 <b>성급별 해금</b> — ★ 크로스오버 / ★★ 이상 스텝백·인앤아웃 / ★★★ 비하인드 백·턴어라운드·더블 클러치. 현재 볼 핸들러 카드의 성급보다 높은 기술은 휠에 🔒 로 표시되고 발동되지 않습니다</li>
