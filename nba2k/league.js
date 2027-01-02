@@ -999,6 +999,7 @@
     else if (LG.tab === 'log') bindLog(lg, st);
     else bindAwards(lg, st);
     updateAutoDom();
+    if (APP.syncBgm) APP.syncBgm();
   }
 
   // ── 경기 탭 ──

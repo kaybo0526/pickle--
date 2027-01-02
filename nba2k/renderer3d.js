@@ -69,9 +69,32 @@
       const g = this.game; this.todo = g.all().map(p => () => this._make(p)); const nr = this.street ? 0 : this.Q.refs; this.refs = []; for (let i = 0; i < nr; i++) this.todo.push(() => this._makeRef(i)); this.total = this.todo.length; if (!g.replay && !g.remote && !g.friendMode) { this.holdEngine = true; g.freeze = 1e6; }
     }
     _make(p) {
-      const old = this.vis.get(p); const kit = p.side === 'home' ? this.kitH : this.kitA; const spec = specFor(p, kit); const hu = new H.Human(spec, { Q: humanQ(this.lv), painter: this.painter }); hu.setLayer(2); this.scene.add(hu.root); const an = new AN.Animator(hu, PR.hash(spec.key) % 100); const v = { p, hu, an, key: p.name + '#' + p.number, S: {}, spec, press: 0, ath: clamp(((p.attrs && p.attrs.dunk) || 60) - 60, 0, 39) / 39, prof: p.prof || null }; an.reset(p.x - 47, p.y - 25, Math.atan2(p.fy, p.fx)); if (old) { this.scene.remove(old.hu.root); old.hu.dispose(); } this.vis.set(p, v); this.list = Array.from(this.vis.values()); return v;
+      const old = this.vis.get(p); const kit = p.side === 'home' ? this.kitH : this.kitA; const spec = specFor(p, kit); const hu = new H.Human(spec, { Q: humanQ(this.lv), painter: this.painter }); hu.setLayer(2); this.scene.add(hu.root); const an = new AN.Animator(hu, PR.hash(spec.key) % 100); const v = { p, hu, an, key: p.name + '#' + p.number, S: {}, spec, press: 0, ath: clamp(((p.attrs && p.attrs.dunk) || 60) - 60, 0, 39) / 39, prof: p.prof || null, tag: this._nameTag(p, kit) }; if (v.tag) this.scene.add(v.tag); an.reset(p.x - 47, p.y - 25, Math.atan2(p.fy, p.fx)); if (old) { this.scene.remove(old.hu.root); old.hu.dispose(); if (old.tag) { this.scene.remove(old.tag); if (old.tag.material && old.tag.material.map) old.tag.material.map.dispose(); if (old.tag.material) old.tag.material.dispose(); } } this.vis.set(p, v); this.list = Array.from(this.vis.values()); return v;
     }
     _makeRef(i) { const look = PR.fillerLook('ref' + i * 7); look.hair = Object.assign({}, look.hair, { t: ['fade', 'crew', 'bald'][i % 3] }); look.beard = {}; const hu = new H.Human(Object.assign({ key: 'ref' + i, h: 186, w: 84, ws: 188, num: [27, 48, 9][i], tee: '#a3a9b1', pants: '#17191e', kit: { ref: true, base: '#a3a9b1', trim: '#15171b', text: '#15171b' }, kneepad: null, shoe: '#15171b', shoe2: '#15171b', sole: '#15171b', sock: '#15171b' }, look), { Q: humanQ(Math.min(this.lv, 1)), painter: this.painter }); hu.setLayer(2); this.scene.add(hu.root); const an = new AN.Animator(hu, 40 + i * 9); const r = { hu, an, i, x: [0, -44, 30][i], z: [-22.5, 14, 23.5][i], S: {} }; an.reset(r.x, r.z, 0); this.refs.push(r); }
+    // ── v4.0.0: 선수 이름 배지 — 바닥에 붙은 글자가 아니라 머리 위로 충분히 띄운 3D 빌보드 배지 ──
+    //  반투명 다크 라운드 배지 + 흰색 글씨 + 팀 컬러 테두리. 조작 선수는 골드 테두리로 강조한다.
+    _tagCanvas(p, kit, accent) {
+      const c = document.createElement('canvas'); c.width = 512; c.height = 128; const x = c.getContext('2d');
+      const label = String(p.name || '') + '  ' + String(p.pos || '');
+      x.clearRect(0, 0, 512, 128);
+      x.font = '800 52px ' + AR.FONT; x.textAlign = 'center'; x.textBaseline = 'middle';
+      const tw = Math.min(470, x.measureText(label).width + 44); const bx = 256 - tw / 2, by = 18, bw = tw, bh = 92, r = 30;
+      const rr = (X, Y, W, H, R) => { x.beginPath(); x.moveTo(X + R, Y); x.arcTo(X + W, Y, X + W, Y + H, R); x.arcTo(X + W, Y + H, X, Y + H, R); x.arcTo(X, Y + H, X, Y, R); x.arcTo(X, Y, X + W, Y, R); x.closePath(); };
+      x.fillStyle = 'rgba(8, 13, 22, 0.72)'; rr(bx, by, bw, bh, r); x.fill();
+      x.lineWidth = 5; x.strokeStyle = accent || 'rgba(255, 255, 255, 0.55)'; rr(bx + 2.5, by + 2.5, bw - 5, bh - 5, r - 2); x.stroke();
+      x.lineWidth = 8; x.lineJoin = 'round'; x.strokeStyle = 'rgba(0,0,0,.65)'; x.strokeText(label, 256, 66);
+      x.fillStyle = accent ? '#ffe7a3' : '#ffffff'; x.shadowColor = 'rgba(0,0,0,.8)'; x.shadowBlur = 6; x.fillText(label, 256, 66);
+      return c;
+    }
+    _nameTag(p, kit) {
+      try {
+        const tex = new THREE.CanvasTexture(this._tagCanvas(p, kit, null)); tex.colorSpace = THREE.SRGBColorSpace;
+        const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false, toneMapped: false, opacity: 0.96 });
+        const sp = new THREE.Sprite(mat); sp.scale.set(6.6, 1.65, 1); sp.center.set(0.5, 0); sp.renderOrder = 30; sp.position.set(p.x - 47, 9.4, p.y - 25);
+        return sp;
+      } catch (e) { return null; }
+    }
     _overlay() { const h = this.canvas.parentElement; if (!h) return; let el = h.querySelector('.r3d-load'); if (!el) { el = document.createElement('div'); el.className = 'r3d-load'; h.appendChild(el); } this.loadEl = el; el.innerHTML = '<div><b></b><i><u></u></i><span></span></div>'; el.querySelector('b').textContent = (this.homeT.name || '') + '  vs  ' + (this.awayT.name || ''); el.classList.add('on'); let c = h.querySelector('.r3d-cap'); if (!c) { c = document.createElement('div'); c.className = 'r3d-cap'; h.appendChild(c); } this.capEl = c; c.className = 'r3d-cap'; }
     _loadStep() {
       const t0 = performance.now(); while (this.todo.length && performance.now() - t0 < 26) { const f = this.todo.shift(); try { f(); } catch (e) { console.error('build player', e); } } const done = this.total - this.todo.length; if (this.loadEl) { this.loadEl.querySelector('u').style.width = Math.round(done / this.total * 100) + '%'; this.loadEl.querySelector('span').textContent = '선수 입장 준비 중 ' + done + ' / ' + this.total; }
@@ -131,18 +154,24 @@
       for (const v of all) {
         const p = v.p; if (v.key !== p.name + '#' + p.number && !v.re) { v.re = true; this.todo.push(() => this._make(p)); }
         const S = v.S; const has = holder === p; S.x = p.x - 47; S.z = p.y - 25; S.fa = Math.atan2(p.fy, p.fx); S.hoopX = hx(p.side); S.hoopZ = 0; S.ballX = bx; S.ballY = by; S.ballZ = bz; S.live = live; S.has = has; S.ath = v.ath; S.def = live && p.side !== g.poss && !has && g.state !== 'loose'; S.sprint = !!p.sprinting; S.stun = p.stun || 0; S.steal = p.stealT || 0; S.caught = (p.catchT || 0) > 0; S.fake = p.fakeT || 0; S.gathered = !!p.gathered; S.spin = p.spinT || 0; S.step = (p.stepbackT || 0) > 0.1; S.post = !!p.postUp && has; S.hands = !!p.handsUp; S.tight = !!p.tight; S.inb = has && g.state === 'inbound'; S.ft = g.state === 'ft'; S.ftShooter = !!(g.ft && g.ft.shooter === p); S.screen = false; S.recv = !!(pass && pass.to === p) || (guest && b.state === 'pass' && !!p.passTarget); S.dribFT = false;
-        const jumper = p.lastShotType === 'three' || p.lastShotType === 'mid' || p.lastShotType === 'floater'; S.follow = jumper || p.lastShotType === 'ft' ? (p.followT || 0) : 0; S.rimF = !jumper; S.jz = (p.z || 0); if ((p.followT || 0) > 0 || (shot && shot.p === p)) S.jz = 0;
+        const jumper = p.lastShotType === 'three' || p.lastShotType === 'mid' || p.lastShotType === 'floater' || p.lastShotType === 'hook'; S.follow = jumper || p.lastShotType === 'ft' ? (p.followT || 0) : 0; S.rimF = !jumper; S.jz = (p.z || 0); if ((p.followT || 0) > 0 || (shot && shot.p === p)) S.jz = 0;
         // nearest opponent
         let nd = 1e9, no = null; for (const q of (p.side === 'home' ? g.away : g.home)) { const d = Math.hypot(q.x - p.x, q.y - p.y); if (d < nd) { nd = d; no = q; } } if (no) { S.defX = no.x - 47; S.defZ = no.y - 25; S.defD = nd; } v.press = damp(v.press, has ? clamp(1 - (nd - 2.2) / 5.5, 0, 1) : 0, 5, dt); S.pressure = v.press;
         // moves
-        if ((p.moveT || 0) > 0 && p.moveKind === 'cross') { if (!v.cr) v.cr = (v.crN = (v.crN || 0) + 1); S.cross = v.cr; S.crossU = 1 - p.moveT / 0.42; } else { v.cr = 0; S.cross = 0; } S.spinDir = v.an.side > 0 ? -1 : 1;
+        if ((p.moveT || 0) > 0 && p.moveKind === 'cross') { if (!v.cr) v.cr = (v.crN = (v.crN || 0) + 1); S.cross = v.cr; S.crossU = 1 - p.moveT / 0.42; } else { v.cr = 0; S.cross = 0; }
+        // v4.0.0: 개인기 3D 동작 차별화 — 인앤아웃 · 비하인드 백 · 턴어라운드 · 더블 클러치
+        S.inout = (p.inoutT || 0) > 0.02; S.inoutU = S.inout ? clamp(1 - p.inoutT / 0.40, 0, 1) : 0;
+        S.behind = (p.behindT || 0) > 0.02; S.behindU = S.behind ? clamp(1 - p.behindT / 0.48, 0, 1) : 0;
+        S.dclutch = (p.dclutchT || 0) > 0.02; S.dclutchU = S.dclutch ? clamp(1 - p.dclutchT / 0.52, 0, 1) : 0;
+        S.turn = p.moveKind === 'turnaround' && (p.moveT || 0) > 0;
+        S.spinDir = v.an.side > 0 ? -1 : 1;
         // dribble clock from the engine (sound stays in sync)
         if (has && live && g.dribPeriod && p.dribT !== undefined && !guest) { S.dribT = p.dribT; S.dribP = g.dribPeriod(p); } else S.dribT = undefined;
         // shooting
         let ch = null; if (has && p.charge) { if (!v.ct) v.ct = guest ? (nearHoop(p) < 7.2 ? 'layup' : 'mid') : g.shotTypeFor(p); ch = p.charge; S.charge = v.C || (v.C = {}); S.charge.m = ch.m; S.charge.g = ch.g; } else if (has && S.ftShooter && g.ft.charge) { v.ct = 'ft'; const mp = g.meterParams(g.eff(p).ft, 'mid'); S.charge = v.C || (v.C = {}); S.charge.m = g.ft.charge.m; S.charge.g = mp.g; } else if (guest && has && b.z > 3.32 && g.state !== 'inbound') { if (!v.ct) v.ct = nearHoop(p) < 7.2 ? 'dunk' : 'mid'; S.charge = v.C || (v.C = {}); S.charge.m = (b.z - 3.3) / 2.4; S.charge.g = 0.72; } else { S.charge = null; if (!shot) v.ct = null; } S.stype = v.ct; S.rim = !!S.charge && (v.ct === 'dunk' || v.ct === 'layup');
         if (S.rim) { v.adv = Math.min(1.7, (v.adv || 0) + dt * 6); const d = Math.hypot(S.hoopX - S.x, -S.z) || 1, k = Math.min(v.adv, Math.max(0, d - 3.4)); S.x += (S.hoopX - S.x) / d * k; S.z += -S.z / d * k; } else if (v.adv > 0) v.adv = Math.max(0, v.adv - dt * 6);
         // start the scripted finish when the engine releases the shot
-        if (shot && shot.p === p && v.sh !== shot) { v.sh = shot; v.ct = shot.type; const two = p.attrs && p.attrs.height > 6.75 && Math.random() < 0.55, hand = v.an.side > 0 ? 1 : -1; if (shot.type === 'dunk') { const F = v.an.startFlight('dunk', Math.max(0.3, shot.dur - 0.03), hx(p.side), 0, { two: two || shot.oop, hand, hang: shot.make ? (Math.random() < 0.7 ? 0.48 : 0.12) : 0, ath: v.ath, oop: shot.oop }); F.rx = hx(p.side); F.rz = 0; } else if (shot.type === 'layup') { const F = v.an.startFlight('layup', Math.max(0.28, shot.dur - 0.40), hx(p.side), 0, { hand: (p.y - 25) * (hx(p.side) > 0 ? 1 : -1) >= 0 ? 1 : -1, ath: v.ath, under: Math.random() < 0.4 }); F.rx = hx(p.side); F.rz = 0; } else if (shot.type === 'floater' && !v.an.jump) v.an.startJump(1.3); }
+        if (shot && shot.p === p && v.sh !== shot) { v.sh = shot; v.ct = shot.type; const two = p.attrs && p.attrs.height > 6.75 && Math.random() < 0.55, hand = v.an.side > 0 ? 1 : -1; if (shot.type === 'dunk') { const F = v.an.startFlight('dunk', Math.max(0.3, shot.dur - 0.03), hx(p.side), 0, { two: two || shot.oop, hand, hang: shot.make ? (Math.random() < 0.7 ? 0.48 : 0.12) : 0, ath: v.ath, oop: shot.oop }); F.rx = hx(p.side); F.rz = 0; } else if (shot.type === 'layup') { const F = v.an.startFlight('layup', Math.max(0.28, shot.dur - 0.40), hx(p.side), 0, { hand: (p.y - 25) * (hx(p.side) > 0 ? 1 : -1) >= 0 ? 1 : -1, ath: v.ath, under: Math.random() < 0.4 }); F.rx = hx(p.side); F.rz = 0; } else if (shot.type === 'floater' && !v.an.jump) v.an.startJump(1.55); else if (shot.type === 'hook' && !v.an.jump) v.an.startJump(1.45); }
         if (v.an.fly && v.an.fly.t <= v.an.fly.dur) { S.has = true; S.dribT = undefined; }
         // alley-oop: leave the floor before the ball arrives
         if (pass && pass.lob && pass.to === p && !v.an.fly && pass.dur - pass.t < 0.36 && Math.hypot(pass.tx - 47 - hx(p.side), pass.ty - 25) < 7.5 && p.attrs && p.attrs.dunk >= 74) { S.recv = true; if (!v.an.jump) v.an.startJump(2.6); }
@@ -172,7 +201,7 @@
       if (carryV) { mode = 'hand'; const a = carryV.an.ball; tx = a.x; ty = a.y; tz = a.z; }
       else if (v && v.an.hasBall) { mode = 'hand'; const a = v.an.ball; tx = a.x; ty = a.y; tz = a.z; soft = 18; }
       else if (shot) {
-        mode = 'shot'; const fl = this.fl; if (!fl || fl.s !== shot) { const s = shot.hoop.x > 47 ? 1 : -1; const miss = !shot.make; const a = Math.random() * TAU; const q = this.fl = { s: shot, t: 0, x0: P.x, y0: P.y, z0: P.z, sd: s, dur: 0, x1: s * AR.HX + (miss ? Math.cos(a) * 0.62 : 0), z1: miss ? Math.sin(a) * 0.62 : 0, y1: miss ? 10.42 : 10.15, bank: shot.type === 'layup' }; q.dur = Math.max(0.12, shot.dur - shot.t); if (q.bank) { const hz = clamp((P.z) * 0.5, -0.9, 0.9); q.gx = s * (AR.HX + 0.84); q.gz = hz; q.gy = 11.25; } off.set(0, 0, 0); this.spinV = shot.type === 'three' || shot.type === 'mid' ? -11 : -4; }
+        mode = 'shot'; const fl = this.fl; if (!fl || fl.s !== shot) { const s = shot.hoop.x > 47 ? 1 : -1; const miss = !shot.make; const a = Math.random() * TAU; const q = this.fl = { s: shot, t: 0, x0: P.x, y0: P.y, z0: P.z, sd: s, dur: 0, x1: s * AR.HX + (miss ? Math.cos(a) * 0.62 : 0), z1: miss ? Math.sin(a) * 0.62 : 0, y1: miss ? 10.42 : 10.15, bank: shot.type === 'layup' }; q.dur = Math.max(0.12, shot.dur - shot.t); if (q.bank) { const hz = clamp((P.z) * 0.5, -0.9, 0.9); q.gx = s * (AR.HX + 0.84); q.gz = hz; q.gy = 11.25; } off.set(0, 0, 0); this.spinV = shot.type === 'three' || shot.type === 'mid' ? -11 : (shot.type === 'hook' ? -8 : -4); }
         const q = this.fl; q.t += dt; let u = clamp(shot.t / shot.dur, 0, 1); const u0 = clamp(1 - q.dur / shot.dur, 0, 0.98); u = clamp((u - u0) / (1 - u0), 0, 1); const arc = 4.03 * q.dur * q.dur; if (q.bank) { const k = 0.62; if (u < k) { const e = u / k; tx = lerp(q.x0, q.gx, e); tz = lerp(q.z0, q.gz, e); ty = lerp(q.y0, q.gy, e) + arc * 0.9 * 4 * e * (1 - e) * 0.5; } else { const e = (u - k) / (1 - k); tx = lerp(q.gx, q.x1, e); tz = lerp(q.gz, q.z1, e); ty = lerp(q.gy, q.y1, e); } } else { tx = lerp(q.x0, q.x1, u); tz = lerp(q.z0, q.z1, u); ty = lerp(q.y0, q.y1, u) + 4 * arc * u * (1 - u); }
       } else if (pass) {
         mode = 'pass'; const fl = this.fl; if (!fl || fl.s !== pass) { const d = Math.max(0.12, pass.dur - pass.t); this.fl = { s: pass, x0: P.x, y0: P.y, z0: P.z, dur: d, t0: pass.t }; off.set(0, 0, 0); this.spinV = 9; } const q = this.fl; const u = clamp((pass.t - q.t0) / Math.max(0.05, pass.dur - q.t0), 0, 1); const to = this.vis.get(pass.to); let ex, ey, ez; if (pass.lob) { ex = pass.tx - 47; ez = pass.ty - 25; ey = 10.2; } else if (to) { const a = to.an; ex = a.px + Math.cos(a.yaw) * 1.15; ez = a.pz + Math.sin(a.yaw) * 1.15; ey = a.M.shY - 0.55; } else { ex = b.x - 47; ez = b.y - 25; ey = 4.4; } const arc = pass.lob ? 3.6 : Math.min(2.4, 4.03 * q.dur * q.dur * 1.15); tx = lerp(q.x0, ex, u); tz = lerp(q.z0, ez, u); ty = lerp(q.y0, ey, u) + 4 * arc * u * (1 - u);
@@ -196,7 +225,32 @@
     _markers(dt) {
       const g = this.game; const put = (m, p, col) => { const v = p && this.vis.get(p); if (!v || this.cine) { m.visible = false; return null; } m.visible = true; m.position.x = v.an.px; m.position.z = v.an.pz; m.material.uniforms.s.value = clamp(p.stamina === undefined ? 1 : p.stamina, 0.02, 1); m.material.uniforms.a.value = 1 - sstep(1, 4, v.an.y) * 0.5; if (col) m.material.uniforms.c.value.set(col); return v; };
       const cp = g.ctrlP; const v = g.state === 'over' ? null : put(this.ringA, cp, PR.lumHex(this.kitH.trim) > 0.18 ? this.kitH.trim : '#ffd166'); if (!v) this.ringA.visible = false; if (g.remote && g.remote.ctrlP) put(this.ringB, g.remote.ctrlP, '#ff8a4c'); else this.ringB.visible = false;
-      const N = this.nameM; if (v) { const nm = cp.name + '  ' + cp.pos; if (this._nm !== nm) { this._nm = nm; const c = this.nameC.getContext('2d'); c.clearRect(0, 0, 512, 96); c.font = '800 54px ' + AR.FONT; c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineWidth = 9; c.lineJoin = 'round'; c.strokeStyle = 'rgba(0,0,0,.72)'; c.strokeText(nm, 256, 50); c.fillStyle = '#fff'; c.fillText(nm, 256, 50); this.nameT.needsUpdate = true; } const cam = this.camera.position; const dx = cam.x - v.an.px, dz = cam.z - v.an.pz, d = Math.hypot(dx, dz) || 1; N.visible = true; N.position.set(v.an.px + dx / d * 2.35, 0.05, v.an.pz + dz / d * 2.35); N.rotation.set(-PI / 2, 0, Math.atan2(dx, dz), 'XYZ'); N.rotation.order = 'YXZ'; N.rotation.set(-PI / 2, Math.atan2(dx, dz), 0); } else N.visible = false;
+      // v4.0.0: 모든 선수 이름 배지를 머리 위(Y = 선수 키 + 1.6ft)로 충분히 띄워 표시 — 바닥에 붙지 않고 가독성↑
+      if (this.nameM) this.nameM.visible = false;
+      const cpHolder = g.ball.carrier || cp;
+      for (const w of this.list) {
+        const T = w.tag; if (!T) continue;
+        const S = w.S || {};
+        const onCourt = !w.hu.root.visible === false;
+        const show = !this.cine && g.state !== 'over' && onCourt && !w.p.isBench;
+        T.visible = show;
+        if (!show) continue;
+        const H = (w.an.M && w.an.M.H) || 7;
+        T.position.set(w.an.px, H + 1.6 + (w.an.y || 0), w.an.pz);
+        const isCtrl = (w.p === cp) || (g.remote && w.p === g.remote.ctrlP);
+        const hasBall = w.p === cpHolder;
+        // 카메라 거리에 비례해 화면상 크기를 일정하게 유지 — 가까운 선수 배지가 화면을 덮지 않고 먼 선수도 읽힌다
+        const camP = this.camera.position; const cdist = Math.hypot(w.an.px - camP.x, (H + 1.6) - camP.y, w.an.pz - camP.z);
+        const tBase = clamp(cdist * 0.14, 2.4, 7.4); const tW = isCtrl ? tBase * 1.1 : (hasBall ? tBase * 1.04 : tBase * 0.92);
+        T.scale.set(tW, tW * 0.25, 1);
+        T.material.opacity = isCtrl ? 1 : (hasBall ? 0.96 : 0.86);
+        if (isCtrl !== w._tagHi) {
+          w._tagHi = isCtrl;
+          const oldMap = T.material.map; const col = w.p.side === 'home' ? (PR.lumHex(this.kitH.trim) > 0.2 ? this.kitH.trim : '#ffd166') : (this.kitA.trim || '#8fd0ff');
+          T.material.map = new THREE.CanvasTexture(this._tagCanvas(w.p, null, isCtrl ? (col || '#ffd166') : null)); T.material.map.colorSpace = THREE.SRGBColorSpace; T.material.needsUpdate = true;
+          if (oldMap) oldMap.dispose();
+        }
+      }
     }
     _confetti(dt) { const P = this.parts; if (!P.length) { this.conf.count = 0; return; } for (let i = P.length - 1; i >= 0; i--) { const q = P[i]; q.life -= dt; if (q.life <= 0) { P.splice(i, 1); continue; } q.vy -= 9 * dt; q.vy = Math.max(q.vy, -4.2); q.vx *= 0.985; q.vz *= 0.985; q.x += q.vx * dt + Math.sin(q.r) * dt * 1.4; q.y = Math.max(0.05, q.y + q.vy * dt); q.z += q.vz * dt; if (q.y > 0.06) q.r += q.rv * dt; } P.forEach((q, i) => { this._e3.set(q.r, q.r * 0.7, q.r * 0.3); this._q4.setFromEuler(this._e3); this._m4.compose(this._v.set(q.x, q.y, q.z), this._q4, this._w.set(1, 1, 1)); this.conf.setMatrixAt(i, this._m4); this.conf.setColorAt(i, q.c); }); this.conf.count = P.length; this.conf.instanceMatrix.needsUpdate = true; if (this.conf.instanceColor) this.conf.instanceColor.needsUpdate = true; }
 

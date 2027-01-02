@@ -126,12 +126,15 @@
       if (S.screen && sp < 2) { cr += 0.06; act = 'screen'; }
       if (S.hands && !S.charge) { cr += 0.04; pitch = 0.02; sP = -0.02; act = 'hands'; }
       if (S.cross) { const s = -this.side; cr += 0.09; roll += s * -0.20 * Math.sin(PI * clamp(S.crossU || 0, 0, 1)); pitch += 0.08; }
+      if (S.inout) { const iu = clamp(S.inoutU || 0, 0, 1); roll += Math.sin(PI * iu) * -0.26; cr += 0.06 * Math.sin(PI * iu); pitch += 0.05 * Math.sin(PI * iu); } // v4.0.0: 인앤아웃 페이크
+      if (S.behind) { const bu = clamp(S.behindU || 0, 0, 1); cr += 0.07 * Math.sin(PI * bu); roll += Math.sin(PI * bu) * 0.16; } // v4.0.0: 비하인드 백
+      if (S.dclutch) { const du = clamp(S.dclutchU || 0, 0, 1); cr += 0.10 * Math.abs(Math.sin(du * TAU)); pitch += 0.07 * Math.sin(du * TAU); sP += 0.04 * Math.abs(Math.sin(du * TAU)); } // v4.0.0: 더블 클러치
       if (S.step) { pitch -= 0.20; cr += 0.06; }
       if (S.spin > 0) { cr += 0.08; }
       if (S.stun > 0.1 && !S.has) { roll += Math.sin(this.t * 14 + this.seed) * 0.10; cr += 0.05; pitch -= 0.10; }
       if (S.ft && !S.ftShooter) { cr += 0.07; pitch += 0.14; act = 'lane'; }
       // jump shot timeline
-      this.tau = -1; if (S.charge && !S.rim) { const u = S.charge.m / Math.max(0.2, S.charge.g); this.tau = u; act = 'shot'; const dip = sstep(0, 0.28, u) * (1 - sstep(0.42, 0.80, u)); cr = 0.035 + (S.ftShooter ? 0.085 : 0.145) * dip; pitch = 0.07 * (1 - sstep(0.4, 0.9, u)) - 0.03; sP = 0.05 * (1 - u) - 0.03; roll = 0; tw = -0.16; sY = 0.02; if (!S.ftShooter && u > 0.56 && !this.jump && !this.shotJumped) { this.shotJumped = true; this.startJump((S.stype === 'three' ? 1.05 : 1.45) * (0.85 + 0.3 * S_ath(S.ath)) * (S.step ? 0.9 : 1)); } }
+      this.tau = -1; if (S.charge && !S.rim) { const u = S.charge.m / Math.max(0.2, S.charge.g); this.tau = u; act = 'shot'; const dip = sstep(0, 0.28, u) * (1 - sstep(0.42, 0.80, u)); cr = 0.035 + (S.ftShooter ? 0.085 : 0.145) * dip; pitch = 0.07 * (1 - sstep(0.4, 0.9, u)) - 0.03; sP = 0.05 * (1 - u) - 0.03; roll = 0; tw = -0.16; sY = 0.02; const jH = S.stype === 'three' ? 1.05 : S.stype === 'floater' ? 1.72 : S.stype === 'hook' ? 1.5 : (S.stype === 'layup' || S.stype === 'dunk') ? 1.25 : 1.45; if (!S.ftShooter && u > 0.56 && !this.jump && !this.shotJumped) { this.shotJumped = true; this.startJump(jH * (0.85 + 0.3 * S_ath(S.ath)) * (S.step ? 0.9 : 1)); } if (S.stype === 'hook') { roll += 0.20 * dip; tw += 0.12 * dip; pitch += 0.05 * dip; } else if (S.stype === 'floater') { pitch += 0.06 * dip; } }
       else if (!S.charge) this.shotJumped = false;
       if (S.follow > 0 && !this.fly && !S.rimF) { act = 'follow'; pitch = -0.02; sP = -0.03; tw = -0.14; sY = 0.02; cr = 0.03; }
       if (S.charge && S.rim && !this.fly) { act = 'gather'; cr = 0.13; pitch = 0.20; sP = 0.14; }
@@ -276,6 +279,9 @@
       const near = 1 - clamp((y - BR) / (Yc - BR), 0, 1); const fwd = 0.62 + 0.055 * sp * (this.vf >= 0 ? 1 : -0.35); let x = lerp(0.50 + 0.022 * sp, fwd + 0.15, near) * k, zs = lerp(M.shW + 0.18, M.shW + 0.42, near); let z = side * zs; let hand = mi;
       if (S.post) { x = -0.15; z = side * (M.shW + 0.55); }
       if (D.cross > 0) { const c = 1 - D.cross; const e = sstep(0.05, 0.95, c); z = lerp(D.from, -D.from, e) * zs * 0.95; x = lerp(0.62, 1.25, Math.sin(PI * e)) * k; y = Math.min(y, top); hand = c < 0.45 ? (D.from > 0 ? 0 : 1) : (D.from > 0 ? 1 : 0); }
+      if (S.inout) { const iu = clamp(S.inoutU || 0, 0, 1); const e = Math.sin(PI * iu); z = lerp(z, z * 0.25 + side * 0.55 * k, e); x = lerp(x, x + 0.55 * k * e, 1); y = Math.min(y, top); } // 인앤아웃: 앞으로 찌르는 페이크
+      if (S.behind) { const bu = clamp(S.behindU || 0, 0, 1); const e = Math.sin(PI * bu); z = lerp(z, -side * (M.shW + 0.18) * k, e); x = lerp(x, x - 0.55 * k * e, 1); hand = bu < 0.5 ? mi : (mi ? 0 : 1); } // 비하인드 백: 등 뒤로 공을 넘김
+      if (S.dclutch) { const du = clamp(S.dclutchU || 0, 0, 1); const e = Math.abs(Math.sin(du * TAU)); x = lerp(x, x + 0.30 * k, e); y = Math.min(y, top - 0.25 * k * e); } // 더블 클러치: 두 번 튀기듯 낮게
       const qs = D.cross > 0 ? 40 : 22; bc.x = damp(bc.x, x, qs, dt); bc.z = damp(bc.z, z, qs, dt); bc.y = Math.abs(bc.y - y) > 0.8 && this.holdK > 0 ? damp(bc.y, y, 24, dt) : y; B.set(bc.x, bc.y, bc.z);
       // dribbling hand floats above the ball, touches it at the top of the bounce
       const hs = hand ? -1 : 1, a = gr[hand]; const hy = Math.max(B.y + r, Yc + r - 0.02 + (hold ? 0 : 0.10)); const hxo = hold ? 0 : lerp(0, -0.12, near); this._palm(a, B.x + hxo, hy, lerp(B.z, hs * (M.shW + 0.22), D.cross > 0 ? 0.15 : near * 0.35), 0.86, hold ? -0.10 : -0.32, hs * 0.16, 0.05, -1, 0, -0.75, 0.10, hs * 0.75, 0.24); want[hand] = 1;

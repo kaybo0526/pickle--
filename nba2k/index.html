@@ -3,43 +3,45 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
-<title>NBA 2K27 v3.5.0 — Web Edition 3D</title>
-<meta name="description" content="NBA 2K27 웹게임 v3.5.0 — 정규시즌 MVP·플레이오프 라운드별 MVP·파이널 MVP(파엠) 선정과 수상 탭·발표 배너·과거 시즌 수상 기록(st.awardHistory) 보존, 어워드 업적 3종(정규시즌 MVP·라운드 MVP·파엠)과 내 팀 어워드 기록 추가. 상점 올스타 카드팩 500원·카드 강화(+0~+5)·같은 팀 시너지(2명 +1·3명 +2·4명 +3·5명 +5), 로그인 후 30팀 선택·대표 선수 카드·무료 팩 10장, 자유투 포함 세부 능력치 20개, 82경기 리그 모드(플레이인·플레이오프), 리그 일일 보상·리그 레벨, 업적 시스템, 자동진행 일일 1,000원 한도, 친구와 실시간 매치, 상점·재화(원). 2026-27 시즌 카드 537명 + 올스타 카드 68명, 투명 페이스 온(얼굴·상체) 이미지, 카드 배경(시즌·올스타·타이틀홀더) 5:7 카드.">
+<title>NBA 2K27 v4.0.0 — Web Edition 3D</title>
+<meta name="description" content="NBA 2K27 웹게임 v4.0.0 — 카드 성급(★1~3성)·공격 가운데 개인기 8방향 드래그 휠(성급별 해금·커스텀 배치·민첩성/밸런스/속력/가속력 물리 연동)·선수 이름 머리 위 배지·블록/스틸 밸런스·코인+같은 포지션 재료 카드 강화 개편·홈 화면 4카드와 경기 서브메뉴·상단 우편함 고정·7일 출석 체크·이벤트 탭·배경음악(BGM, 플레이오프 전용곡). 2026-27 시즌 카드 537명 + 올스타 카드 68명, 투명 페이스 온, 82경기 리그 모드(플레이인·플레이오프), 업적·상점·친구와 실시간 매치.">
 <meta name="theme-color" content="#0f141d">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/svg+xml" href="icon.svg">
 <link rel="apple-touch-icon" href="icon-180.png">
-<link rel="stylesheet" href="styles.css?v=350">
-<link rel="stylesheet" href="v3.css?v=350">
+<link rel="stylesheet" href="styles.css?v=400">
+<link rel="stylesheet" href="v3.css?v=400">
+<link rel="stylesheet" href="v4.css?v=400">
 </head>
 <body class="gated">
 <div id="app">
   <header id="topbar">
-    <div class="brand" role="button" tabindex="0" id="brandHome" aria-label="나의 팀으로">
+    <div class="brand" role="button" tabindex="0" id="brandHome" aria-label="홈으로">
       <span class="logo">🏀</span>
-      <div><b>NBA 2K27</b><small>v3.5.0 · Web Edition 3D</small></div>
+      <div><b>NBA 2K27</b><small>v4.0.0 · Web Edition 3D</small></div>
     </div>
     <nav id="wnav" aria-label="메인 메뉴">
+      <button class="wtab" type="button" data-view="home">🏠 <b class="full">홈</b><b class="short">홈</b><i id="homeBadge" class="navbadge hidden">0</i></button>
       <button class="wtab" type="button" data-view="myteam">🃏 <b class="full">나의 팀</b><b class="short">팀</b></button>
-      <button class="wtab" type="button" data-view="league">🏆 <b class="full">리그 모드</b><b class="short">리그</b></button>
+      <button class="wtab" type="button" data-view="play">🏆 <b class="full">경기</b><b class="short">경기</b></button>
       <button class="wtab" type="button" data-view="achievements">🏅 <b>업적</b><i id="achBadge" class="navbadge hidden">0</i></button>
-      <button class="wtab" type="button" data-view="friend">👥 <b class="full">친구와 매치</b><b class="short">친구</b></button>
       <button class="wtab" type="button" data-view="shop">🛒 <b class="full">상점</b><b class="short">상점</b></button>
-      <button class="wtab" type="button" data-view="contest">🎮 <b class="full">콘테스트</b><b class="short">대회</b></button>
-      <button class="wtab" type="button" data-view="mailbox">📬 <b class="full">우편함</b><b class="short">우편함</b><i id="mailBadge" class="navbadge hidden">0</i></button>
     </nav>
     <div class="top-actions">
       <button class="chip vc won" id="wonChip" type="button" title="보유 원 (상점에서 카드팩 구매)">🪙 <b id="wonVal">0</b>원</button>
+      <button class="chip icon mailtop" id="mailTopBtn" type="button" title="우편함" aria-label="우편함">📬<i id="mailBadge" class="navbadge hidden">0</i></button>
       <button class="chip acct" id="acctBtn" type="button" title="계정 · 친구">👤 로그인</button>
       <button class="chip icon" id="guideBtn" type="button" title="가이드 · 조작법" aria-label="가이드">❓</button>
       <button class="chip icon upd" id="updBtn" type="button" title="업데이트" aria-label="업데이트">🔄</button>
       <button class="chip icon" id="infoBtn" type="button" title="패치 노트 · 버전" aria-label="패치 노트">ℹ️</button>
-      <button class="chip icon" id="muteBtn" type="button" title="사운드 켜기/끄기" aria-label="사운드">🔊</button>
+      <button class="chip icon" id="muteBtn" type="button" title="음소거 · BGM 켜기/끄기" aria-label="음소거 · BGM">🔊</button>
     </div>
   </header>
 
   <main id="views">
-    <section id="view-myteam" class="view active"></section>
+    <section id="view-home" class="view active"></section>
+    <section id="view-play" class="view"></section>
+    <section id="view-myteam" class="view"></section>
     <section id="view-league" class="view"></section>
     <section id="view-achievements" class="view"></section>
     <section id="view-friend" class="view"></section>
@@ -103,7 +105,7 @@
           <h3>일시정지</h3>
           <div class="ps" id="pauseInfo">P 또는 재개 버튼으로 계속</div>
           <div class="gfx-row"><span>그래픽</span><div class="seg" id="gfxSeg"><button type="button" data-g="auto">자동</button><button type="button" data-g="0">낮음</button><button type="button" data-g="1">보통</button><button type="button" data-g="2">높음</button></div></div>
-          <div class="gfx-row"><span>전술</span><div class="seg" id="pauseTac"><button type="button" id="pauseTacBtn">📋 전술 설정</button></div></div>
+          <div class="gfx-row"><span>전술</span><div class="seg" id="pauseTac"><button type="button" id="pauseTacBtn">📋 전술 설정</button><button type="button" id="pauseDribbleBtn">🏀 개인기 설정</button></div></div>
           <div class="btns">
             <button class="btn" id="resumeBtn" type="button">계속하기</button>
             <button class="btn good" id="autoFinishBtn2" type="button">⏩ 자동 진행으로 전환</button>
@@ -126,8 +128,17 @@
         <button class="tbtn b-upleft" data-tact="upleft" type="button"><b>픽</b><span>PICK</span></button>
         <button class="tbtn b-up" data-tact="up" type="button"><b>슛</b><span>길게</span></button>
         <button class="tbtn b-left" data-tact="left" type="button"><b>패스</b><span>방향</span></button>
-        <button class="tbtn b-center empty" data-tact="center" type="button" aria-label="수비"><b>수비</b><span>스와이프</span></button>
+        <button class="tbtn b-center empty" data-tact="center" type="button" aria-label="수비 · 개인기"><b>수비</b><span>스와이프</span></button>
       </div>
+      <div id="shotAim" class="hidden" aria-hidden="true">
+        <div class="sa-opt sa-up" data-sa="floater"><i>↑</i> 플로터</div>
+        <div class="sa-opt sa-right" data-sa="dunk"><i>→</i> 덩크</div>
+        <div class="sa-opt sa-down" data-sa="layup"><i>↓</i> 레이업</div>
+        <div class="sa-opt sa-left" data-sa="hook"><i>←</i> 훅슛</div>
+        <div class="sa-center" data-sa="jumpshot">점프슛</div>
+      </div>
+      <button id="dribbleCfgBtn" class="dribble-cfg interactive hidden" type="button" aria-label="개인기 8방향 설정" title="개인기 8방향 설정">⚙</button>
+      <div id="dribbleWheel" class="dw hidden" aria-hidden="true"></div>
     </div>
   </div>
 
@@ -137,31 +148,34 @@
 <!-- ── 업데이트 · 패치 노트 오버레이 (게이트 화면에서도 보이도록 #app 밖에 둠) ── -->
 <div id="updOverlay" aria-live="polite"></div>
 
-<script src="vendor/three.min.js?v=350"></script>
-<script src="vendor/firebase-app-compat.js?v=350"></script>
-<script src="vendor/firebase-database-compat.js?v=350"></script>
-<script src="human3d.js?v=350"></script>
-<script src="profiles.js?v=350"></script>
-<script src="data.js?v=350"></script>
-<script src="season1_cards.js?v=350"></script>
-<script src="season1_faces.js?v=350"></script>
-<script src="allstar_cards.js?v=350"></script>
-<script src="sound.js?v=350"></script>
-<script src="engine.js?v=350"></script>
-<script src="anim3d.js?v=350"></script>
-<script src="arena3d.js?v=350"></script>
-<script src="renderer3d.js?v=350"></script>
-<script src="app.js?v=350"></script>
-<script src="account.js?v=350"></script>
-<script src="cards.js?v=350"></script>
-<script src="progress.js?v=350"></script>
-<script src="gate.js?v=350"></script>
-<script src="myteam.js?v=350"></script>
-<script src="playerdetail.js?v=350"></script>
-<script src="shop.js?v=350"></script>
-<script src="league.js?v=350"></script>
-<script src="friendlog.js?v=350"></script>
-<script src="friend.js?v=350"></script>
-<script src="update.js?v=350"></script>
+<script src="vendor/three.min.js?v=400"></script>
+<script src="vendor/firebase-app-compat.js?v=400"></script>
+<script src="vendor/firebase-database-compat.js?v=400"></script>
+<script src="human3d.js?v=400"></script>
+<script src="profiles.js?v=400"></script>
+<script src="data.js?v=400"></script>
+<script src="season1_cards.js?v=400"></script>
+<script src="season1_faces.js?v=400"></script>
+<script src="allstar_cards.js?v=400"></script>
+<script src="sound.js?v=400"></script>
+<script src="bgm.js?v=400"></script>
+<script src="engine.js?v=400"></script>
+<script src="anim3d.js?v=400"></script>
+<script src="arena3d.js?v=400"></script>
+<script src="renderer3d.js?v=400"></script>
+<script src="app.js?v=400"></script>
+<script src="account.js?v=400"></script>
+<script src="cards.js?v=400"></script>
+<script src="dribble.js?v=400"></script>
+<script src="progress.js?v=400"></script>
+<script src="gate.js?v=400"></script>
+<script src="myteam.js?v=400"></script>
+<script src="playerdetail.js?v=400"></script>
+<script src="shop.js?v=400"></script>
+<script src="home.js?v=400"></script>
+<script src="league.js?v=400"></script>
+<script src="friendlog.js?v=400"></script>
+<script src="friend.js?v=400"></script>
+<script src="update.js?v=400"></script>
 </body>
 </html>

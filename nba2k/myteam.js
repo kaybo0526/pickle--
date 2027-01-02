@@ -77,7 +77,7 @@
         <div class="pc-face">${cardFace(c, team, 'fill')}</div>
         <div class="pc-bottom">
           <div class="pc-nm">${esc(c.name)}</div>
-          <div class="pc-season">${esc(CARD().seasonName(c))}</div>
+          <div class="pc-season">${esc(CARD().seasonName(c))} ${CARD().starsHtml(c, 'pc-stars')}</div>
         </div>
       </button>`;
     }).join('');
@@ -152,7 +152,7 @@
   }
 
   // ── v3.4.0: 카드 강화 UI 상태 (모달 안에서만 유지) ──
-  let enhUI = { uid: null, mat: null, showDup: false, confirm: false, last: null, busy: false };
+  let enhUI = { uid: null, mat: null, confirm: false, last: null, busy: false };
 
   function cardCalc(st, card) {
     const enh = CARD().enhOf(card);
@@ -167,45 +167,66 @@
     return `기본 OVR <b>${c.baseOvr}</b> + 강화 <b>+${c.enh}</b> + 시너지 <b>+${c.synB}</b> = 최종 OVR <b class="eff-ovr">${c.effOvr}</b>${!c.slot ? ' <small>(벤치 — 시너지 미적용)</small>' : ''}`;
   }
 
+  // ── v4.0.0: 카드 강화 UI — 코인 + 같은 포지션 재료 카드(선발 제외) · 재료 OVR 기준/보너스 · 중복 +25% · 확인 체크 ──
   function enhBoxHtml(st, card, synB) {
     const enh = CARD().enhOf(card), step = CARD().enhStep(card), won = CARD().wonOf(st);
     const last = (enhUI.last && enhUI.last.uid === card.uid) ? enhUI.last : null;
-    const resHtml = last ? `<div class="enh-result ${last.success ? 'ok' : 'fail'}">${last.success ? '🎉 강화 성공! +' + last.before + ' → +' + last.after + ' (모든 세부 능력치·OVR +' + last.after + ')' : '💥 강화 실패 — 카드는 그대로 유지됩니다 (강화 수치 하락 없음)'}${last.dupUsed ? ' · 재료 카드 ' + esc(last.materialName || '') + ' 소모' : ''} · -${fmt(last.cost)}원</div>` : '';
+    const resHtml = last ? `<div class="enh-result ${last.success ? 'ok' : 'fail'}">${last.success ? '🎉 강화 성공! +' + last.before + ' → +' + last.after + ' (모든 세부 능력치·OVR +' + last.after + ')' : '💥 강화 실패 — 카드는 그대로 유지됩니다 (강화 수치 하락 없음)'} · 재료 카드 ${esc(last.materialName || '')}(OVR ${last.matOvr}) 소모 · -${fmt(last.cost)}원${last.chance !== undefined ? ' · 성공률 ' + last.chance + '%' : ''}</div>` : '';
     const head = `<div class="enh-head"><b>⚡ 카드 강화</b><span class="enh-lv">현재 <em>+${enh}</em>${step ? ' → 다음 <em>+' + step.level + '</em>' : ''}</span><span class="enh-safe">🛡️ 안전 강화 · 실패해도 카드 유지</span></div>`;
     if (!step) {
       const cls = last ? (last.success ? ' just-ok' : ' just-fail') : '';
       return `<div class="enh-box max${cls}">${head}${resHtml}<div class="enh-max">🔥 최대 강화 (+${CARD().ENH_MAX}) 달성 — 모든 세부 능력치와 OVR 에 +${CARD().ENH_MAX} 반영 중</div></div>`;
     }
-    const dups = CARD().dupCandidates(st, card);
-    let mat = enhUI.mat ? dups.find(c => c.uid === enhUI.mat) : null;
+    const cands = CARD().materialCandidates ? CARD().materialCandidates(st, card) : [];
+    let mat = enhUI.mat ? cands.find(c => c.uid === enhUI.mat) : null;
     if (enhUI.mat && !mat) { enhUI.mat = null; enhUI.confirm = false; }
-    const chance = Math.min(100, step.rate + (mat ? CARD().ENH_DUP_BONUS : 0));
-    const needConfirm = !!mat && !enhUI.confirm;
+    const pv = mat ? CARD().enhPreview(card, mat) : null;
+    const chance = pv ? pv.chance : 0;
     const canAfford = won >= step.cost;
-    const dupRows = dups.map(c => {
-      const slot = CARD().slotOfCard(st, c.uid);
+    const needConfirm = !!mat && !enhUI.confirm;
+    const reqLine = `같은 포지션 <b>${esc(card.pos)}</b> 카드 1장 · <b>기준 OVR ${step.reqOvr} 이상</b> · 선발 라인업 제외`;
+    const matRows = cands.map(c => {
       const ov = CARD().effectiveOvr(c, 0);
       const tier = CARD().tierOf(ov);
       const on = enhUI.mat === c.uid;
-      return `<button type="button" class="enh-dup-row ${on ? 'on' : ''}" data-enhmat="${esc(c.uid)}" style="--rc:${tier.color}">
+      const cpv = CARD().enhPreview(card, c);
+      const ovTag = cpv.diff >= 0 ? `<em class="er-ovr up">기준 +${cpv.diff} · +${cpv.ovrBonus}%p</em>` : `<em class="er-ovr down">기준 ${cpv.diff} · ${cpv.ovrBonus}%p</em>`;
+      return `<button type="button" class="enh-mat-row ${on ? 'on' : ''} ${cpv.below ? 'below' : ''}" data-enhmat="${esc(c.uid)}" style="--rc:${tier.color}">
         <span class="edr-face">${cardFace(c, D.TEAM_BY_ABBR[st.team], 'fill')}</span>
         <span class="edr-ovr">${ov}</span>
-        <span class="edr-nm">${esc(c.name)} <small>${esc(c.pos)} · ${esc(CARD().seasonName(c))}${CARD().enhOf(c) ? ' · +' + CARD().enhOf(c) : ''}</small></span>
-        <span class="edr-slot">${slot ? '선발 ' + slot : '벤치'}</span>
+        <span class="edr-nm">${esc(c.name)} <small>${esc(c.pos)} · ${esc(CARD().seasonName(c))}${CARD().enhOf(c) ? ' · +' + CARD().enhOf(c) : ''}${cpv.isDup ? ' · <b class="er-dup">같은 선수 중복 +' + CARD().ENH_DUP_BONUS + '%p</b>' : ''}</small> ${ovTag}</span>
+        <span class="edr-slot">벤치</span>
         <span class="edr-on">${on ? '✓ 재료' : '선택'}</span>
       </button>`;
     }).join('');
-    const dupHtml = dups.length
-      ? `<button type="button" class="enh-dup-toggle ${enhUI.showDup ? 'open' : ''}" id="enhDupToggle" aria-expanded="${enhUI.showDup ? 'true' : 'false'}">🧩 중복 카드 재료 사용 <em>+${CARD().ENH_DUP_BONUS}%</em> <small>후보 ${dups.length}장${mat ? ' · 선택: ' + esc(mat.name) : ''}</small><i>${enhUI.showDup ? '▴' : '▾'}</i></button>
-        ${enhUI.showDup ? `<div class="enh-dup-list">${dupRows}<p class="small muted">재료로 고른 중복 카드는 <b>성공·실패와 관계없이 소모</b>됩니다. (자기 자신은 재료가 될 수 없고, 선발에 안 들어간 카드가 먼저 나옵니다)</p></div>` : ''}`
-      : `<div class="enh-dup-none">🧩 같은 선수의 중복 카드가 없습니다 — 코인만으로도 강화할 수 있습니다</div>`;
-    const confirmHtml = mat ? `<label class="enh-confirm ${enhUI.confirm ? 'on' : ''}"><input type="checkbox" id="enhMatConfirm" ${enhUI.confirm ? 'checked' : ''}> <span>재료 카드 <b>${esc(mat.name)}</b>(OVR ${CARD().effectiveOvr(mat, 0)})가 <b>성공·실패와 관계없이 소모</b>됨을 확인합니다</span></label>` : '';
-    const sum = `<div class="enh-sum"><span>합산 성공률</span><b class="enh-chance">${chance}%</b><small>기본 ${step.rate}%${mat ? ' + 재료 ' + CARD().ENH_DUP_BONUS + '%' : ''} · 실패해도 대상 카드는 파괴·하락 없이 유지</small></div>`;
-    const info = `<div class="enh-info"><span>상승치 <b>+${step.gain}</b> <small>(현재 +${enh} → +${step.level} · 모든 능력치·OVR)</small></span><span>비용 <b>${fmt(step.cost)}원</b></span><span>기본 성공률 <b>${step.rate}%</b></span><span>보유 <b>${fmt(won)}원</b></span></div>`;
-    const btnTxt = !canAfford ? ('원 부족 · 필요 ' + fmt(step.cost) + '원') : (needConfirm ? '재료 소모 확인 후 강화 가능' : '⚡ 강화하기 · ' + fmt(step.cost) + '원');
-    const btn = `<button type="button" class="btn good blk enh-go" id="enhGo" ${(!canAfford || needConfirm) ? 'disabled' : ''}>${btnTxt}</button>`;
+    const matHtml = cands.length
+      ? `<div class="enh-mat-head"><b>🧩 재료 카드 선택</b><small>같은 포지션(${esc(card.pos)}) · 선발 제외 · 자기 자신 제외 · 재료는 성공·실패와 관계없이 소모됩니다</small></div>
+         <div class="enh-mat-list">${matRows}</div>`
+      : `<div class="enh-mat-none">🧩 <b>같은 포지션(${esc(card.pos)})의 벤치 카드가 없습니다</b> — 선발 라인업에 없는 같은 포지션 카드 1장이 재료로 필요합니다. 상점·우편함에서 카드를 모아 보세요!</div>`;
+    const confirmHtml = mat ? `<label class="enh-confirm ${enhUI.confirm ? 'on' : ''}"><input type="checkbox" id="enhMatConfirm" ${enhUI.confirm ? 'checked' : ''}> <span>재료 카드 <b>${esc(mat.name)}</b>(OVR ${CARD().effectiveOvr(mat, 0)} · ${esc(mat.pos)})가 <b>성공·실패와 관계없이 소모</b>되고, 코인 <b>${fmt(step.cost)}원</b>이 차감됨을 확인합니다</span></label>` : '';
+    const sum = mat && pv
+      ? `<div class="enh-sum"><span>합산 성공률</span><b class="enh-chance ${pv.chance >= 100 ? 'max' : ''}">${chance}%</b><small>기본 ${pv.baseRate}% · 재료 OVR ${pv.matOvr} vs 기준 ${pv.reqOvr} → ${pv.ovrBonus >= 0 ? '+' : ''}${pv.ovrBonus}%p${pv.isDup ? ' · 같은 선수 중복 +' + pv.dupBonus + '%p' : ''}${pv.below ? ' · ⚠ 기준 미만 재료라 확률이 낮아집니다' : ''} · 실패해도 대상 카드는 파괴·하락 없이 유지</small></div>`
+      : `<div class="enh-sum dim"><span>합산 성공률</span><b class="enh-chance">—</b><small>재료 카드를 고르면 성공률이 계산됩니다 · 기본 ${step.rate}%</small></div>`;
+    const info = `<div class="enh-info"><span>상승치 <b>+${step.gain}</b> <small>(현재 +${enh} → +${step.level} · 모든 능력치·OVR)</small></span><span>비용 <b>${fmt(step.cost)}원</b></span><span>기본 성공률 <b>${step.rate}%</b></span><span>보유 <b>${fmt(won)}원</b></span></div>
+      <div class="enh-req">📌 필요 조건 — ${reqLine}</div>`;
+    const btnTxt = !canAfford ? ('원 부족 · 필요 ' + fmt(step.cost) + '원') : (!mat ? '재료 카드를 선택하세요' : (needConfirm ? '재료 소모 확인 후 강화 가능' : '⚡ 강화하기 · ' + fmt(step.cost) + '원'));
+    const btn = `<button type="button" class="btn good blk enh-go" id="enhGo" ${(!canAfford || needConfirm || !mat) ? 'disabled' : ''}>${btnTxt}</button>`;
     const cls = last ? (last.success ? ' just-ok' : ' just-fail') : '';
-    return `<div class="enh-box${cls}">${head}${resHtml}${info}${dupHtml}${confirmHtml}${sum}${btn}</div>`;
+    return `<div class="enh-box${cls}">${head}${resHtml}${info}${matHtml}${confirmHtml}${sum}${btn}</div>`;
+  }
+
+  // ── v4.0.0: 카드를 누르면 보이는 개인기 해금 안내 (성급별 사용 가능 기술) ──
+  function dribbleInfoHtml(card) {
+    const DD = global.NBA2K_DRIBBLE; if (!DD) return '';
+    const n = CARD().cardStars(card);
+    const rows = DD.SKILLS.map(s => {
+      const ok = n >= s.minStars;
+      return `<span class="dm-skill ${ok ? 'on' : 'lock'}" data-skill="${esc(s.key)}"><i>${s.icon}</i><b>${esc(s.name)}</b><small>${ok ? '사용 가능' : '🔒 ' + '★'.repeat(s.minStars) + (s.minStars >= 3 ? ' 카드' : ' 이상')}</small></span>`;
+    }).join('');
+    return `<div class="card drib-info" id="dribInfo">
+      <div class="di-head"><b>🏀 개인기 해금 — ${CARD().starsHtml(card)} <small>${n}성 카드</small></b><span class="small muted">공격 가운데 <b>개인기</b> 버튼을 누른 채 8방향으로 드래그했다 떼면 발동 · 성급이 높을수록 많은 기술 사용 · ⚙ 로 방향별 배치 변경</span></div>
+      <div class="di-grid">${rows}</div>
+    </div>`;
   }
 
   function drawCardModal(uid) {
@@ -220,19 +241,20 @@
           <div class="pcm-portrait" style="--rc:${tier.color}">${cardFace(card, team, 'fill')}</div>
           <div class="pcm-ov">${c.effOvr}<span>OVR</span></div>
           <div style="min-width:0">
-            <div class="pcm-nm">${esc(card.name)} ${c.enh ? `<span class="pcm-enh">+${c.enh}</span>` : ''} ${c.slot ? '<em class="mine">선발 ' + c.slot + '</em>' : ''}</div>
-            <div class="pcm-meta">${card.pos} · #${esc(card.num)} · ${esc(card.archetype)} · ${esc(CARD().tierOf(c.baseOvr).name)}<br>${esc(CARD().seasonName(card))} · ${esc(cardKindLabel(card))} · ${esc(team.city)} ${esc(team.name)} · 강화 +${c.enh}</div>
+            <div class="pcm-nm">${esc(card.name)} ${CARD().starsHtml(card, 'pcm-stars')} ${c.enh ? `<span class="pcm-enh">+${c.enh}</span>` : ''} ${c.slot ? '<em class="mine">선발 ' + c.slot + '</em>' : ''}</div>
+            <div class="pcm-meta">${card.pos} · #${esc(card.num)} · ${esc(card.archetype)} · ${esc(CARD().tierOf(c.baseOvr).name)} · ${CARD().cardStars(card)}성 카드<br>${esc(CARD().seasonName(card))} · ${esc(cardKindLabel(card))} · ${esc(team.city)} ${esc(team.name)} · 강화 +${c.enh}</div>
           </div>
         </div>
         <div class="c3-ovrnote">세부 능력치 ${CARD().ATTR_KEYS.length}개 평균을 반올림한 정수 = 기본 OVR ${ovrCheck} (100점 만점)<div class="c3-formula">${formulaHtml(c)}</div></div>
         ${enhBoxHtml(st, card, c.synB)}
+        ${dribbleInfoHtml(card)}
         ${s1Html}
         <div class="c3-attrs">${attrGroupHtml(card, c.synB)}</div>
         <div class="c3-assign"><b>선발 라인업 배치</b><span class="small muted">${c.slot ? '현재 ' + c.slot + ' 슬롯' : '현재 벤치'} — 포지션을 누르면 배치됩니다</span></div>
       </div>`;
     const btns = POS_LIST.map(p => `<button class="btn sm ${c.slot === p ? 'good' : 'ghost'}" data-assign="${p}" type="button">${p}</button>`).join('');
     const footer = `<div class="c3-assign-btns">${btns}${c.slot ? '<button class="btn sm ghost" data-bench="1" type="button">벤치로</button>' : ''}</div><button class="btn ghost" data-close="1" type="button">닫기</button>`;
-    APP.modal('🃏 ' + esc(card.name) + ' — OVR ' + c.effOvr, body, footer);
+    APP.modal('🃏 ' + esc(card.name) + ' ' + CARD().starStr(card) + ' — OVR ' + c.effOvr, body, footer);
     $$('#modalRoot [data-assign]').forEach(b => b.addEventListener('click', () => {
       CARD().assignSlot(st, uid, b.dataset.assign); APP.closeModal(); SFX.good();
       APP.toastGlobal(card.name + ' → 선발 ' + b.dataset.assign + ' 배치'); renderMyTeam(); APP.updateMailBadge();
@@ -244,8 +266,6 @@
   function bindEnh() {
     const st = CARD().state(); const card = enhUI.uid ? CARD().cardByUid(st, enhUI.uid) : null; if (!st || !card) return;
     const redraw = () => { const host = $('#modalRoot .enh-box'); if (!host) return; const c = cardCalc(st, card); const tmp = document.createElement('div'); tmp.innerHTML = enhBoxHtml(st, card, c.synB); const fresh = tmp.firstElementChild; if (enhUI.last && enhUI.last.uid === card.uid) fresh.classList.add(enhUI.last.success ? 'just-ok' : 'just-fail'); host.replaceWith(fresh); bindEnh(); };
-    const tog = $('#enhDupToggle');
-    if (tog) tog.addEventListener('click', () => { SFX.ui(); enhUI.showDup = !enhUI.showDup; redraw(); });
     $$('#modalRoot [data-enhmat]').forEach(b => b.addEventListener('click', () => {
       SFX.ui(); const u = b.dataset.enhmat;
       enhUI.mat = (enhUI.mat === u) ? null : u; enhUI.confirm = false; redraw();
@@ -254,14 +274,19 @@
     if (cb) cb.addEventListener('change', () => {
       enhUI.confirm = !!cb.checked; SFX.ui();
       const label = cb.closest('.enh-confirm'); if (label) label.classList.toggle('on', enhUI.confirm);
-      const go = $('#enhGo'); if (go) { const step = CARD().enhStep(card); const afford = step && CARD().wonOf(st) >= step.cost; const need = !enhUI.confirm; go.disabled = !afford || need; go.textContent = !afford ? ('원 부족 · 필요 ' + fmt(step.cost) + '원') : (need ? '재료 소모 확인 후 강화 가능' : '⚡ 강화하기 · ' + fmt(step.cost) + '원'); }
+      const go = $('#enhGo'); if (go) {
+        const step = CARD().enhStep(card); const afford = step && CARD().wonOf(st) >= step.cost;
+        const mat = enhUI.mat ? CARD().cardByUid(st, enhUI.mat) : null;
+        go.disabled = !afford || !enhUI.confirm || !mat;
+        go.textContent = !step ? '' : (!afford ? ('원 부족 · 필요 ' + fmt(step.cost) + '원') : (!mat ? '재료 카드를 선택하세요' : (!enhUI.confirm ? '재료 소모 확인 후 강화 가능' : '⚡ 강화하기 · ' + fmt(step.cost) + '원')));
+      }
     });
     const go = $('#enhGo');
     if (go) go.addEventListener('click', () => {
       if (go.disabled || enhUI.busy) return;
       enhUI.busy = true;
       const beforeCalc = cardCalc(st, card);
-      const oldEff = beforeCalc.effOvr; const oldEnh = beforeCalc.enh;
+      const oldEff = beforeCalc.effOvr;
       go.disabled = true; go.textContent = '⚡ 강화 중…';
       startEnhChargeFx();
       try { if (SFX.enhCharge) SFX.enhCharge(); } catch (e) { }
@@ -272,12 +297,12 @@
         clearEnhChargeFx();
         if (!res.ok) {
           SFX.bad();
-          APP.toastGlobal(res.err === 'no_won' ? ('원이 부족합니다 (필요 ' + fmt(res.cost) + '원 · 보유 ' + fmt(res.won) + '원)') : (res.err === 'max' ? '이미 최대 강화입니다' : '강화할 수 없습니다'));
+          APP.toastGlobal(res.err === 'no_won' ? ('원이 부족합니다 (필요 ' + fmt(res.cost) + '원 · 보유 ' + fmt(res.won) + '원)') : (res.err === 'max' ? '이미 최대 강화입니다' : (res.err === 'need_material' ? '같은 포지션 재료 카드를 선택해야 합니다' : (res.err === 'bad_position' ? '같은 포지션 카드만 재료로 쓸 수 있습니다' : (res.err === 'material_in_lineup' ? '선발 라인업에 있는 카드는 재료로 쓸 수 없습니다' : '강화할 수 없습니다')))));
           redraw(); return;
         }
-        enhUI.last = res; enhUI.mat = null; enhUI.confirm = false; enhUI.showDup = false;
-        if (res.success) { SFX.good(); APP.toastGlobal('⚡ 강화 성공! ' + res.name + ' +' + res.before + ' → +' + res.after + (res.dupUsed ? ' · 재료 카드 소모' : '') + ' · -' + fmt(res.cost) + '원'); }
-        else { SFX.bad(); APP.toastGlobal('💥 강화 실패 — ' + res.name + ' 카드는 그대로 유지됩니다' + (res.dupUsed ? ' (재료 카드 ' + res.materialName + ' 소모)' : '') + ' · -' + fmt(res.cost) + '원'); }
+        enhUI.last = res; enhUI.mat = null; enhUI.confirm = false;
+        if (res.success) { SFX.good(); APP.toastGlobal('⚡ 강화 성공! ' + res.name + ' +' + res.before + ' → +' + res.after + ' · 재료 ' + res.materialName + ' 소모 · -' + fmt(res.cost) + '원 (성공률 ' + res.chance + '%)'); }
+        else { SFX.bad(); APP.toastGlobal('💥 강화 실패 — ' + res.name + ' 카드는 그대로 유지됩니다 (재료 카드 ' + res.materialName + ' 소모) · -' + fmt(res.cost) + '원 (성공률 ' + res.chance + '%)'); }
         refreshCardModal(card.uid);
         renderMyTeam();
         const st2 = CARD().state(); const card2 = CARD().cardByUid(st2, card.uid);
@@ -354,13 +379,14 @@
     const st = CARD().state(); const card = CARD().cardByUid(st, uid); if (!card) return;
     const team = D.TEAM_BY_ABBR[st.team]; const c = cardCalc(st, card); const tier = CARD().tierOf(c.effOvr);
     const root = $('#modalRoot'); if (!root) return;
-    const h3 = root.querySelector('.modal header h3'); if (h3) h3.textContent = '🃏 ' + card.name + ' — OVR ' + c.effOvr;
+    const h3 = root.querySelector('.modal header h3'); if (h3) h3.textContent = '🃏 ' + card.name + ' ' + CARD().starStr(card) + ' — OVR ' + c.effOvr;
     const pcm = root.querySelector('.pcm.c3'); if (pcm) pcm.style.setProperty('--rc', tier.color);
     const ov = root.querySelector('.pcm-ov'); if (ov) ov.innerHTML = c.effOvr + '<span>OVR</span>';
-    const nm = root.querySelector('.pcm-nm'); if (nm) nm.innerHTML = `${esc(card.name)} ${c.enh ? `<span class="pcm-enh">+${c.enh}</span>` : ''} ${c.slot ? '<em class="mine">선발 ' + c.slot + '</em>' : ''}`;
-    const meta = root.querySelector('.pcm-meta'); if (meta) meta.innerHTML = `${card.pos} · #${esc(card.num)} · ${esc(card.archetype)} · ${esc(CARD().tierOf(c.baseOvr).name)}<br>${esc(CARD().seasonName(card))} · ${esc(cardKindLabel(card))} · ${esc(team.city)} ${esc(team.name)} · 강화 +${c.enh}`;
+    const nm = root.querySelector('.pcm-nm'); if (nm) nm.innerHTML = `${esc(card.name)} ${CARD().starsHtml(card, 'pcm-stars')} ${c.enh ? `<span class="pcm-enh">+${c.enh}</span>` : ''} ${c.slot ? '<em class="mine">선발 ' + c.slot + '</em>' : ''}`;
+    const meta = root.querySelector('.pcm-meta'); if (meta) meta.innerHTML = `${card.pos} · #${esc(card.num)} · ${esc(card.archetype)} · ${esc(CARD().tierOf(c.baseOvr).name)} · ${CARD().cardStars(card)}성 카드<br>${esc(CARD().seasonName(card))} · ${esc(cardKindLabel(card))} · ${esc(team.city)} ${esc(team.name)} · 강화 +${c.enh}`;
     const note = root.querySelector('.c3-ovrnote'); if (note) note.innerHTML = `세부 능력치 ${CARD().ATTR_KEYS.length}개 평균을 반올림한 정수 = 기본 OVR ${CARD().ovrOf(card.attrs)} (100점 만점)<div class="c3-formula">${formulaHtml(c)}</div>`;
     const attrs = root.querySelector('.c3-attrs'); if (attrs) attrs.innerHTML = attrGroupHtml(card, c.synB);
+    const di = root.querySelector('#dribInfo'); if (di) di.outerHTML = dribbleInfoHtml(card);
     const host = root.querySelector('.enh-box');
     if (host) {
       const tmp = document.createElement('div'); tmp.innerHTML = enhBoxHtml(st, card, c.synB);
@@ -371,7 +397,7 @@
   }
 
   function openCardModal(uid) {
-    enhUI = { uid, mat: null, showDup: false, confirm: false, last: null, busy: false };
+    enhUI = { uid, mat: null, confirm: false, last: null, busy: false };
     drawCardModal(uid);
   }
 
@@ -459,16 +485,39 @@
   }
 
   // ════════════════════════════ 가이드 ════════════════════════════
-  const GTABS = [['intro', '입문 순서'], ['buttons', '버튼 대응표'], ['controls', '조작 요약'], ['pnr', '픽앤롤'], ['mistakes', '초보 실수'], ['changes', 'v3.4.1 변경점'], ['rules', 'NBA 룰'], ['proplay', 'ProPLAY'], ['facescan', '페이스 스캔'], ['codex', '30팀 도감']];
+  const GTABS = [['intro', '입문 순서'], ['buttons', '버튼 대응표'], ['controls', '조작 요약'], ['pnr', '픽앤롤'], ['mistakes', '초보 실수'], ['changes', 'v4.0.0 변경점'], ['rules', 'NBA 룰'], ['proplay', 'ProPLAY'], ['facescan', '페이스 스캔'], ['codex', '30팀 도감']];
   function guidePanelHtml(tab) {
     const G = D.GUIDE;
     if (tab === 'intro') return `<h2>${esc(G.intro.title)}</h2>${G.intro.steps.map(s => `<div class="gstep"><div class="n">${s[0]}</div><div><b>${esc(s[1])}</b><span>${esc(s[2])}</span></div></div>`).join('')}</div>`;
     if (tab === 'buttons') return `<h2>${esc(G.buttons.title)}</h2><div class="table-wrap"><table class="gtable"><thead><tr>${G.buttons.cols.map(c => `<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${G.buttons.rows.map(r => `<tr>${r.map(c => `<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
-    if (tab === 'controls') return `<h2>${esc(G.controls.title)}</h2><h3 class="gh3">🏀 공격</h3><table class="gtable"><tbody>${G.controls.offense.map(r => `<tr><td style="width:130px">${esc(r[0])}</td><td>${esc(r[1])}</td></tr>`).join('')}</tbody></table>
-      <h3 class="gh3">🛡️ 수비</h3><table class="gtable"><tbody>${G.controls.defense.map(r => `<tr><td style="width:130px">${esc(r[0])}</td><td>${esc(r[1])}</td></tr>`).join('')}</tbody></table>`;
+    if (tab === 'controls') return `<h2>${esc(G.controls.title)}</h2><h3 class="gh3">🏀 공격</h3><table class="gtable"><tbody>${G.controls.offense.map(r => `<tr><td style="width:130px">${esc(r[0])}</td><td>${esc(r[1])}</td></tr>`).join('')}
+      <tr><td style="width:130px">🏀 개인기 (v4.0.0)</td><td><b>공격 가운데 개인기 버튼</b>을 누른 채 8방향으로 드래그 → 하이라이트된 기술에서 떼면 발동. 방향별 기술은 ⚙ 버튼/일시정지의 개인기 설정에서 자유롭게 배치(계정별 저장). <b>★</b> 크로스오버 · <b>★★</b> 스텝백·인앤아웃 · <b>★★★</b> 비하인드 백·턴어라운드·더블 클러치 해금 — 카드 성급이 낮으면 잠깁니다. 민첩성·밸런스·속력·가속력이 높을수록 더 빠르고 멀리, 수비수를 더 잘 제칩니다. (키보드 C/V/B/Z도 그대로 동작)</td></tr>
+      </tbody></table>
+      <h3 class="gh3">🛡️ 수비</h3><table class="gtable"><tbody>${G.controls.defense.map(r => `<tr><td style="width:130px">${esc(r[0])}</td><td>${esc(r[1])}</td></tr>`).join('')}</tbody></table>
+      <h3 class="gh3">📱 모바일</h3><table class="gtable"><tbody>
+        <tr><td style="width:130px">공격 가운데 버튼</td><td><b>개인기</b> — 누른 채 8방향 드래그 후 떼면 발동 · 옆의 ⚙ 로 8방향 기술 배치 변경</td></tr>
+        <tr><td>수비 가운데 버튼</td><td>누르면 공 핸들러 매치업 수비수 밀착 · 누른 채 왼쪽(스틸) / 왼쪽 위(더블팀) / 위(블록) 스와이프</td></tr>
+        <tr><td>슛 버튼 (위)</td><td>그냥 누르면 <b>점프슛</b>(거리에 따라 미드/3점) · 누른 채 <b>위로 드래그=플로터 · 오른쪽=덩크 · 왼쪽=훅슛 · 아래=레이업</b> — 드래그 중 버튼 주위 5방향 배지가 선택된 슛을 하이라이트</td></tr>
+        <tr><td>왼쪽 / 왼쪽 위</td><td>공격: 패스(조이스틱 방향) · 픽 · 수비: 스틸 · 더블팀 · 블록</td></tr>
+        <tr><td>좌하단 조이스틱</td><td>화면 기준 이동 — 조금 밀면 걷기, 많이 밀면 달리기(스태미너 소모)</td></tr>
+      </tbody></table>`;
     if (tab === 'pnr') return `<h2>${esc(G.pnr.title)}</h2>${G.pnr.steps.map(s => `<div class="gstep"><div class="n">${s[0][0]}</div><div><b>${esc(s[0])}</b><span>${esc(s[1])}</span></div></div>`).join('')}`;
     if (tab === 'mistakes') return `<h2>${esc(G.mistakes.title)}</h2><ul class="glist">${G.mistakes.items.map(x => `<li>${esc(x)}</li>`).join('')}</ul>`;
-    if (tab === 'changes') return `<h2>v3.4.1 변경점</h2><ul class="glist">
+    if (tab === 'changes') return `<h2>v4.0.0 변경점</h2><ul class="glist">
+      <li>⭐ <b>카드 성급(1~3성)</b> — 시즌 카드는 OVR 55 미만 ★(1성)·55 이상 ★★(2성), 올스타 카드와 타이틀홀더 카드는 ★★★(3성). 카드(.playercard·.sr-card)·상세 모달·개인기 안내에 별로 표시되며 원본 능력치 데이터는 그대로입니다</li>
+      <li>🏀 <b>공격 가운데 버튼 = 개인기 (8방향 드래그 휠)</b> — 버튼을 누른 채 8방향으로 드래그해 하이라이트된 기술에서 떼면 발동. 12시부터 시계방향 기본 배치: 크로스오버 · 스텝백 · 인앤아웃 · 비하인드 백 · 턴어라운드 · 더블 클러치. ⚙ 개인기 설정에서 8방향 슬롯을 자유롭게 바꿔 계정별로 저장합니다</li>
+      <li>🔓 <b>성급별 해금</b> — ★ 크로스오버 / ★★ 이상 스텝백·인앤아웃 / ★★★ 비하인드 백·턴어라운드·더블 클러치. 현재 볼 핸들러 카드의 성급보다 높은 기술은 휠에 🔒 로 표시되고 발동되지 않습니다</li>
+      <li>💨 <b>개인기 물리 엔진</b> — 민첩성·밸런스·속력·가속력(강화+시너지 반영값)이 직접 영향을 줍니다. 낮으면 둔하고 느리게(짧은 이동·긴 동작·긴 쿨다운), 높으면 빠르고 민첩하게 수비수를 슥 지나가고 앵클 브레이커(수비수 제침) 확률도 올라갑니다. 3D에서도 기술별 동작이 다르게 표현됩니다</li>
+      <li>🏀 <b>슛 버튼 4방향 드래그</b> — 드래그 없이 누르면 점프슛(거리에 따라 미드/3점), 위로 드래그하면 플로터 · 오른쪽 덩크 · 왼쪽 훅슛 · 아래 레이업. 버튼 주위 5방향 배지에서 선택한 슛이 하이라이트되고 떼는 순간 발동합니다. 슛 미터 안정 존·성공률이 슛별 실제 능력치(floater·dunk·close/layup·mid/three)를 사용하고 3D 동작도 구분됩니다</li>
+      <li>🏷️ <b>선수 이름 표시 개선</b> — 경기 중 모든 선수 이름이 바닥에 붙지 않고 머리 위로 충분히 띄운 반투명 다크 배지 + 팀 컬러 테두리로 표시됩니다(조작 선수는 골드 강조)</li>
+      <li>🛡️ <b>수비 밸런스</b> — 블록 판정 범위(리치·타이밍 보너스)를 상향해 타이밍이 맞으면 블록이 잘 먹히고, 스틸은 깔끔한 범위(2.3ft 이내)에서 성공률↑·파울 위험↓, 먼 리치는 파울 위험↑로 조정했습니다</li>
+      <li>⚡ <b>강화 시스템 개편</b> — 코인(원)과 함께 <b>같은 포지션·선발 제외 재료 카드 1장</b>이 필요합니다. 단계별 필요 코인·기준 OVR을 표시하고, 재료 OVR이 기준 이상이면 초과 1당 +1%p(최대 +20%p), 미만이면 1당 -4%p, 같은 선수 중복이면 추가 +25%p. 안전 강화 유지 — 확인 체크 후 재료 카드·코인이 차감됩니다</li>
+      <li>🏠 <b>홈 화면 & 네비게이션 개편</b> — 홈에 나의 팀 · 경기(리그모드/친구와 매치/콘테스트) · 업적 · 상점 4개의 큰 카드. 상단바에 우편함 버튼 고정(미수령 배지) + 음소거/BGM 토글 + 🔄 업데이트</li>
+      <li>📅 <b>7일 출석 체크 & 이벤트 탭</b> — 한국 시간 날짜 기준 하루 1회 출석(1~6일차 코인, 7일차 올스타 카드팩 ★★★ 1장), 중복 수령 방지·계정별 영구 저장. 이벤트 탭에서 진행 중 이벤트 보상을 원클릭으로 받고 미수령 배지를 표시합니다</li>
+      <li>🎵 <b>배경음악(BGM)</b> — 기본 BGM(bgm2 → bgm3)을 각 곡 종료 후 10초 정적 대기 뒤 순환하고, 리그 플레이오프 대기 화면에서는 playoffs.mp3를 10초 대기 반복으로 재생합니다. bgm1은 파일 추가 시 목록에 바로 넣을 수 있으며, 첫 터치 시 안전 재생·상단 음소거와 연동됩니다</li>
+      <li>🐛 버전 v4.0.0 · 캐시 버스트 ?v=400 (build 20270103a)</li>
+    </ul>
+    <h2 style="margin-top:14px">v3.4.1 변경점</h2><ul class="glist">
       <li>⭐ <b>올스타 카드팩 500원 오픈</b> — 상점에 올스타 카드팩(500원)이 추가되었습니다. 2020~2026 올스타전에 출전한 올스타 68명(OVR 65~80) 중 무작위 선수 1명이 나오며, 올스타 배경(allstar.webp) · "올스타" 라벨 · 페이스 온(68명 누락 0) · 상세 화면의 올스타전 기록(출전 연도·MVP·최고의 해·합계 기록·장점·약점)이 그대로 적용됩니다</li>
       <li>🎬 <b>최고 등급 시네마틱 개봉</b> — 올스타 카드는 모두 최고 등급(슈퍼스타/올스타)으로 열려 카드 뒷면 떨림 → 3D Y축 플립 → 이중 충격파 · 다중 빛줄기 · 풀 파티클 · 지속 광택 림과 등급별 화음이 터집니다</li>
       <li>🔗 <b>기존 시스템 그대로 호환</b> — 올스타 카드도 나의 팀 자동 배치 · 카드 강화(+0~+5) · 같은 팀 시너지 · 리그 · 3D 직접플레이 · 친구 매치 · 클라우드 백업에 그대로 쓰입니다. 기존 계정·카드·세이브는 변경 없이 유지됩니다</li>

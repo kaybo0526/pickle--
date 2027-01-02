@@ -37,6 +37,19 @@
   function seasonName(card) { return seasonOf(card).name; }
   function seasonBgUrl(card) { return seasonOf(card).bg + '?v=' + SEASON_BG_VER; }
   function cardStyle(card, tierColor) { return '--rc:' + (tierColor || '#ffb648') + ';background-image:url(\'' + seasonBgUrl(card) + '\')'; }
+
+  // ── v4.0.0: 카드 성급(cardStars) — 1~3성 ──
+  //  시즌 카드: OVR 55 미만 = 1성, 55 이상 = 2성 · 올스타 카드 = 3성 · 타이틀홀더 카드 = 3성
+  //  카드의 원본 attrs/ovr 는 건드리지 않고 season 과 기본 OVR 로 안전하게 계산한다.
+  function cardStars(card) {
+    if (!card) return 1;
+    const k = seasonKey(card);
+    if (k === 'allstar' || k === 'title') return 3;
+    const ovr = (typeof card.ovr === 'number' && isFinite(card.ovr)) ? Math.round(card.ovr) : ovrOf(card.attrs || {});
+    return ovr >= 55 ? 2 : 1;
+  }
+  function starStr(card) { const n = typeof card === 'number' ? card : cardStars(card); return n >= 3 ? '★★★' : (n === 2 ? '★★' : '★'); }
+  function starsHtml(card, cls) { const n = cardStars(card); return '<span class="cstars s' + n + (cls ? ' ' + cls : '') + '" aria-label="' + n + '성 카드" title="' + n + '성 카드">' + '★'.repeat(n) + '</span>'; }
   // ── v3.3.0: 페이스 온(얼굴+상체) 이미지 보유 여부 — assets/players/<id>.webp 가 있는 선수만 뽑기 풀에 넣는다 ──
   function hasFaceOn(name) { return !!(name && APP.faceOnUrl && APP.faceOnUrl({ name })); }
 
@@ -249,7 +262,8 @@
       v: 3, accId, team: null, onboarded: false, onboardedAt: 0,
       cards: [], lineup: { PG: null, SG: null, SF: null, PF: null, C: null }, mailbox: [], seq: 1,
       league: null, friend: { recent: [], saved: [] }, won: 0, tactics: { off: 'spacing', def: 'man' }, createdAt: Date.now(),
-      leagueLevel: 1, ach: newAch(), daily: newDaily(), awardHistory: []
+      leagueLevel: 1, ach: newAch(), daily: newDaily(), awardHistory: [],
+      attendance: { last: '', day: 0, total: 0, history: [] }, events: { claimed: {} }
     };
   }
   // v3.1.1: 업적 카운터 · 일일 기록(한국 시간 YYYY-MM-DD) · 리그 레벨
@@ -297,6 +311,14 @@
     st.daily.claim = !!st.daily.claim;
     if (typeof st.daily.claimAmt !== 'number' || !isFinite(st.daily.claimAmt) || st.daily.claimAmt < 0) st.daily.claimAmt = 0;
     if (typeof st.daily.claimGrade !== 'string') st.daily.claimGrade = '';
+    // v4.0.0: 7일 출석 체크 · 이벤트 수령 기록 — 기존 세이브에는 빈 값으로 안전 마이그레이션(카드·계정 데이터 보존)
+    if (!st.attendance || typeof st.attendance !== 'object') st.attendance = { last: '', day: 0, total: 0, history: [] };
+    if (typeof st.attendance.last !== 'string') st.attendance.last = '';
+    if (typeof st.attendance.day !== 'number' || !isFinite(st.attendance.day) || st.attendance.day < 0 || st.attendance.day > 7) st.attendance.day = 0;
+    if (typeof st.attendance.total !== 'number' || !isFinite(st.attendance.total) || st.attendance.total < 0) st.attendance.total = 0;
+    if (!Array.isArray(st.attendance.history)) st.attendance.history = [];
+    if (!st.events || typeof st.events !== 'object') st.events = { claimed: {} };
+    if (!st.events.claimed || typeof st.events.claimed !== 'object') st.events.claimed = {};
     return st;
   }
   function setAccount(accId) {
@@ -366,18 +388,24 @@
   }
   function nextUid(st, prefix) { st.seq = (st.seq || 1) + 1; return (prefix || 'c') + (st.seq).toString(36) + Math.floor(Math.random() * 1296).toString(36).padStart(2, '0'); }
 
-  // ══════════════════════════ v3.4.0: 카드 강화(+0~+5) & 같은 팀 시너지 ══════════════════════════
-  // 강화 단계 표 — +N 이 되면 모든 세부 능력치와 OVR 에 +N (안전 강화: 실패해도 카드는 그대로 유지)
+  // ══════════════════════════ v4.0.0: 카드 강화(+0~+5, 코인 + 같은 포지션 재료 카드) & 같은 팀 시너지 ══════════════════════════
+  // 강화 단계 표 — +N 이 되면 모든 세부 능력치와 OVR 에 +N (안전 강화: 실패해도 대상 카드는 그대로 유지)
+  //  v4.0.0: 코인(원) + "같은 포지션 · 선발 제외 · 자기 자신 제외" 재료 카드 1장이 반드시 필요.
+  //          재료 카드의 OVR(effectiveOvr, 강화 반영)이 단계별 기준 OVR 이상이면 기본 성공률 + 초과 1당 +1%p(최대 +20%p),
+  //          기준 미만이면 1당 -4%p(최소 5%) · 같은 선수 중복 카드면 추가 +25%p
   const ENH_MAX = 5;
   const ENH_STEPS = [
     null,
-    { level: 1, gain: 1, cost: 100, rate: 100 },
-    { level: 2, gain: 2, cost: 200, rate: 80 },
-    { level: 3, gain: 3, cost: 350, rate: 60 },
-    { level: 4, gain: 4, cost: 550, rate: 45 },
-    { level: 5, gain: 5, cost: 800, rate: 30 }
+    { level: 1, gain: 1, cost: 100, rate: 90, reqOvr: 40 },
+    { level: 2, gain: 2, cost: 200, rate: 75, reqOvr: 48 },
+    { level: 3, gain: 3, cost: 350, rate: 60, reqOvr: 55 },
+    { level: 4, gain: 4, cost: 550, rate: 45, reqOvr: 62 },
+    { level: 5, gain: 5, cost: 800, rate: 30, reqOvr: 68 }
   ];
-  const ENH_DUP_BONUS = 25; // 같은 선수 중복 카드를 재료로 쓰면 성공률 +25% (최대 100%)
+  const ENH_DUP_BONUS = 25;        // 같은 선수 중복 카드를 재료로 쓰면 성공률 +25%p (최대 100%)
+  const ENH_OVR_BONUS_MAX = 20;    // 재료 OVR 이 기준을 넘으면 초과 1당 +1%p, 최대 +20%p
+  const ENH_BELOW_PENALTY = 4;     // 재료 OVR 이 기준 미만이면 1당 -4%p
+  const ENH_MIN_CHANCE = 5;
   // 같은 팀 시너지 — 선발 5명 중 같은 팀 인원수에 따라 그 팀 선발 전원에게 추가 능력치
   const SYNERGY_BONUS = [0, 0, 1, 2, 3, 5]; // 0명 0 · 1명 0 · 2명 +1 · 3명 +2 · 4명 +3 · 5명 +5
 
@@ -445,44 +473,60 @@
     if (ca && cb && ca.id && ca.id === cb.id) return true;
     return playerKeyOf(a) === playerKeyOf(b);
   }
-  // 강화 재료 후보: 자기 자신 제외, 같은 선수의 보유 중인 다른 카드 (선발에 안 들어간 카드 우선)
-  function dupCandidates(st, card) {
+  // 강화 재료 후보 (v4.0.0): 같은 포지션 · 자기 자신 제외 · 선발 라인업에 없는 카드
+  function materialCandidates(st, card) {
     st = st || (CUR && CUR.state); if (!st || !card) return [];
-    const onCourt = u => !!slotOfCard(st, u);
-    return st.cards.filter(c => c && c.uid !== card.uid && samePlayerCard(c, card))
-      .sort((a, b) => ((onCourt(a.uid) ? 1 : 0) - (onCourt(b.uid) ? 1 : 0)) || ((a.ovr || 0) - (b.ovr || 0)));
+    const pos = card.pos;
+    return st.cards.filter(c => c && c.uid !== card.uid && c.pos === pos && !slotOfCard(st, c.uid))
+      .sort((a, b) => (effectiveOvr(b, 0) - effectiveOvr(a, 0)) || String(a.name || '').localeCompare(String(b.name || '')));
   }
-  function enhChance(card, useDup) { const step = enhStep(card); if (!step) return 0; return Math.min(100, step.rate + (useDup ? ENH_DUP_BONUS : 0)); }
+  // 같은 선수 중복 카드(벤치) — 참고용
+  function dupCandidates(st, card) {
+    return materialCandidates(st, card).filter(c => samePlayerCard(c, card));
+  }
+  // 강화 성공률 미리보기 — 재료 카드 OVR(기준 대비)·같은 선수 중복 보너스를 모두 계산
+  function enhPreview(card, materialCard) {
+    const step = enhStep(card);
+    if (!step) return { level: null, chance: 0, baseRate: 0, ovrBonus: 0, dupBonus: 0, reqOvr: 0, matOvr: 0, diff: 0, isDup: false, below: false, max: true };
+    if (!materialCard) return { level: step.level, chance: 0, baseRate: step.rate, ovrBonus: 0, dupBonus: 0, reqOvr: step.reqOvr, matOvr: 0, diff: 0, isDup: false, below: false, max: false, noMaterial: true };
+    const matOvr = effectiveOvr(materialCard, 0);
+    const diff = matOvr - step.reqOvr;
+    const ovrBonus = diff >= 0 ? Math.min(ENH_OVR_BONUS_MAX, diff) : Math.max(-(step.rate - ENH_MIN_CHANCE), diff * ENH_BELOW_PENALTY);
+    const isDup = samePlayerCard(materialCard, card);
+    const dupBonus = isDup ? ENH_DUP_BONUS : 0;
+    const chance = clamp(step.rate + ovrBonus + dupBonus, ENH_MIN_CHANCE, 100);
+    return { level: step.level, chance, baseRate: step.rate, ovrBonus, dupBonus, reqOvr: step.reqOvr, matOvr, diff, isDup, below: diff < 0, max: false };
+  }
+  function enhChance(card, materialCard) { return enhPreview(card, materialCard).chance; }
   let enhRollFn = null; // 테스트용 주입(없으면 Math.random)
   function setEnhRoll(fn) { enhRollFn = (typeof fn === 'function') ? fn : null; }
-  // 강화 실행: 코인 차감 → (재료 사용 시) 재료 카드 소모 → 성공 시 +1, 실패해도 대상 카드는 그대로(안전 강화)
+  // 강화 실행: 조건 검증 → 코인 차감 → 재료 카드 소모 → 성공 시 +1, 실패해도 대상 카드는 그대로(안전 강화)
   function enhanceCard(uid, materialUid) {
     const st = state(); if (!st) return { ok: false, err: 'no_state' };
     const card = cardByUid(st, uid); if (!card) return { ok: false, err: 'no_card' };
     const step = enhStep(card); if (!step) return { ok: false, err: 'max' };
-    let mat = null;
-    if (materialUid) {
-      mat = cardByUid(st, materialUid);
-      if (!mat || mat.uid === card.uid || !samePlayerCard(mat, card)) return { ok: false, err: 'bad_material' };
-    }
+    if (!materialUid) return { ok: false, err: 'need_material', needPos: card.pos, reqOvr: step.reqOvr };
+    const mat = cardByUid(st, materialUid);
+    if (!mat || mat.uid === card.uid) return { ok: false, err: 'bad_material' };
+    if (mat.pos !== card.pos) return { ok: false, err: 'bad_position', needPos: card.pos };
+    if (slotOfCard(st, mat.uid)) return { ok: false, err: 'material_in_lineup' };
     const cost = step.cost, before = enhOf(card);
     if ((Number(st.won) || 0) < cost) return { ok: false, err: 'no_won', cost, won: Number(st.won) || 0 };
-    st.won = (Number(st.won) || 0) - cost;
-    const baseRate = step.rate, chance = Math.min(100, baseRate + (mat ? ENH_DUP_BONUS : 0));
+    const pv = enhPreview(card, mat);
     let r = (typeof enhRollFn === 'function') ? Number(enhRollFn()) : Math.random();
     if (!isFinite(r)) r = 0;
-    const success = r < 1 && (r * 100) < chance;
-    let matSlot = null, matName = null;
-    if (mat) {
-      matSlot = slotOfCard(st, mat.uid); matName = mat.name;
-      st.cards = st.cards.filter(c => c.uid !== mat.uid);
-      if (matSlot) st.lineup[matSlot] = null;
-    }
+    const success = r < 1 && (r * 100) < pv.chance;
+    st.won = (Number(st.won) || 0) - cost;
+    const matSlot = slotOfCard(st, mat.uid), matName = mat.name, matOvr = pv.matOvr;
+    st.cards = st.cards.filter(c => c.uid !== mat.uid);
+    if (matSlot) st.lineup[matSlot] = null;
     if (success) card.enh = before + 1;
     save();
     return {
-      ok: true, success, before, after: enhOf(card), gain: enhOf(card) - before, baseRate, bonus: mat ? ENH_DUP_BONUS : 0, chance,
-      dupUsed: !!mat, materialUid: mat ? mat.uid : null, materialName: matName, materialSlot: matSlot, cost, won: st.won, uid: card.uid, name: card.name, nextLevel: step.level
+      ok: true, success, before, after: enhOf(card), gain: enhOf(card) - before, baseRate: step.rate, ovrBonus: pv.ovrBonus, dupBonus: pv.dupBonus,
+      bonus: pv.ovrBonus + pv.dupBonus, chance: pv.chance, reqOvr: pv.reqOvr, matOvr, diff: pv.diff, below: pv.below,
+      dupUsed: pv.isDup, materialUid: mat.uid, materialName: matName, materialPos: mat.pos, materialSlot: matSlot,
+      cost, won: st.won, uid: card.uid, name: card.name, nextLevel: step.level
     };
   }
 
@@ -617,6 +661,10 @@
       block: sc(a.block),
       steal: sc(a.steal),
       speed: sc(a.speed * 0.55 + a.acceleration * 0.45),
+      // v4.0.0: 개인기 물리용 원시 능력치 — 속력·가속력·민첩성·밸런스(강화+시너지 반영 effectiveAttrs)
+      spd: sc(a.speed), acc: sc(a.acceleration), agi: sc(a.agility), bal: sc(a.balance),
+      // v4.0.0: 드래그 슛 선택용 — 플로터(floater) · 골밑/훅(close) 능력치
+      floater: sc(a.floater * 0.7 + a.closeShot * 0.3), close: sc(a.closeShot),
       ft: sc(a.freeThrow !== undefined ? a.freeThrow : ((a.midRange + a.three) / 2)),
       // v3.2.0: 시즌 카드에 실제 키(cm, card.h)가 있으면 피트로 환산해 그대로 쓴다 (1ft = 30.48cm)
       height: (card.h !== undefined && card.h !== null && isFinite(Number(card.h)) && Number(card.h) > 0)
@@ -628,7 +676,7 @@
     const syn = Math.max(0, Math.round(Number(synergyBonus) || 0));
     return {
       name: card.name, ovr: effectiveOvr(card, syn), pos: slotPos || card.pos, attrs: engineAttrs(card, syn), number: card.num,
-      enh: enhOf(card), synergy: syn,
+      enh: enhOf(card), synergy: syn, stars: cardStars(card),
       look: null, prof: D.profileFor(card.name) || null, faceUrl: null
     };
   }
@@ -650,7 +698,7 @@
 
   global.NBA2K_CARD = {
     ATTR_GROUPS, ATTR_KEYS, ATTR_NAME, POS_LIST, POS_KR, ARCHETYPES,
-    SEASONS, seasonKey, seasonOf, seasonName, seasonBgUrl, cardStyle,
+    SEASONS, seasonKey, seasonOf, seasonName, seasonBgUrl, cardStyle, cardStars, starStr, starsHtml,
     ovrOf, ovrMean, genAttrs, makeCard, aiRoster, aiTargetOvr, tierOf, logoHtml,
     repPlayers, repTargetOvr, genPackRewards, hasFaceOn,
     state, setAccount, accId, save, isFresh, pullCloud, cloudPushNow, nextUid, cardByUid, lineupCards, starters, slotOfCard,
@@ -658,7 +706,7 @@
     unclaimed, claimedList, claimMail, claimAll,
     wonOf, addWon, spendWon, addCardToState, tacticsOf, setTactics,
     engineAttrs, enginePlayer, myTeamEngine, teamOvrOfCards, netSnapshot, hashStr,
-    ENH_MAX, ENH_STEPS, ENH_DUP_BONUS, SYNERGY_BONUS, enhOf, enhStep, enhChance, enhanceCard, setEnhRoll, dupCandidates, samePlayerCard, playerKeyOf,
+    ENH_MAX, ENH_STEPS, ENH_DUP_BONUS, ENH_OVR_BONUS_MAX, ENH_BELOW_PENALTY, ENH_MIN_CHANCE, SYNERGY_BONUS, enhOf, enhStep, enhChance, enhPreview, enhanceCard, setEnhRoll, materialCandidates, dupCandidates, samePlayerCard, playerKeyOf,
     effectiveAttrs, effectiveOvr, calcTeamSynergy, synergyMapOf, cardTeam, normTeam, rosterTeamAbbr, synBonusOfCount
   };
 })(window);

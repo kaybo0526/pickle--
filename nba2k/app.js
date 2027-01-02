@@ -16,7 +16,7 @@
   function save(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } }
 
   const S = {
-    muted: false, view: 'myteam', nick: '',
+    muted: false, view: 'home', nick: '', homeTab: 'attend',
     faces: {}, looks: {},
     guideTab: 'intro',
     game: null, gameCfg: null, hudRaf: 0, touch: false, r3d: null, lobby3d: null,
@@ -72,13 +72,20 @@
 
   // ── top bar ─────────────────────────────────────────────────────────────
   function renderTop() {
-    const mb = $('#muteBtn'); if (mb) mb.textContent = S.muted ? '🔇' : '🔊';
+    const mb = $('#muteBtn'); if (mb) { mb.textContent = S.muted ? '🔇' : '🔊'; mb.classList.toggle('bgm-off', !!S.muted); mb.title = S.muted ? '음소거 · BGM 꺼짐 (눌러서 켜기)' : '음소거 · BGM 켜짐 (눌러서 끄기)'; }
     const sb = $('#soundBtn'); if (sb) sb.textContent = S.muted ? '🔇' : '🔊';
-    $$('#wnav .wtab').forEach(b => b.classList.toggle('on', b.dataset.view === S.view));
+    const navView = (S.view === 'league' || S.view === 'friend' || S.view === 'contest') ? 'play' : S.view;
+    $$('#wnav .wtab').forEach(b => b.classList.toggle('on', b.dataset.view === navView));
     const wv = $('#wonVal');
     if (wv) { const st = cardState(); wv.textContent = String(st ? (global.NBA2K_CARD ? global.NBA2K_CARD.wonOf(st) : 0) : 0); }
     updateMailBadge();
     updateAchBadge();
+    updateHomeBadge();
+  }
+  function updateHomeBadge() {
+    const el = $('#homeBadge'); if (!el) return;
+    const st = cardState(); const n = st && global.NBA2K_HOME ? global.NBA2K_HOME.claimableCount(st) : 0;
+    el.textContent = String(n); el.classList.toggle('hidden', n <= 0);
   }
   function updateAchBadge() {
     const el = $('#achBadge'); if (!el) return;
@@ -90,7 +97,7 @@
     const st = cardState(); const n = st ? (global.NBA2K_CARD ? global.NBA2K_CARD.unclaimed(st).length : 0) : 0;
     el.textContent = String(n); el.classList.toggle('hidden', n <= 0);
   }
-  function toggleMute() { S.muted = !S.muted; SFX.setMuted(S.muted); save(K.muted, S.muted); renderTop(); }
+  function toggleMute() { S.muted = !S.muted; SFX.setMuted(S.muted); if (global.NBA2K_BGM) global.NBA2K_BGM.setMuted(S.muted); save(K.muted, S.muted); renderTop(); }
 
   let gtoastT = 0;
   function toastGlobal(msg) {
@@ -117,9 +124,11 @@
   }
 
   // ── routing: 6 windows ──
-  const VIEWS = ['myteam', 'league', 'achievements', 'friend', 'shop', 'contest', 'mailbox'];
+  const VIEWS = ['home', 'play', 'myteam', 'league', 'achievements', 'friend', 'shop', 'contest', 'mailbox'];
   function renderers() {
     return {
+      home: () => global.NBA2K_HOME && global.NBA2K_HOME.renderHome(),
+      play: () => global.NBA2K_HOME && global.NBA2K_HOME.renderPlay(),
       myteam: () => APP.modes.myteam && APP.modes.myteam(),
       league: () => APP.modes.league && APP.modes.league(),
       achievements: () => APP.modes.achievements && APP.modes.achievements(),
@@ -130,7 +139,7 @@
     };
   }
   function setView(name) {
-    if (VIEWS.indexOf(name) < 0) name = 'myteam';
+    if (VIEWS.indexOf(name) < 0) name = 'home';
     const st = cardState();
     if (!st || !st.onboarded) { if (global.NBA2K_GATE) global.NBA2K_GATE.route(global.NBA2K_ACCT ? global.NBA2K_ACCT.me() : null); return; }
     disposeLobby();
@@ -140,6 +149,14 @@
     const R = renderers(); if (R[name]) R[name]();
     try { window.scrollTo({ top: 0, behavior: 'instant' }); } catch (e) { window.scrollTo(0, 0); }
     renderTop();
+    syncBgm();
+  }
+  // v4.0.0: 배경음악 모드 동기화 — 리그 플레이오프 대기 화면이면 playoffs 단독 반복, 그 외 기본 BGM 순환
+  function syncBgm() {
+    const B = global.NBA2K_BGM; if (!B) return;
+    let po = false;
+    if (S.view === 'league') { const st = cardState(); const lg = st && st.league; po = !!(lg && lg.phase === 'playoffs'); }
+    B.setMode(po ? 'playoffs' : 'default');
   }
   function disposeLobby() {
     if (S.lobby3d) { try { S.lobby3d.dispose(); } catch (e) { } S.lobby3d = null; }
@@ -422,7 +439,8 @@
       set(ul, '더블', '↖', false, true, false);
       set(up, '블록', '↑', false, true, false);
     } else if (ctx === 'off-has') {
-      set(center, '', '', true, false, true);
+      // v4.0.0: 공격 가운데 버튼 = 개인기 (8방향 드래그 휠)
+      set(center, '개인기', '드래그', false, false, false);
       set(left, '패스', '방향', false, false, false);
       set(ul, '픽', '스크린', false, false, false);
       set(up, '슛', '길게', false, false, false);
@@ -444,6 +462,7 @@
     } else {
       [center, left, ul, up].forEach(el => set(el, '', '', true, false, true));
     }
+    const gear = $('#dribbleCfgBtn'); if (gear) gear.classList.toggle('hidden', ctx !== 'off-has');
   }
 
   // ── input routing (host vs guest) ──────────────────────────────────────
@@ -490,22 +509,70 @@
       joy.addEventListener('pointerup', joyEnd); joy.addEventListener('pointercancel', joyEnd);
     }
     const ctxNow = () => { const g = S.game; return g ? g.context() : 'off-has'; };
-    // 가운데 버튼: 수비 시 누르고 있으면 밀착 수비, 누른 채 스와이프해서 스틸/더블팀/블록
+    // 가운데 버튼 v4.0.0 — 수비: 누르고 밀착 + 스와이프(스틸/더블/블록) · 공격(볼 소유): 개인기 8방향 드래그 휠
     const center = $('#tbtns .b-center');
+    const wheel = $('#dribbleWheel');
+    let wheelDir = -1;
+    function wheelOpen() {
+      if (!wheel || !global.NBA2K_DRIBBLE) return;
+      const g = S.game; const w = global.NBA2K_DRIBBLE.wheelOf();
+      const stars = (g && g.ctrlP && g.ctrlP.stars) || 1;
+      wheel.innerHTML = '<div class="dw-disc"></div>' + w.map((k, i) => {
+        const sk = k ? global.NBA2K_DRIBBLE.skillByKey(k) : null;
+        if (!sk) return '';
+        const locked = stars < sk.minStars;
+        const a = i * Math.PI / 4, R = 96; const x = Math.round(Math.sin(a) * R), y = Math.round(-Math.cos(a) * R);
+        return '<div class="dw-slot' + (locked ? ' locked' : '') + '" data-dir="' + i + '" data-skill="' + sk.key + '" style="left:' + x + 'px;top:' + y + 'px"><b>' + esc(sk.name) + '</b><span>' + (locked ? ('🔒 ' + '★'.repeat(sk.minStars)) : sk.icon) + '</span></div>';
+      }).join('') + '<div class="dw-hub">개인기<small>드래그 후 놓기</small></div>';
+      const r = center.getBoundingClientRect();
+      // 모바일에서 휠이 화면 밖으로 잘리지 않도록 중심을 안쪽으로 보정 (휠 반지름+슬롯 여백 ≈ 142px)
+      const wx = clamp(r.left + r.width / 2, 142, Math.max(142, window.innerWidth - 142));
+      const wy = clamp(r.top + r.height / 2, 142, Math.max(142, window.innerHeight - 142));
+      wheel.style.left = Math.round(wx) + 'px'; wheel.style.top = Math.round(wy) + 'px';
+      wheel.classList.remove('hidden'); wheel.classList.add('on');
+      wheelDir = -1;
+    }
+    function wheelHighlight(dir) {
+      if (!wheel) return;
+      wheelDir = dir;
+      wheel.querySelectorAll('.dw-slot').forEach(el => el.classList.toggle('on', Number(el.dataset.dir) === dir));
+    }
+    function wheelClose() { if (wheel) { wheel.classList.add('hidden'); wheel.classList.remove('on'); } wheelDir = -1; }
+    function fireWheelSkill(dir) {
+      const DD = global.NBA2K_DRIBBLE; const g = S.game; if (!DD || !g) return;
+      const w = DD.wheelOf(); const sk = DD.skillByKey(w[dir]); if (!sk) return;
+      const stars = (g.ctrlP && g.ctrlP.stars) || 1;
+      if (stars < sk.minStars) { toastGlobal('🔒 ' + sk.name + ' — ' + ('★'.repeat(sk.minStars)) + ' 카드에서 해금됩니다 (현재 ' + ('★'.repeat(stars)) + ')'); SFX.bad(); return; }
+      gPress('drib:' + sk.engine, true); gPress('drib:' + sk.engine, false);
+    }
     if (center) {
-      let cId = null, sx = 0, sy = 0, fired = {}, holding = false;
+      let cId = null, sx = 0, sy = 0, fired = {}, holding = false, mode = null;
       const flash = cls => { center.classList.add(cls); setTimeout(() => center.classList.remove(cls), 240); };
       const endHold = () => { if (holding) { holding = false; gPress('defend', false); } };
       center.addEventListener('pointerdown', ev => {
         ev.preventDefault(); SFX.init();
-        if (ctxNow() !== 'def') return; // 공격 시 가운데는 비어 있음
-        cId = ev.pointerId; try { center.setPointerCapture(cId); } catch (e) { }
+        const ctx = ctxNow();
+        if (ctx === 'off-has') {
+          cId = ev.pointerId; mode = 'wheel'; try { center.setPointerCapture(cId); } catch (e) { }
+          sx = ev.clientX; sy = ev.clientY; holding = false; center.classList.add('down'); wheelOpen();
+          return;
+        }
+        if (ctx !== 'def') return; // off-ball · 자유투 · 인바운드에서는 비어 있음
+        cId = ev.pointerId; mode = 'def'; try { center.setPointerCapture(cId); } catch (e) { }
         sx = ev.clientX; sy = ev.clientY; fired = {}; holding = true;
         center.classList.add('down');
         gPress('defend', true);
       });
       center.addEventListener('pointermove', ev => {
-        if (cId !== ev.pointerId || !holding) return;
+        if (cId !== ev.pointerId) return;
+        if (mode === 'wheel') {
+          ev.preventDefault();
+          const dx = ev.clientX - sx, dy = ev.clientY - sy;
+          const dir = (global.NBA2K_DRIBBLE && global.NBA2K_DRIBBLE.dirOfVector) ? global.NBA2K_DRIBBLE.dirOfVector(dx, dy) : -1;
+          if (dir !== wheelDir) wheelHighlight(dir);
+          return;
+        }
+        if (!holding) return;
         ev.preventDefault();
         const dx = ev.clientX - sx, dy = ev.clientY - sy;
         if (Math.hypot(dx, dy) < 12) { fired = {}; return; }
@@ -514,12 +581,21 @@
         else if (dx < -22 && Math.abs(dx) > Math.abs(dy) && !fired.left) { fired.left = 1; flash('sw-left'); gPress('steal', true); gPress('steal', false); }
       });
       const cUp = ev => {
-        if (!holding && cId === null) return;
         if (ev && ev.pointerId !== undefined && cId !== null && ev.pointerId !== cId) return;
-        cId = null; center.classList.remove('down'); endHold();
+        if (mode === 'wheel') {
+          const dir = wheelDir; center.classList.remove('down');
+          cId = null; mode = null; wheelClose();
+          if (dir >= 0) fireWheelSkill(dir);
+          return;
+        }
+        if (!holding && cId === null) return;
+        cId = null; mode = null; center.classList.remove('down'); endHold();
       };
       center.addEventListener('pointerup', cUp); center.addEventListener('pointercancel', cUp);
     }
+    // 개인기 설정 톱니바퀴 (가운데 개인기 버튼 옆)
+    const cfgBtn = $('#dribbleCfgBtn');
+    if (cfgBtn) cfgBtn.addEventListener('pointerdown', ev => { ev.preventDefault(); ev.stopPropagation(); SFX.init(); SFX.ui(); if (global.NBA2K_DRIBBLE) global.NBA2K_DRIBBLE.settingsModal(); });
     // 왼쪽 / 왼쪽 위 / 위 버튼 (개별 터치)
     const bindBtn = (sel, onDown, onUp) => {
       const b = $(sel); if (!b) return;
@@ -538,15 +614,63 @@
       if (ctx === 'def') { gPress('double', true); gPress('double', false); }
       else if (ctx === 'off-has') { gPress('pnr', true); gPress('pnr', false); }
     });
-    bindBtn('#tbtns .b-up',
-      () => {
+    // 슛 버튼 v4.0.0 — 드래그 없이 누르면 점프슛 · 위로 드래그 플로터 · 오른쪽 덩크 · 왼쪽 훅슛 · 아래 레이업
+    const upBtn = $('#tbtns .b-up');
+    const shotAim = $('#shotAim');
+    function shotAimSet(intent) {
+      if (!shotAim) return;
+      shotAim.querySelectorAll('[data-sa]').forEach(el => el.classList.toggle('on', el.dataset.sa === intent));
+      shotAim.dataset.intent = intent;
+    }
+    function shotAimShow() {
+      if (!shotAim || !upBtn) return;
+      const r = upBtn.getBoundingClientRect();
+      // 화면 오른쪽 끝에서 '→ 덩크' 배지가 잘리지 않도록 가로 위치를 안쪽으로 보정
+      const cx = clamp(r.left + r.width / 2, 112, window.innerWidth - 112);
+      const cy = Math.max(140, r.top + r.height / 2);
+      shotAim.style.left = Math.round(cx) + 'px';
+      shotAim.style.top = Math.round(cy) + 'px';
+      shotAim.classList.remove('hidden'); shotAimSet('jumpshot');
+    }
+    function shotAimHide() { if (shotAim) shotAim.classList.add('hidden'); }
+    if (upBtn) {
+      let sDown = false, sx = 0, sy = 0, sIntent = null, sPid = null;
+      const ST = 20; // 드래그 임계 거리(px)
+      upBtn.addEventListener('pointerdown', ev => {
+        ev.preventDefault(); SFX.init();
+        if (upBtn.classList.contains('off') || upBtn.classList.contains('empty')) return;
+        sDown = true; upBtn.classList.add('down'); sPid = ev.pointerId; try { upBtn.setPointerCapture(sPid); } catch (e) { }
         const ctx = ctxNow();
-        if (ctx === 'def') { gPress('jnb', true); gPress('jnb', false); }
-        else if (ctx === 'ft' || ctx === 'off-has' || ctx === 'off-ball') gPress('shoot', true);
+        if (ctx === 'def') { gPress('jnb', true); gPress('jnb', false); return; }
+        if (ctx === 'off-has') {
+          sx = ev.clientX; sy = ev.clientY; sIntent = 'jumpshot'; shotAimShow();
+          gPress('shoot', true);
+        } else if (ctx === 'ft' || ctx === 'off-ball') gPress('shoot', true);
         else if (ctx === 'inbound') { gPress('shoot', true); gPress('shoot', false); }
-      },
-      () => { const ctx = ctxNow(); if (ctx === 'ft' || ctx === 'off-has' || ctx === 'off-ball') gPress('shoot', false); }
-    );
+      });
+      upBtn.addEventListener('pointermove', ev => {
+        if (!sDown || sPid !== ev.pointerId) return;
+        if (ctxNow() !== 'off-has') return;
+        ev.preventDefault();
+        const dx = ev.clientX - sx, dy = ev.clientY - sy;
+        let nt = 'jumpshot';
+        if (Math.hypot(dx, dy) >= ST) {
+          if (Math.abs(dy) >= Math.abs(dx)) nt = dy < 0 ? 'floater' : 'layup';
+          else nt = dx > 0 ? 'dunk' : 'hook';
+        }
+        if (nt !== sIntent) { sIntent = nt; shotAimSet(nt); gPress('shotintent:' + nt, true); }
+      });
+      const sUp = ev => {
+        if (!sDown) return;
+        if (ev && ev.pointerId !== undefined && sPid !== null && ev.pointerId !== sPid) return;
+        sDown = false; upBtn.classList.remove('down'); sPid = null;
+        const ctx = ctxNow(); shotAimHide();
+        if (ctx === 'def') { sIntent = null; return; }
+        if (ctx === 'off-has' || ctx === 'ft' || ctx === 'off-ball') gPress('shoot', false);
+        sIntent = null;
+      };
+      upBtn.addEventListener('pointerup', sUp); upBtn.addEventListener('pointercancel', sUp);
+    }
   }
 
   function bindStaticOnce() {
@@ -557,7 +681,9 @@
     const doAuto = () => { if (S.game && S.game.paused) { S.game.paused = false; $('#pause').classList.remove('on'); } convertToAutoFinish(); };
     if (afb) afb.addEventListener('click', () => { SFX.ui(); doAuto(); });
     if (afb2) afb2.addEventListener('click', () => { SFX.ui(); doAuto(); });
-    $('#brandHome').addEventListener('click', () => { if (!S.game) setView('myteam'); });
+    $('#brandHome').addEventListener('click', () => { if (!S.game) setView('home'); });
+    const mailTop = $('#mailTopBtn'); if (mailTop) mailTop.addEventListener('click', () => { SFX.init(); SFX.ui(); setView('mailbox'); });
+    const pauseDrib = $('#pauseDribbleBtn'); if (pauseDrib) pauseDrib.addEventListener('click', () => { SFX.ui(); if (global.NBA2K_DRIBBLE) global.NBA2K_DRIBBLE.settingsModal(); });
     $('#muteBtn').addEventListener('click', () => { SFX.init(); toggleMute(); SFX.ui(); });
     $('#soundBtn').addEventListener('click', toggleMute);
     $('#pauseBtn').addEventListener('click', () => { if (S.game && !S.game.replay) S.game.togglePause(); });
@@ -653,6 +779,7 @@
       case 'takeover': showBanner('🔥 테이크오버!', TO_NAME[ev.kind] + ' 발동 — 팀 전체 능력치 상승 22초', 'green', 1800); if (S.r3d) S.r3d.cheer('takeover', ev); break;
       case 'quarter': showBanner(ev.quarter <= (ev.qCount || 4) ? ev.quarter + '쿼터 시작' : '연장 ' + (ev.quarter - (ev.qCount || 4)) + ' 시작', '점수 ' + ev.score.home + ' : ' + ev.score.away, 'warn', 1500); break;
       case 'move': addToast(ev.text, 'good'); break;
+      case 'ankle': addToast('🌀 ' + ev.name + ' — ' + ev.skill + '(으)로 ' + ev.defender + ' 앵클 브레이커!', 'good'); if (S.r3d) S.r3d.punch && S.r3d.punch(0.35); break;
       case 'paintWarn': addToast('⚠ 3초! 페인트존을 벗어나세요', 'warn'); break;
       case 'sub': addToast(ev.text, 'info'); break;
       case 'ft': if (ev.made) addToast('자유투 성공' + (ev.green ? ' (그린!)' : '') + (ev.left > 0 ? ' · ' + ev.left + '개 남음' : ''), ''); else addToast('자유투 실패' + (ev.left > 0 ? ' · ' + ev.left + '개 남음' : ''), 'warn'); break;
@@ -855,7 +982,8 @@
     myGameTeam, myTeamAbbr, lookOverride,
     revealTierOf, REVEAL_TIER_NAME, REVEAL_TIER_COLOR, revealSparksHtml,
     isModalOpen: () => $('#modalRoot').classList.contains('on'),
-    updateOrientationHint, tryLockLandscape, updateMailBadge, updateAchBadge, routeAfterAuth, hideGate, renderContest,
+    updateOrientationHint, tryLockLandscape, updateMailBadge, updateAchBadge, updateHomeBadge, syncBgm, toggleMute, routeAfterAuth, hideGate, renderContest,
+    openDribbleSettings: () => { if (global.NBA2K_DRIBBLE) global.NBA2K_DRIBBLE.settingsModal(); },
     modes: {}, onGameEvent, gPress, gJoy, flashScreen
   };
   APP.modes.contest = renderContest;
@@ -872,6 +1000,7 @@
     S.faces = load(K.faces, {}) || {};
     S.looks = load(K.looks, {}) || {};
     SFX.muted = S.muted; SFX.setMuted(S.muted);
+    if (global.NBA2K_BGM) global.NBA2K_BGM.setMuted(S.muted);
   }
   function boot() {
     loadAll();
@@ -888,6 +1017,9 @@
     renderTop();
     routeAfterAuth();
     if (global.NBA2K_UPDATE) global.NBA2K_UPDATE.init();
+    // v4.0.0: iOS/모바일 자동재생 정책 — 첫 사용자 터치에 BGM 안전 재생
+    const unlockBgm = () => { try { if (global.NBA2K_BGM) global.NBA2K_BGM.unlock(); } catch (e) { } };
+    ['pointerdown', 'touchstart', 'keydown'].forEach(ev => window.addEventListener(ev, unlockBgm, { passive: true }));
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
 })(window);

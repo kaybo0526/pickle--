@@ -19,6 +19,19 @@
     { d: 6, y: 35.0 }     // C dunker spot (outside the paint)
   ];
   const INBOUND_SPOTS = [{ d: 0, y: 25 }, { d: 13, y: 22 }, { d: 24, y: 8 }, { d: 27, y: 42 }, { d: 38, y: 27 }];
+  // ── v4.0.0: 개인기 6종 정의 (별 등급 해금 · 물리 기본값) ──
+  //  crossover(1★) · stepback(2★) · inandout(2★) · behindback(3★) · turnaround(3★) · doubleclutch(3★)
+  //  legacy: 기존 키보드 C/V/B/Z(who) 도 같은 물리 엔진을 탄다
+  const DRIBBLE_KINDS = {
+    cross:        { name: '크로스오버',   minStars: 1, burstV: 20, burstT: 0.24, moveT: 0.42, lateral: 1.00, fwd: 0.28, stun: 0.65, stunTime: 0.28, range: 2.6, cd: 0.85, legacy: true },
+    stepback:     { name: '스텝백',       minStars: 2, burstV: 21, burstT: 0.26, moveT: 0.45, lateral: 0.00, fwd: 0.00, away: true, stun: 0.30, stunTime: 0.20, range: 2.8, cd: 0.90 },
+    inandout:     { name: '인앤아웃',     minStars: 2, burstV: 18, burstT: 0.22, moveT: 0.40, lateral: 0.80, fwd: 0.75, stun: 0.55, stunTime: 0.26, range: 2.5, cd: 0.80 },
+    behindback:   { name: '비하인드 백',  minStars: 3, burstV: 22, burstT: 0.27, moveT: 0.48, lateral: 0.90, fwd: 0.40, stun: 0.72, stunTime: 0.33, range: 2.8, cd: 0.95 },
+    turnaround:   { name: '턴어라운드',   minStars: 3, burstV: 23, burstT: 0.30, moveT: 0.50, lateral: 0.30, fwd: 0.90, stun: 0.78, stunTime: 0.36, range: 2.9, cd: 1.00 },
+    doubleclutch: { name: '더블 클러치',  minStars: 3, burstV: 17, burstT: 0.30, moveT: 0.52, lateral: 0.50, fwd: 0.85, stun: 0.92, stunTime: 0.42, range: 3.0, cd: 1.10 },
+    spin:         { name: '스핀 무브',    minStars: 1, burstV: 24, burstT: 0.30, moveT: 0.50, lateral: 0.25, fwd: 0.95, stun: 0.80, stunTime: 0.40, range: 2.8, cd: 1.00, spin: 0.45, legacy: true },
+    hesi:         { name: '헤지테이션',   minStars: 1, burstV: 20, burstT: 0.22, moveT: 0.40, lateral: 0.40, fwd: 0.90, stun: 0.50, stunTime: 0.22, range: 2.4, cd: 0.75, legacy: true }
+  };
 
   function hyp(x, y) { return Math.sqrt(x * x + y * y); }
   function dst(a, b) { return Math.hypot(a.x - b.x, a.y - b.y); }
@@ -129,9 +142,11 @@
           followT: 0, lastShotType: null, fakeT: 0, stealT: 0, catchT: 0, hangT: 0, moveT: 0, moveKind: null, dribHand: 1,
           x: 0, y: 0, vx: 0, vy: 0, fx: side === 'home' ? 1 : -1, fy: 0, z: 0,
           stamina: 1, hasBall: false, charging: null, charge: null, jumpT: 0, jumpMax: 1.7, jumping: false,
+          stars: (src.stars !== undefined && src.stars !== null) ? Math.max(1, Math.min(3, Math.round(Number(src.stars) || 2))) : 3,
           stun: 0, rebT: 0, paintT: 0, handsUp: false, tight: false, postUp: false, sprinting: false,
           stealCd: 0, dribT: 0.3, aiT: 0, driving: false, driveT: 0, aiTarget: { x: 50, y: 25 },
           passTarget: false, crash: null, spinT: 0, stepbackT: 0, hesiT: 0, burstT: 0, burstVx: 0, burstVy: 0,
+          skillCd: 0, skillKind: null, skillPower: 1, dclutchT: 0, inoutT: 0, behindT: 0,
           isBench: !!isBench, subbedIn: false, foulOut: false, griT: 0, faceT: 0
         };
       };
@@ -407,6 +422,15 @@
           break;
         case 'cross': case 'stepback': case 'spin': case 'hesi':
           if (down) this.dribbleMove(p, act); break;
+        case 'shotintent':
+          if (down && act.indexOf('shotintent:') === 0) { p._shotIntent = act.slice(11); this._applyShotIntent(p); }
+          break;
+        case 'drib':
+        default:
+          if (act && act.indexOf('drib:') === 0) { if (down) this.dribbleMove(p, act.slice(5)); break; }
+          if (act && act.indexOf('shotintent:') === 0) { if (down) { p._shotIntent = act.slice(11); this._applyShotIntent(p); } break; }
+          if (act && act.indexOf('shoot:') === 0) { if (down) { p._shotIntent = act.slice(6); this._remoteShootDown(p); } else this._remoteShootUp(p); break; }
+          break;
         case 'icon1': case 'icon2': case 'icon3': case 'icon4': case 'icon5':
           if (down && this.state === 'live' && poss === side && p.hasBall) {
             const i = parseInt(act.slice(4), 10) - 1; if (i !== p.slot) this.doPass(p, i);
@@ -452,6 +476,17 @@
         case 'stepback': if (down) this.onDribbleMove('stepback'); break;
         case 'spin': if (down) this.onDribbleMove('spin'); break;
         case 'hesi': if (down) this.onDribbleMove('hesi'); break;
+        default:
+          // v4.0.0: 개인기 휠 — 'drib:<skill>' (crossover·stepback·inandout·behindback·turnaround·doubleclutch)
+          if (act && act.indexOf('drib:') === 0) { if (down) this.onDribbleMove(act.slice(5), true); }
+          // v4.0.0: 슛 버튼 4방향 드래그 — 'shotintent:<intent>' (jumpshot·floater·dunk·hook·layup) · 'shoot:<intent>'
+          else if (act && act.indexOf('shotintent:') === 0) { if (down) this.onShotIntent(act.slice(11)); }
+          else if (act && act.indexOf('shoot:') === 0) {
+            const intent = act.slice(6);
+            if (down) { const p = this.ctrlP; if (p && this.state === 'live' && this.poss === 'home' && p.hasBall) { p._shotIntent = intent; this.startCharge(p, false); } else this.onShootDown(); }
+            else this.onShootUp();
+          }
+          break;
         case 'icon1': case 'icon2': case 'icon3': case 'icon4': case 'icon5':
           if (down) this.onIconPass(parseInt(act.slice(4), 10) - 1); break;
       }
@@ -488,13 +523,46 @@
       if (this.state === 'loose' || this.state === 'shot' || this.state === 'made') { if (this.ctrlP) this.jump(this.ctrlP); return; }
       if (this.state !== 'live') return;
       const p = this.ctrlP; if (!p) return;
-      if (this.poss === 'home' && p.hasBall) this.startCharge(p, false);
+      if (this.poss === 'home' && p.hasBall) {
+        // v4.0.0: 드래그 없이 누르면 점프슛(거리에 따라 미드/3점) — 드래그하면 onShotIntent 가 슛 종류를 바꾼다
+        if (!p._shotIntent) p._shotIntent = 'jumpshot';
+        this.startCharge(p, false);
+      }
       else if (this.poss === 'home' && !p.hasBall) this.callForBall(p);
       else if (this.poss !== 'home') this.jump(p);
     }
     onShootUp() {
       if (this.state === 'ft') { this.ftShootUp(); return; }
       if (p_charging(this.ctrlP)) this.releaseShot(this.ctrlP);
+    }
+    // v4.0.0: 슛 버튼 드래그로 슛 종류 선택 — 차징 중에도 즉시 미터·성공률·동작이 바뀐다
+    onShotIntent(kind) {
+      const p = this.ctrlP; if (!p || !p.charge || p.charge.ai || p.charge.isFT) return;
+      if (this.state !== 'live' || !p.hasBall) return;
+      if (p._shotIntent === kind) return;
+      p._shotIntent = kind;
+      this._applyShotIntent(p);
+    }
+    _applyShotIntent(p) {
+      const c = p.charge; if (!c || c.ai || c.isFT) return;
+      const estType = this.shotTypeFor(p);
+      const r = this.ratingFor(p, estType); const mp = this.meterParams(r, estType);
+      c.type = estType; c.rating = r; c.g = mp.g; c.win = mp.win; c.dur = this.durFor(estType);
+      p._fin = (estType === 'dunk' || estType === 'layup') ? estType : null;
+      this.emit({ type: 'shotintent', name: p.name, shotType: estType, intent: p._shotIntent });
+    }
+    _remoteShootDown(p) {
+      if (this.state === 'ft') { if (this.ft && this.ft.shooter === p) this.ftShootDown(); return; }
+      if (this.state === 'inbound') { if (this.inboundSide === 'away') this.doInboundPassFor('away'); return; }
+      if (this.state === 'loose' || this.state === 'shot' || this.state === 'made') { this.jump(p); return; }
+      if (this.state !== 'live') return;
+      if (this.poss === 'away' && p.hasBall) this.startCharge(p, false);
+      else if (this.poss === 'away') this.callForBall(p);
+      else this.jump(p);
+    }
+    _remoteShootUp(p) {
+      if (this.state === 'ft') { if (this.ft && this.ft.shooter === p) this.ftShootUp(); return; }
+      if (p.charge && !p.charge.ai) this.releaseShot(p);
     }
     onJumpDown() {
       if (this.state !== 'live' && this.state !== 'loose' && this.state !== 'shot') return;
@@ -529,45 +597,91 @@
       this.toast('타임아웃! 스태미나 회복', 'info');
       SFX.whistle();
     }
-    onDribbleMove(kind) {
+    onDribbleMove(kind, fromWheel) {
       if (this.state !== 'live' || this.poss !== 'home') return;
-      this.dribbleMove(this.ctrlP, kind);
+      const p = this.ctrlP; if (!p) return;
+      if (fromWheel) {
+        const def = DRIBBLE_KINDS[kind] || null;
+        if (!def) return;
+        const stars = p.stars || 3;
+        if (stars < def.minStars) {
+          this.toast('🔒 ' + def.name + ' — ' + (def.minStars === 3 ? '★★★' : '★★') + ' 카드에서 해금! (현재 ' + ('★'.repeat(stars)) + ')', 'warn');
+          SFX.ui(); return;
+        }
+      }
+      this.dribbleMove(p, kind);
+    }
+    // ── v4.0.0: 개인기 물리 파라미터 ────────────────────────────────────────────
+    //  민첩성(agi) · 밸런스(bal) · 속력(spd) · 가속력(acc) (+드리블 handle) 이 강화·시너지 반영값으로 적용된다.
+    //  낮으면 둔하고 느리게(짧은 이동·긴 동작·긴 쿨다운·낮은 제침 확률), 높으면 빠르고 민첩하게(긴 이동·짧은 동작·높은 앵클브레이커 확률).
+    dribFactor(p) {
+      const a = this.eff(p) || {};
+      const agi = (a.agi !== undefined) ? a.agi : clamp((a.handle !== undefined ? a.handle : (a.speed || 70)) * 0.9 + (a.speed || 70) * 0.1, 40, 99);
+      const bal = (a.bal !== undefined) ? a.bal : 70;
+      const spd = (a.spd !== undefined) ? a.spd : (a.speed !== undefined ? a.speed : 70);
+      const acc = (a.acc !== undefined) ? a.acc : (a.speed !== undefined ? a.speed : 70);
+      const handle = (a.handle !== undefined) ? a.handle : 60;
+      const q = agi * 0.34 + bal * 0.16 + spd * 0.26 + acc * 0.24;   // 40..99
+      const f = clamp(0.62 + (q - 40) / 59 * 0.74, 0.58, 1.42);
+      const hv = clamp(0.85 + (handle - 60) * 0.0035, 0.78, 1.0);
+      return { f, q, agi, bal, spd, acc, handle, hv };
+    }
+    dribbleParams(p, kind) {
+      const def = DRIBBLE_KINDS[kind] || DRIBBLE_KINDS.cross;
+      const df = this.dribFactor(p);
+      const f = df.f;
+      const burstV = def.burstV * Math.pow(f, 1.35);
+      const burstT = def.burstT * clamp(1.20 - 0.30 * f, 0.78, 1.15);
+      const dur = def.moveT * clamp(1.22 - 0.28 * f, 0.80, 1.10);
+      const cd = def.cd * clamp(1.45 - 0.45 * f, 0.65, 1.25);
+      const stunChance = clamp(def.stun * (0.35 + 0.65 * f * df.hv), 0.05, 0.95);
+      const stunTime = def.stunTime * (0.80 + 0.35 * f);
+      return {
+        kind, name: def.name, f, q: df.q, agi: df.agi, bal: df.bal, spd: df.spd, acc: df.acc, handle: df.handle,
+        dur, burstV, burstT, dist: burstV * burstT, cd, stunChance, stunTime, range: def.range, minStars: def.minStars
+      };
     }
     dribbleMove(p, kind) {
       if (this.state !== 'live' || !p || !p.hasBall) return;
+      const def = DRIBBLE_KINDS[kind]; if (!def) return;
+      if ((p.skillCd || 0) > 0) return;
+      if (def.legacy && p.burstT > 0.3) return;
       const side = p.side;
       if (p.gathered) { this.violation(side, '더블 드리블 바이얼레이션!'); return; }
       const hoop = this.attackHoop(side), dir = this.attackDir(side);
       const dd = this.nearestOpp(p);
-      if (kind === 'cross') {
-        if (p.burstT > 0.35) return;
-        p.moveT = 0.42; p.moveKind = 'cross';
-        const side = (p.y < 25 ? 1 : -1) * (Math.random() < 0.25 ? -1 : 1);
-        const nx = p.fx, ny = p.fy;
-        p.burstVx = (-ny * side) * 20 + nx * 6; p.burstVy = (nx * side) * 20 + ny * 6; p.burstT = 0.24;
-        if (dd.d < 2.6 && Math.random() < 0.65) dd.p.stun = Math.max(dd.p.stun, 0.28);
-        p.stealCd = Math.max(p.stealCd, 0.25);
-        this.emit({ type: 'move', text: '크로스오버!' }); SFX.squeak();
-      } else if (kind === 'stepback') {
-        if (p.burstT > 0.35) return;
-        p.moveT = 0.45; p.moveKind = 'stepback';
+      const prm = this.dribbleParams(p, kind);
+      // facing basis (toward hoop or current facing)
+      let nx = p.fx, ny = p.fy; if (!isFinite(nx) || (nx === 0 && ny === 0)) { nx = dir; ny = 0; }
+      const px = -ny, py = nx; // left/right of facing
+      let bvx, bvy;
+      if (def.away) { // stepback — away from the hoop
         const a = Math.atan2(p.y - hoop.y, p.x - hoop.x);
-        p.burstVx = Math.cos(a) * 21; p.burstVy = Math.sin(a) * 21; p.burstT = 0.26;
-        p.stepbackT = 0.55;
-        this.emit({ type: 'move', text: '스텝백!' }); SFX.squeak();
-      } else if (kind === 'spin') {
-        if (p.burstT > 0.35) return;
-        p.moveT = 0.5; p.moveKind = 'spin'; p.spinT = 0.45;
-        p.burstVx = p.fx * 24 + p.vx * 0.4; p.burstVy = p.fy * 24 + p.vy * 0.4; p.burstT = 0.3;
-        if (dd.d < 2.8) { dd.p.stun = Math.max(dd.p.stun, 0.4); }
-        this.emit({ type: 'move', text: '스핀 무브!' }); SFX.squeak();
-      } else if (kind === 'hesi') {
-        if (p.burstT > 0.3) return;
-        p.moveT = 0.4; p.moveKind = 'hesi';
-        p.burstVx = p.fx * 20; p.burstVy = p.fy * 20; p.burstT = 0.22;
-        if (dd.d < 2.4 && Math.random() < 0.5) dd.p.stun = Math.max(dd.p.stun, 0.22);
-        this.emit({ type: 'move', text: '헤지테이션' });
+        bvx = Math.cos(a) * prm.burstV; bvy = Math.sin(a) * prm.burstV;
+      } else {
+        const latSign = (p.y < 25 ? 1 : -1) * ((Math.random() < 0.25) ? -1 : 1);
+        bvx = (px * latSign * def.lateral + nx * def.fwd) * prm.burstV;
+        bvy = (py * latSign * def.lateral + ny * def.fwd) * prm.burstV;
       }
+      p.moveT = prm.dur; p.moveKind = kind;
+      p.burstVx = bvx; p.burstVy = bvy; p.burstT = prm.burstT;
+      p.skillCd = prm.cd; p.skillKind = kind; p.skillPower = prm.f;
+      if (def.stepback) p.stepbackT = prm.dur * 1.25;
+      if (def.spin) p.spinT = prm.dur * 0.95;
+      if (kind === 'turnaround') p.spinT = prm.dur * 0.9;
+      if (kind === 'doubleclutch') p.dclutchT = prm.dur;
+      if (kind === 'inandout') p.inoutT = prm.dur;
+      if (kind === 'behindback') p.behindT = prm.dur;
+      p.stealCd = Math.max(p.stealCd, 0.22);
+      // 수비수 제침(앵클 브레이커 / 공간 창출) — 민첩성·밸런스·속력·가속력·드리블에 비례
+      let ankle = false;
+      if (dd.d < prm.range && Math.random() < prm.stunChance) {
+        dd.p.stun = Math.max(dd.p.stun, prm.stunTime);
+        ankle = true;
+        this.emit({ type: 'ankle', name: p.name, defender: dd.p.name, skill: def.name, chance: prm.stunChance });
+      }
+      this.emit({ type: 'move', text: def.name + '!' + (ankle ? ' 앵클 브레이커!' : ''), kind, ankle, f: prm.f });
+      SFX.squeak();
     }
     onIconPass(i) {
       if (this.state !== 'live' || this.poss !== 'home') return;
@@ -602,6 +716,20 @@
       const hoop = this.attackHoop(p.side), d = dst(p, hoop);
       const a = this.eff(p);
       const sp = Math.hypot(p.vx, p.vy);
+      // v4.0.0: 슛 버튼 드래그로 고른 슛 의도가 최우선 — 거리·위치에 맞게 자연스럽게 연결/보정
+      const intent = p._shotIntent || null;
+      if (intent) {
+        const three = this.isThree(p.x, p.y, p.side);
+        if (intent === 'dunk') {
+          if (d <= 8.5) return 'dunk';                       // 링 근처 → 덩크
+          if (d <= 14) return 'floater';                     // 3점 라인 밖 → 가까이 파고들면 덩크, 아니면 플로터로 연결
+          return three ? 'three' : 'mid';
+        }
+        if (intent === 'layup') return d <= 12 ? 'layup' : (d <= 18 ? 'floater' : (three ? 'three' : 'mid'));
+        if (intent === 'floater') return d <= 20 ? 'floater' : (three ? 'three' : 'mid');
+        if (intent === 'hook') return d <= 13 ? 'hook' : (d <= 18 ? 'floater' : (three ? 'three' : 'mid'));
+        if (intent === 'jumpshot') return three ? 'three' : 'mid';
+      }
       if (d < 7.6 && p._fin && (p.charge || p._finT === this.gameTime)) return p._fin;
       if (d < 7.2) {
         const od = this.nearestOpp(p).d; const size = Math.max(0, (a.height || 6.5) - 6.5) * 0.5;
@@ -617,7 +745,11 @@
       const a = this.eff(p);
       switch (type) {
         case 'three': return a.three; case 'mid': return a.mid; case 'layup': return a.layup;
-        case 'dunk': return a.dunk; case 'floater': return a.layup; default: return a.mid;
+        case 'dunk': return a.dunk;
+        // v4.0.0: 슛 종류별 실제 능력치 — 플로터(floater) · 훅슛(close/골밑 + layup)
+        case 'floater': return (a.floater !== undefined) ? a.floater : a.layup;
+        case 'hook': { const close = (a.close !== undefined) ? a.close : a.layup; return Math.round(close * 0.65 + (a.layup || 60) * 0.35); }
+        default: return a.mid;
       }
     }
     meterParams(rating, type) {
@@ -626,11 +758,11 @@
       // v3.5.0: 슛 차징 안정 존(그린) 폭이 해당 슛 능력치에 비례 — 낮으면 좁게(약 4%), 높으면 넓게(약 18%)
       //   능력치는 engineAttrs → effectiveAttrs(카드 강화 + 시너지 반영)에서 나온다.
       let win = clamp(0.020 + Math.max(0, r - 35) * 0.00115, 0.019, 0.092);
-      if (type === 'three') win *= 0.94; else if (type === 'layup' || type === 'dunk') win = Math.min(0.096, win * 1.08); else if (type === 'floater') win = Math.min(0.094, win * 1.04);
+      if (type === 'three') win *= 0.94; else if (type === 'layup' || type === 'dunk') win = Math.min(0.096, win * 1.08); else if (type === 'floater' || type === 'hook') win = Math.min(0.094, win * 1.04);
       return { g, win };
     }
     durFor(type) {
-      switch (type) { case 'dunk': return 0.42; case 'layup': return 0.48; case 'floater': return 0.54; case 'three': return 0.70; default: return 0.62; }
+      switch (type) { case 'dunk': return 0.42; case 'layup': return 0.48; case 'floater': return 0.54; case 'hook': return 0.58; case 'three': return 0.70; default: return 0.62; }
     }
     startCharge(p, isAI) {
       if (p.charge || this.state !== 'live' || !p.hasBall) return;
@@ -657,6 +789,22 @@
         }
       }
     }
+    // v4.0.0: 블록 확률 — 리치(키·점프력) 상향 + 점프 타이밍(상승~정점) 보너스 + 거리 감쇠
+    blockParams(blocker, shooter, type, blockerD) {
+      const ba = this.eff(blocker);
+      const reach = 2.55 + (ba.height - HEIGHT_REF) * 0.95 + 2.35 + (((ba.vertical || 70) - 70) * 0.014);
+      const jt = blocker.jumpT || 0, phase = clamp(1 - jt / 0.58, 0, 1); // 0 점프 시작 → 1 착지
+      const inReach = blockerD < reach;
+      let timing = 0.9;
+      if (phase >= 0.10 && phase <= 0.80) timing = 1.28;      // 상승~정점 = 좋은 타이밍
+      else if (phase > 0.80) timing = 0.72;                    // 늦은 타이밍(내려오는 중)
+      let base = 0.10 + 0.56 * ((ba.block - 55) / 44);
+      base = clamp(base, 0.05, 0.68);
+      let chance = base * timing * (type === 'dunk' ? 0.55 : (type === 'three' || type === 'mid' ? 1.0 : 0.80));
+      if (inReach) chance *= clamp(1 - Math.max(0, blockerD - reach * 0.55) / (reach * 0.45) * 0.45, 0.55, 1);
+      chance = clamp(chance, 0.03, 0.80);
+      return { reach, inReach, chance, timing, phase };
+    }
     releaseShot(p) {
       const c = p.charge; if (!c) return;
       p.charge = null; p._finT = this.gameTime;
@@ -669,16 +817,19 @@
       const d = dst(p, hoop);
       let type = this.shotTypeFor(p);
       if (c.isFT) type = 'ft';
+      p._shotIntent = null; // 다음 슛을 위해 드래그 의도 초기화
       // v2.1.0 stage 1: jump shot rises off the floor; follow-through held ~0.4s after release
       p.followT = 0.68; p.lastShotType = type;
       if (type === 'three' || type === 'mid') { p.jumpT = 0.56; p.jumping = true; p.jumpMax = 1.05 + Math.max(0, (a.height - HEIGHT_REF)) * 0.28; }
+      else if (type === 'hook') { p.jumpT = 0.54; p.jumping = true; p.jumpMax = 1.25 + Math.max(0, (a.height - HEIGHT_REF)) * 0.28; }
+      else if (type === 'floater') { p.jumpT = 0.56; p.jumping = true; p.jumpMax = 1.55; }
       const rating = c.isFT ? a.ft : this.ratingFor(p, type);
       const mp = c.isFT ? this.meterParams(rating, 'mid') : this.meterParams(rating, type);
       const g = mp.g, win = mp.win;
       const off = Math.abs(c.m - g);
       const green = off <= win;
       // v3.5.0: 레이업·골밑슛(레이업·던크)은 타이밍이 어느 정도만 맞아도(안정 존 주변) 성공률이 완만하게 떨어진다
-      const isFinish = (type === 'layup' || type === 'dunk');
+      const isFinish = (type === 'layup' || type === 'dunk' || type === 'hook');
       const finishSoft = isFinish ? 0.28 : (type === 'floater' ? 0.38 : 0.50);
       const qSpan = isFinish ? 0.42 : (type === 'floater' ? 0.36 : 0.30);
       const q = green ? 1 : clamp(1 - (off - win) / qSpan, 0, 0.85);
@@ -694,7 +845,7 @@
           cf *= (o.jumpT > 0 ? 1.2 : 1);
           cf *= 0.55 + 0.45 * (this.eff(o).def / 99);
           if (p.stepbackT > 0) cf *= 0.45;
-          if (type === 'dunk' || type === 'layup') cf *= 0.75;
+          if (type === 'dunk' || type === 'layup' || type === 'hook') cf *= 0.78;
           if (cf > contest) { contest = cf; blocker = o; blockerD = dd; }
         }
       }
@@ -704,21 +855,15 @@
       let fouled = false;
       if (blocker && blockerD < 3.4) {
         let fp = (blocker.tight ? 0.11 : 0.05) + (blocker.jumpT > 0 ? 0.08 : 0) + (blocker.handsUp ? 0.04 : 0);
-        fp *= (type === 'three' ? 0.65 : (type === 'dunk' || type === 'layup' || type === 'floater' ? 1.15 : 1));
+        fp *= (type === 'three' ? 0.65 : (type === 'dunk' || type === 'layup' || type === 'floater' || type === 'hook' ? 1.15 : 1));
         if (type === 'dunk' && Math.random() < 0.10) fp += 0.1; // hard foul at the rim
         fouled = Math.random() < fp && blocker.fouls < 6;
       }
-      // block roll
+      // block roll — v4.0.0: 블록 판정 타이밍·거리·높이 범위 상향 (타이밍이 맞으면 블록이 잘 먹힌다)
       let blocked = false;
       if (blocker && blocker.jumpT > 0 && type !== 'ft') {
-        const ba = this.eff(blocker);
-        const reach = 2.2 + (ba.height - HEIGHT_REF) * 0.85 + 2.1;
-        if (blockerD < reach) {
-          let bp = 0.06 + 0.52 * ((ba.block - 60) / 39);
-          bp *= (type === 'dunk' ? 0.5 : (type === 'three' || type === 'mid' ? 1.0 : 0.75));
-          bp = clamp(bp, 0.03, 0.62);
-          blocked = Math.random() < bp;
-        }
+        const bp = this.blockParams(blocker, p, type, blockerD);
+        if (bp.inReach) blocked = Math.random() < bp.chance;
       }
 
       // probability
@@ -737,6 +882,7 @@
         case 'layup': prob = 0.52 + 0.42 * Math.pow(rn, 1.3); break;
         case 'dunk': prob = 0.74 + 0.25 * Math.pow(rn, 2); break;
         case 'floater': prob = 0.42 + 0.38 * Math.pow(rn, 1.3); break;
+        case 'hook': prob = 0.46 + 0.42 * Math.pow(rn, 1.3); break; // v4.0.0: 훅슛 (골밑·레이업 능력치)
         default: prob = 0.3;
       }
       if (green) prob = prob * 1.2 + 0.17; else prob *= (1 - finishSoft + finishSoft * q);
@@ -787,7 +933,7 @@
       p.hasBall = false; b.carrier = null; b.state = 'shot';
       const d = dst(p, hoop);
       // v2.2.0: gravity-true parabola (rise above the chord = g/8·t²) released from above the head
-      const jumper = info.type === 'three' || info.type === 'mid', dur = clamp(0.74 + d * 0.019, 0.74, 1.5);
+      const jumper = info.type === 'three' || info.type === 'mid' || info.type === 'hook', dur = clamp(0.74 + d * 0.019, 0.74, 1.5);
       const arc = jumper ? 4.03 * dur * dur : 1.5;
       b.shot = Object.assign({ p, sx: p.x, sy: p.y, sz: ((p.attrs && p.attrs.height) || 6.5) + (jumper ? 2.1 : 1.8), hoop, t: 0, dur, arc, fouled: info.fouled, blocker: this.lastShotFoul || null }, info);
       this.state = 'shot'; this.buzzerPending = this.clock <= 0;
@@ -911,19 +1057,27 @@
     }
 
     // ───────────────────────── defense actions ─────────────────────────
+    // v4.0.0: 스틸 성공률·파울 위험 — 깔끔한 스틸 범위(2.3ft 이내)는 성공률↑·파울↓, 먼 리치(2.8ft 밖)는 파울 위험↑
+    stealParams(p, h, d) {
+      const a = this.eff(p), ha = this.eff(h);
+      let sp = 0.16 + (a.steal - ha.handle) * 0.004 + (a.def - 70) * 0.0018;
+      if (h.charge) sp += 0.05; if (h.stun > 0) sp += 0.15;
+      if (d <= 2.3) sp += 0.03;
+      sp = clamp(sp, 0.04, 0.46);
+      let fp = d <= 2.3 ? 0.06 : (d <= 2.8 ? 0.10 : 0.16);
+      if (h.charge) fp *= 0.80;
+      return { chance: sp, foulChance: clamp(fp, 0, 0.30) };
+    }
     trySteal(p) {
       if (p.stealCd > 0 || this.state !== 'live') return;
       const b = this.ball;
       if (!b.carrier || b.carrier.side === p.side) return;
       const h = b.carrier;
-      p.stealCd = 0.7; p.stealT = 0.36;
+      p.stealCd = 0.65; p.stealT = 0.36;
       const d = dst(p, h);
       if (d > 3.4) { p.stun = Math.max(p.stun, 0.12); return; }
-      const a = this.eff(p), ha = this.eff(h);
-      let sp = 0.13 + (a.steal - ha.handle) * 0.004 + (a.def - 70) * 0.0018;
-      if (h.charge) sp += 0.05; if (h.stun > 0) sp += 0.15;
-      sp = clamp(sp, 0.03, 0.42);
-      if (Math.random() < sp) {
+      const pr = this.stealParams(p, h, d);
+      if (Math.random() < pr.chance) {
         h.hasBall = false; h.charge = null;
         p.hasBall = true; b.carrier = p; b.state = 'held';
         p.stats.stl++; h.stats.tov++;
@@ -934,8 +1088,8 @@
       } else {
         p.stun = Math.max(p.stun, 0.3);
         h.burstVx = h.fx * 14; h.burstVy = h.fy * 14; h.burstT = 0.25;
-        // reach-in foul risk
-        if (Math.random() < 0.17) this.foul(p, h, false);
+        // reach-in foul risk (v4.0.0: 범위·확률 모두 축소)
+        if (Math.random() < pr.foulChance) this.foul(p, h, false);
         else if (this.isControlled(p)) { SFX.ui(); this.emit({ type: 'move', text: '스틸 실패' }); }
       }
     }
@@ -1204,6 +1358,10 @@
       for (const p of this.all()) {
         if (p.stun > 0) p.stun -= dt;
         if (p.stealCd > 0) p.stealCd -= dt;
+        if (p.skillCd > 0) p.skillCd -= dt;
+        if (p.dclutchT > 0) p.dclutchT -= dt;
+        if (p.inoutT > 0) p.inoutT -= dt;
+        if (p.behindT > 0) p.behindT -= dt;
         if (p.burstT > 0) { p.burstT -= dt; if (p.burstT <= 0) { p.burstT = 0; } }
         if (p.stepbackT > 0) p.stepbackT -= dt;
         if (p.spinT > 0) p.spinT -= dt;

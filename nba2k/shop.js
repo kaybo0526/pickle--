@@ -196,7 +196,7 @@
               <div class="sr-face">${APP.faceHtml({ id: pl ? pl.id : undefined, name: card.name, pos: card.pos, num: card.num, prof: D.profileFor(card.name) }, 'fill', team.c1)}</div>
               <div class="sr-bottom">
                 <div class="sr-nm">${esc(card.name)}</div>
-                <div class="sr-season">${esc(sInfo.name)}</div>
+                <div class="sr-season">${esc(sInfo.name)} ${CARD().starsHtml(card, 'sr-stars')}</div>
                 <div class="sr-meta">#${esc(card.num)} · ${esc(card.archetype)} · ${esc(team.city)} ${esc(team.name)}</div>
               </div>
               <i class="rv-shine" aria-hidden="true"></i>
