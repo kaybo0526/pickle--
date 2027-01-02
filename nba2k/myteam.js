@@ -210,16 +210,23 @@
   }
 
   // ════════════════════════════ 가이드 ════════════════════════════
-  const GTABS = [['intro', '입문 순서'], ['buttons', '버튼 대응표'], ['controls', '조작 요약'], ['pnr', '픽앤롤'], ['mistakes', '초보 실수'], ['changes', 'v3.1.0 변경점'], ['rules', 'NBA 룰'], ['proplay', 'ProPLAY'], ['facescan', '페이스 스캔'], ['codex', '30팀 도감']];
+  const GTABS = [['intro', '입문 순서'], ['buttons', '버튼 대응표'], ['controls', '조작 요약'], ['pnr', '픽앤롤'], ['mistakes', '초보 실수'], ['changes', 'v3.1.1 변경점'], ['rules', 'NBA 룰'], ['proplay', 'ProPLAY'], ['facescan', '페이스 스캔'], ['codex', '30팀 도감']];
   function guidePanelHtml(tab) {
     const G = D.GUIDE;
-    if (tab === 'intro') return `<h2>${esc(G.intro.title)}</h2>${G.intro.steps.map(s => `<div class="gstep"><div class="n">${s[0]}</div><div><b>${esc(s[1])}</b><span>${esc(s[2])}</span></div></div>`).join('')}`;
+    if (tab === 'intro') return `<h2>${esc(G.intro.title)}</h2>${G.intro.steps.map(s => `<div class="gstep"><div class="n">${s[0]}</div><div><b>${esc(s[1])}</b><span>${esc(s[2])}</span></div></div>`).join('')}</div>`;
     if (tab === 'buttons') return `<h2>${esc(G.buttons.title)}</h2><div class="table-wrap"><table class="gtable"><thead><tr>${G.buttons.cols.map(c => `<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${G.buttons.rows.map(r => `<tr>${r.map(c => `<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
     if (tab === 'controls') return `<h2>${esc(G.controls.title)}</h2><h3 class="gh3">🏀 공격</h3><table class="gtable"><tbody>${G.controls.offense.map(r => `<tr><td style="width:130px">${esc(r[0])}</td><td>${esc(r[1])}</td></tr>`).join('')}</tbody></table>
       <h3 class="gh3">🛡️ 수비</h3><table class="gtable"><tbody>${G.controls.defense.map(r => `<tr><td style="width:130px">${esc(r[0])}</td><td>${esc(r[1])}</td></tr>`).join('')}</tbody></table>`;
     if (tab === 'pnr') return `<h2>${esc(G.pnr.title)}</h2>${G.pnr.steps.map(s => `<div class="gstep"><div class="n">${s[0][0]}</div><div><b>${esc(s[0])}</b><span>${esc(s[1])}</span></div></div>`).join('')}`;
     if (tab === 'mistakes') return `<h2>${esc(G.mistakes.title)}</h2><ul class="glist">${G.mistakes.items.map(x => `<li>${esc(x)}</li>`).join('')}</ul>`;
-    if (tab === 'changes') return `<h2>v3.1.0 변경점</h2><ul class="glist">
+    if (tab === 'changes') return `<h2>v3.1.1 변경점</h2><ul class="glist">
+      <li>🐛 <b>플레이오프 버그 수정</b> — 플레이오프 원정 경기(G3·G4·G6)에서 상대 팀이 홈·원정 양쪽으로 겹쳐 상대 vs 상대(상대 AI 로스터)로 진행되고 내 팀이 패배로 기록되던 문제를 고쳤습니다. 이제 플레이인·플레이오프 모든 경기가 내 팀 vs 상대 팀으로 열리고, 코트 위에는 내 선발 5명·벤치가 그대로 출전합니다</li>
+      <li>💰 <b>자동 진행 일일 1,000원 한도</b> — 경기당 10원 그대로, 하루 최대 1,000원까지 (한국 시간 자정 초기화). 리그·상점에 오늘 자동진행 보상 N / 1,000원 표시</li>
+      <li>🏅 <b>업적 탭</b> — 직접 플레이 누적 득점 · 한 선수 득점 · 자동 진행 경기 수 · 리그 우승 · 플레이오프 진출 · 친구와 매치. 단계별 진행 바 + 원 보상 받기/모두 받기 (상단 업적 탭 배지)</li>
+      <li>🎁 <b>리그 일일 보상</b> — 하루 리그 10경기(직접+자동)를 채우면 하루 1회 랜덤 코인 (리그 화면에서 받기 · 왼쪽 아래 확률표)</li>
+      <li>🏆 <b>리그 레벨</b> — 시즌 우승 시 리그 레벨 +1, 상대 29개 팀 능력치가 레벨당 +3 OVR (최대 +18) 상승. 우승하지 못하면 유지. 레벨이 오를수록 일일 보상에서 희귀·대박 확률 상승</li>
+    </ul>
+    <h2 style="margin-top:14px">v3.1.0 변경점</h2><ul class="glist">
       <li>📋 리그 기록 정책 분리 — <b>자동 진행</b> 경기만 기록지 상세(박스스코어)·개인 순위에 기록. <b>직접 플레이</b>는 승패(팀 순위·시즌 전적)만 반영하고 기록지에는 “직접플레이(승패만 반영)” 배지로 표시</li>
       <li>🏀 경기 룰·사운드 — 파울·바이얼레이션 <b>위치별 인바운드</b>(사이드라인·홈/원정 베이스라인), 쿼터별 <b>팀파울</b> 카운트 HUD(5번째부터 보너스 자유투), <b>샷클락·쿼터 버저</b> 사운드 추가</li>
       <li>📋 <b>직접 전술 설정</b> — 나의 팀 / 리그 경기 전 / 일시정지 메뉴에서 공격(스페이싱[기본]·인사이드 포스트·하이-로우·코너 집중·픽앤롤 중심)과 수비(맨투맨[기본]·2-3 존·3-2 존·풀코트 프레스)를 설정하고 실제 AI 움직임에 반영</li>

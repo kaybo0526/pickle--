@@ -1,9 +1,21 @@
-/* NBA 2K27 Web v3.1.0 — update.js : version.json check + patch notes (ℹ️ modal) */
+/* NBA 2K27 Web v3.1.1 — update.js : version.json check + patch notes (ℹ️ modal) */
 (function (global) {
   'use strict';
   const APP = global.NBA2K_APP; if (!APP) return;
   const VERSION = APP.APP_VERSION;
   const PATCH_NOTES = [
+    {
+      version: '3.1.1', date: '2027-01-02', items: [
+        '🐛 [플레이오프 버그 긴급 수정] 플레이인·플레이오프(1라운드 → 컨퍼런스 준결승 → 결승 → NBA 파이널) 매치업을 항상 내 팀(lg.my) 기준으로 고정하고 검증합니다. 내 팀이 포함된 시리즈는 절대 AI로 시뮬레이션하지 않고, 같은 라운드에 내 팀이 두 시리즈에 들어가거나 같은 팀끼리 맞붙은 손상된 대진표는 불러올 때 자동으로 정리·재구성합니다',
+        '🐛 [내 팀 선수로만 출전] 리그 직접 플레이(정규시즌·플레이인·플레이오프)는 내 보유 카드 라인업(MYTEAM) 선발 5명 + 벤치로만 스폰됩니다. 경기 시작 전에 엔진 홈 팀이 정말 내 팀 약어인지 · 선발 5명의 이름이 내 라인업 카드와 일치하는지 확인하고, 어긋나면 라인업에서 즉시 재구성합니다 · 상대가 나와 같은 팀으로 잡히는 비정상 매치업은 차단하고 대진표를 다시 정리합니다',
+        '💰 [자동 진행 일일 1,000원 한도] 자동 진행 보상은 경기당 10원 그대로이되 한국 시간(Asia/Seoul) 날짜 기준 하루 최대 1,000원(100경기분)까지만 지급합니다. 995원에서 10원을 받으면 5원만 지급하고 한도 도달을 안내하며, 1,000원을 채운 뒤에는 추가 지급 없이 경기 결과만 반영합니다. 리그 경기 화면·경기 시작 모달·상점 헤더에 오늘 자동진행 보상 N / 1,000원을 표시하고 자정이 지나면 자동 초기화됩니다 (직접 플레이·친구 매치·업적 보상은 한도 제외)',
+        '🏅 [업적 시스템 신설] 상단 탭에 업적 탭(미수령 배지)을 추가했습니다. 핵심 4종: ① 직접 플레이 누적 득점(20·100·300·500·1,000점) ② 한 선수 최다 득점(15·25·35·50점) ③ 자동 진행 경기 수(10·50·100·250·500경기) ④ 리그 우승(1·2·3·5회) + 연계 업적 2종(플레이오프 진출 1회 · 친구와 매치 1경기). 단계별 진행 바와 보상 원(₩)을 보여 주고 받기/모두 받기로 한 번만 수령(계정별 영구 저장). 직접 플레이는 개인 순위·박스스코어에는 들어가지 않지만 업적 카운터에는 누적 득점과 한 선수 최다 득점을 기록합니다',
+        '🎁 [리그 일일 보상 · 하루 10경기] 한국 시간 기준 하루 리그 경기(직접 플레이 + 자동 진행) 10경기를 채우면 하루 1회 랜덤 코인 보상을 받습니다. 리그 화면에 오늘 일일 보상 X / 10경기 진행 바와 받기 버튼, 등급·확률표를 표시하며 자동진행 1,000원 한도와 별도로 지급됩니다 (자정에 초기화)',
+        '🏆 [리그 레벨 · 우승 시 상대 팀 능력치 상승] 계정별 리그 레벨(Lv.1 시작)을 추가했습니다. 시즌이 끝났을 때 우승하면 리그 레벨 +1과 함께 다른 29개 AI 팀의 능력치가 올라가고(레벨당 +3 OVR, 최대 +18 — 리그 시뮬레이션과 직접 플레이 3D 경기 모두 반영), 우승하지 못하면 레벨과 상대 팀 능력치는 그대로 유지됩니다. 리그 헤더·진행 카드·시즌 종료 화면·새 시즌 안내에 리그 Lv.N과 +X를 표시합니다',
+        '📈 [리그 레벨별 일일 보상 확률] Lv.1 일반 100~200원 60% / 고급 250~400원 30% / 희귀 500~800원 10% → Lv.2 일반 150~250원 45% / 고급 300~500원 38% / 희귀 600~1,000원 15% / 대박 1,200~1,800원 2% → 레벨이 오를수록 최소·최대 코인과 희귀·대박 확률이 계속 상승(Lv.10에서 대박 2,000~3,400원 20%)',
+        '🐛 기타 수정 및 버전 v3.1.1 · 캐시 버스트 ?v=311 (build 20270102h)'
+      ]
+    },
     {
       version: '3.1.0', date: '2027-01-02', items: [
         '📋 [리그 기록 정책 분리] 자동 진행으로 치른 경기만 기록지 상세(쿼터 점수·박스스코어)와 개인 순위(박스스코어·개인 스탯 누적)에 기록됩니다. 직접 플레이는 승패(팀 순위·시즌 전적)만 반영하고 개인 스탯에는 넣지 않으며, 기록지 목록에 “직접플레이(승패만 반영)” 배지로 구분됩니다',
@@ -152,7 +164,7 @@
     }
   }
   function openPatchNotes() {
-    const body = `<div class="version-line"><span class="badge o">v${VERSION}</span><span class="small muted">최신 버전 · 2027-01-02 · build 20270102g</span>${latest && cmp(latest.version, VERSION) > 0 ? `<span class="badge g">새 버전 v${latest.version} 있음</span>` : ''}</div>`
+    const body = `<div class="version-line"><span class="badge o">v${VERSION}</span><span class="small muted">최신 버전 · 2027-01-02 · build 20270102h</span>${latest && cmp(latest.version, VERSION) > 0 ? `<span class="badge g">새 버전 v${latest.version} 있음</span>` : ''}</div>`
       + PATCH_NOTES.map(n => `<h4 style="margin:14px 0 4px;font-size:14px">v${n.version} <span class="small muted" style="font-weight:400">${n.date}</span></h4>` + n.items.map(i => `<div class="pt-item">${APP.esc(i)}</div>`).join('')).join('');
     APP.modal('ℹ️ 패치 노트 · 버전 정보', body, '<button class="btn ghost" id="updCheck" type="button">🔄 업데이트 확인</button><button class="btn" data-close="1" type="button">닫기</button>');
     const uc = document.getElementById('updCheck'); if (uc) uc.addEventListener('click', () => check(true));

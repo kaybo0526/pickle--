@@ -35,7 +35,7 @@
     el.innerHTML = `
       <div class="gate-wrap">
         <div class="gate-card">
-          <div class="gate-brand"><span class="logo">🏀</span><div><b>NBA 2K27</b><small>v${esc(APP.APP_VERSION || '3.1.0')} · Web Edition 3D</small></div></div>
+          <div class="gate-brand"><span class="logo">🏀</span><div><b>NBA 2K27</b><small>v${esc(APP.APP_VERSION || '3.1.1')} · Web Edition 3D</small></div></div>
           <h1>${isLogin ? '로그인' : '회원가입'}</h1>
           <p class="gate-sub">로그인하고 30개 팀 중 하나를 골라<br>나만의 선수 카드 팀을 만들어 보세요.</p>
           <div class="seg gate-tabs">

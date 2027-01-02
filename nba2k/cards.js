@@ -219,9 +219,13 @@
     return {
       v: 3, accId, team: null, onboarded: false, onboardedAt: 0,
       cards: [], lineup: { PG: null, SG: null, SF: null, PF: null, C: null }, mailbox: [], seq: 1,
-      league: null, friend: { recent: [], saved: [] }, won: 0, tactics: { off: 'spacing', def: 'man' }, createdAt: Date.now()
+      league: null, friend: { recent: [], saved: [] }, won: 0, tactics: { off: 'spacing', def: 'man' }, createdAt: Date.now(),
+      leagueLevel: 1, ach: newAch(), daily: newDaily()
     };
   }
+  // v3.1.1: 업적 카운터 · 일일 기록(한국 시간 YYYY-MM-DD) · 리그 레벨
+  function newAch() { return { directPoints: 0, bestPlayerPts: 0, autoGames: 0, championships: 0, playoffs: 0, friendGames: 0, claimed: {} }; }
+  function newDaily() { return { date: '', lgGames: 0, autoWon: 0, claim: false, claimAmt: 0, claimGrade: '', claimKey: '', claimedAt: 0 }; }
   function cardByUid(state, uid) { if (!state || !uid) return null; return state.cards.find(c => c.uid === uid) || null; }
   function normalizeState(st, accId) {
     if (!st || typeof st !== 'object' || st.v !== 3) st = newState(accId);
@@ -241,6 +245,20 @@
     if (!st.tactics || typeof st.tactics !== 'object') st.tactics = {};
     if (['spacing', 'inside', 'highlow', 'corner', 'pnr'].indexOf(st.tactics.off) < 0) st.tactics.off = 'spacing';
     if (['man', 'zone23', 'zone32', 'press'].indexOf(st.tactics.def) < 0) st.tactics.def = 'man';
+    // v3.1.1: 리그 레벨 · 업적 · 일일 기록 정합성
+    if (typeof st.leagueLevel !== 'number' || !isFinite(st.leagueLevel) || st.leagueLevel < 1) st.leagueLevel = 1;
+    st.leagueLevel = Math.min(50, Math.round(st.leagueLevel));
+    if (!st.ach || typeof st.ach !== 'object') st.ach = newAch();
+    ['directPoints', 'bestPlayerPts', 'autoGames', 'championships', 'playoffs', 'friendGames'].forEach(k => { if (typeof st.ach[k] !== 'number' || !isFinite(st.ach[k]) || st.ach[k] < 0) st.ach[k] = 0; });
+    if (!st.ach.claimed || typeof st.ach.claimed !== 'object') st.ach.claimed = {};
+    if (!st.daily || typeof st.daily !== 'object') st.daily = newDaily();
+    if (typeof st.daily.date !== 'string') st.daily.date = '';
+    if (typeof st.daily.lgGames !== 'number' || !isFinite(st.daily.lgGames) || st.daily.lgGames < 0) st.daily.lgGames = 0;
+    if (typeof st.daily.autoWon !== 'number' || !isFinite(st.daily.autoWon) || st.daily.autoWon < 0) st.daily.autoWon = 0;
+    st.daily.autoWon = Math.min(1000, Math.round(st.daily.autoWon));
+    st.daily.claim = !!st.daily.claim;
+    if (typeof st.daily.claimAmt !== 'number' || !isFinite(st.daily.claimAmt) || st.daily.claimAmt < 0) st.daily.claimAmt = 0;
+    if (typeof st.daily.claimGrade !== 'string') st.daily.claimGrade = '';
     return st;
   }
   function setAccount(accId) {

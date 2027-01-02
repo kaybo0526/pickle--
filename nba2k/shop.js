@@ -1,4 +1,4 @@
-/* NBA 2K27 Web v3.1.0 — shop.js
+/* NBA 2K27 Web v3.1.1 — shop.js
  * 상점 탭(시즌 그룹 구조) · 계정 재화(원) · 카드팩 구매/개봉 연출 · 전술 설정 UI(나의 팀 / 리그 경기 전 / 일시정지)
  */
 (function (global) {
@@ -56,6 +56,7 @@
     const st = CARD().state(); if (!st || !st.team) return;
     const won = CARD().wonOf(st);
     const myTeam = D.TEAM_BY_ABBR[st.team];
+    const PR = global.NBA2K_PROGRESS; const dl = PR ? PR.daily(st) : null; const lv = PR ? PR.level(st) : 1; const bn = PR ? PR.aiBonus(st) : 0;
     const seasons = (D.SHOP && D.SHOP.seasons) || [];
     const packCard = (season, pack) => `
       <div class="pack-card" style="--pc:${pack.color}">
@@ -75,12 +76,19 @@
         <div><div class="kick">SHOP · 상점</div><h1>상점</h1><p>경기로 모은 <b>원(₩)</b>으로 선수 카드팩을 구매하세요. 시즌 그룹 단위로 구성되어 다음 시즌 팩도 그대로 이어집니다.</p></div>
         <div class="shop-bal"><span>보유 금액</span><b id="shopWon">${wonFmt(won)}</b><em>원</em></div>
       </div>
+      <div class="card shop-today" id="shopToday">
+        <div class="st-cell"><span>⏩ 오늘 자동진행 보상</span><b id="shopAutoToday">${dl ? wonFmt(dl.autoWon) : 0} / 1,000원</b><div class="st-bar auto"><i style="width:${dl ? (dl.autoWon / 1000 * 100).toFixed(1) : 0}%"></i></div><small>${dl && dl.autoWon >= 1000 ? '오늘 한도 도달 — 자정에 초기화' : '경기당 10원 · 하루 최대 1,000원'}</small></div>
+        <div class="st-cell"><span>🎁 오늘 리그 일일 보상</span><b id="shopDailyToday">${dl ? Math.min(10, dl.lgGames) : 0} / 10경기</b><div class="st-bar dly"><i style="width:${dl ? Math.min(10, dl.lgGames) / 10 * 100 : 0}%"></i></div><small>${dl && dl.claim ? '오늘 수령 완료 · ' + esc(dl.claimGrade) + ' +' + wonFmt(dl.claimAmt) + '원' : '리그 10경기 달성 시 랜덤 코인 (하루 1회)'}</small></div>
+        <div class="st-cell"><span>🏆 리그 레벨</span><b>Lv.${lv}</b><div class="st-bar lv"><i style="width:${Math.min(100, bn / 18 * 100).toFixed(1)}%"></i></div><small>상대 29개 팀 능력치 +${bn} · 우승 시 +1 레벨</small></div>
+      </div>
       <div class="card shop-rules">
         <h3>💰 원(₩) 보상 지급 규칙</h3>
         <div class="reward-rules">
-          <div><b>리그 자동 진행</b><span>경기당 <strong>10원</strong></span></div>
-          <div><b>리그 직접 플레이</b><span>쿼터당 <strong>100원</strong> (4쿼터 완주 시 400원)</span></div>
-          <div><b>친구와 매치</b><span>쿼터당 <strong>100원</strong></span></div>
+          <div><b>리그 자동 진행</b><span>경기당 <strong>10원</strong> · 하루 최대 <strong>1,000원</strong> (한국 시간 자정 초기화)</span></div>
+          <div><b>리그 직접 플레이</b><span>쿼터당 <strong>100원</strong> (4쿼터 완주 시 400원) — 자동진행 한도와 별도</span></div>
+          <div><b>친구와 매치</b><span>쿼터당 <strong>100원</strong> — 자동진행 한도와 별도</span></div>
+          <div><b>리그 일일 보상</b><span>하루 리그 10경기 달성 시 <strong>랜덤 코인</strong> (하루 1회 · 리그 레벨이 높을수록 좋은 등급 확률 상승)</span></div>
+          <div><b>업적 보상</b><span>업적 화면에서 달성한 업적의 <strong>원</strong> 보상 받기 (자동진행 한도와 별도)</span></div>
         </div>
         <p class="small muted" style="margin:8px 0 0">계정별로 저장됩니다. 현재 내 팀: ${esc(myTeam.city)} ${esc(myTeam.name)} · 보유 카드 ${st.cards.length}장</p>
       </div>

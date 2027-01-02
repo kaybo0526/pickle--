@@ -51,11 +51,22 @@
     };
   }
   // AI 리그 팀을 3D 엔진 팀 형식으로 (카드 능력치 → 엔진 능력치)
+  // v3.1.1: 리그 레벨 보너스(+OVR/능력치) 반영 · 내 팀 약어는 상대로 반환하지 않는다
   function leagueEngineTeam(abbr) {
     const t = D.TEAM_BY_ABBR[abbr]; if (!t) return null;
+    const st = cardState(); if (st && st.team === abbr) return null;
     const CARD = global.NBA2K_CARD; const cards = CARD.aiRoster(abbr);
-    const players = cards.map((c, i) => CARD.enginePlayer(c, c.pos, i));
-    const ovr = Math.round(players.slice(0, 5).reduce((s, p) => s + p.ovr, 0) / 5);
+    const bonus = (global.NBA2K_PROGRESS && global.NBA2K_PROGRESS.aiBonus) ? global.NBA2K_PROGRESS.aiBonus(st) : 0;
+    const players = cards.map((c, i) => {
+      const p = CARD.enginePlayer(c, c.pos, i);
+      if (bonus > 0) {
+        p.ovr = Math.min(99, (p.ovr || 0) + bonus);
+        const a = {}; for (const k in p.attrs) a[k] = (k === 'height') ? p.attrs[k] : Math.min(99, (Number(p.attrs[k]) || 0) + bonus);
+        p.attrs = a;
+      }
+      return p;
+    });
+    const ovr = Math.round(players.slice(0, 5).reduce((s, p) => s + (p.ovr || 0), 0) / 5);
     return { abbr: t.abbr, name: t.city + ' ' + t.name, colors: { c1: t.c1, c2: t.c2 }, ovr, players };
   }
 
@@ -67,6 +78,12 @@
     const wv = $('#wonVal');
     if (wv) { const st = cardState(); wv.textContent = String(st ? (global.NBA2K_CARD ? global.NBA2K_CARD.wonOf(st) : 0) : 0); }
     updateMailBadge();
+    updateAchBadge();
+  }
+  function updateAchBadge() {
+    const el = $('#achBadge'); if (!el) return;
+    const st = cardState(); const n = st && global.NBA2K_PROGRESS ? global.NBA2K_PROGRESS.claimableCount(st) : 0;
+    el.textContent = String(n); el.classList.toggle('hidden', n <= 0);
   }
   function updateMailBadge() {
     const el = $('#mailBadge'); if (!el) return;
@@ -100,11 +117,12 @@
   }
 
   // ── routing: 6 windows ──
-  const VIEWS = ['myteam', 'league', 'friend', 'shop', 'contest', 'mailbox'];
+  const VIEWS = ['myteam', 'league', 'achievements', 'friend', 'shop', 'contest', 'mailbox'];
   function renderers() {
     return {
       myteam: () => APP.modes.myteam && APP.modes.myteam(),
       league: () => APP.modes.league && APP.modes.league(),
+      achievements: () => APP.modes.achievements && APP.modes.achievements(),
       friend: () => APP.modes.friend && APP.modes.friend(),
       shop: () => APP.modes.shop && APP.modes.shop(),
       contest: () => APP.modes.contest && APP.modes.contest(),
@@ -649,6 +667,10 @@
     try { res.quarterScores = calcQuarters(res, cfg); } catch (e) { res.quarterScores = null; }
     try {
       if (cfg.friend && S.friendRole === 'host' && global.NBA2K_FREC) global.NBA2K_FREC.addFromResult('host', res, cfg, S.liveHl);
+      if (cfg.friend && S.friendRole === 'host' && global.NBA2K_PROGRESS) {
+        // v3.1.1: 친구와 매치도 업적 카운터(직접 플레이 누적 득점 · 한 선수 최다 득점 · 친구와 매치)에 집계
+        try { global.NBA2K_PROGRESS.recordManualGame(res.score.home, res.box && res.box.home); global.NBA2K_PROGRESS.onFriendGame(); } catch (e) { }
+      }
       if (cfg.mode === 'league' && global.NBA2K_LEAGUE && global.NBA2K_LEAGUE.onDirectEnd) global.NBA2K_LEAGUE.onDirectEnd(res, cfg);
       if (cfg.friend && S.friendRole === 'host' && global.NBA2K_FRIEND) global.NBA2K_FRIEND.hostGameEnded(res);
     } catch (e) { console.warn('onGameEnd', e); }
@@ -749,6 +771,7 @@
     try { g.paused = false; g.state = 'over'; } catch (e) { }
     try { if (global.NBA2K_LEAGUE && global.NBA2K_LEAGUE.finishDirectAsAuto) global.NBA2K_LEAGUE.finishDirectAsAuto(sim, cfg, playedQ); } catch (e) { console.warn('finishDirectAsAuto', e); }
     if (won > 0 && global.NBA2K_CARD) global.NBA2K_CARD.addWon(won);
+    try { if (global.NBA2K_PROGRESS) global.NBA2K_PROGRESS.addDirectPoints(Math.round(g.score.home || 0)); } catch (e) { }
     S._noEnd = false;
     try { SFX.good(); } catch (e) { }
     quitGame();
@@ -779,7 +802,7 @@
     convertToAutoFinish, simulateAutoRemaining,
     myGameTeam, myTeamAbbr, lookOverride,
     isModalOpen: () => $('#modalRoot').classList.contains('on'),
-    updateOrientationHint, tryLockLandscape, updateMailBadge, routeAfterAuth, hideGate, renderContest,
+    updateOrientationHint, tryLockLandscape, updateMailBadge, updateAchBadge, routeAfterAuth, hideGate, renderContest,
     modes: {}, onGameEvent, gPress, gJoy, flashScreen
   };
   APP.modes.contest = renderContest;

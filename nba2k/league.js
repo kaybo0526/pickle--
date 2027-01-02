@@ -1,6 +1,8 @@
-/* NBA 2K27 Web v3.0.0 — league.js
+/* NBA 2K27 Web v3.1.1 — league.js
  * 리그 모드: 정규시즌 82경기 → 플레이인(7~10위) → 플레이오프(1라운드·컨퍼런스 준결승·결승·NBA 파이널, 7전 4선승)
  * NBA 컵 없음 · 실제 동부/서부 컨퍼런스 반영 · 경기(직접/자동) · 전체 순위 · 개인 순위 · 기록지
+ * v3.1.1: 플레이오프/플레이인 매치업을 항상 내 팀(lg.my) 기준으로 고정·검증, 자동진행 원 일일 1,000원 한도,
+ *         리그 일일 보상(하루 10경기) · 리그 레벨/상대 팀 능력치 보너스 · 업적 카운터 연동
  */
 (function (global) {
   'use strict';
@@ -11,6 +13,9 @@
   const ROUND_NAME = { 1: '1라운드', 2: '컨퍼런스 준결승', 3: '컨퍼런스 결승', 4: 'NBA 파이널' };
   const HOME_PATTERN = ['hi', 'hi', 'lo', 'lo', 'hi', 'lo', 'hi'];
   const LG = { tab: 'match', standConf: 'E', sortKey: 'ppg', auto: null, autoLog: [], TOTAL_MS: 5000 };
+  const P = () => global.NBA2K_PROGRESS;
+  const AI_BONUS_PER_LEVEL = 3, AI_BONUS_MAX = 18;
+  function aiBonusNow(st) { const lv = Math.max(1, Math.round(Number((st || stNow()) && (st || stNow()).leagueLevel) || 1)); return Math.min(AI_BONUS_MAX, (lv - 1) * AI_BONUS_PER_LEVEL); }
 
   function stNow() { return CARD().state(); }
   function teamName(abbr) { const t = D.TEAM_BY_ABBR[abbr]; return t ? t.city + ' ' + t.name : abbr; }
@@ -39,15 +44,109 @@
     const my = st.team; const rng = D.mulberry32((CARD().hashStr('league|' + my + '|' + (seasonNo || 1) + '|' + (Date.now() % 100000))) >>> 0);
     const teams = {};
     D.TEAMS.forEach(t => { teams[t.abbr] = { abbr: t.abbr, conf: t.conf, w: 0, l: 0, pf: 0, pa: 0, streak: 0, st: '' }; });
-    return { v: 1, my, season: seasonNo || 1, phase: 'regular', day: 0, schedule: buildSchedule(my, rng), teams, log: [], stats: {}, playin: null, playoffs: null, poSeeds: null, champion: null, created: Date.now() };
+    return { v: 1, my, season: seasonNo || 1, lvStart: Math.max(1, Math.round(Number(st && st.leagueLevel) || 1)), phase: 'regular', day: 0, schedule: buildSchedule(my, rng), teams, log: [], stats: {}, playin: null, playoffs: null, poSeeds: null, champion: null, created: Date.now() };
   }
   function ensureLeague() {
     const st = stNow(); if (!st || !st.team) return null;
     if (!st.league || st.league.v !== 1 || st.league.my !== st.team) { st.league = createLeague(st, 1); CARD().save(); }
     const lg = st.league;
     if (!lg.stats) lg.stats = {}; if (!Array.isArray(lg.log)) lg.log = [];
+    if (typeof lg.lvStart !== 'number') lg.lvStart = Math.max(1, Math.round(Number(st.leagueLevel) || 1));
+    sanitizeLeague(lg);
     if (lg.phase === 'regular' && lg.day >= 82) { finishRegular(lg); CARD().save(); }
+    if (P()) P().checkLeague(lg);
     return lg;
+  }
+
+  // ────────────────────────── v3.1.1: 매치업 무결성 (내 팀 앵커) ──────────────────────────
+  // 플레이인/플레이오프의 모든 경기·매치업은 반드시 lg.my를 포함해야 한다. 손상된 저장 상태(내 팀이 빠진 시리즈,
+  // 같은 팀끼리 맞붙은 시리즈, 유령 시리즈)를 불러올 때 정리하고, 진행 전 라운드는 내 팀을 다시 끼워 재구성한다.
+  function validAbbr(a) { return typeof a === 'string' && !!D.TEAM_BY_ABBR[a]; }
+  function validSeries(s) { return !!(s && validAbbr(s.hi) && validAbbr(s.lo) && s.hi !== s.lo); }
+  function roundOf(po, r) { return po.series.filter(s => s.round === r); }
+  function sanitizeLeague(lg) {
+    const po = lg.playoffs; if (!po || !Array.isArray(po.series)) return false;
+    let changed = false;
+    // 1) 유령 시리즈 제거 (팀 누락 · 같은 팀끼리)
+    const clean = po.series.filter(s => { if (validSeries(s)) return true; changed = true; return false; });
+    if (changed) po.series = clean;
+    // 1-b) v3.1.1 이전 저장 데이터 복구: 원정 경기의 away가 상대 팀으로 잘못 저장된 경기(home === away)를 바로잡는다
+    po.series.forEach(s => {
+      (s.games || []).forEach(g => {
+        if (g && g.home === g.away) { g.away = g.home === s.hi ? s.lo : s.hi; g.repaired = true; changed = true; }
+      });
+    });
+    // 2) 같은 라운드에 내 팀이 두 시리즈 이상 들어가 있으면 첫 번째만 남긴다
+    [1, 2, 3, 4].forEach(r => {
+      const mine = po.series.filter(s => s.round === r && (s.hi === lg.my || s.lo === lg.my));
+      if (mine.length > 1) {
+        const keep = mine.find(s => !s.winner) || mine[0];
+        po.series = po.series.filter(s => !(s.round === r && s !== keep && (s.hi === lg.my || s.lo === lg.my)));
+        changed = true;
+      }
+    });
+    // 3) 현재 라운드에 내 팀 시리즈가 없는데 내 팀이 아직 탈락하지 않았다면 → 내 팀이 빠진 것이다. 라운드를 재구성한다.
+    if (!po.done && po.round >= 1 && po.round <= 4) {
+      const cur = roundOf(po, po.round);
+      const hasMe = cur.some(s => s.hi === lg.my || s.lo === lg.my);
+      if (!cur.length || !hasMe) {
+        const myAlive = myStillAlive(lg, po.round);
+        // 다른 시리즈가 모두 끝났거나(정상 흐름: AI 시리즈는 바로 종료) 아직 시작 전이면 내 시리즈는 치른 경기가 없는 상태다
+        const untouched = cur.every(s => !!s.winner || !(s.games && s.games.length));
+        if (myAlive && untouched) {
+          rebuildRound(lg, po.round, true); changed = true;
+          if (lg.phase === 'playoffs') advancePlayoffs(lg);
+        }
+      }
+    }
+    return changed;
+  }
+  // 내 팀이 아직 플레이오프에서 살아 있는가 (이전 라운드에서 내 팀 시리즈가 있었고 패배하지 않았는가)
+  function myStillAlive(lg, round) {
+    const po = lg.playoffs; if (!po) return false;
+    if (round === 1) { const tm = D.TEAM_BY_ABBR[lg.my]; const sd = lg.poSeeds && tm ? lg.poSeeds[tm.conf] : null; return !!(sd && sd.indexOf(lg.my) >= 0); }
+    const prev = roundOf(po, round - 1);
+    const mine = prev.find(s => s.hi === lg.my || s.lo === lg.my);
+    return !!(mine && mine.winner === lg.my);
+  }
+  // 라운드 재구성 (내 팀이 빠져 있으면 같은 컨퍼런스 최저 시드 자리를 내 팀으로 교체)
+  function rebuildRound(lg, round, forceMy) {
+    const po = lg.playoffs; const keep = po.series.filter(s => s.round !== round);
+    const out = [];
+    const pairConf = (conf, list) => {
+      const pairs = [[0, 7], [3, 4], [1, 6], [2, 5]];
+      pairs.forEach((pr, i) => { if (list.length >= 8) out.push(mkSeries(lg, 1, conf, list[pr[0]], list[pr[1]], i)); });
+      if (list.length < 8) for (let i = 0; i + 1 < list.length; i += 2) out.push(mkSeries(lg, 1, conf, list[i], list[i + 1], i / 2));
+    };
+    const myConf = myConfOf(lg);
+    if (round === 1) {
+      ['E', 'W'].forEach(conf => {
+        const sd = (lg.poSeeds && lg.poSeeds[conf] ? lg.poSeeds[conf] : []).slice(0, 8).filter(validAbbr);
+        ensureMyInList(lg, conf, myConf, sd, forceMy);
+        pairConf(conf, sd);
+      });
+    } else if (round === 2 || round === 3) {
+      ['E', 'W'].forEach(conf => {
+        const winners = roundOf(po, round - 1).filter(s => s.conf === conf && s.winner).map(s => s.winner);
+        ensureMyInList(lg, conf, myConf, winners, forceMy);
+        if (round === 2) { out.push(mkSeries(lg, 2, conf, winners[0], winners[1], 0)); out.push(mkSeries(lg, 2, conf, winners[2], winners[3], 1)); }
+        else out.push(mkSeries(lg, 3, conf, winners[0], winners[1], 0));
+      });
+    } else if (round === 4) {
+      const winners = roundOf(po, 3).map(s => s.winner);
+      out.push(mkSeries(lg, 4, 'F', winners[0], winners[1], 0));
+    }
+    po.series = keep.concat(out.filter(validSeries));
+    return po.series;
+  }
+  function ensureMyInList(lg, conf, myConf, list, forceMy) {
+    if (!forceMy || conf !== myConf) return list;
+    if (list.indexOf(lg.my) >= 0) return list;
+    if (!list.length) { list.push(lg.my); return list; }
+    // 같은 컨퍼런스에서 시드가 가장 낮은(=리스트 끝에 가까운) 팀 자리를 내 팀으로 교체
+    let worst = 0; for (let i = 1; i < list.length; i++) if (seedOf(lg, list[i]) > seedOf(lg, list[worst])) worst = i;
+    list[worst] = lg.my;
+    return list;
   }
 
   // ────────────────────────── rosters / power ──────────────────────────
@@ -60,7 +159,13 @@
     rest.forEach(c => { if (!used[c.uid] && benchN < 5) { used[c.uid] = 1; benchN++; out.push(c); } });
     return out;
   }
-  function rosterFor(lg, abbr) { const st = stNow(); return abbr === lg.my ? myRosterCards(st) : CARD().aiRoster(abbr); }
+  function rosterFor(lg, abbr) { const st = stNow(); return abbr === lg.my ? myRosterCards(st) : aiRosterBoosted(st, abbr); }
+  // v3.1.1: 리그 레벨 보너스 — 상대 29개 팀(플레이어 팀 제외)의 OVR을 레벨당 +3 (최대 +18) 올린 사본을 시뮬레이션에 쓴다
+  function aiRosterBoosted(st, abbr) {
+    const base = CARD().aiRoster(abbr); const b = aiBonusNow(st && st.team ? st : stNow());
+    if (!b) return base;
+    return base.map(c => Object.assign({}, c, { ovr: Math.min(99, (c.ovr || 0) + b), boosted: b }));
+  }
   function powerOf(roster) { const top = roster.slice(0, 5); if (!top.length) return 30; return top.reduce((s, c) => s + c.ovr, 0) / top.length; }
 
   // ────────────────────────── simulation helpers ──────────────────────────
@@ -112,6 +217,7 @@
   }
   function simGame(lg, homeAbbr, awayAbbr, rng) {
     rng = rng || Math.random;
+    if (homeAbbr === awayAbbr) console.warn('simGame: 같은 팀끼리 경기가 요청됨', homeAbbr);
     const hr = rosterFor(lg, homeAbbr), ar = rosterFor(lg, awayAbbr);
     const hp = powerOf(hr), ap = powerOf(ar);
     const total = 220 + (rng() - 0.5) * 24 + ((hp + ap) - 92) * 1.25;
@@ -264,6 +370,7 @@
     const conf = D.TEAM_BY_ABBR[abbr].conf; const i = lg.poSeeds[conf].indexOf(abbr); return i < 0 ? 99 : i + 1;
   }
   function mkSeries(lg, round, conf, a, b, idx) {
+    if (!validAbbr(a) || !validAbbr(b) || a === b) return null;
     const sa = seedOf(lg, a), sb = seedOf(lg, b);
     const hi = sa <= sb ? a : b, lo = sa <= sb ? b : a;
     return { id: 'r' + round + '_' + conf + '_' + idx, round, conf, hi, lo, winsHi: 0, winsLo: 0, games: [], winner: null };
@@ -282,7 +389,7 @@
     } else if (round === 4) {
       out.push(mkSeries(lg, 4, 'F', prev[0].winner, prev[1].winner, 0));
     }
-    po.series = po.series.concat(out); po.round = round;
+    po.series = po.series.concat(out.filter(validSeries)); po.round = round;
   }
   function simSeriesGame(lg, series) {
     const g = series.games.length; if (series.winner || g >= 7) return null;
@@ -299,26 +406,38 @@
   function simSeriesToEnd(lg, series) { let guard = 0; while (!series.winner && series.games.length < 7 && guard++ < 10) simSeriesGame(lg, series); }
   function activeMySeries(lg) {
     const po = lg.playoffs; if (!po || po.done) return null;
-    return po.series.find(s => s.round === po.round && (s.hi === lg.my || s.lo === lg.my) && !s.winner) || null;
+    const mine = po.series.filter(s => s.round === po.round && validSeries(s) && (s.hi === lg.my || s.lo === lg.my));
+    return mine.find(s => !s.winner) || null;
   }
+  // 대진표 정리 후 항상 내 팀(lg.my)을 기준으로 진행 — 내 팀이 포함된 시리즈는 절대 AI로 시뮬레이션하지 않는다.
   function advancePlayoffs(lg) {
     const po = lg.playoffs; if (!po || po.done) return;
+    sanitizeLeague(lg);
     const my = lg.my; const round = po.round;
-    const mySeries = po.series.find(s => s.round === round && (s.hi === my || s.lo === my));
-    // 내 팀이 없는(또는 이미 끝난) 다른 시리즈는 끝까지 진행
-    po.series.filter(s => s.round === round && s !== mySeries && !s.winner).forEach(s => simSeriesToEnd(lg, s));
+    const mineAll = po.series.filter(s => s.round === round && (s.hi === my || s.lo === my));
+    const mySeries = mineAll.find(s => !s.winner) || mineAll[0] || null;
+    // 내 팀이 없는(또는 이미 끝난) 다른 시리즈만 끝까지 진행
+    po.series.filter(s => s.round === round && s !== mySeries && s.hi !== my && s.lo !== my && !s.winner).forEach(s => simSeriesToEnd(lg, s));
     if (mySeries && !mySeries.winner) { lg.phase = 'playoffs'; return; }
     const all = po.series.filter(s => s.round === round);
-    if (!all.every(s => !!s.winner)) return;
+    if (!all.length || !all.every(s => !!s.winner)) return;
     if (round >= 4) { po.done = true; po.champion = all[0].winner; lg.champion = po.champion; lg.phase = 'done'; return; }
     buildNextRound(lg, round + 1);
     advancePlayoffs(lg);
   }
+  // v3.1.1 FIX: 플레이오프 홈/원정 — 시리즈의 hi/lo와 내 팀(lg.my)을 기준으로 양 팀을 정확히 계산한다.
+  //  이전에는 "원정" 경기에서 상대 팀을 어웨이 팀으로도 써 버려, 상대 vs 상대(상대 AI 로스터)로 시뮬레이션되고
+  //  내 팀이 무조건 패배로 기록되는 버그가 있었다.
   function seriesPendingGame(lg) {
     const s = activeMySeries(lg); if (!s) return null;
+    if (!validSeries(s)) return null;
     const g = s.games.length; const hiHome = HOME_PATTERN[g] === 'hi';
     const nomHome = hiHome ? s.hi : s.lo, nomAway = hiHome ? s.lo : s.hi;
-    return { series: s, gameNo: g + 1, opp: s.hi === lg.my ? s.lo : s.hi, home: nomHome === lg.my, nominalHome: nomHome };
+    const opp = s.hi === lg.my ? s.lo : s.hi;
+    if (!opp || opp === lg.my) return null;
+    const myHome = nomHome === lg.my;
+    if ((myHome ? nomAway : nomHome) !== opp) return null;   // 양 팀 중 한 쪽은 반드시 내 팀, 다른 쪽은 상대 팀
+    return { series: s, gameNo: g + 1, opp, home: myHome, nominalHome: nomHome, nominalAway: nomAway, isHi: nomHome === s.hi };
   }
 
   // ────────────────────────── next game info / auto bounds ──────────────────────────
@@ -331,8 +450,11 @@
     }
     if (lg.phase === 'playin') {
       const p = pendingPlayinSlot(lg); if (!p) return null;
-      const slot = p.slot; const home = slot.hi === lg.my;
-      return { type: 'playin', opp: home ? slot.lo : slot.hi, home, label: '플레이인 ' + slot.name + ' · ' + (home ? '홈' : '원정'), slot: p.slot, conf: p.conf };
+      const slot = p.slot; if (!validAbbr(slot.hi) || !validAbbr(slot.lo) || slot.hi === slot.lo) return null;
+      const home = slot.hi === lg.my;
+      const opp = home ? slot.lo : slot.hi;
+      if (opp === lg.my || !opp) return null;
+      return { type: 'playin', opp, home, label: '플레이인 ' + slot.name + ' · ' + (home ? '홈' : '원정'), slot: p.slot, conf: p.conf };
     }
     if (lg.phase === 'playoffs') {
       const p = seriesPendingGame(lg); if (!p) return null;
@@ -359,7 +481,13 @@
 
   // ────────────────────────── advance season with my result ──────────────────────────
   // v3.1.0 기록 정책: 자동 진행 경기만 기록지 상세(박스스코어)·개인 순위 스탯에 집계. 직접플레이는 승패(팀 순위/전적)만 반영.
+  // v3.1.1: 결과 반영 → 일일 리그 경기 수 + 업적/레벨 마일스톤까지 한 곳에서 처리
   function advanceWithMyResult(lg, ctx, o) {
+    const r = applyMyResult(lg, ctx, o);
+    if (r) { if (P()) { P().onLeagueGame(); P().checkLeague(lg); } }
+    return r;
+  }
+  function applyMyResult(lg, ctx, o) {
     // o: { myScore, oppScore, boxMy, boxOpp, qMy, qOpp, label, direct, mixed }
     const my = lg.my; const direct = !!o.direct;
     if (ctx.type === 'regular') {
@@ -386,10 +514,11 @@
     }
     if (ctx.type === 'playoffs' && lg.playoffs) {
       const p = seriesPendingGame(lg); if (!p) return null;
-      const s = p.series; const nomHome = p.nominalHome; const other = nomHome === my ? (s.hi === my ? s.lo : s.hi) : (s.hi === my ? s.lo : s.hi);
+      const s = p.series; const nomHome = p.nominalHome, nomAway = p.nominalAway; const other = p.opp;
       const hs = nomHome === my ? o.myScore : o.oppScore, as = nomHome === my ? o.oppScore : o.myScore;
-      s.games.push({ home: nomHome, away: other, hs, as, winner: hs > as ? nomHome : other });
-      if (hs > as) { if (nomHome === s.hi) s.winsHi++; else s.winsLo++; } else { if (other === s.hi) s.winsHi++; else s.winsLo++; }
+      const winner = hs > as ? nomHome : nomAway;
+      s.games.push({ home: nomHome, away: nomAway, hs, as, winner });
+      if (winner === s.hi) s.winsHi++; else if (winner === s.lo) s.winsLo++;
       if (s.winsHi >= 4) s.winner = s.hi; else if (s.winsLo >= 4) s.winner = s.lo;
       if (!direct) { addStats(lg, my, o.boxMy); addStats(lg, other, o.boxOpp); }
       addLogEntry(lg, { phase: 'playoffs', label: ROUND_NAME[s.round] + ' G' + p.gameNo, opp: other, home: nomHome === my, myScore: o.myScore, oppScore: o.oppScore, boxMy: o.boxMy, boxOpp: o.boxOpp, qMy: o.qMy, qOpp: o.qOpp, direct, mixed: o.mixed });
@@ -397,6 +526,14 @@
       return { label: ROUND_NAME[s.round] + ' G' + p.gameNo, myScore: o.myScore, oppScore: o.oppScore, win: o.myScore > o.oppScore, opp: other, direct };
     }
     return null;
+  }
+
+  // v3.1.1: 자동 진행 보상 — 경기당 10원, 한국 시간 하루 최대 1,000원까지만 지급 (초과 시 클램프·안내)
+  function grantAutoReward(r) {
+    const g = P() ? P().grantAutoWon() : { give: 10, total: 10, cap: 1000 };
+    if (global.NBA2K_CARD && !P()) global.NBA2K_CARD.addWon(10);
+    r.won = g.give; r.wonCap = g.cap; r.wonTotal = g.total;
+    return P() ? P().autoWonText(g) : ' · +10원';
   }
 
   // auto-sim my next game (skipSave: autoTick batches saves once per tick)
@@ -411,9 +548,10 @@
       const boxMy = myHome ? sim.box.home : sim.box.away, boxOpp = myHome ? sim.box.away : sim.box.home;
       const qMy = myHome ? sim.quarters.home : sim.quarters.away, qOpp = myHome ? sim.quarters.away : sim.quarters.home;
       const r = advanceWithMyResult(lg, { type: 'regular' }, { myScore: ms, oppScore: os, boxMy, boxOpp, qMy, qOpp });
-      if (r) { r.won = 10; if (global.NBA2K_CARD) global.NBA2K_CARD.addWon(10); }
+      let wonTxt = '';
+      if (r) { wonTxt = grantAutoReward(r); if (P()) P().onAutoGame(); }
       if (!skipSave) CARD().save();
-      return Object.assign(r, { text: info.label + ' · ' + teamName(my) + ' ' + ms + ' : ' + os + ' ' + teamName(g.opp) + ' — ' + (ms > os ? '승리' : '패배') + ' · +10원' });
+      return Object.assign(r, { text: info.label + ' · ' + teamName(my) + ' ' + ms + ' : ' + os + ' ' + teamName(g.opp) + ' — ' + (ms > os ? '승리' : '패배') + wonTxt });
     }
     if (info.type === 'playin') {
       const slot = info.slot; const myIsHi = slot.hi === my;
@@ -422,27 +560,30 @@
       const boxMy = myIsHi ? sim.box.home : sim.box.away, boxOpp = myIsHi ? sim.box.away : sim.box.home;
       const qMy = myIsHi ? sim.quarters.home : sim.quarters.away, qOpp = myIsHi ? sim.quarters.away : sim.quarters.home;
       const r = advanceWithMyResult(lg, { type: 'playin' }, { myScore: ms, oppScore: os, boxMy, boxOpp, qMy, qOpp });
-      if (r) { r.won = 10; if (global.NBA2K_CARD) global.NBA2K_CARD.addWon(10); }
+      let wonTxt = '';
+      if (r) { wonTxt = grantAutoReward(r); if (P()) P().onAutoGame(); }
       if (!skipSave) CARD().save();
-      return Object.assign(r, { text: r.label + ' · ' + ms + ' : ' + os + ' — ' + (ms > os ? '승리' : '패배') + ' · +10원' });
+      return Object.assign(r, { text: r.label + ' · ' + ms + ' : ' + os + ' — ' + (ms > os ? '승리' : '패배') + wonTxt });
     }
     if (info.type === 'playoffs') {
       const p = seriesPendingGame(lg); if (!p) return null;
-      const s = p.series; const nomHome = p.nominalHome; const other = p.opp;
-      const sim = simGame(lg, nomHome, other, Math.random);
+      const s = p.series; const nomHome = p.nominalHome, nomAway = p.nominalAway; const other = p.opp;
+      const sim = simGame(lg, nomHome, nomAway, Math.random);
       const myIsHome = nomHome === my;
       const ms = myIsHome ? sim.homeScore : sim.awayScore, os = myIsHome ? sim.awayScore : sim.homeScore;
       const boxMy = myIsHome ? sim.box.home : sim.box.away, boxOpp = myIsHome ? sim.box.away : sim.box.home;
       const qMy = myIsHome ? sim.quarters.home : sim.quarters.away, qOpp = myIsHome ? sim.quarters.away : sim.quarters.home;
       const r = advanceWithMyResult(lg, { type: 'playoffs' }, { myScore: ms, oppScore: os, boxMy, boxOpp, qMy, qOpp });
-      if (r) { r.won = 10; if (global.NBA2K_CARD) global.NBA2K_CARD.addWon(10); }
+      let wonTxt = '';
+      if (r) { wonTxt = grantAutoReward(r); if (P()) P().onAutoGame(); }
       if (!skipSave) CARD().save();
-      return Object.assign(r, { text: info.label + ' · ' + ms + ' : ' + os + ' — ' + (ms > os ? '승리' : '패배') + ' · +10원' });
+      return Object.assign(r, { text: info.label + ' · ' + ms + ' : ' + os + ' — ' + (ms > os ? '승리' : '패배') + wonTxt });
     }
     return null;
   }
 
   // direct game from 3D engine (my team always engine home) — v3.1.0: 직접플레이는 승패만 반영 (개인 스탯·박스스코어 미집계)
+  // v3.1.1: 직접 플레이는 업적 카운터(누적 득점 · 한 선수 최다 득점)에만 집계한다
   function onDirectEnd(res, cfg) {
     const lg = ensureLeague(); if (!lg || !cfg || !cfg.leagueCtx) return;
     const ctx = cfg.leagueCtx;
@@ -452,6 +593,7 @@
     const info = nextGameInfo(lg);
     if (!info || info.type !== ctx.type) { console.warn('league ctx mismatch', info, ctx); }
     advanceWithMyResult(lg, { type: ctx.type }, o);
+    try { if (P() && res.box && res.box.home) P().recordManualGame(myScore, res.box.home); } catch (e) { console.warn('ach direct', e); }
     CARD().save();
   }
   // v3.1.0: 직접플레이 도중 자동 진행으로 전환 — 남은 쿼터는 시뮬레이션 결과(승패)만 반영, 직접플레이 정책 유지
@@ -527,23 +669,55 @@
   }
 
   // ────────────────────────── direct game start ──────────────────────────
+  // v3.1.1: 내 보유 카드/선발 라인업(MYTEAM)으로만 내 팀을 구성한다 (AI 기본 로스터로 스폰되는 것 방지)
+  function buildMyTeamFromLineup(st, starters) {
+    const t = D.TEAM_BY_ABBR[st.team]; if (!t) return null;
+    const used = {}; starters.forEach(c => { used[c.uid] = 1; });
+    const bench = st.cards.filter(c => !used[c.uid]).sort((a, b) => (b.ovr || 0) - (a.ovr || 0)).slice(0, 5);
+    const players = starters.map((c, i) => CARD().enginePlayer(c, POS_LIST[i], i)).concat(bench.map((c, i) => CARD().enginePlayer(c, c.pos, 5 + i)));
+    const ovr = Math.round(players.slice(0, 5).reduce((s, p) => s + (p.ovr || 0), 0) / 5);
+    return { abbr: t.abbr, name: t.city + ' ' + t.name, colors: { c1: t.c1, c2: t.c2 }, ovr, players };
+  }
   function startDirectGame() {
     const st = stNow(); const lg = ensureLeague(); const info = nextGameInfo(lg); if (!info) return;
-    if (CARD().starters(st).length < 5) { APP.toastGlobal('선발 라인업 5명을 먼저 채워 주세요'); APP.setView('myteam'); return; }
-    const myTeam = APP.myGameTeam(); const oppTeam = APP.leagueEngineTeam(info.opp);
+    const myStarters = CARD().starters(st);
+    if (myStarters.length < 5) { APP.toastGlobal('선발 라인업 5명을 먼저 채워 주세요'); APP.setView('myteam'); return; }
+    // 내 팀이 상대 팀으로 잡히는 등의 비정상 매치업은 시작하지 않고 대진표를 다시 정리한다
+    if (!info.opp || info.opp === lg.my || !D.TEAM_BY_ABBR[info.opp]) {
+      console.warn('league match invalid — repairing bracket', info);
+      sanitizeLeague(lg); CARD().save(); renderLeague();
+      APP.toastGlobal('플레이오프 매치업을 다시 정리했습니다 — 경기를 다시 시작해 주세요');
+      return;
+    }
+    let myTeam = APP.myGameTeam(); let oppTeam = APP.leagueEngineTeam(info.opp);
+    const want = myStarters.map(c => c.name).sort().join('|');
+    const got = myTeam && myTeam.abbr === st.team && myTeam.players && myTeam.players.length >= 5 ? myTeam.players.slice(0, 5).map(p => p.name).sort().join('|') : '';
+    if (!myTeam || got !== want) {   // 내 선발 5명이 내 카드가 아니면 라인업에서 직접 재구성
+      console.warn('my team roster mismatch — rebuilt from lineup', { got, want });
+      myTeam = buildMyTeamFromLineup(st, myStarters);
+    }
     if (!myTeam) { APP.toastGlobal('나의 팀을 불러올 수 없습니다'); return; }
+    if (!oppTeam || oppTeam.abbr === myTeam.abbr) {
+      console.warn('opponent team invalid — repairing bracket', info);
+      sanitizeLeague(lg); CARD().save(); renderLeague();
+      APP.toastGlobal('상대 팀을 바로잡았습니다 — 경기를 다시 시작해 주세요');
+      return;
+    }
     // 엔진은 항상 홈 팀을 사람이 조작하므로 내 팀을 엔진 홈으로 둔다 (홈/원정 표기는 리그 기록에 반영)
-    const cfg = { mode: 'league', returnView: 'league', home: myTeam, away: oppTeam, court: 'today', quarterMinutes: 2, difficulty: 'pro', label: '리그 · ' + info.label, leagueCtx: { type: info.type, opp: info.opp, label: info.label, homeFlag: info.home, myEngineHome: true } };
+    const cfg = { mode: 'league', returnView: 'league', home: myTeam, away: oppTeam, court: 'today', quarterMinutes: 2, difficulty: 'pro', label: '리그 · ' + info.label, leagueCtx: { type: info.type, opp: info.opp, label: info.label, homeFlag: info.home, myEngineHome: true, myTeam: myTeam.abbr, oppTeam: oppTeam.abbr } };
     APP.startGame(cfg);
   }
   function openStartModal() {
-    const lg = ensureLeague(); const info = nextGameInfo(lg); if (!info) return;
+    const st = stNow(); const lg = ensureLeague(); const info = nextGameInfo(lg); if (!info) return;
     const max = maxAutoCount(lg); const my = lg.my;
     const tac = global.NBA2K_CARD ? global.NBA2K_CARD.tacticsOf(stNow()) : { off: 'spacing', def: 'man' };
     const tacLabel = (global.NBA2K_TACTICS ? ('공격 ' + global.NBA2K_TACTICS.label(global.NBA2K_TACTICS.OFF_TACTICS, tac.off) + ' · 수비 ' + global.NBA2K_TACTICS.label(global.NBA2K_TACTICS.DEF_TACTICS, tac.def)) : '');
+    const pr = P(); const dl = pr ? pr.daily(st) : null; const lvM = pr ? pr.level(st) : 1; const bnM = pr ? pr.aiBonus(st) : 0;
+    const autoLine = dl ? `경기 수와 상관없이 <strong>총 5초</strong> · 경기당 <strong>10원</strong> · 오늘 자동진행 보상 <strong>${APP.fmt(dl.autoWon)} / 1,000원</strong>${dl.autoWon >= pr.AUTO_DAILY_CAP ? ' <em class="sm-cap">(오늘 한도 도달 — 추가 지급 없음)</em>' : ' (남은 한도 ' + APP.fmt(pr.AUTO_DAILY_CAP - dl.autoWon) + '원)'}` : '경기 수와 상관없이 <strong>총 5초</strong> · 경기당 <strong>10원</strong>';
     const body = `
       <div class="start-modal">
         <div class="sm-match"><b>${esc(teamName(my))}</b> <span>vs</span> <b>${esc(teamName(info.opp))}</b><div class="small muted">${esc(info.label)} · ${info.home ? '홈 경기' : '원정 경기'}</div></div>
+        <div class="sm-daily"><span>🏆 리그 Lv.${lvM} · 상대 29개 팀 능력치 <b>+${bnM}</b></span><span>🎁 오늘 일일 보상 <b>${dl ? Math.min(pr.DAILY_GOAL, dl.lgGames) : 0} / 10경기</b>${dl && dl.claim ? ' (수령 완료)' : ''}</span><span>⏩ 오늘 자동진행 보상 <b>${dl ? APP.fmt(dl.autoWon) : 0} / 1,000원</b></span></div>
         <div class="start-opt">
           <div class="so-ico">📋</div>
           <div class="so-info"><b>전술 설정</b><span id="lgTacLabel">${esc(tacLabel)}</span></div>
@@ -556,7 +730,7 @@
         </div>
         <div class="start-opt">
           <div class="so-ico">⏩</div>
-          <div class="so-info"><b>자동 진행</b><span>경기 수와 상관없이 <strong>총 5초</strong> · 경기당 <strong>10원</strong> · 결과가 기록지(박스스코어)·개인 순위 스탯에 집계 · 중간에 일시정지·중단 가능</span>
+          <div class="so-info"><b>자동 진행</b><span>${autoLine} · 결과가 기록지(박스스코어)·개인 순위 스탯에 집계 · 중간에 일시정지·중단 가능</span>
             <label class="auto-range-lbl" for="lgAutoRange">진행할 경기 수 <b id="lgAutoVal">1</b>경기 <span class="small muted">(최대 ${max}경기)</span></label>
             <input type="range" id="lgAutoRange" min="1" max="${max}" value="1" step="1" aria-label="자동 진행 경기 수">
           </div>
@@ -582,6 +756,7 @@
     const lg = ensureLeague(); if (!lg) return;
     if (['match', 'stand', 'leaders', 'log'].indexOf(LG.tab) < 0) LG.tab = 'match';
     const t = D.TEAM_BY_ABBR[st.team]; const rec = lg.teams[st.team];
+    const lvNow = P() ? P().level(st) : 1; const bonusNow = P() ? P().aiBonus(st) : aiBonusNow(st);
     const isReg = lg.phase === 'regular';
     const phaseLabel = lg.phase === 'regular' ? '정규시즌 진행 중' : (lg.phase === 'playin' ? '플레이인' : (lg.phase === 'playoffs' ? '플레이오프' : '시즌 종료'));
     let body = '';
@@ -594,7 +769,7 @@
         <div><div class="kick">LEAGUE MODE · ${lg.season}시즌</div><h1>리그 모드</h1><p>${esc(t.city)} ${esc(t.name)}의 실제 <b>${t.conf === 'E' ? '동부' : '서부'} 컨퍼런스</b> 소속으로 치르는 <b>정규시즌 82경기 → 플레이인(7~10위) → 플레이오프(7전 4승)</b> 시즌입니다. (NBA 컵 없음)</p></div>
         <div class="mt-badge" style="--c1:${t.c1};--c2:${t.c2}">
           ${CARD().logoHtml(t.abbr, 46)}
-          <div><b>${esc(t.city)} ${esc(t.name)}</b><span>${t.conf === 'E' ? '동부' : '서부'} · ${rec.w}승 ${rec.l}패${lg.phase === 'regular' ? ' · 정규시즌 ' + lg.day + '/82' : ' · ' + phaseLabel}${lg.champion ? (lg.champion === st.team ? ' · 🏆 우승' : ' · 우승 ' + lg.champion) : ''}</span></div>
+          <div><b>${esc(t.city)} ${esc(t.name)}</b><span>${t.conf === 'E' ? '동부' : '서부'} · ${rec.w}승 ${rec.l}패${lg.phase === 'regular' ? ' · 정규시즌 ' + lg.day + '/82' : ' · ' + phaseLabel}${lg.champion ? (lg.champion === st.team ? ' · 🏆 우승' : ' · 우승 ' + lg.champion) : ''} · 리그 Lv.${lvNow} (상대 팀 +${bonusNow})</span></div>
         </div>
       </div>
       <div class="lg-tabs seg">${TABS.map(([k, n]) => `<button type="button" data-lgtab="${k}" class="${LG.tab === k ? 'on' : ''}">${n}</button>`).join('')}</div>
@@ -622,7 +797,8 @@
   function matchHtml(lg, st) {
     const my = st.team; const t = D.TEAM_BY_ABBR[my]; const myRec = lg.teams[my];
     const info = nextGameInfo(lg);
-    let html = autoPanelHtml();
+    // v3.1.1: 리그 진행 카드(일일 보상 10경기 · 오늘 자동진행 보상 N/1,000원 · 리그 레벨/상대 팀 보너스 · 확률표)
+    let html = autoPanelHtml() + (P() ? P().leagueProgressHtml(lg, st) : '');
     if (info) {
       const opp = D.TEAM_BY_ABBR[info.opp]; const oRec = lg.teams[info.opp];
       let seedTxt = '';
@@ -650,11 +826,17 @@
     } else {
       const champ = lg.champion; const ct = champ ? D.TEAM_BY_ABBR[champ] : null;
       const myRecT = lg.teams[my];
+      const lvNowC = P() ? P().level(st) : 1; const bonusNowC = P() ? P().aiBonus(st) : aiBonusNow(st);
+      const lvStartC = Math.max(1, Math.round(Number(lg.lvStart) || 1));
+      const lvLine = champ === my
+        ? `<div class="ch-lv up">🏆 우승 보상 — 리그 레벨 <b>Lv.${lvStartC} → Lv.${lvNowC}</b> · 다음 시즌 상대 29개 팀 능력치 <b>+${bonusNowC}</b> (시뮬·3D 경기 모두 반영)</div>`
+        : `<div class="ch-lv">리그 레벨 <b>Lv.${lvNowC}</b> · 상대 팀 능력치 <b>+${bonusNowC}</b> 유지 — 시즌 우승을 해야 레벨이 +1 오릅니다</div>`;
       html += `<div class="card lg-champ">
         <div class="ch-ico">🏆</div>
         <h2>${champ === my ? 'NBA 우승 달성!' : '시즌 종료'}</h2>
         <div class="ch-line">${ct ? CARD().logoHtml(champ, 54) + '<div><b>' + esc(ct.city) + ' ' + esc(ct.name) + '</b><span>' + lg.season + '시즌 NBA 챔피언</span></div>' : '<div><b>시즌이 끝났습니다</b></div>'}</div>
         <p class="small muted">${esc(t.city)} ${esc(t.name)} 최종 성적: 정규시즌 ${myRecT.w}승 ${myRecT.l}패${lg.playoffs ? (lg.champion === my ? ' · 🏆 우승' : ' · 플레이오프 진출') : ''}</p>
+        ${lvLine}
         <button class="btn" id="lgNewSeason" type="button">🔄 ${lg.season + 1}시즌 시작</button>
       </div>`;
     }
@@ -671,9 +853,11 @@
   }
   function bindMatch(lg, st) {
     const start = $('#lgStart'); if (start) start.addEventListener('click', () => { SFX.init(); SFX.ui(); openStartModal(); });
+    if (P()) P().bindLeagueProgress(() => renderLeague());
     const ns = $('#lgNewSeason'); if (ns) ns.addEventListener('click', () => {
       const st2 = stNow(); st2.league = createLeague(st2, (st2.league ? st2.league.season : 1) + 1); CARD().save();
-      SFX.good(); APP.toastGlobal((st2.league.season) + '시즌을 시작합니다!'); LG.autoLog = []; renderLeague();
+      SFX.good(); const lv = P() ? P().level(st2) : 1; const bn = P() ? P().aiBonus(st2) : aiBonusNow(st2);
+      APP.toastGlobal(st2.league.season + '시즌을 시작합니다! · 리그 Lv.' + lv + ' · 상대 29개 팀 능력치 +' + bn); LG.autoLog = []; renderLeague();
     });
     const pz = $('#lgAutoPause'); if (pz) pz.addEventListener('click', () => { const a = LG.auto; if (!a) return; a.paused = !a.paused; a.lastTick = Date.now(); SFX.ui(); renderLeague(); });
     const stp = $('#lgAutoStop'); if (stp) stp.addEventListener('click', () => { SFX.ui(); stopAuto(false); });
@@ -849,5 +1033,5 @@
   }
 
   APP.modes.league = renderLeague;
-  global.NBA2K_LEAGUE = { LG, ensureLeague, nextGameInfo, maxAutoCount, autoStep, startAuto, stopAuto, startDirectGame, onDirectEnd, finishDirectAsAuto, renderLeague, openStartModal, openBoxModal, openTeamRoster, advancePlayin, createLeague, finishRegular, simOtherGamesForDay };
+  global.NBA2K_LEAGUE = { LG, ensureLeague, nextGameInfo, maxAutoCount, autoStep, startAuto, stopAuto, startDirectGame, onDirectEnd, finishDirectAsAuto, renderLeague, openStartModal, openBoxModal, openTeamRoster, advancePlayin, createLeague, finishRegular, simOtherGamesForDay, sanitizeLeague, rosterFor, aiRosterBoosted, buildMyTeamFromLineup, seriesPendingGame };
 })(window);
