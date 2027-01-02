@@ -1,0 +1,350 @@
+/* NBA 2K27 Web v3.0.0 — cards.js
+ * 세부 능력치(100점 만점) · OVR = 세부 능력치 평균 반올림 정수
+ * 카드 생성(대표 선수 60~70 / 무료 팩 30~50, PG·SG·SF·PF·C 분포) · 계정별 상태 저장 · 우편함 · 팀 엠블럼 · 3D 엔진 능력치 변환
+ */
+(function (global) {
+  'use strict';
+  const APP = global.NBA2K_APP; const D = APP.D;
+  const { clamp, esc } = APP;
+
+  // ── 세부 능력치 정의 (신체 7 + 농구 12 = 19개, 100점 만점) ──
+  const ATTR_GROUPS = [
+    { key: 'phys', name: '신체 능력치', icon: '💪', attrs: [
+      ['speed', '속력'], ['acceleration', '가속력'], ['agility', '민첩성'], ['balance', '밸런스'], ['stamina', '스테미너'], ['strength', '힘'], ['vertical', '점프력']
+    ] },
+    { key: 'ball', name: '농구 능력치', icon: '🏀', attrs: [
+      ['closeShot', '골 밑 슛'], ['layup', '레이업'], ['floater', '플로터'], ['midRange', '미드레인지'], ['three', '3점 슛'], ['deepThree', '딥쓰리'],
+      ['pass', '패스'], ['ballHandle', '드리블'], ['steal', '스틸'], ['block', '블록'], ['defense', '수비'], ['rebound', '리바운드']
+    ] }
+  ];
+  const ATTR_KEYS = [].concat(...ATTR_GROUPS.map(g => g.attrs.map(a => a[0])));
+  const ATTR_NAME = {}; ATTR_GROUPS.forEach(g => g.attrs.forEach(([k, n]) => { ATTR_NAME[k] = n; }));
+  const POS_LIST = ['PG', 'SG', 'SF', 'PF', 'C'];
+  const POS_KR = { PG: '포인트가드', SG: '슈팅가드', SF: '스몰포워드', PF: '파워포워드', C: '센터' };
+
+  const POS_MOD = {
+    PG: { speed: 8, acceleration: 9, agility: 9, balance: 1, stamina: 4, strength: -11, vertical: -3, closeShot: -10, layup: 3, floater: 6, midRange: 2, three: 4, deepThree: 5, pass: 10, ballHandle: 10, steal: 4, block: -14, defense: -1, rebound: -13 },
+    SG: { speed: 5, acceleration: 6, agility: 6, balance: 2, stamina: 3, strength: -5, vertical: 2, closeShot: -4, layup: 4, floater: 5, midRange: 5, three: 6, deepThree: 5, pass: 0, ballHandle: 5, steal: 3, block: -9, defense: 0, rebound: -8 },
+    SF: { speed: 1, acceleration: 1, agility: 1, balance: 1, stamina: 2, strength: 2, vertical: 2, closeShot: 2, layup: 2, floater: 2, midRange: 2, three: 2, deepThree: 1, pass: 0, ballHandle: 0, steal: 1, block: -3, defense: 3, rebound: -2 },
+    PF: { speed: -4, acceleration: -4, agility: -5, balance: 3, stamina: 1, strength: 7, vertical: 4, closeShot: 7, layup: 2, floater: -2, midRange: 1, three: -4, deepThree: -6, pass: -3, ballHandle: -7, steal: -2, block: 5, defense: 3, rebound: 7 },
+    C: { speed: -8, acceleration: -8, agility: -9, balance: 5, stamina: 1, strength: 11, vertical: 5, closeShot: 10, layup: 2, floater: -3, midRange: -2, three: -10, deepThree: -13, pass: -4, ballHandle: -12, steal: -4, block: 9, defense: 4, rebound: 11 }
+  };
+  const ARCHETYPES = [
+    { key: 'shooter', name: '슈터', mod: { three: 10, deepThree: 12, midRange: 8, closeShot: -6, layup: -3, strength: -4, rebound: -4, block: -4 } },
+    { key: 'slasher', name: '슬래셔', mod: { speed: 8, acceleration: 9, vertical: 8, layup: 8, closeShot: 6, three: -6, deepThree: -8 } },
+    { key: 'playmaker', name: '플레이메이커', mod: { pass: 11, ballHandle: 11, agility: 6, three: 2, rebound: -4, block: -4, strength: -4 } },
+    { key: 'lockdown', name: '수비수', mod: { defense: 10, steal: 10, block: 5, agility: 6, stamina: 5, three: -3, closeShot: -3 } },
+    { key: 'post', name: '포스트', mod: { strength: 10, rebound: 10, block: 8, closeShot: 9, vertical: 4, speed: -5, three: -8, deepThree: -9 } },
+    { key: 'allround', name: '올라운드', mod: { speed: 2, acceleration: 2, layup: 2, midRange: 2, three: 2, pass: 2, ballHandle: 2, defense: 2, rebound: 2 } }
+  ];
+
+  function rngOf(seed) { return D.mulberry32((seed >>> 0) || 1); }
+  function hashStr(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
+
+  // ── OVR = 모든 세부 능력치의 평균을 반올림한 정수 ──
+  function ovrMean(attrs) { let s = 0; for (const k of ATTR_KEYS) s += Number(attrs[k] || 0); return s / ATTR_KEYS.length; }
+  function ovrOf(attrs) { return Math.round(ovrMean(attrs)); }
+
+  function genAttrs(targetOvr, pos, seed, archKey) {
+    const rng = rngOf(seed);
+    const pm = POS_MOD[pos] || POS_MOD.SF;
+    let arch = ARCHETYPES.find(a => a.key === archKey);
+    if (!arch) arch = ARCHETYPES[Math.floor(rng() * ARCHETYPES.length)];
+    const raw = {};
+    for (const k of ATTR_KEYS) {
+      const base = targetOvr + (pm[k] || 0) * 0.55 + ((arch.mod && arch.mod[k]) || 0) * 0.5;
+      raw[k] = clamp(base + (rng() - 0.5) * 11, 5, 99);
+    }
+    let mean = 0; for (const k of ATTR_KEYS) mean += raw[k]; mean /= ATTR_KEYS.length;
+    const delta = targetOvr - mean;
+    for (const k of ATTR_KEYS) raw[k] = clamp(raw[k] + delta, 5, 99);
+    const attrs = {};
+    for (const k of ATTR_KEYS) attrs[k] = Math.round(clamp(raw[k], 1, 99));
+    let guard = 0;
+    while (ovrOf(attrs) !== targetOvr && guard++ < 800) {
+      const dir = (targetOvr - ovrMean(attrs)) > 0 ? 1 : -1;
+      for (let t = 0; t < 30; t++) {
+        const k = ATTR_KEYS[Math.floor(rng() * ATTR_KEYS.length)];
+        const nv = attrs[k] + dir;
+        if (nv >= 1 && nv <= 99) { attrs[k] = nv; break; }
+      }
+    }
+    return { attrs, arch };
+  }
+
+  let _uidTmp = 0;
+  function makeCard(opts) {
+    const pos = POS_LIST.indexOf(opts.pos) >= 0 ? opts.pos : 'SF';
+    const target = clamp(Math.round(opts.targetOvr), 30, 70);
+    const seed = (opts.seed || hashStr(String(opts.name) + '|' + pos + '|' + target)) >>> 0;
+    const g = genAttrs(target, pos, seed, opts.arch);
+    return {
+      uid: opts.uid || ('c' + (+new Date()).toString(36) + (++_uidTmp).toString(36)),
+      name: String(opts.name || '선수'), pos, num: opts.num === undefined || opts.num === null ? 7 : opts.num,
+      ovr: ovrOf(g.attrs), attrs: g.attrs, archetype: g.arch.name, kind: opts.kind || 'pack', teamAbbr: opts.teamAbbr || null, seed
+    };
+  }
+  // AI 리그 팀 로스터용 카드 (저장하지 않고 결정적으로 재생성)
+  const _aiCache = {};
+  function aiTargetOvr(teamAbbr, realOvr) {
+    const t = D.TEAM_BY_ABBR[teamAbbr];
+    return clamp(Math.round(42 + (realOvr - 80) * 0.45 + ((t.ovr - 82) * 0.8)), 30, 68);
+  }
+  function aiRoster(teamAbbr) {
+    if (_aiCache[teamAbbr]) return _aiCache[teamAbbr];
+    const t = D.TEAM_BY_ABBR[teamAbbr]; if (!t) return [];
+    const list = t.roster.map((p, i) => {
+      const target = aiTargetOvr(teamAbbr, p.ovr);
+      const seed = hashStr(teamAbbr + '|ai|' + i + '|' + p.name);
+      const c = makeCard({ name: p.name, pos: p.pos, num: p.number, targetOvr: target, seed, kind: 'ai', teamAbbr, uid: 'ai_' + teamAbbr + '_' + i });
+      c.realOvr = p.ovr; c.startIdx = i;
+      return c;
+    });
+    _aiCache[teamAbbr] = list;
+    return list;
+  }
+
+  // ── 카드 등급 색 (표시용) ──
+  function tierOf(ovr) {
+    if (ovr >= 60) return { key: 'elite', name: '엘리트', color: '#ffc84a' };
+    if (ovr >= 50) return { key: 'gold', name: '골드', color: '#e0a33a' };
+    if (ovr >= 40) return { key: 'silver', name: '실버', color: '#c7d2e2' };
+    return { key: 'bronze', name: '브론즈', color: '#c98b4a' };
+  }
+
+  // ── 팀 엠블럼 (컬러 + 약어 로고 마크) ──
+  function logoHtml(abbr, size, cls) {
+    const t = D.TEAM_BY_ABBR[abbr]; if (!t) return '';
+    const s = size || 44;
+    return '<span class="tlogo ' + (cls || '') + '" style="--c1:' + t.c1 + ';--c2:' + t.c2 + ';width:' + s + 'px;height:' + s + 'px;font-size:' + Math.round(s * 0.31) + 'px" role="img" aria-label="' + esc(t.city + ' ' + t.name) + '"><i class="tl-glow"></i><i class="tl-seam"></i><b>' + esc(t.abbr) + '</b></span>';
+  }
+
+  // ── 대표 선수 2명 (1옵션 · 2옵션) ──
+  function repPlayers(teamAbbr) {
+    const t = D.TEAM_BY_ABBR[teamAbbr]; if (!t) return [];
+    return t.roster.slice().sort((a, b) => ((b.star ? 1 : 0) - (a.star ? 1 : 0)) || (b.ovr - a.ovr)).slice(0, 2).map((p, i) => ({
+      option: i + 1, name: p.name, pos: p.pos, num: p.number, realOvr: p.ovr, star: !!p.star
+    }));
+  }
+  function repTargetOvr(teamAbbr, idx) {
+    const h = hashStr(teamAbbr + '|rep|' + idx);
+    return idx === 0 ? (66 + (h % 5)) : (60 + (h % 5)); // 1옵션 66~70 · 2옵션 60~64 (둘 다 60~70)
+  }
+
+  // ── 무료 팩 10장: PG·SG·SF·PF·C 각 2명, OVR 30~50 ──
+  function genPackRewards(teamAbbr, seedBase) {
+    const rng = rngOf(seedBase || hashStr(String(teamAbbr) + '|freepacks'));
+    const posSeq = ['PG', 'PG', 'SG', 'SG', 'SF', 'SF', 'PF', 'PF', 'C', 'C'];
+    for (let i = posSeq.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); const tv = posSeq[i]; posSeq[i] = posSeq[j]; posSeq[j] = tv; }
+    const rolePool = D.PLAYERS.filter(p => !p.star);
+    const usedNames = {};
+    const out = [];
+    for (let i = 0; i < posSeq.length; i++) {
+      const pos = posSeq[i];
+      let pool = rolePool.filter(p => p.pos === pos && !usedNames[p.name]);
+      if (!pool.length) pool = rolePool.filter(p => !usedNames[p.name]);
+      const pick = pool[Math.floor(rng() * pool.length)] || { name: '신인 ' + (i + 1), number: i + 1 };
+      usedNames[pick.name] = 1;
+      const targetOvr = 30 + Math.floor(rng() * 21); // 30~50
+      const seed = Math.floor(rng() * 0xffffffff) >>> 0;
+      out.push({ name: pick.name, pos, num: pick.number !== undefined ? pick.number : (1 + Math.floor(rng() * 55)), targetOvr, seed });
+    }
+    return out;
+  }
+
+  // ── 계정별 상태 저장소 (localStorage) ──
+  const KEY_PREFIX = 'nba2k3_state_v1_';
+  let CUR = null; // { accId, state }
+  function newState(accId) {
+    return {
+      v: 3, accId, team: null, onboarded: false, onboardedAt: 0,
+      cards: [], lineup: { PG: null, SG: null, SF: null, PF: null, C: null }, mailbox: [], seq: 1,
+      league: null, friend: { recent: [], saved: [] }, createdAt: Date.now()
+    };
+  }
+  function cardByUid(state, uid) { if (!state || !uid) return null; return state.cards.find(c => c.uid === uid) || null; }
+  function normalizeState(st, accId) {
+    if (!st || typeof st !== 'object' || st.v !== 3) st = newState(accId);
+    if (!Array.isArray(st.cards)) st.cards = [];
+    if (!Array.isArray(st.mailbox)) st.mailbox = [];
+    if (!st.lineup || typeof st.lineup !== 'object') st.lineup = {};
+    POS_LIST.forEach(p => { if (st.lineup[p] === undefined) st.lineup[p] = null; });
+    if (typeof st.seq !== 'number') st.seq = st.cards.length + st.mailbox.length + 1;
+    // 카드/라인업 정합성
+    const valid = {}; st.cards.forEach(c => { valid[c.uid] = 1; if (c.attrs) c.ovr = ovrOf(c.attrs); });
+    const used = {};
+    POS_LIST.forEach(p => { const u = st.lineup[p]; if (u && (!valid[u] || used[u])) st.lineup[p] = null; else if (u) used[u] = 1; });
+    if (!st.friend || typeof st.friend !== 'object') st.friend = { recent: [], saved: [] };
+    if (!Array.isArray(st.friend.recent)) st.friend.recent = [];
+    if (!Array.isArray(st.friend.saved)) st.friend.saved = [];
+    return st;
+  }
+  function setAccount(accId) {
+    if (!accId) { CUR = null; return null; }
+    let st = null;
+    try { st = JSON.parse(localStorage.getItem(KEY_PREFIX + accId) || 'null'); } catch (e) { st = null; }
+    st = normalizeState(st, accId);
+    CUR = { accId, state: st };
+    save();
+    return st;
+  }
+  function state() { return CUR ? CUR.state : null; }
+  function accId() { return CUR ? CUR.accId : null; }
+  function save() {
+    if (!CUR) return;
+    try { localStorage.setItem(KEY_PREFIX + CUR.accId, JSON.stringify(CUR.state)); } catch (e) { console.warn('state save failed', e); }
+  }
+  function nextUid(st, prefix) { st.seq = (st.seq || 1) + 1; return (prefix || 'c') + (st.seq).toString(36) + Math.floor(Math.random() * 1296).toString(36).padStart(2, '0'); }
+
+  // ── 온보딩: 대표 선수 카드 1장 + 무료 팩 10장을 우편함으로 ──
+  function completeOnboarding(teamAbbr, repIdx) {
+    const st = state(); if (!st) return null;
+    const t = D.TEAM_BY_ABBR[teamAbbr]; if (!t) return null;
+    const reps = repPlayers(teamAbbr); const rp = reps[repIdx] || reps[0]; if (!rp) return null;
+    const idx = rp.option - 1;
+    st.team = teamAbbr; st.onboarded = true; st.onboardedAt = Date.now();
+    st.mailbox = []; st.cards = []; st.lineup = { PG: null, SG: null, SF: null, PF: null, C: null };
+    const now = Date.now();
+    const card = makeCard({ name: rp.name, pos: rp.pos, num: rp.num, targetOvr: repTargetOvr(teamAbbr, idx), seed: hashStr(teamAbbr + '|rep|' + idx), kind: 'rep', teamAbbr, uid: nextUid(st, 'c') });
+    st.mailbox.push({ id: nextUid(st, 'm'), type: 'card', title: '대표 선수 일반카드', sub: rp.option + '옵션 ' + rp.name + ' · ' + rp.pos, card, claimed: false, createdAt: now });
+    const packs = genPackRewards(teamAbbr, hashStr(teamAbbr + '|freepacks|v3'));
+    packs.forEach((rw, i) => {
+      st.mailbox.push({ id: nextUid(st, 'm'), type: 'pack', title: '무료 선수팩 ' + (i + 1) + ' / 10', sub: 'OVR 30~50 선수 1명', reward: rw, claimed: false, createdAt: now + i + 1 });
+    });
+    save();
+    return { team: teamAbbr, rep: rp, card };
+  }
+
+  // ── 라인업 ──
+  function slotOfCard(st, uid) { for (const p of POS_LIST) if (st.lineup[p] === uid) return p; return null; }
+  function lineupCards(st) { return POS_LIST.map(p => cardByUid(st, st.lineup[p])); }
+  function starters(st) { return lineupCards(st).filter(Boolean); }
+  function autoFillLineup(st) {
+    const valid = {}; st.cards.forEach(c => { valid[c.uid] = 1; });
+    const used = {};
+    // 1) 자연 포지션이 맞는 기존 슬롯은 그대로 유지
+    POS_LIST.forEach(p => {
+      const u = st.lineup[p];
+      if (!u || !valid[u] || used[u]) { st.lineup[p] = null; return; }
+      const c = cardByUid(st, u);
+      if (c && c.pos === p) used[u] = 1; else st.lineup[p] = null; // 비포지션 배치는 다시 빈 슬롯으로 두고 재배치
+    });
+    // 2) 빈 슬롯을 같은 포지션 카드 → 없으면 남은 카드 중 최고 OVR로 채운다
+    POS_LIST.forEach(pos => {
+      if (st.lineup[pos]) return;
+      const avail = st.cards.filter(c => !used[c.uid]);
+      if (!avail.length) return;
+      const same = avail.filter(c => c.pos === pos).sort((a, b) => b.ovr - a.ovr)[0];
+      const pick = same || avail.slice().sort((a, b) => b.ovr - a.ovr)[0];
+      st.lineup[pos] = pick.uid; used[pick.uid] = 1;
+    });
+    save();
+  }
+  function bestLineup(st) {
+    const used = {}; const out = { PG: null, SG: null, SF: null, PF: null, C: null };
+    POS_LIST.forEach(pos => {
+      const c = st.cards.filter(x => x.pos === pos && !used[x.uid]).sort((a, b) => b.ovr - a.ovr)[0];
+      if (c) { used[c.uid] = 1; out[pos] = c.uid; }
+    });
+    st.cards.slice().sort((a, b) => b.ovr - a.ovr).forEach(c => {
+      if (used[c.uid]) return;
+      const empty = POS_LIST.find(p => !out[p]); if (!empty) return;
+      used[c.uid] = 1; out[empty] = c.uid;
+    });
+    st.lineup = out; save(); return out;
+  }
+  function assignSlot(st, uid, pos) {
+    if (!cardByUid(st, uid) || POS_LIST.indexOf(pos) < 0) return false;
+    const oldPos = slotOfCard(st, uid);
+    if (oldPos === pos) return true;
+    const prev = st.lineup[pos];
+    st.lineup[pos] = uid;
+    if (oldPos) st.lineup[oldPos] = prev || null;
+    save(); return true;
+  }
+  function benchCard(st, uid) { const p = slotOfCard(st, uid); if (!p) return false; st.lineup[p] = null; save(); return true; }
+
+  // ── 우편함 ──
+  function unclaimed(st) { return (st.mailbox || []).filter(m => !m.claimed); }
+  function claimedList(st) { return (st.mailbox || []).filter(m => m.claimed).slice().sort((a, b) => (b.claimedAt || 0) - (a.claimedAt || 0)); }
+  function claimMail(mailId) {
+    const st = state(); if (!st) return null;
+    const m = st.mailbox.find(x => x.id === mailId); if (!m || m.claimed) return null;
+    let card = null;
+    if (m.type === 'card') {
+      card = Object.assign({}, m.card, { uid: nextUid(st, 'c') });
+      delete card.claimed;
+    } else {
+      const rw = m.reward || {};
+      card = makeCard({ name: rw.name, pos: rw.pos, num: rw.num, targetOvr: rw.targetOvr, seed: rw.seed, kind: 'pack', teamAbbr: st.team, uid: nextUid(st, 'c') });
+    }
+    st.cards.push(card);
+    m.claimed = true; m.claimedAt = Date.now(); m.resultUid = card.uid;
+    autoFillLineup(st);
+    save();
+    return { mail: m, card };
+  }
+  function claimAll() {
+    const st = state(); if (!st) return { cards: [], mails: [] };
+    const res = { cards: [], mails: [] };
+    unclaimed(st).slice().sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0)).forEach(m => {
+      const r = claimMail(m.id); if (r) { res.cards.push(r.card); res.mails.push(r.mail); }
+    });
+    return res;
+  }
+
+  // ── 3D 엔진 능력치 변환 (카드 세부 능력치 → 엔진이 쓰는 0~99 스케일) ──
+  const ENG_POS_H = { PG: 6.1667, SG: 6.4167, SF: 6.6667, PF: 6.8333, C: 7 };
+  function engineAttrs(card) {
+    const a = card.attrs || {};
+    const sc = v => Math.round(clamp(40 + (Number(v) || 0) * 0.75, 40, 99));
+    const pos = card.pos || 'SF';
+    const hBase = ENG_POS_H[pos] || 6.6667;
+    const hJit = ((hashStr(card.name || 'x') % 21) - 10) / 100; // ±0.10ft
+    return {
+      three: sc(a.three * 0.7 + a.deepThree * 0.3),
+      mid: sc(a.midRange),
+      layup: sc(a.layup * 0.65 + a.closeShot * 0.35),
+      dunk: sc(a.closeShot * 0.55 + a.vertical * 0.45),
+      pass: sc(a.pass),
+      handle: sc(a.ballHandle),
+      def: sc(a.defense),
+      reb: sc(a.rebound),
+      block: sc(a.block),
+      steal: sc(a.steal),
+      speed: sc(a.speed * 0.55 + a.acceleration * 0.45),
+      ft: sc((a.midRange + a.three) / 2),
+      height: Math.round((hBase + hJit) * 10000) / 10000
+    };
+  }
+  function enginePlayer(card, slotPos, idx) {
+    return {
+      name: card.name, ovr: card.ovr, pos: slotPos || card.pos, attrs: engineAttrs(card), number: card.num,
+      look: null, prof: D.profileFor(card.name) || null, faceUrl: null
+    };
+  }
+  function myTeamEngine(st) {
+    st = st || state(); if (!st || !st.team) return null;
+    const t = D.TEAM_BY_ABBR[st.team]; if (!t) return null;
+    const startersArr = []; const used = {};
+    POS_LIST.forEach(pos => { const c = cardByUid(st, st.lineup[pos]); if (c) { used[c.uid] = 1; startersArr.push(enginePlayer(c, pos)); } });
+    const bench = st.cards.filter(c => !used[c.uid]).sort((a, b) => b.ovr - a.ovr).slice(0, 5).map((c, i) => enginePlayer(c, c.pos, 5 + i));
+    const ovr = startersArr.length ? Math.round(startersArr.reduce((s, p) => s + p.ovr, 0) / startersArr.length) : 0;
+    return { abbr: t.abbr, name: t.city + ' ' + t.name, colors: { c1: t.c1, c2: t.c2 }, ovr, players: startersArr.concat(bench) };
+  }
+  function teamOvrOfCards(cards) { if (!cards || !cards.length) return 0; return Math.round(cards.reduce((s, c) => s + c.ovr, 0) / cards.length); }
+  function netSnapshot(st) {
+    const tm = myTeamEngine(st); if (!tm) return null;
+    return { abbr: tm.abbr, name: tm.name, colors: tm.colors, ovr: tm.ovr, players: tm.players };
+  }
+
+  global.NBA2K_CARD = {
+    ATTR_GROUPS, ATTR_KEYS, ATTR_NAME, POS_LIST, POS_KR, ARCHETYPES,
+    ovrOf, ovrMean, genAttrs, makeCard, aiRoster, aiTargetOvr, tierOf, logoHtml,
+    repPlayers, repTargetOvr, genPackRewards,
+    state, setAccount, accId, save, nextUid, cardByUid, lineupCards, starters, slotOfCard,
+    completeOnboarding, autoFillLineup, bestLineup, assignSlot, benchCard,
+    unclaimed, claimedList, claimMail, claimAll,
+    engineAttrs, enginePlayer, myTeamEngine, teamOvrOfCards, netSnapshot, hashStr
+  };
+})(window);

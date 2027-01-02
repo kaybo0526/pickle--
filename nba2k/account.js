@@ -103,8 +103,9 @@
   // ── state ──
   const A = {
     me: null, friends: {}, incoming: {}, invites: {}, rooms: {}, sent: {}, searchResults: [],
-    tab: 'login', msg: '', busy: false, poll: 0, onChange: null, open: false
+    tab: 'login', msg: '', busy: false, poll: 0, onChange: null, open: false, authHook: null
   };
+  function notifyAuth() { if (typeof A.authHook === 'function') { try { A.authHook(A.me); } catch (e) { console.warn('authHook', e); } } }
   function loadSent() { try { return JSON.parse(localStorage.getItem(KEY_SENT + (A.me ? '.' + A.me.id : '')) || '{}') || {}; } catch (e) { return {}; } }
   function saveSent(o) { try { localStorage.setItem(KEY_SENT + (A.me ? '.' + A.me.id : ''), JSON.stringify(o)); } catch (e) { } }
 
@@ -158,6 +159,7 @@
     A.me = acc; A.sent = loadSent();
     refreshChip(); refreshCardDom();
     await publishProfile(); startPolling(); refreshSocial();
+    notifyAuth();
     return { ok: true, account: acc };
   }
   async function login(nickRaw, pw) {
@@ -177,6 +179,7 @@
     A.me = acc; A.sent = loadSent();
     refreshChip(); refreshCardDom();
     await publishProfile(); startPolling(); refreshSocial();
+    notifyAuth();
     return { ok: true, account: acc };
   }
   function logout() {
@@ -185,6 +188,7 @@
     A.me = null; A.friends = {}; A.incoming = {}; A.invites = {}; A.rooms = {}; A.sent = {}; A.searchResults = [];
     refreshChip(); refreshCardDom();
     if (A.onChange) A.onChange();
+    notifyAuth();
   }
   function restore() {
     const sid = readSession();
@@ -401,6 +405,7 @@
     A, S, init, openModal, signup, login, logout, restore, refreshSocial,
     searchUsers, sendRequest, acceptRequest, rejectRequest, removeFriend,
     publishRoom, inviteFriend, clearInvite, friendListHtml, refreshCardDom, bindSocial, refreshChip,
+    setAuthHook: fn => { A.authHook = fn; },
     me: () => A.me, sha256Hex
   };
 })(window);

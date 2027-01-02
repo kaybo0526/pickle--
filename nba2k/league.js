@@ -1,0 +1,781 @@
+/* NBA 2K27 Web v3.0.0 — league.js
+ * 리그 모드: 정규시즌 82경기 → 플레이인(7~10위) → 플레이오프(1라운드·컨퍼런스 준결승·결승·NBA 파이널, 7전 4선승)
+ * NBA 컵 없음 · 실제 동부/서부 컨퍼런스 반영 · 경기(직접/자동) · 전체 순위 · 개인 순위 · 기록지
+ */
+(function (global) {
+  'use strict';
+  const APP = global.NBA2K_APP; const D = APP.D, S = APP.S, SFX = APP.SFX;
+  const { $, $$, esc, clamp } = APP;
+  const CARD = () => global.NBA2K_CARD;
+  const POS_LIST = ['PG', 'SG', 'SF', 'PF', 'C'];
+  const ROUND_NAME = { 1: '1라운드', 2: '컨퍼런스 준결승', 3: '컨퍼런스 결승', 4: 'NBA 파이널' };
+  const HOME_PATTERN = ['hi', 'hi', 'lo', 'lo', 'hi', 'lo', 'hi'];
+  const LG = { tab: 'match', standConf: 'E', sortKey: 'ppg', auto: null, autoLog: [], STEP_MS: 15000 };
+
+  function stNow() { return CARD().state(); }
+  function teamName(abbr) { const t = D.TEAM_BY_ABBR[abbr]; return t ? t.city + ' ' + t.name : abbr; }
+  function myConfOf(lg) { const t = D.TEAM_BY_ABBR[lg.my]; return t ? t.conf : 'W'; }
+  function rngNow() { return Math.random; }
+
+  // ────────────────────────── schedule / league creation ──────────────────────────
+  function buildSchedule(my, rng) {
+    const others = D.TEAMS.filter(t => t.abbr !== my);
+    let games = [];
+    others.forEach(t => { games.push({ opp: t.abbr, home: true }); games.push({ opp: t.abbr, home: false }); });
+    const myConf = D.TEAM_BY_ABBR[my].conf;
+    const sameConf = others.filter(t => t.conf === myConf).sort((a, b) => D.TEAMS.indexOf(a) - D.TEAMS.indexOf(b));
+    sameConf.slice(0, 12).forEach(t => { games.push({ opp: t.abbr, home: true }); games.push({ opp: t.abbr, home: false }); });
+    for (let i = games.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); const tv = games[i]; games[i] = games[j]; games[j] = tv; }
+    // avoid more than 3 consecutive home/away
+    for (let i = 3; i < games.length; i++) {
+      if (games[i].home === games[i - 1].home && games[i].home === games[i - 2].home && games[i].home === games[i - 3].home) {
+        const j = games.findIndex((g, k) => k > i && g.home !== games[i].home);
+        if (j > i) { const tv = games[i]; games[i] = games[j]; games[j] = tv; }
+      }
+    }
+    return games;
+  }
+  function createLeague(st, seasonNo) {
+    const my = st.team; const rng = D.mulberry32((CARD().hashStr('league|' + my + '|' + (seasonNo || 1) + '|' + (Date.now() % 100000))) >>> 0);
+    const teams = {};
+    D.TEAMS.forEach(t => { teams[t.abbr] = { abbr: t.abbr, conf: t.conf, w: 0, l: 0, pf: 0, pa: 0, streak: 0, st: '' }; });
+    return { v: 1, my, season: seasonNo || 1, phase: 'regular', day: 0, schedule: buildSchedule(my, rng), teams, log: [], stats: {}, playin: null, playoffs: null, poSeeds: null, champion: null, created: Date.now() };
+  }
+  function ensureLeague() {
+    const st = stNow(); if (!st || !st.team) return null;
+    if (!st.league || st.league.v !== 1 || st.league.my !== st.team) { st.league = createLeague(st, 1); CARD().save(); }
+    const lg = st.league;
+    if (!lg.stats) lg.stats = {}; if (!Array.isArray(lg.log)) lg.log = [];
+    if (lg.phase === 'regular' && lg.day >= 82) { finishRegular(lg); CARD().save(); }
+    return lg;
+  }
+
+  // ────────────────────────── rosters / power ──────────────────────────
+  function myRosterCards(st) {
+    const used = {}; const out = [];
+    POS_LIST.forEach(pos => { const c = CARD().cardByUid(st, st.lineup[pos]); if (c) { used[c.uid] = 1; out.push(Object.assign({}, c, { pos })); } });
+    const rest = st.cards.filter(c => !used[c.uid]).sort((a, b) => b.ovr - a.ovr);
+    rest.forEach(c => { if (out.length < 5) { used[c.uid] = 1; out.push(Object.assign({}, c)); } });
+    let benchN = 0;
+    rest.forEach(c => { if (!used[c.uid] && benchN < 5) { used[c.uid] = 1; benchN++; out.push(c); } });
+    return out;
+  }
+  function rosterFor(lg, abbr) { const st = stNow(); return abbr === lg.my ? myRosterCards(st) : CARD().aiRoster(abbr); }
+  function powerOf(roster) { const top = roster.slice(0, 5); if (!top.length) return 30; return top.reduce((s, c) => s + c.ovr, 0) / top.length; }
+
+  // ────────────────────────── simulation helpers ──────────────────────────
+  function distribute(total, weights) {
+    const n = weights.length; if (!n) return [];
+    const sum = weights.reduce((a, b) => a + b, 0) || 1;
+    const raw = weights.map(w => total * w / sum);
+    const out = raw.map(Math.floor); let rem = total - out.reduce((a, b) => a + b, 0);
+    const order = raw.map((v, i) => ({ i, f: v - Math.floor(v) })).sort((a, b) => b.f - a.f);
+    for (let k = 0; k < rem; k++) out[order[k % n].i]++;
+    return out;
+  }
+  function splitQuarters(total, rng) {
+    const w = [0.84 + rng() * 0.32, 0.84 + rng() * 0.32, 0.84 + rng() * 0.32, 0.84 + rng() * 0.32];
+    return distribute(total, w);
+  }
+  function simBox(roster, teamScore, rng) {
+    const n = roster.length; if (!n) return [];
+    if (n < 5) { while (roster.length < 5) roster.push(roster[roster.length % n]); }
+    const weights = roster.map((p, i) => (i < 5 ? 1 : 0.5) * Math.pow(Math.max(18, p.ovr) - 12, 1.45) * (0.85 + rng() * 0.35));
+    const ptsArr = distribute(teamScore, weights);
+    const posW = (p, map) => (map[p.pos] || 1) * (0.8 + rng() * 0.4) * ((roster.indexOf(p) < 5) ? 1 : 0.62);
+    const rebW = roster.map(p => posW(p, { PG: 0.55, SG: 0.72, SF: 1.1, PF: 1.75, C: 2.25 }) * (0.7 + ((p.attrs && p.attrs.rebound) || 40) / 85));
+    const astW = roster.map(p => posW(p, { PG: 2.3, SG: 1.2, SF: 1.0, PF: 0.62, C: 0.5 }) * (0.7 + ((p.attrs && p.attrs.pass) || 40) / 85));
+    const stlW = roster.map(p => posW(p, { PG: 1.3, SG: 1.2, SF: 1.0, PF: 0.7, C: 0.5 }) * (0.6 + ((p.attrs && p.attrs.steal) || 40) / 100));
+    const blkW = roster.map(p => posW(p, { PG: 0.22, SG: 0.32, SF: 0.8, PF: 2.0, C: 3.0 }) * (0.6 + ((p.attrs && p.attrs.block) || 40) / 90));
+    const tovW = roster.map(p => posW(p, { PG: 1.4, SG: 1.2, SF: 1.0, PF: 0.8, C: 0.8 }));
+    const pfW = roster.map(p => posW(p, { PG: 0.8, SG: 0.9, SF: 1.1, PF: 1.35, C: 1.4 }));
+    const teamReb = 38 + Math.floor(rng() * 13), teamAst = 20 + Math.floor(rng() * 11), teamStl = 5 + Math.floor(rng() * 5), teamBlk = 3 + Math.floor(rng() * 4), teamTov = 10 + Math.floor(rng() * 6), teamPf = 15 + Math.floor(rng() * 7);
+    const rebArr = distribute(teamReb, rebW), astArr = distribute(teamAst, astW), stlArr = distribute(teamStl, stlW), blkArr = distribute(teamBlk, blkW), tovArr = distribute(teamTov, tovW), pfArr = distribute(teamPf, pfW);
+    return roster.map((p, i) => {
+      const P = ptsArr[i] || 0; const a = p.attrs || {};
+      const tf = clamp(((a.three || 40) - 15) / 75, 0.04, 0.68) * (0.55 + rng() * 0.9);
+      let tpm = clamp(Math.round(P / 3 * tf), 0, Math.floor(P / 3));
+      let rem = P - 3 * tpm;
+      let ftm = clamp(Math.round(rng() * (i < 5 ? 3.6 : 2.2) * (rng() < 0.75 ? 1 : 0.25)), 0, rem);
+      if (((rem - ftm) % 2) !== 0) { if (ftm < rem) ftm++; else if (tpm > 0) { tpm--; rem += 3; ftm++; } }
+      const fg2 = Math.max(0, (rem - ftm) / 2);
+      const fgm = fg2 + tpm;
+      const fga = Math.max(fgm, fgm + Math.round(fgm * (0.45 + rng() * 0.55) + rng() * 1.6));
+      const tpa = Math.max(tpm, tpm + Math.round(tpm * (0.55 + rng() * 0.85) + (rng() < 0.45 ? 1 : 0)));
+      const fta = Math.max(ftm, ftm + Math.round(ftm * (0.2 + rng() * 0.4) + (rng() < (ftm > 0 ? 0.7 : 0.35) ? 1 : 0)));
+      return { name: p.name, pos: p.pos, num: p.num, pts: 2 * fg2 + 3 * tpm + ftm, reb: rebArr[i] || 0, ast: astArr[i] || 0, stl: stlArr[i] || 0, blk: blkArr[i] || 0, fgm, fga, tpm, tpa, ftm, fta, tov: tovArr[i] || 0, pf: pfArr[i] || 0 };
+    });
+  }
+  function totalsOf(box) {
+    const t = { pts: 0, reb: 0, ast: 0, stl: 0, blk: 0, fgm: 0, fga: 0, tpm: 0, tpa: 0, ftm: 0, fta: 0, tov: 0, pf: 0 };
+    (box || []).forEach(p => { for (const k in t) t[k] += (p[k] || 0); }); return t;
+  }
+  function simGame(lg, homeAbbr, awayAbbr, rng) {
+    rng = rng || Math.random;
+    const hr = rosterFor(lg, homeAbbr), ar = rosterFor(lg, awayAbbr);
+    const hp = powerOf(hr), ap = powerOf(ar);
+    const total = 220 + (rng() - 0.5) * 24 + ((hp + ap) - 92) * 1.25;
+    const margin = (hp - ap) * 1.3 + 2.8 + (rng() - 0.5) * 26;
+    let hs = clamp(Math.round(total / 2 + margin / 2), 72, 148), as = clamp(Math.round(total / 2 - margin / 2), 72, 148);
+    if (hs === as) hs += (rng() < 0.5 ? 3 : -3);
+    const boxHome = simBox(hr.slice(), hs, rng), boxAway = simBox(ar.slice(), as, rng);
+    return { homeAbbr, awayAbbr, homeScore: hs, awayScore: as, quarters: { home: splitQuarters(hs, rng), away: splitQuarters(as, rng) }, box: { home: boxHome, away: boxAway } };
+  }
+  function addStats(lg, abbr, box) {
+    (box || []).forEach(p => {
+      const key = abbr + '|' + p.name;
+      let s = lg.stats[key];
+      if (!s) s = lg.stats[key] = { name: p.name, team: abbr, pos: p.pos, gp: 0, pts: 0, reb: 0, ast: 0, stl: 0, blk: 0, fgm: 0, fga: 0, tpm: 0, tpa: 0, ftm: 0, fta: 0 };
+      s.gp++; s.pts += p.pts || 0; s.reb += p.reb || 0; s.ast += p.ast || 0; s.stl += p.stl || 0; s.blk += p.blk || 0;
+      s.fgm += p.fgm || 0; s.fga += p.fga || 0; s.tpm += p.tpm || 0; s.tpa += p.tpa || 0; s.ftm += p.ftm || 0; s.fta += p.fta || 0;
+      if (p.pos) s.pos = p.pos;
+    });
+  }
+  function applyStanding(lg, abbr, pf, pa) {
+    const t = lg.teams[abbr]; if (!t) return;
+    if (pf > pa) { t.w++; t.streak = t.st === 'W' ? t.streak + 1 : 1; t.st = 'W'; }
+    else { t.l++; t.streak = t.st === 'L' ? t.streak + 1 : 1; t.st = 'L'; }
+    t.pf += pf; t.pa += pa;
+  }
+  // 그날 내 팀·상대를 제외한 28개 팀을 라운드 로빈으로 짝지어 AI 경기를 시뮬레이션한다 (하루에 모든 팀이 1경기씩)
+  function roundRobinPairs(arr, round) {
+    const n = arr.length; if (n < 2) return [];
+    const a = arr.slice(); const rounds = n - 1;
+    const r = ((round % rounds) + rounds) % rounds;
+    for (let t = 0; t < r; t++) { const last = a.pop(); a.splice(1, 0, last); }
+    const pairs = [];
+    for (let i = 0; i < n / 2; i++) pairs.push([a[i], a[n - 1 - i]]);
+    return pairs;
+  }
+  function simOtherGamesForDay(lg, dayIndex, myOpp) {
+    const others = D.TEAMS.filter(t => t.abbr !== lg.my && t.abbr !== myOpp).map(t => t.abbr);
+    const n = others.length; if (n < 2) return;
+    const pairs = roundRobinPairs(others, dayIndex);
+    pairs.forEach((pr, i) => {
+      const a = pr[0], b = pr[1]; if (a === b) return;
+      const aHome = (dayIndex + i) % 2 === 0;
+      const home = aHome ? a : b, away = aHome ? b : a;
+      const sim = simGame(lg, home, away, Math.random);
+      applyStanding(lg, home, sim.homeScore, sim.awayScore); applyStanding(lg, away, sim.awayScore, sim.homeScore);
+      addStats(lg, home, sim.box.home); addStats(lg, away, sim.box.away);
+    });
+  }
+  function addLogEntry(lg, o) {
+    const e = { id: 'g' + lg.season + '_' + Date.now().toString(36) + Math.floor(Math.random() * 46656).toString(36), ts: Date.now(), phase: o.phase, label: o.label, opp: o.opp, oppName: teamName(o.opp), home: !!o.home, myScore: o.myScore, oppScore: o.oppScore, win: o.myScore > o.oppScore, quarters: { my: o.qMy || [], opp: o.qOpp || [] }, box: { my: o.boxMy || [], opp: o.boxOpp || [] }, totals: { my: totalsOf(o.boxMy), opp: totalsOf(o.boxOpp) } };
+    lg.log.push(e); return e;
+  }
+
+  // ────────────────────────── regular season finish / play-in ──────────────────────────
+  function sortedStandings(lg, conf) {
+    const arr = D.TEAMS.filter(t => !conf || t.conf === conf).map(t => lg.teams[t.abbr]).slice();
+    const idx = a => D.TEAMS.findIndex(t => t.abbr === a);
+    arr.sort((a, b) => {
+      const pa = (a.w + a.l) ? a.w / (a.w + a.l) : 0, pb = (b.w + b.l) ? b.w / (b.w + b.l) : 0;
+      if (pb !== pa) return pb - pa;
+      const da = a.pf - a.pa, db = b.pf - b.pa; if (db !== da) return db - da;
+      if (b.w !== a.w) return b.w - a.w;
+      return idx(a.abbr) - idx(b.abbr);
+    });
+    return arr;
+  }
+  function finishRegular(lg) {
+    const seeds = { E: sortedStandings(lg, 'E').map(t => t.abbr), W: sortedStandings(lg, 'W').map(t => t.abbr) };
+    lg.regSeeds = seeds;
+    const mkConf = (conf) => ({
+      conf, done: false, seeds: { 7: null, 8: null },
+      slots: [
+        { id: 'a', name: '7-8위전', hi: seeds[conf][6], lo: seeds[conf][7], winner: null, loser: null, game: null },
+        { id: 'b', name: '9-10위전', hi: seeds[conf][8], lo: seeds[conf][9], winner: null, loser: null, game: null },
+        { id: 'c', name: '8번 시드 결정전', hi: null, lo: null, winner: null, loser: null, game: null }
+      ]
+    });
+    lg.playin = { E: mkConf('E'), W: mkConf('W'), done: false };
+    lg.phase = 'playin';
+    advancePlayin(lg);
+  }
+  function resolvePlayinSlot(lg, conf, slot, hs, as) {
+    slot.game = { home: slot.hi, away: slot.lo, hs, as, winner: hs > as ? slot.hi : slot.lo };
+    slot.winner = hs > as ? slot.hi : slot.lo; slot.loser = hs > as ? slot.lo : slot.hi;
+    const pc = lg.playin[conf];
+    if (slot.id === 'a') { pc.seeds[7] = slot.winner; }
+    if (slot.id === 'c') { pc.seeds[8] = slot.winner; }
+  }
+  function confPlayinComplete(pc) { return pc.slots.every(s => !!s.winner); }
+  function advancePlayin(lg) {
+    const pi = lg.playin; if (!pi || pi.done) return;
+    const myConf = myConfOf(lg);
+    ['E', 'W'].forEach(conf => {
+      const pc = pi[conf]; if (pc.done) return;
+      const involvesMe = conf === myConf;
+      for (const slot of pc.slots) {
+        if (slot.winner) continue;
+        if (slot.id === 'c') {
+          const a = pc.slots[0], b = pc.slots[1];
+          if (!a.winner || !b.winner) break;
+          if (!slot.hi) { slot.hi = a.loser; slot.lo = b.winner; }
+        }
+        if (involvesMe && (slot.hi === lg.my || slot.lo === lg.my)) break; // 사용자 경기 대기
+        const sim = simGame(lg, slot.hi, slot.lo, Math.random);
+        addStats(lg, slot.hi, sim.box.home); addStats(lg, slot.lo, sim.box.away);
+        resolvePlayinSlot(lg, conf, slot, sim.homeScore, sim.awayScore);
+      }
+      if (confPlayinComplete(pc)) pc.done = true;
+    });
+    if (pi.E.done && pi.W.done) { pi.done = true; buildPlayoffs(lg); }
+    else { lg.phase = 'playin'; }
+  }
+  function pendingPlayinSlot(lg) {
+    const pi = lg.playin; if (!pi || pi.done) return null;
+    const conf = myConfOf(lg); const pc = pi[conf]; if (!pc || pc.done) return null;
+    for (const slot of pc.slots) {
+      if (slot.winner) continue;
+      if (slot.id === 'c') {
+        const a = pc.slots[0], b = pc.slots[1]; if (!a.winner || !b.winner) return null;
+        if (!slot.hi) { slot.hi = a.loser; slot.lo = b.winner; }
+      }
+      if (slot.hi === lg.my || slot.lo === lg.my) return { conf, pc, slot };
+      return null;
+    }
+    return null;
+  }
+
+  // ────────────────────────── playoffs ──────────────────────────
+  function buildPlayoffs(lg) {
+    const seeds = {};
+    ['E', 'W'].forEach(conf => {
+      const top6 = (lg.regSeeds[conf] || sortedStandings(lg, conf).map(t => t.abbr)).slice(0, 6);
+      seeds[conf] = top6.concat([lg.playin[conf].seeds[7], lg.playin[conf].seeds[8]]);
+    });
+    lg.poSeeds = seeds;
+    const po = { round: 1, series: [], done: false, champion: null };
+    ['E', 'W'].forEach(conf => {
+      const sd = seeds[conf]; const pairs = [[0, 7], [3, 4], [1, 6], [2, 5]];
+      pairs.forEach((pr, i) => { po.series.push({ id: 'r1_' + conf + '_' + i, round: 1, conf, hi: sd[pr[0]], lo: sd[pr[1]], winsHi: 0, winsLo: 0, games: [], winner: null }); });
+    });
+    lg.playoffs = po; lg.phase = 'playoffs';
+    advancePlayoffs(lg);
+  }
+  function seedOf(lg, abbr) {
+    if (!lg.poSeeds) return 99;
+    const conf = D.TEAM_BY_ABBR[abbr].conf; const i = lg.poSeeds[conf].indexOf(abbr); return i < 0 ? 99 : i + 1;
+  }
+  function mkSeries(lg, round, conf, a, b, idx) {
+    const sa = seedOf(lg, a), sb = seedOf(lg, b);
+    const hi = sa <= sb ? a : b, lo = sa <= sb ? b : a;
+    return { id: 'r' + round + '_' + conf + '_' + idx, round, conf, hi, lo, winsHi: 0, winsLo: 0, games: [], winner: null };
+  }
+  function buildNextRound(lg, round) {
+    const po = lg.playoffs; const prev = po.series.filter(s => s.round === round - 1);
+    const out = [];
+    if (round === 2) {
+      ['E', 'W'].forEach(conf => {
+        const list = prev.filter(s => s.conf === conf);
+        out.push(mkSeries(lg, 2, conf, list[0].winner, list[1].winner, 0));
+        out.push(mkSeries(lg, 2, conf, list[2].winner, list[3].winner, 1));
+      });
+    } else if (round === 3) {
+      ['E', 'W'].forEach(conf => { const list = prev.filter(s => s.conf === conf); out.push(mkSeries(lg, 3, conf, list[0].winner, list[1].winner, 0)); });
+    } else if (round === 4) {
+      out.push(mkSeries(lg, 4, 'F', prev[0].winner, prev[1].winner, 0));
+    }
+    po.series = po.series.concat(out); po.round = round;
+  }
+  function simSeriesGame(lg, series) {
+    const g = series.games.length; if (series.winner || g >= 7) return null;
+    const hiHome = HOME_PATTERN[g] === 'hi';
+    const home = hiHome ? series.hi : series.lo, away = hiHome ? series.lo : series.hi;
+    const sim = simGame(lg, home, away, Math.random);
+    const winner = sim.homeScore > sim.awayScore ? home : away;
+    series.games.push({ home, away, hs: sim.homeScore, as: sim.awayScore, winner });
+    if (winner === series.hi) series.winsHi++; else series.winsLo++;
+    if (series.winsHi >= 4) series.winner = series.hi; else if (series.winsLo >= 4) series.winner = series.lo;
+    addStats(lg, home, sim.box.home); addStats(lg, away, sim.box.away);
+    return sim;
+  }
+  function simSeriesToEnd(lg, series) { let guard = 0; while (!series.winner && series.games.length < 7 && guard++ < 10) simSeriesGame(lg, series); }
+  function activeMySeries(lg) {
+    const po = lg.playoffs; if (!po || po.done) return null;
+    return po.series.find(s => s.round === po.round && (s.hi === lg.my || s.lo === lg.my) && !s.winner) || null;
+  }
+  function advancePlayoffs(lg) {
+    const po = lg.playoffs; if (!po || po.done) return;
+    const my = lg.my; const round = po.round;
+    const mySeries = po.series.find(s => s.round === round && (s.hi === my || s.lo === my));
+    // 내 팀이 없는(또는 이미 끝난) 다른 시리즈는 끝까지 진행
+    po.series.filter(s => s.round === round && s !== mySeries && !s.winner).forEach(s => simSeriesToEnd(lg, s));
+    if (mySeries && !mySeries.winner) { lg.phase = 'playoffs'; return; }
+    const all = po.series.filter(s => s.round === round);
+    if (!all.every(s => !!s.winner)) return;
+    if (round >= 4) { po.done = true; po.champion = all[0].winner; lg.champion = po.champion; lg.phase = 'done'; return; }
+    buildNextRound(lg, round + 1);
+    advancePlayoffs(lg);
+  }
+  function seriesPendingGame(lg) {
+    const s = activeMySeries(lg); if (!s) return null;
+    const g = s.games.length; const hiHome = HOME_PATTERN[g] === 'hi';
+    const nomHome = hiHome ? s.hi : s.lo, nomAway = hiHome ? s.lo : s.hi;
+    return { series: s, gameNo: g + 1, opp: s.hi === lg.my ? s.lo : s.hi, home: nomHome === lg.my, nominalHome: nomHome };
+  }
+
+  // ────────────────────────── next game info / auto bounds ──────────────────────────
+  function nextGameInfo(lg) {
+    if (!lg) return null;
+    if (lg.phase === 'regular') {
+      if (lg.day >= 82) return null;
+      const g = lg.schedule[lg.day];
+      return { type: 'regular', opp: g.opp, home: g.home, label: '정규시즌 ' + (lg.day + 1) + '경기 / 82' };
+    }
+    if (lg.phase === 'playin') {
+      const p = pendingPlayinSlot(lg); if (!p) return null;
+      const slot = p.slot; const home = slot.hi === lg.my;
+      return { type: 'playin', opp: home ? slot.lo : slot.hi, home, label: '플레이인 ' + slot.name + ' · ' + (home ? '홈' : '원정'), slot: p.slot, conf: p.conf };
+    }
+    if (lg.phase === 'playoffs') {
+      const p = seriesPendingGame(lg); if (!p) return null;
+      const s = p.series;
+      return { type: 'playoffs', opp: p.opp, home: p.home, label: ROUND_NAME[s.round] + ' G' + p.gameNo + ' · ' + (s.hi === lg.my ? lg.my + ' ' + s.winsHi + ' - ' + s.winsLo + ' ' + s.lo : s.lo + ' ' + s.winsLo + ' - ' + s.winsHi + ' ' + s.hi), series: s, gameNo: p.gameNo };
+    }
+    return null;
+  }
+  function maxAutoCount(lg) {
+    const info = nextGameInfo(lg); if (!info) return 0;
+    if (info.type === 'regular') return Math.max(1, 82 - lg.day);
+    if (info.type === 'playin') return info.slot.id === 'a' ? 1 : 1;
+    if (info.type === 'playoffs') return Math.max(1, 7 - info.series.games.length);
+    return 0;
+  }
+  function ctxKey(lg) {
+    const info = nextGameInfo(lg); if (!info) return 'done|' + lg.phase;
+    if (info.type === 'regular') return 'reg|' + lg.season;
+    if (info.type === 'playin') return 'pi|' + info.conf + '|' + info.slot.id;
+    if (info.type === 'playoffs') return 'po|' + info.series.id;
+    return 'x';
+  }
+  function seriesScoreText(lg, s) { return s.hi === lg.my ? (lg.my + ' ' + s.winsHi + ' - ' + s.winsLo + ' ' + s.lo) : (s.hi + ' ' + s.winsHi + ' - ' + s.winsLo + ' ' + lg.my); }
+
+  // ────────────────────────── advance season with my result ──────────────────────────
+  function advanceWithMyResult(lg, ctx, o) {
+    // o: { myScore, oppScore, boxMy, boxOpp, qMy, qOpp, label }
+    const my = lg.my;
+    if (ctx.type === 'regular') {
+      const g = lg.schedule[lg.day]; const opp = g.opp;
+      applyStanding(lg, my, o.myScore, o.oppScore); applyStanding(lg, opp, o.oppScore, o.myScore);
+      addStats(lg, my, o.boxMy); addStats(lg, opp, o.boxOpp);
+      addLogEntry(lg, { phase: 'regular', label: g.label || ('정규시즌 ' + (lg.day + 1) + '경기 / 82'), opp, home: g.home, myScore: o.myScore, oppScore: o.oppScore, boxMy: o.boxMy, boxOpp: o.boxOpp, qMy: o.qMy, qOpp: o.qOpp });
+      simOtherGamesForDay(lg, lg.day, opp);
+      lg.day++;
+      if (lg.day >= 82) finishRegular(lg);
+      return { label: '정규시즌 ' + lg.day + '경기', myScore: o.myScore, oppScore: o.oppScore, win: o.myScore > o.oppScore, opp };
+    }
+    if (ctx.type === 'playin' && lg.playin) {
+      const conf = myConfOf(lg); const pc = lg.playin[conf];
+      const slot = pc.slots.find(s => !s.winner && (s.hi === my || s.lo === my));
+      if (!slot) return null;
+      const myIsHi = slot.hi === my;
+      const hs = myIsHi ? o.myScore : o.oppScore, as = myIsHi ? o.oppScore : o.myScore;
+      addStats(lg, my, o.boxMy); addStats(lg, slot.hi === my ? slot.lo : slot.hi, o.boxOpp);
+      addLogEntry(lg, { phase: 'playin', label: '플레이인 ' + slot.name, opp: myIsHi ? slot.lo : slot.hi, home: myIsHi, myScore: o.myScore, oppScore: o.oppScore, boxMy: o.boxMy, boxOpp: o.boxOpp, qMy: o.qMy, qOpp: o.qOpp });
+      resolvePlayinSlot(lg, conf, slot, hs, as);
+      advancePlayin(lg);
+      return { label: '플레이인 ' + slot.name, myScore: o.myScore, oppScore: o.oppScore, win: o.myScore > o.oppScore, opp: myIsHi ? slot.lo : slot.hi };
+    }
+    if (ctx.type === 'playoffs' && lg.playoffs) {
+      const p = seriesPendingGame(lg); if (!p) return null;
+      const s = p.series; const nomHome = p.nominalHome; const other = nomHome === my ? (s.hi === my ? s.lo : s.hi) : (s.hi === my ? s.lo : s.hi);
+      const hs = nomHome === my ? o.myScore : o.oppScore, as = nomHome === my ? o.oppScore : o.myScore;
+      s.games.push({ home: nomHome, away: other, hs, as, winner: hs > as ? nomHome : other });
+      if (hs > as) { if (nomHome === s.hi) s.winsHi++; else s.winsLo++; } else { if (other === s.hi) s.winsHi++; else s.winsLo++; }
+      if (s.winsHi >= 4) s.winner = s.hi; else if (s.winsLo >= 4) s.winner = s.lo;
+      addStats(lg, my, o.boxMy); addStats(lg, other, o.boxOpp);
+      addLogEntry(lg, { phase: 'playoffs', label: ROUND_NAME[s.round] + ' G' + p.gameNo, opp: other, home: nomHome === my, myScore: o.myScore, oppScore: o.oppScore, boxMy: o.boxMy, boxOpp: o.boxOpp, qMy: o.qMy, qOpp: o.qOpp });
+      advancePlayoffs(lg);
+      return { label: ROUND_NAME[s.round] + ' G' + p.gameNo, myScore: o.myScore, oppScore: o.oppScore, win: o.myScore > o.oppScore, opp: other };
+    }
+    return null;
+  }
+
+  // auto-sim my next game
+  function autoStep() {
+    const st = stNow(); const lg = ensureLeague(); if (!lg) return null;
+    const info = nextGameInfo(lg); if (!info) return null;
+    const my = lg.my;
+    if (info.type === 'regular') {
+      const g = lg.schedule[lg.day]; const myHome = g.home;
+      const sim = simGame(lg, myHome ? my : g.opp, myHome ? g.opp : my, Math.random);
+      const ms = myHome ? sim.homeScore : sim.awayScore, os = myHome ? sim.awayScore : sim.homeScore;
+      const boxMy = myHome ? sim.box.home : sim.box.away, boxOpp = myHome ? sim.box.away : sim.box.home;
+      const qMy = myHome ? sim.quarters.home : sim.quarters.away, qOpp = myHome ? sim.quarters.away : sim.quarters.home;
+      const r = advanceWithMyResult(lg, { type: 'regular' }, { myScore: ms, oppScore: os, boxMy, boxOpp, qMy, qOpp });
+      CARD().save();
+      return Object.assign(r, { text: info.label + ' · ' + teamName(my) + ' ' + ms + ' : ' + os + ' ' + teamName(g.opp) + ' — ' + (ms > os ? '승리' : '패배') });
+    }
+    if (info.type === 'playin') {
+      const slot = info.slot; const myIsHi = slot.hi === my;
+      const sim = simGame(lg, slot.hi, slot.lo, Math.random);
+      const ms = myIsHi ? sim.homeScore : sim.awayScore, os = myIsHi ? sim.awayScore : sim.homeScore;
+      const boxMy = myIsHi ? sim.box.home : sim.box.away, boxOpp = myIsHi ? sim.box.away : sim.box.home;
+      const qMy = myIsHi ? sim.quarters.home : sim.quarters.away, qOpp = myIsHi ? sim.quarters.away : sim.quarters.home;
+      const r = advanceWithMyResult(lg, { type: 'playin' }, { myScore: ms, oppScore: os, boxMy, boxOpp, qMy, qOpp });
+      CARD().save();
+      return Object.assign(r, { text: r.label + ' · ' + ms + ' : ' + os + ' — ' + (ms > os ? '승리' : '패배') });
+    }
+    if (info.type === 'playoffs') {
+      const p = seriesPendingGame(lg); if (!p) return null;
+      const s = p.series; const nomHome = p.nominalHome; const other = p.opp;
+      const sim = simGame(lg, nomHome, other, Math.random);
+      const myIsHome = nomHome === my;
+      const ms = myIsHome ? sim.homeScore : sim.awayScore, os = myIsHome ? sim.awayScore : sim.homeScore;
+      const boxMy = myIsHome ? sim.box.home : sim.box.away, boxOpp = myIsHome ? sim.box.away : sim.box.home;
+      const qMy = myIsHome ? sim.quarters.home : sim.quarters.away, qOpp = myIsHome ? sim.quarters.away : sim.quarters.home;
+      const r = advanceWithMyResult(lg, { type: 'playoffs' }, { myScore: ms, oppScore: os, boxMy, boxOpp, qMy, qOpp });
+      CARD().save();
+      return Object.assign(r, { text: info.label + ' · ' + ms + ' : ' + os + ' — ' + (ms > os ? '승리' : '패배') });
+    }
+    return null;
+  }
+
+  // direct game from 3D engine (my team always engine home)
+  function onDirectEnd(res, cfg) {
+    const lg = ensureLeague(); if (!lg || !cfg || !cfg.leagueCtx) return;
+    const ctx = cfg.leagueCtx;
+    const myScore = res.score.home, oppScore = res.score.away;
+    const qs = res.quarterScores || { home: [], away: [] };
+    const o = { myScore, oppScore, boxMy: res.box.home, boxOpp: res.box.away, qMy: qs.home || [], qOpp: qs.away || [], label: ctx.label };
+    const info = nextGameInfo(lg);
+    if (!info || info.type !== ctx.type) { console.warn('league ctx mismatch', info, ctx); }
+    advanceWithMyResult(lg, { type: ctx.type }, o);
+    CARD().save();
+  }
+
+  // ────────────────────────── auto runner (15s per game) ──────────────────────────
+  function updateAutoDom() {
+    const a = LG.auto; if (!a) return;
+    const pct = clamp(a.elapsed / LG.STEP_MS, 0, 1) * 100;
+    const bar = $('#lgAutoBar'); if (bar) bar.style.width = pct.toFixed(1) + '%';
+    const cd = $('#lgAutoCd'); if (cd) cd.textContent = a.paused ? '일시정지' : Math.max(0, Math.ceil((LG.STEP_MS - a.elapsed) / 1000)) + '초';
+    const pr = $('#lgAutoProg'); if (pr) pr.textContent = '진행 ' + a.done + ' / ' + a.total + '경기';
+  }
+  function stopAuto(quiet) {
+    const a = LG.auto; if (!a) return;
+    if (a.timer) clearInterval(a.timer);
+    LG.autoLog = a.log || [];
+    LG.auto = null;
+    if (!quiet && a.done > 0) APP.toastGlobal('자동 진행을 중단했습니다 — ' + a.done + '경기는 반영되었습니다');
+    if (S.view === 'league') renderLeague(); else APP.renderTop();
+  }
+  function finishAuto(msg) {
+    const a = LG.auto; if (!a) return;
+    if (a.timer) clearInterval(a.timer);
+    LG.autoLog = a.log || [];
+    LG.auto = null;
+    APP.toastGlobal('자동 진행 완료 — ' + a.done + '경기 반영');
+    if (S.view === 'league') renderLeague(); else APP.renderTop();
+  }
+  function autoTick() {
+    const a = LG.auto; if (!a || !a.running) return;
+    const now = Date.now(); const dt = now - (a.lastTick || now); a.lastTick = now;
+    if (a.paused) return;
+    a.elapsed += Math.min(600, dt);
+    if (a.elapsed >= LG.STEP_MS) {
+      a.elapsed = 0;
+      let r = null;
+      try { r = autoStep(); } catch (e) { console.warn('autoStep', e); }
+      if (!r) { finishAuto(); return; }
+      a.done++; a.log.unshift(r);
+      APP.toastGlobal('🏀 ' + r.text);
+      const st = stNow(); const lg = st && st.league;
+      if (a.done >= a.total || ctxKey(lg) !== a.ctx0) { finishAuto(); return; }
+      if (S.view === 'league') renderLeague();
+    } else updateAutoDom();
+  }
+  function startAuto(n) {
+    const lg = ensureLeague(); if (!lg) return;
+    const max = maxAutoCount(lg); n = clamp(Math.round(Number(n) || 1), 1, Math.max(1, max));
+    if (LG.auto) stopAuto(true);
+    LG.autoLog = [];
+    LG.auto = { running: true, paused: false, total: n, done: 0, elapsed: 0, ctx0: ctxKey(lg), log: [], timer: null, lastTick: Date.now() };
+    LG.auto.timer = setInterval(autoTick, 100);
+    APP.toastGlobal('⏱ 자동 진행 시작 — ' + n + '경기 (경기당 약 15초)');
+    if (S.view === 'league') renderLeague();
+  }
+
+  // ────────────────────────── direct game start ──────────────────────────
+  function startDirectGame() {
+    const st = stNow(); const lg = ensureLeague(); const info = nextGameInfo(lg); if (!info) return;
+    if (CARD().starters(st).length < 5) { APP.toastGlobal('선발 라인업 5명을 먼저 채워 주세요'); APP.setView('myteam'); return; }
+    const myTeam = APP.myGameTeam(); const oppTeam = APP.leagueEngineTeam(info.opp);
+    if (!myTeam) { APP.toastGlobal('나의 팀을 불러올 수 없습니다'); return; }
+    // 엔진은 항상 홈 팀을 사람이 조작하므로 내 팀을 엔진 홈으로 둔다 (홈/원정 표기는 리그 기록에 반영)
+    const cfg = { mode: 'league', returnView: 'league', home: myTeam, away: oppTeam, court: 'today', quarterMinutes: 2, difficulty: 'pro', label: '리그 · ' + info.label, leagueCtx: { type: info.type, opp: info.opp, label: info.label, homeFlag: info.home, myEngineHome: true } };
+    APP.startGame(cfg);
+  }
+  function openStartModal() {
+    const lg = ensureLeague(); const info = nextGameInfo(lg); if (!info) return;
+    const max = maxAutoCount(lg); const my = lg.my;
+    const body = `
+      <div class="start-modal">
+        <div class="sm-match"><b>${esc(teamName(my))}</b> <span>vs</span> <b>${esc(teamName(info.opp))}</b><div class="small muted">${esc(info.label)} · ${info.home ? '홈 경기' : '원정 경기'}</div></div>
+        <div class="start-opt">
+          <div class="so-ico">🎮</div>
+          <div class="so-info"><b>직접 플레이</b><span>쿼터당 <strong>2분 × 4쿼터</strong> (8분 풀게임) · 기존 3D 엔진으로 직접 조작 · 종료 시 리그 결과와 개인 스탯이 반영됩니다</span></div>
+          <button class="btn" id="lgPlayDirect" type="button">직접 플레이</button>
+        </div>
+        <div class="start-opt">
+          <div class="so-ico">⏩</div>
+          <div class="so-info"><b>자동 진행</b><span>한 경기당 <strong>약 15초</strong> 페이스 · 진행 바 / 카운트다운 / 경기 결과 토스트·로그 · 중간에 일시정지·중단 가능</span>
+            <label class="auto-range-lbl" for="lgAutoRange">진행할 경기 수 <b id="lgAutoVal">1</b>경기 <span class="small muted">(최대 ${max}경기)</span></label>
+            <input type="range" id="lgAutoRange" min="1" max="${max}" value="1" step="1" aria-label="자동 진행 경기 수">
+          </div>
+          <button class="btn good" id="lgAutoStart" type="button">자동 진행</button>
+        </div>
+      </div>`;
+    APP.modal('🏀 경기 시작 — ' + my + ' vs ' + info.opp, body, '<button class="btn ghost" data-close="1" type="button">취소</button>');
+    const rg = $('#lgAutoRange'); const vv = $('#lgAutoVal');
+    if (rg) rg.addEventListener('input', () => { if (vv) vv.textContent = rg.value; });
+    const d = $('#lgPlayDirect'); if (d) d.addEventListener('click', () => { APP.closeModal(); SFX.init(); SFX.good(); startDirectGame(); });
+    const a = $('#lgAutoStart'); if (a) a.addEventListener('click', () => { const n = rg ? parseInt(rg.value, 10) : 1; APP.closeModal(); SFX.init(); SFX.good(); startAuto(n); });
+  }
+
+  // ────────────────────────── UI: render ──────────────────────────
+  const TABS = [['match', '🏀 경기'], ['stand', '📊 전체 순위'], ['leaders', '👑 개인 순위'], ['log', '📋 기록지']];
+  function renderLeague() {
+    const el = $('#view-league'); if (!el) return;
+    const st = stNow(); if (!st || !st.team) return;
+    const lg = ensureLeague(); if (!lg) return;
+    if (['match', 'stand', 'leaders', 'log'].indexOf(LG.tab) < 0) LG.tab = 'match';
+    const t = D.TEAM_BY_ABBR[st.team]; const rec = lg.teams[st.team];
+    const isReg = lg.phase === 'regular';
+    const phaseLabel = lg.phase === 'regular' ? '정규시즌 진행 중' : (lg.phase === 'playin' ? '플레이인' : (lg.phase === 'playoffs' ? '플레이오프' : '시즌 종료'));
+    let body = '';
+    if (LG.tab === 'match') body = matchHtml(lg, st);
+    else if (LG.tab === 'stand') body = standHtml(lg, st);
+    else if (LG.tab === 'leaders') body = leadersHtml(lg, st);
+    else body = logHtml(lg, st);
+    el.innerHTML = `
+      <div class="win-head">
+        <div><div class="kick">LEAGUE MODE · ${lg.season}시즌</div><h1>리그 모드</h1><p>${esc(t.city)} ${esc(t.name)}의 실제 <b>${t.conf === 'E' ? '동부' : '서부'} 컨퍼런스</b> 소속으로 치르는 <b>정규시즌 82경기 → 플레이인(7~10위) → 플레이오프(7전 4승)</b> 시즌입니다. (NBA 컵 없음)</p></div>
+        <div class="mt-badge" style="--c1:${t.c1};--c2:${t.c2}">
+          ${CARD().logoHtml(t.abbr, 46)}
+          <div><b>${esc(t.city)} ${esc(t.name)}</b><span>${t.conf === 'E' ? '동부' : '서부'} · ${rec.w}승 ${rec.l}패${lg.phase === 'regular' ? ' · 정규시즌 ' + lg.day + '/82' : ' · ' + phaseLabel}${lg.champion ? (lg.champion === st.team ? ' · 🏆 우승' : ' · 우승 ' + lg.champion) : ''}</span></div>
+        </div>
+      </div>
+      <div class="lg-tabs seg">${TABS.map(([k, n]) => `<button type="button" data-lgtab="${k}" class="${LG.tab === k ? 'on' : ''}">${n}</button>`).join('')}</div>
+      <div id="lgBody">${body}</div>`;
+    $$('#view-league [data-lgtab]').forEach(b => b.addEventListener('click', () => { SFX.ui(); LG.tab = b.dataset.lgtab; renderLeague(); }));
+    if (LG.tab === 'match') bindMatch(lg, st);
+    else if (LG.tab === 'stand') bindStand();
+    else if (LG.tab === 'leaders') bindLeaders();
+    else if (LG.tab === 'log') bindLog(lg, st);
+    updateAutoDom();
+  }
+
+  // ── 경기 탭 ──
+  function autoPanelHtml() {
+    const a = LG.auto; if (!a) return '';
+    const pct = clamp(a.elapsed / LG.STEP_MS, 0, 1) * 100;
+    return `<div class="card auto-panel" id="lgAutoPanel">
+      <div class="ap-head"><h3>⏱ 자동 진행 중</h3><span class="badge o" id="lgAutoProg">진행 ${a.done} / ${a.total}경기</span></div>
+      <div class="auto-row"><div class="auto-bar"><i id="lgAutoBar" style="width:${pct.toFixed(1)}%"></i></div><b class="auto-cd" id="lgAutoCd">${a.paused ? '일시정지' : Math.max(0, Math.ceil((LG.STEP_MS - a.elapsed) / 1000)) + '초'}</b></div>
+      <div class="small muted">한 경기당 약 15초 · 경기 결과는 한 경기가 끝날 때마다 반영됩니다</div>
+      <div class="auto-btns"><button class="btn sm ghost" id="lgAutoPause" type="button">${a.paused ? '▶ 계속하기' : '⏸ 일시정지'}</button><button class="btn sm danger" id="lgAutoStop" type="button">■ 중단</button></div>
+      <div class="auto-log">${(a.log || []).slice(0, 6).map(x => `<div class="al-row ${x.win ? 'w' : 'l'}"><i>${x.win ? '승' : '패'}</i><span>${esc(x.text)}</span></div>`).join('')}</div>
+    </div>`;
+  }
+  function matchHtml(lg, st) {
+    const my = st.team; const t = D.TEAM_BY_ABBR[my]; const myRec = lg.teams[my];
+    const info = nextGameInfo(lg);
+    let html = autoPanelHtml();
+    if (info) {
+      const opp = D.TEAM_BY_ABBR[info.opp]; const oRec = lg.teams[info.opp];
+      let seedTxt = '';
+      if (lg.phase === 'regular') { const confList = sortedStandings(lg, t.conf); seedTxt = (confList.findIndex(x => x.abbr === my) + 1) + '번 시드'; }
+      else if (lg.phase === 'playoffs' && info.series) {
+        seedTxt = '시리즈 ' + seriesScoreText(lg, info.series);
+      } else if (lg.phase === 'playin') seedTxt = '플레이인';
+      html += `
+        <div class="vs-hero" style="--lc:${t.c1};--rc:${opp.c1};--lc2:${t.c2};--rc2:${opp.c2}">
+          <div class="vs-side left">
+            <div class="vs-logo">${CARD().logoHtml(t.abbr, 104)}</div>
+            <div class="vs-team"><b>${esc(t.city)} ${esc(t.name)}</b><span>${t.abbr} · ${myRec.w}승 ${myRec.l}패 · ${t.conf === 'E' ? '동부' : '서부'} ${esc(seedTxt)}</span></div>
+          </div>
+          <div class="vs-center"><div class="vs-badge">VS</div><div class="vs-label">${esc(info.label)}</div><div class="vs-sub">${info.home ? '🏠 홈 경기' : '✈️ 원정 경기'} · 2분 × 4쿼터</div></div>
+          <div class="vs-side right">
+            <div class="vs-logo">${CARD().logoHtml(opp.abbr, 104)}</div>
+            <div class="vs-team"><b>${esc(opp.city)} ${esc(opp.name)}</b><span>${opp.abbr} · ${oRec.w}승 ${oRec.l}패 · ${opp.conf === 'E' ? '동부' : '서부'}</span></div>
+          </div>
+        </div>
+        <div class="lg-start-row">
+          <button class="btn start-big" id="lgStart" type="button">🏀 경기 시작</button>
+          <div class="start-info"><b>${t.abbr}</b> vs <b>${opp.abbr}</b><span>버튼을 누르면 <b>직접 플레이</b> 또는 <b>자동 진행</b>을 선택합니다${lg.phase === 'playoffs' && info.series ? ' · 현재 시리즈 ' + info.series.winsHi + '-' + info.series.winsLo : ''}</span></div>
+        </div>`;
+      if (lg.phase === 'playoffs' && info.series) html += seriesDetailHtml(lg, info.series);
+    } else {
+      const champ = lg.champion; const ct = champ ? D.TEAM_BY_ABBR[champ] : null;
+      const myRecT = lg.teams[my];
+      html += `<div class="card lg-champ">
+        <div class="ch-ico">🏆</div>
+        <h2>${champ === my ? 'NBA 우승 달성!' : '시즌 종료'}</h2>
+        <div class="ch-line">${ct ? CARD().logoHtml(champ, 54) + '<div><b>' + esc(ct.city) + ' ' + esc(ct.name) + '</b><span>' + lg.season + '시즌 NBA 챔피언</span></div>' : '<div><b>시즌이 끝났습니다</b></div>'}</div>
+        <p class="small muted">${esc(t.city)} ${esc(t.name)} 최종 성적: 정규시즌 ${myRecT.w}승 ${myRecT.l}패${lg.playoffs ? (lg.champion === my ? ' · 🏆 우승' : ' · 플레이오프 진출') : ''}</p>
+        <button class="btn" id="lgNewSeason" type="button">🔄 ${lg.season + 1}시즌 시작</button>
+      </div>`;
+    }
+    // last auto log
+    if (!LG.auto && LG.autoLog && LG.autoLog.length) {
+      html += `<div class="card lg-autolog"><h3>최근 자동 진행 로그 <small class="muted">${LG.autoLog.length}경기</small></h3><div class="auto-log">${LG.autoLog.slice(0, 10).map(x => `<div class="al-row ${x.win ? 'w' : 'l'}"><i>${x.win ? '승' : '패'}</i><span>${esc(x.text)}</span></div>`).join('')}</div></div>`;
+    }
+    if (lg.playin || lg.playoffs) html += bracketHtml(lg);
+    return html;
+  }
+  function seriesDetailHtml(lg, s) {
+    return `<div class="card series-box"><h3>${esc(ROUND_NAME[s.round])} · ${s.hi} vs ${s.lo} <span class="badge ${s.hi === lg.my ? 'o' : ''}">${s.winsHi} - ${s.winsLo}</span></h3>
+      <div class="series-games">${s.games.map((g, i) => `<div class="sg-row"><span>G${i + 1}</span><b>${g.away} ${g.as} : ${g.hs} ${g.home}</b><em class="${g.winner === lg.my ? 'w' : 'l'}">${g.winner === lg.my ? '승' : '패'}</em></div>`).join('') || '<span class="small muted">아직 치른 경기가 없습니다</span>'}</div></div>`;
+  }
+  function bindMatch(lg, st) {
+    const start = $('#lgStart'); if (start) start.addEventListener('click', () => { SFX.init(); SFX.ui(); openStartModal(); });
+    const ns = $('#lgNewSeason'); if (ns) ns.addEventListener('click', () => {
+      const st2 = stNow(); st2.league = createLeague(st2, (st2.league ? st2.league.season : 1) + 1); CARD().save();
+      SFX.good(); APP.toastGlobal((st2.league.season) + '시즌을 시작합니다!'); LG.autoLog = []; renderLeague();
+    });
+    const pz = $('#lgAutoPause'); if (pz) pz.addEventListener('click', () => { const a = LG.auto; if (!a) return; a.paused = !a.paused; a.lastTick = Date.now(); SFX.ui(); renderLeague(); });
+    const stp = $('#lgAutoStop'); if (stp) stp.addEventListener('click', () => { SFX.ui(); stopAuto(false); });
+  }
+
+  // ── 전체 순위 ──
+  function standHtml(lg, st) {
+    const conf = LG.standConf; const list = conf === 'A' ? sortedStandings(lg, null) : sortedStandings(lg, conf);
+    const leader = list[0];
+    const rows = list.map((t, i) => {
+      const tm = D.TEAM_BY_ABBR[t.abbr]; const gp = t.w + t.l; const pct = gp ? t.w / gp : 0;
+      const gb = ((leader.w - t.w) + (t.l - leader.l)) / 2; const diff = t.pf - t.pa;
+      return `<tr class="${t.abbr === st.team ? 'me' : ''}">
+        <td class="num">${i + 1}</td>
+        <td><div class="st-team">${CARD().logoHtml(t.abbr, 26)}<b>${t.abbr}</b><span>${esc(tm.city)} ${esc(tm.name)}</span></div></td>
+        <td class="num"><b>${t.w}</b></td><td class="num">${t.l}</td>
+        <td class="num">${gp ? pct.toFixed(3).replace(/^0/, '') : '.000'}</td>
+        <td class="num">${gb === 0 ? '—' : gb.toFixed(1)}</td>
+        <td class="num">${t.st ? (t.st === 'W' ? 'W' : 'L') + t.streak : '—'}</td>
+        <td class="num ${diff > 0 ? 'pos' : (diff < 0 ? 'neg' : '')}">${gp ? (diff > 0 ? '+' + diff : diff) : '0'}</td>
+        <td class="num small muted st-pfpa">${t.pf}:${t.pa}</td>
+      </tr>`;
+    }).join('');
+    return `<div class="card">
+      <div class="stand-bar"><div class="seg" id="lgStandConf"><button type="button" data-sc="E" class="${conf === 'E' ? 'on' : ''}">동부</button><button type="button" data-sc="W" class="${conf === 'W' ? 'on' : ''}">서부</button><button type="button" data-sc="A" class="${conf === 'A' ? 'on' : ''}">전체</button></div><span class="small muted">정규시즌 ${lg.day}경기 진행 · 승률 → 득실차 순</span></div>
+      <div class="table-wrap"><table class="tbl stand-tbl"><thead><tr><th class="num">#</th><th>팀</th><th class="num">승</th><th class="num">패</th><th class="num">승률</th><th class="num">GB</th><th class="num">연속</th><th class="num">득실</th><th class="num st-pfpa">득점:실점</th></tr></thead><tbody>${rows}</tbody></table></div>
+    </div>`;
+  }
+  function bindStand() {
+    $$('#lgStandConf [data-sc]').forEach(b => b.addEventListener('click', () => { SFX.ui(); LG.standConf = b.dataset.sc; renderLeague(); }));
+  }
+
+  // ── 개인 순위 ──
+  const LCOLS = [['ppg', '득점 PPG'], ['rpg', '리바운드 RPG'], ['apg', '어시스트 APG'], ['spg', '스틸 SPG'], ['bpg', '블록 BPG'], ['fgp', 'FG%']];
+  function leaderRows(lg) {
+    const rows = Object.keys(lg.stats).map(k => {
+      const s = lg.stats[k]; const gp = s.gp || 0;
+      return { key: k, name: s.name, team: s.team, pos: s.pos || '', gp, ppg: gp ? s.pts / gp : 0, rpg: gp ? s.reb / gp : 0, apg: gp ? s.ast / gp : 0, spg: gp ? s.stl / gp : 0, bpg: gp ? s.blk / gp : 0, fgp: s.fga ? s.fgm / s.fga * 100 : 0, tpg: gp ? s.tpm / gp : 0 };
+    });
+    rows.sort((a, b) => (b[LG.sortKey] - a[LG.sortKey]) || (b.ppg - a.ppg));
+    return rows;
+  }
+  function leadersHtml(lg, st) {
+    const rows = leaderRows(lg).slice(0, 25);
+    const myPrefix = st.team + '|';
+    const head = LCOLS.map(([k, n]) => `<th class="num sortable ${LG.sortKey === k ? 'on' : ''}" data-lgsort="${k}">${n}${LG.sortKey === k ? ' ▾' : ''}</th>`).join('');
+    return `<div class="card">
+      <div class="stand-bar"><span class="small muted">전체 선수(내 팀 카드 + 30팀 AI 선수) 시즌 누적 평균 · 정렬 기준을 누르면 바뀝니다</span></div>
+      <div class="table-wrap"><table class="tbl leaders-tbl"><thead><tr><th class="num">#</th><th>선수</th><th>팀</th><th class="num">경기</th>${head}</tr></thead>
+      <tbody>${rows.map((r, i) => `<tr class="${r.key.indexOf(myPrefix) === 0 ? 'me' : ''}">
+        <td class="num">${i + 1}</td>
+        <td><b>${esc(r.name)}</b> <small class="muted">${esc(r.pos)}</small></td>
+        <td><span class="lt-team">${CARD().logoHtml(r.team, 22)}<b>${r.team}</b></span></td>
+        <td class="num">${r.gp}</td>
+        <td class="num"><b>${r.ppg.toFixed(1)}</b></td><td class="num">${r.rpg.toFixed(1)}</td><td class="num">${r.apg.toFixed(1)}</td><td class="num">${r.spg.toFixed(1)}</td><td class="num">${r.bpg.toFixed(1)}</td><td class="num">${r.fgp ? r.fgp.toFixed(1) + '%' : '—'}</td>
+      </tr>`).join('') || '<tr><td colspan="10" class="muted" style="padding:16px;text-align:center">경기가 진행되면 개인 기록이 집계됩니다</td></tr>'}</tbody></table></div>
+    </div>`;
+  }
+  function bindLeaders() {
+    $$('#view-league [data-lgsort]').forEach(b => b.addEventListener('click', () => { SFX.ui(); LG.sortKey = b.dataset.lgsort; renderLeague(); }));
+  }
+
+  // ── 기록지 ──
+  function logHtml(lg, st) {
+    const list = lg.log.slice().reverse();
+    if (!list.length) return '<div class="card"><p class="small muted" style="margin:0">아직 완료된 경기가 없습니다. <b>경기</b> 탭에서 첫 경기를 시작해 보세요.</p></div>';
+    return `<div class="card lg-loglist"><div class="stand-bar"><span class="small muted">완료된 내 팀 경기 ${lg.log.length}경기 — 스코어 · 쿼터 점수 · 팀·선수 박스스코어</span></div>
+      <div class="log-rows">${list.map(e => {
+        const opp = D.TEAM_BY_ABBR[e.opp];
+        return `<button type="button" class="log-row ${e.win ? 'w' : 'l'}" data-log="${esc(e.id)}">
+          <span class="lr-res">${e.win ? '승' : '패'}</span>
+          ${CARD().logoHtml(e.opp, 30)}
+          <span class="lr-info"><b>${esc(e.label)}</b><small>${e.home ? '홈' : '원정'} vs ${esc(opp ? opp.city + ' ' + opp.name : e.opp)}</small></span>
+          <span class="lr-sc"><b>${e.myScore}</b> : ${e.oppScore}</span>
+          <span class="lr-go">박스스코어 ›</span>
+        </button>`;
+      }).join('')}</div></div>`;
+  }
+  function bindLog(lg, st) {
+    $$('#view-league [data-log]').forEach(b => b.addEventListener('click', () => {
+      const e = lg.log.find(x => x.id === b.dataset.log); if (!e) return; SFX.ui(); openBoxModal(lg, e);
+    }));
+  }
+  function boxTable(lg, title, abbr, box, tot) {
+    const t = D.TEAM_BY_ABBR[abbr];
+    return `<div class="bs-team"><div class="h"><span class="bar" style="background:${t.c1}"></span><b>${esc(title)}</b><span class="badge">${tot.fgm}/${tot.fga} FG (${tot.fga ? Math.round(tot.fgm / tot.fga * 100) : 0}%) · ${tot.tpm}/${tot.tpa} 3P · ${tot.ftm}/${tot.fta} FT</span><span class="ts">${tot.pts}</span></div>
+      <div class="table-wrap"><table class="tbl"><thead><tr><th>선수</th><th class="num">PTS</th><th class="num">REB</th><th class="num">AST</th><th class="num">STL</th><th class="num">BLK</th><th class="num">FG</th><th class="num">3P</th><th class="num">FT</th><th class="num">TO</th><th class="num">PF</th></tr></thead><tbody>
+      ${box.map(p => `<tr><td>${esc(p.name)} <small class="muted">${esc(p.pos || '')}</small></td><td class="num"><b>${p.pts}</b></td><td class="num">${p.reb}</td><td class="num">${p.ast}</td><td class="num">${p.stl}</td><td class="num">${p.blk}</td><td class="num">${p.fgm}/${p.fga}</td><td class="num">${p.tpm}/${p.tpa}</td><td class="num">${p.ftm}/${p.fta}</td><td class="num">${p.tov}</td><td class="num">${p.pf}</td></tr>`).join('')}
+      </tbody></table></div></div>`;
+  }
+  function openBoxModal(lg, e) {
+    const mine = e.win; const opp = D.TEAM_BY_ABBR[e.opp];
+    const qMy = e.quarters.my || [], qOpp = e.quarters.opp || []; const nq = Math.max(qMy.length, qOpp.length, 4);
+    const qh = []; for (let i = 0; i < nq; i++) qh.push(i < 4 ? (i + 1) + 'Q' : 'OT' + (i > 4 ? i - 3 : ''));
+    const qrow = (name, abbr, arr, total) => `<tr><td><span class="lt-team">${CARD().logoHtml(abbr, 22)}<b>${esc(name)}</b></span></td>${qh.map((_, i) => `<td class="num">${arr[i] === undefined ? '-' : arr[i]}</td>`).join('')}<td class="num"><b>${total}</b></td></tr>`;
+    const myT = D.TEAM_BY_ABBR[lg.my], oppT = opp;
+    const body = `<div class="lg-box-head"><span class="badge ${e.win ? 'g' : 'b'}">${e.win ? '승리' : '패배'}</span> <b>${esc(e.label)}</b> <span class="small muted">${e.home ? '홈' : '원정'}</span></div>
+      <div class="table-wrap"><table class="tbl q-tbl"><thead><tr><th>팀</th>${qh.map(q => `<th class="num">${q}</th>`).join('')}<th class="num">T</th></tr></thead><tbody>
+      ${qrow(myT.city + ' ' + myT.name, myT.abbr, qMy, e.myScore)}${qrow(oppT ? oppT.city + ' ' + oppT.name : e.opp, e.opp, qOpp, e.oppScore)}
+      </tbody></table></div>
+      ${boxTable(lg, myT.city + ' ' + myT.name, myT.abbr, e.box.my, e.totals.my)}
+      ${boxTable(lg, oppT ? oppT.city + ' ' + oppT.name : e.opp, e.opp, e.box.opp, e.totals.opp)}`;
+    APP.modal('📋 ' + esc(e.label) + ' — 박스스코어', body, '<button class="btn ghost" data-close="1" type="button">닫기</button>');
+  }
+
+  // ── bracket ──
+  function seriesCardHtml(lg, s) {
+    const isMe = s.hi === lg.my || s.lo === lg.my;
+    const side = (abbr, wins, win) => `<div class="br-team ${win ? 'win' : ''}">${CARD().logoHtml(abbr, 22)}<b>${abbr}</b><span>${wins}</span></div>`;
+    return `<div class="br-series ${isMe ? 'me' : ''} ${s.winner ? 'done' : ''}">${side(s.hi, s.winsHi, s.winner === s.hi)}${side(s.lo, s.winsLo, s.winner === s.lo)}</div>`;
+  }
+  function bracketHtml(lg) {
+    let html = `<div class="sec"><h2>🏆 플레이인 · 플레이오프 브래킷 <small>7전 4선승 · NBA 컵 없음</small></h2>`;
+    if (lg.playin) {
+      const confBox = conf => {
+        const pc = lg.playin[conf];
+        const slotRow = s => {
+          const hi = s.hi ? `<b>${s.hi}</b>` : '<b>—</b>', lo = s.lo ? `<b>${s.lo}</b>` : '<b>—</b>';
+          const sc = s.game ? `${s.game.hs} : ${s.game.as}` : (s.winner ? '완료' : '대기');
+          if (!s.hi) return `<div class="pi-slot"><span class="pi-nm">${esc(s.name)}</span><span class="pi-teams">${hi} vs ${lo}</span><em>${sc}</em></div>`;
+          return `<div class="pi-slot ${s.winner ? 'done' : ''} ${(s.hi === lg.my || s.lo === lg.my) ? 'me' : ''}"><span class="pi-nm">${esc(s.name)}</span><span class="pi-teams">${hi} vs ${lo}</span><em>${s.winner ? (s.winner === s.hi ? s.hi : s.lo) + ' 승' + (s.game ? ' ' + s.game.hs + ':' + s.game.as : '') : '대기'}</em></div>`;
+        };
+        return `<div class="br-col"><h4>${conf === 'E' ? '동부' : '서부'} 플레이인 <small>${pc.done ? '7시드 ' + pc.seeds[7] + ' · 8시드 ' + pc.seeds[8] : '진행 중'}</small></h4>${pc.slots.map(slotRow).join('')}</div>`;
+      };
+      html += `<div class="playin-grid">${confBox('E')}${confBox('W')}</div>`;
+    }
+    if (lg.playoffs) {
+      const po = lg.playoffs; const rounds = [];
+      for (let r = 1; r <= 4; r++) {
+        const list = po.series.filter(s => s.round === r);
+        if (!list.length) continue;
+        rounds.push(`<div class="br-col"><h4>${esc(ROUND_NAME[r])}</h4>${list.map(s => seriesCardHtml(lg, s)).join('')}</div>`);
+      }
+      html += `<div class="br-rounds">${rounds.join('')}</div>`;
+      if (po.champion) html += `<div class="br-champ">🏆 ${lg.season}시즌 NBA 챔피언: ${CARD().logoHtml(po.champion, 30)} <b>${esc(teamName(po.champion))}</b></div>`;
+    }
+    html += '</div>';
+    return html;
+  }
+
+  APP.modes.league = renderLeague;
+  global.NBA2K_LEAGUE = { LG, ensureLeague, nextGameInfo, maxAutoCount, autoStep, startAuto, stopAuto, startDirectGame, onDirectEnd, renderLeague, openStartModal, openBoxModal, advancePlayin, createLeague, finishRegular, simOtherGamesForDay };
+})(window);

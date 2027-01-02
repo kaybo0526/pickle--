@@ -1,4 +1,4 @@
-/* NBA 2K27 Web v2.0.0 — app.js : shell (3 windows), game start/HUD, 3D overlay, touch controls, rewards */
+/* NBA 2K27 Web v3.0.0 — app.js : shell (게이트 · 5개 탭), game start/HUD, 3D overlay, touch controls, event capture */
 (function (global) {
   'use strict';
   const D = global.NBA2K_DATA, SFX = global.NBA2K_SFX;
@@ -11,124 +11,36 @@
   const pick = arr => arr[Math.floor(Math.random() * arr.length)];
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
-  const K = {
-    wallet: 'nba2k27_wallet_v1', team: 'nba2k27_myteam_v2', ai: 'nba2k27_ai_v1',
-    muted: 'nba2k27_muted_v1', nick: 'nba2k27_nick_v1',
-    faces: 'nba2k27_faces_v1', looks: 'nba2k27_looks_v1', mynba: 'nba2k27_mynba_v1'
-  };
+  const K = { muted: 'nba2k27_muted_v1', nick: 'nba2k27_nick_v1', faces: 'nba2k27_faces_v1', looks: 'nba2k27_looks_v1' };
   function load(k, def) { try { const r = localStorage.getItem(k); return r ? JSON.parse(r) : def; } catch (e) { return def; } }
   function save(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } }
 
   const S = {
-    vc: 2500, muted: false, view: 'myteam',
-    myteam: null, faces: {}, looks: {}, mynba: null,
-    ai: { opp: 'LAL', oppConf: 'W', court: 'today', q: 2, diff: 'pro' },
-    mtTab: 'lineup', mtConf: 'W', mtSel: null,
+    muted: false, view: 'myteam', nick: '',
+    faces: {}, looks: {},
     guideTab: 'intro',
     game: null, gameCfg: null, hudRaf: 0, touch: false, r3d: null, lobby3d: null,
-    bannerTimer: 0, friendRole: null, friendCtx: null, touchHeld: {}, lastPack: null
+    bannerTimer: 0, friendRole: null, friendCtx: null, touchHeld: {}, lastPack: null,
+    liveQ: [], liveHl: [], portraitOk: false
   };
 
-  // ── MY TEAM data model ────────────────────────────────────────────────
-  const POS_ORDER = { PG: 0, SG: 1, SF: 2, PF: 3, C: 4 };
-  const CAREER_ARCH = {
-    shooter: { name: '슈팅 스페셜리스트', desc: '3점과 미드레인지가 주무기.', a: { three: 86, layup: 70, dunk: 55, pass: 68, handle: 74, def: 60, reb: 50, speed: 76 } },
-    slasher: { name: '슬래셔', desc: '폭발적인 스피드로 돌파해 레이업·덩크.', a: { three: 62, layup: 85, dunk: 86, pass: 64, handle: 78, def: 62, reb: 58, speed: 84 } },
-    playmaker: { name: '플레이메이커', desc: '패스와 드리블로 수비를 찢는다.', a: { three: 70, layup: 74, dunk: 55, pass: 88, handle: 88, def: 60, reb: 52, speed: 82 } },
-    lock: { name: '3&D 윙', desc: '코너 3점 + 끈질긴 외곽 수비.', a: { three: 80, layup: 68, dunk: 60, pass: 64, handle: 68, def: 85, reb: 62, speed: 76 } },
-    post: { name: '포스트 몬스터', desc: '리바운드와 림 파괴.', a: { three: 58, layup: 82, dunk: 88, pass: 58, handle: 55, def: 74, reb: 88, speed: 62 } },
-    allround: { name: '올라운드', desc: '치우침 없는 만능형.', a: { three: 72, layup: 76, dunk: 70, pass: 74, handle: 74, def: 72, reb: 68, speed: 76 } }
-  };
-  // 키 기준 (ft+in → 십진 피트): 6'2", 6'5", 6'8", 6'10", 7'0"
-  const POS_H = { PG: 6.1667, SG: 6.4167, SF: 6.6667, PF: 6.8333, C: 7 };
-  const W_OVR = { three: .16, layup: .13, dunk: .11, pass: .13, handle: .13, def: .14, reb: .10, speed: .10 };
-  const SKINS = ['#f1c9a5', '#e0ac7e', '#c68a5a', '#9b6a3f', '#6f4a2c', '#4a2f1c'];
-  const HAIRS = ['#15110e', '#3a2414', '#6b4423', '#c9a15a', '#e8e2d6', '#2b3a67'];
-  function ovrOf(a) { let s = 0; for (const k in W_OVR) s += (a[k] || 0) * W_OVR[k]; return Math.round(s); }
-  function careerFullAttrs(c) {
-    const a = c.attrs; const mid = Math.round((a.three + a.layup) / 2);
-    const hFt = c.h ? Math.round((c.h / 30.48) * 100) / 100 : (POS_H[c.pos] || 6.6667);
-    return {
-      three: a.three, mid, layup: a.layup, dunk: a.dunk, pass: a.pass, handle: a.handle, def: a.def, reb: a.reb,
-      block: Math.round((a.def + a.reb) / 2 - 3), steal: Math.round(a.def + 1), speed: a.speed,
-      ft: Math.round((a.three + mid) / 2 + 8), height: hFt
-    };
-  }
-  function careerNeed(level) { return 80 + (level - 1) * 45; }
-  function careerAddXp(pts) {
-    const mt = ensureMyTeam(); const c = mt.career; if (!c) return null;
-    c.xp = (c.xp || 0) + Math.max(0, pts); c.level = c.level || 1; c.sp = c.sp || 0;
-    let ups = 0;
-    while (c.xp >= careerNeed(c.level)) { c.xp -= careerNeed(c.level); c.level++; c.sp += 2; ups++; }
-    save(K.team, mt);
-    return { ups, level: c.level, sp: c.sp, xp: c.xp, need: careerNeed(c.level), gained: pts };
-  }
-  // look overrides (headband toggle / uploaded face) for any player id
+  // look overrides (headband toggle / uploaded face) for any player name — 3D renderer reads these
   function lookOverride(pid) {
     const lo = S.looks[pid] || {}; const face = S.faces[pid] || null;
     const out = Object.assign({}, lo); if (face) out.faceUrl = face;
     return (out.accessory !== undefined || out.faceUrl) ? out : null;
   }
-  function ensureMyTeam() {
-    if (!S.myteam) S.myteam = null;
-    if (S.myteam && S.myteam.team && D.TEAM_BY_ABBR[S.myteam.team]) {
-      const mt = S.myteam; mt.boosts = mt.boosts || {}; mt.cards = mt.cards || []; mt.tickets = mt.tickets || {}; mt.shards = mt.shards || 0;
-      const t = D.TEAM_BY_ABBR[mt.team];
-      const ids = t.roster.map(p => p.id);
-      (mt.cards || []).forEach(c => { if (ids.indexOf(c.id) < 0) ids.push(c.id); });
-      if (mt.career && mt.career.added) ids.push('MYP');
-      // reconcile order: keep existing valid ids, add missing, drop removed
-      let ord = (mt.order || []).filter(id => ids.indexOf(id) >= 0);
-      ids.forEach(id => { if (ord.indexOf(id) < 0) ord.push(id); });
-      mt.order = ord;
-      return mt;
-    }
-    const t = D.TEAM_BY_ABBR['GSW'];
-    S.myteam = { team: 'GSW', order: t.roster.map(p => p.id), boosts: {}, career: null, cards: [], tickets: {}, shards: 0 };
-    save(K.team, S.myteam);
-    return S.myteam;
+
+  // ── team helpers (cards.js 기반) ────────────────────────────────────────
+  function cardState() { return global.NBA2K_CARD ? global.NBA2K_CARD.state() : null; }
+  function myTeamAbbr() { const st = cardState(); return (st && st.team) || null; }
+  function myGameTeam() {
+    const st = cardState(); if (!st || !global.NBA2K_CARD) return null;
+    const tm = global.NBA2K_CARD.myTeamEngine(st); if (!tm) return null;
+    // look overrides
+    tm.players.forEach(p => { const fo = lookOverride(p.name); if (fo) { p.look = Object.assign({}, p.look || {}, fo); p.faceUrl = fo.faceUrl || null; } });
+    return tm;
   }
-  function myTeamAbbr() { return ensureMyTeam().team; }
-  function careerAsPlayer() {
-    const mt = ensureMyTeam(); const c = mt.career; if (!c || !c.added) return null;
-    const attrs = careerFullAttrs(c);
-    const lo = Object.assign({}, c.look || {}); if (c.look && c.look.h) lo.h = c.look.h; if (c.look && c.look.w) lo.w = c.look.w; if (c.look && c.look.era) lo.era = c.look.era;
-    const fo = lookOverride('MYP'); if (fo) Object.assign(lo, fo);
-    return {
-      id: 'MYP', team: mt.team, name: c.name, pos: c.pos, number: c.number, star: true, isMine: true,
-      ovr: ovrOf(c.attrs), attrs, look: lo, prof: null, faceUrl: lo.faceUrl || null
-    };
-  }
-  function myRoster() {
-    const mt = ensureMyTeam();
-    const t = D.TEAM_BY_ABBR[mt.team];
-    const seen = {};
-    const base = t.roster.map((p, i) => { seen[p.id] = 1; return Object.assign({ number: 4 + i, prof: p.prof || null }, p); });
-    (mt.cards || []).forEach(c => {
-      if (seen[c.id]) return;
-      const gp = D.PLAYERS.find(x => x.id === c.id); if (!gp) return;
-      seen[c.id] = 1;
-      base.push(Object.assign({ number: c.num !== undefined ? c.num : 7, viaCard: true }, gp));
-    });
-    const cp = careerAsPlayer();
-    if (cp) base.push(cp);
-    return base;
-  }
-  function playerPoly(pid) {
-    // returns player-like object with boosted ovr/attrs
-    const mt = ensureMyTeam();
-    const p = myRoster().find(x => x.id === pid);
-    if (!p) return null;
-    const lvl = mt.boosts[pid] || 0;
-    const attrs = Object.assign({}, p.attrs);
-    if (lvl > 0) { for (const k in attrs) { if (k === 'height') continue; attrs[k] = Math.min(99, Math.round(attrs[k] + lvl)); } }
-    const fo = lookOverride(pid);
-    const look = fo ? Object.assign({}, p.look || {}, fo) : (p.look || null);
-    return Object.assign({}, p, { attrs, look, faceUrl: (fo && fo.faceUrl) || p.faceUrl || null, baseOvr: p.ovr, boostLvl: lvl, ovr: Math.min(99, Math.round(p.ovr) + lvl) });
-  }
-  function myStarters() { return ensureMyTeam().order.slice(0, 5).map(id => playerPoly(id)).filter(Boolean); }
-  function myBench() { return ensureMyTeam().order.slice(5).map(id => playerPoly(id)).filter(Boolean); }
-  function myTeamOvr() { const s = myStarters(); return s.length ? Math.round(s.reduce((a, p) => a + p.ovr, 0) / s.length) : 0; }
   function toGameTeam(t, roster) {
     return {
       abbr: t.abbr, name: t.city + ' ' + t.name, colors: { c1: t.c1, c2: t.c2 }, ovr: t.ovr,
@@ -138,40 +50,26 @@
       })
     };
   }
-  function myGameTeam() {
-    const mt = ensureMyTeam(); const t = D.TEAM_BY_ABBR[mt.team];
-    const ordered = mt.order.map(id => playerPoly(id)).filter(Boolean);
-    return {
-      abbr: t.abbr, name: t.city + ' ' + t.name, colors: { c1: t.c1, c2: t.c2 }, ovr: myTeamOvr(),
-      players: ordered.map(p => ({ name: p.name, ovr: p.ovr, pos: p.pos, attrs: p.attrs, number: p.number, look: p.look || null, prof: p.prof || D.profileFor(p.name) || null, faceUrl: p.faceUrl || null }))
-    };
+  // AI 리그 팀을 3D 엔진 팀 형식으로 (카드 능력치 → 엔진 능력치)
+  function leagueEngineTeam(abbr) {
+    const t = D.TEAM_BY_ABBR[abbr]; if (!t) return null;
+    const CARD = global.NBA2K_CARD; const cards = CARD.aiRoster(abbr);
+    const players = cards.map((c, i) => CARD.enginePlayer(c, c.pos, i));
+    const ovr = Math.round(players.slice(0, 5).reduce((s, p) => s + p.ovr, 0) / 5);
+    return { abbr: t.abbr, name: t.city + ' ' + t.name, colors: { c1: t.c1, c2: t.c2 }, ovr, players };
   }
-  function boostCost(lvl) { return 300 + lvl * 200; }
-  const MAX_BOOST = 10;
 
-  // ── wallet ─────────────────────────────────────────────────────────────
-  function loadAll() {
-    const w = load(K.wallet, null);
-    if (w && typeof w.vc === 'number') S.vc = w.vc;
-    S.myteam = load(K.team, null);
-    const ai = load(K.ai, null); if (ai && typeof ai === 'object') Object.assign(S.ai, ai);
-    S.muted = !!load(K.muted, false);
-    S.faces = load(K.faces, {}) || {};
-    S.looks = load(K.looks, {}) || {};
-    const mn = load(K.mynba, null); if (mn && typeof mn === 'object') S.mynba = mn;
-    SFX.muted = S.muted; SFX.setMuted(S.muted);
-    ensureMyTeam();
-    if (!D.TEAM_BY_ABBR[S.ai.opp]) S.ai.opp = 'LAL';
-  }
-  function saveWallet() { save(K.wallet, { vc: S.vc }); renderTop(); }
-  function addVC(n) { S.vc = Math.max(0, S.vc + n); saveWallet(); }
-  function spendVC(n) { if (S.vc < n) return false; S.vc -= n; saveWallet(); return true; }
-
+  // ── top bar ─────────────────────────────────────────────────────────────
   function renderTop() {
-    const v = $('#vcVal'); if (v) v.textContent = fmt(S.vc);
     const mb = $('#muteBtn'); if (mb) mb.textContent = S.muted ? '🔇' : '🔊';
     const sb = $('#soundBtn'); if (sb) sb.textContent = S.muted ? '🔇' : '🔊';
     $$('#wnav .wtab').forEach(b => b.classList.toggle('on', b.dataset.view === S.view));
+    updateMailBadge();
+  }
+  function updateMailBadge() {
+    const el = $('#mailBadge'); if (!el) return;
+    const st = cardState(); const n = st ? (global.NBA2K_CARD ? global.NBA2K_CARD.unclaimed(st).length : 0) : 0;
+    el.textContent = String(n); el.classList.toggle('hidden', n <= 0);
   }
   function toggleMute() { S.muted = !S.muted; SFX.setMuted(S.muted); save(K.muted, S.muted); renderTop(); }
 
@@ -190,7 +88,7 @@
     root.classList.add('on');
     modalOnClose = onClose || null;
     modalDismissable = !(opts && opts.noDismiss);
-    if (opts && opts.noDismiss) { root.querySelectorAll('[data-close]').forEach(b => b.classList.remove('data-close')); root.querySelectorAll('[data-close]').forEach(b => b.removeAttribute('data-close')); }
+    if (opts && opts.noDismiss) { root.querySelectorAll('[data-close]').forEach(b => b.removeAttribute('data-close')); }
     root.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => closeModal(true)));
   }
   function closeModal(dueToClose) {
@@ -199,28 +97,36 @@
     if (cb && dueToClose) cb();
   }
 
-  // ── routing: exactly 3 windows ──
+  // ── routing: 5 windows ──
+  const VIEWS = ['myteam', 'league', 'friend', 'contest', 'mailbox'];
   function renderers() {
     return {
       myteam: () => APP.modes.myteam && APP.modes.myteam(),
-      ai: () => APP.modes.ai && APP.modes.ai(),
-      friend: () => APP.modes.friend && APP.modes.friend()
+      league: () => APP.modes.league && APP.modes.league(),
+      friend: () => APP.modes.friend && APP.modes.friend(),
+      contest: () => APP.modes.contest && APP.modes.contest(),
+      mailbox: () => APP.modes.mailbox && APP.modes.mailbox()
     };
   }
   function setView(name) {
-    if (['myteam', 'ai', 'friend'].indexOf(name) < 0) name = 'myteam';
-    if (S.view === 'myteam' && name !== 'myteam') disposeLobby();
+    if (VIEWS.indexOf(name) < 0) name = 'myteam';
+    const st = cardState();
+    if (!st || !st.onboarded) { if (global.NBA2K_GATE) global.NBA2K_GATE.route(global.NBA2K_ACCT ? global.NBA2K_ACCT.me() : null); return; }
+    disposeLobby();
     S.view = name;
     $$('.view').forEach(v => v.classList.remove('active'));
     const el = $('#view-' + name); if (el) el.classList.add('active');
     const R = renderers(); if (R[name]) R[name]();
-    disposeLobby();
     try { window.scrollTo({ top: 0, behavior: 'instant' }); } catch (e) { window.scrollTo(0, 0); }
     renderTop();
   }
   function disposeLobby() {
     if (S.lobby3d) { try { S.lobby3d.dispose(); } catch (e) { } S.lobby3d = null; }
   }
+  function routeAfterAuth() {
+    if (global.NBA2K_GATE) global.NBA2K_GATE.route(global.NBA2K_ACCT ? global.NBA2K_ACCT.me() : null);
+  }
+  function hideGate() { const g = $('#gate'); if (g) { g.classList.remove('on'); g.innerHTML = ''; } document.body.classList.remove('gated'); }
 
   // ── start / stop a game ────────────────────────────────────────────────
   function updateOrientationHint() {
@@ -242,13 +148,14 @@
     if (S.r3d) { try { S.r3d.dispose(); } catch (e) { } S.r3d = null; }
     cancelAnimationFrame(S.hudRaf);
     S.gameCfg = cfg;
+    S.liveQ = []; S.liveHl = [];
     const g = new global.NBA2K_GAME({
       home: cfg.home, away: cfg.away, court: cfg.court, quarterMinutes: cfg.quarterMinutes, difficulty: cfg.difficulty,
       lockSlot: cfg.lockSlot === undefined ? null : cfg.lockSlot,
       onEvent: onGameEvent, onEnd: res => onGameEnd(res, cfg)
     });
     g.friendMode = cfg.friend ? true : false;
-    if (cfg.replay) g.replay = true; // the renderer needs to know this before it builds the court
+    if (cfg.replay) g.replay = true;
     S.game = g;
     const screen = $('#gameScreen');
     screen.classList.add('on');
@@ -269,7 +176,7 @@
       cv2d.style.display = 'none'; gl.style.display = 'block';
       S.r3d = new global.NBA2K_R3D.R3D(cfg.replay ? g : g, gl);
       if (!S.r3d.ok) { S.r3d = null; g.skip2D = false; cv2d.style.display = 'block'; gl.style.display = 'none'; }
-      if (S.r3d) S.r3d.setMode(cfg.friend ? 'FRIEND MATCH' : 'AI MATCH');
+      if (S.r3d) S.r3d.setMode(cfg.friend ? 'FRIEND MATCH' : 'LEAGUE MATCH');
       $('#glFallback').classList.toggle('on', !S.r3d);
     } else {
       g.skip2D = false;
@@ -300,7 +207,7 @@
     $('#touch').classList.remove('on');
     const cine = $('#cineOverlay'); if (cine) cine.classList.remove('on');
     document.body.style.overflow = '';
-    const rv = (S.gameCfg && S.gameCfg.returnView) || S.view || 'ai';
+    const rv = (S.gameCfg && S.gameCfg.returnView) || S.view || 'myteam';
     S.gameCfg = null;
     setView(rv);
   }
@@ -312,10 +219,10 @@
     const PR = global.NBA2K_PROFILES; if (!PR || !p) return '';
     if (!_p3) { _p3 = {}; PR.LIST.forEach((e, i) => { _p3[e.match] = ['stars', i, 10, Math.ceil(PR.LIST.length / 10)]; }); const role = D.PLAYERS.filter(x => !x.star); role.forEach((x, i) => { _p3[x.id] = ['roles', i, 20, Math.ceil(role.length / 20)]; }); }
     const prof = p.prof || null; const c = (prof && _p3[prof.match]) || _p3[p.id] || _p3[p.name]; if (!c) return '';
-    const src = (global.NBA2K_IMG && global.NBA2K_IMG[c[0]]) || 'assets/faces3d/' + c[0] + '.webp?v=220';
+    const src = (global.NBA2K_IMG && global.NBA2K_IMG[c[0]]) || 'assets/faces3d/' + c[0] + '.webp?v=300';
     return "background-image:url('" + src + "');background-size:" + c[2] * 100 + '% ' + c[3] * 100 + '%;background-position:' + (c[1] % c[2]) / (c[2] - 1) * 100 + '% ' + Math.floor(c[1] / c[2]) / Math.max(1, c[3] - 1) * 100 + '%;';
   }
-  function faceHtml(p, cls, color) { const own = S.faces[p.id]; if (own) return '<span class="p3 ' + (cls || '') + '" style="--tc:' + (color || '#2a3a52') + '"><img src="' + esc(own) + '" alt=""></span>'; const st = portraitCss(p); return '<span class="p3 ' + (cls || '') + '" style="--tc:' + (color || '#2a3a52') + '">' + (st ? '<i style="' + st + '"></i>' : '<b>' + esc(p.number === undefined || p.number === null ? '' : p.number) + '</b>') + '</span>'; }
+  function faceHtml(p, cls, color) { const own = S.faces[p.name] || S.faces[p.id]; if (own) return '<span class="p3 ' + (cls || '') + '" style="--tc:' + (color || '#2a3a52') + '"><img src="' + esc(own) + '" alt=""></span>'; const st = portraitCss(p); return '<span class="p3 ' + (cls || '') + '" style="--tc:' + (color || '#2a3a52') + '">' + (st ? '<i style="' + st + '"></i>' : '<b>' + esc(p.num !== undefined ? p.num : (p.number === undefined || p.number === null ? '' : p.number)) + '</b>') + '</span>'; }
   function setupHudStatic(cfg) {
     const h = cfg.home, a = cfg.away;
     $('#sbAbH').textContent = h.abbr; $('#sbAbA').textContent = a.abbr;
@@ -370,7 +277,6 @@
   function update3dOverlay(g, h) {
     const r3d = S.r3d; if (!r3d) return;
     const cp = g.ctrlP;
-    // shot meter of controlled player (human charge only)
     const sm = $('#shotMeter');
     if (cp && cp.charge && !cp.charge.ai && (h.state === 'live' || h.state === 'shot')) {
       const c = cp.charge;
@@ -391,7 +297,6 @@
         sm._lbl.style.opacity = inGreen ? '1' : '0';
       } else sm.classList.add('hidden');
     } else sm.classList.add('hidden');
-    // free throw meter (center bottom)
     const ft = $('#ftMeter');
     if (h.state === 'ft' && h.ft && g.ft) {
       const a = g.eff(g.ft.shooter); const mp = g.meterParams(a.ft, 'mid');
@@ -404,7 +309,6 @@
       ft._fill.style.background = inG ? '#3ecf7a' : (m > mp.g ? '#ff8a4c' : '#6cb8ff');
       ft._lbl.textContent = '자유투 ' + h.ft.idx + ' / ' + h.ft.total + (inG ? ' · GREEN!' : '');
     } else ft.classList.add('hidden');
-    // hands-up contest badge on controlled defender
     const hb = $('#handsBadge');
     if (cp && h.state === 'live' && g.poss !== 'home' && g.ball.carrier) {
       const carrier = g.ball.carrier;
@@ -420,14 +324,12 @@
         hb.style.transform = 'translate(' + Math.round(clamp(pr.x - 19, 4, window.innerWidth - 44)) + 'px,' + Math.round(clamp(pr.y - 20, 70, window.innerHeight - 80)) + 'px)';
       } else hb.classList.add('hidden');
     } else hb.classList.add('hidden');
-    // 3-second paint warning
     const pb = $('#paintBadge');
     if (cp && g.poss === 'home' && cp.paintT > 1.6 && g.state === 'live') {
       const pr = r3d.project(cp.x, cp.y, 8.2);
       pb.classList.remove('hidden'); pb.textContent = '3초! ' + Math.max(0, 3 - cp.paintT).toFixed(1);
       pb.style.transform = 'translate(' + Math.round(clamp(pr.x - 34, 4, window.innerWidth - 80)) + 'px,' + Math.round(clamp(pr.y - 46, 70, window.innerHeight - 90)) + 'px)';
     } else pb.classList.add('hidden');
-    // inbound prompt
     const ib = $('#inboundBadge');
     if (g.state === 'inbound' && (g.inboundSide === 'home' || (g.remote && g.remote.side === g.inboundSide)) && !g.replay) {
       const label = (g.inboundSide === 'home' ? '패스 버튼으로 인바운드 · ' : '인바운드를 보내세요 · ') + Math.max(0, g.inboundT).toFixed(1) + '초';
@@ -449,7 +351,7 @@
       const key = b.dataset.tact; const m = map[key]; if (!m) return;
       const lbl = m[ctx] || b.textContent;
       if (b.dataset.lbl !== lbl) { b.dataset.lbl = lbl; const bb = b.querySelector('b'); if (bb) bb.textContent = lbl; }
-      b.classList.toggle('off', lbl === '—'); const sp = b.querySelector('span'); if (sp) sp.hidden = !(ctx === 'off-has' || (key === 'shoot' && ctx === 'ft')); // v2.2.0: no empty or doubled labels
+      b.classList.toggle('off', lbl === '—'); const sp = b.querySelector('span'); if (sp) sp.hidden = !(ctx === 'off-has' || (key === 'shoot' && ctx === 'ft'));
       b.classList.toggle('def', ctx === 'def' || ctx === 'inbound');
     });
   }
@@ -533,25 +435,33 @@
     $('#resumeBtn').addEventListener('click', () => { if (S.game && S.game.paused) { S.game.paused = false; $('#pause').classList.remove('on'); SFX.ui(); } });
     $('#quitGameBtn').addEventListener('click', () => {
       if (S.game) S.game.paused = false; $('#pause').classList.remove('on');
-      if (S.friendRole && global.NBA2K_FRIEND) { try { global.NBA2K_FRIEND.leaveFromGame(); } catch (e) { } S.friendRole = null; }
+      if (S.friendRole && global.NBA2K_FRIEND) {
+        if (global.NBA2K_FRIEND.leaveFromGame) { try { global.NBA2K_FRIEND.leaveFromGame(); } catch (e) { } }
+        S.friendRole = null;
+      }
       quitGame();
     });
     window.addEventListener('resize', () => { updateOrientationHint(); if (S.r3d) S.r3d.resize(); });
     window.addEventListener('orientationchange', () => { setTimeout(() => { updateOrientationHint(); if (S.r3d) S.r3d.resize(); }, 120); });
-    const rs = $('#rhSkip'); if (rs) rs.addEventListener('click', () => { S.portraitOk = true; updateOrientationHint(); if (S.r3d) S.r3d.resize(); SFX.ui(); }); // v2.2.0: phones with rotation lock
+    const rs = $('#rhSkip'); if (rs) rs.addEventListener('click', () => { S.portraitOk = true; updateOrientationHint(); if (S.r3d) S.r3d.resize(); SFX.ui(); });
     $('#camBtn').addEventListener('click', () => {
       if (!S.r3d) return;
       const m = S.r3d.toggleCamera();
       $('#camBtn').textContent = camLabel(m);
       SFX.ui();
     });
-    const gq = $('#gfxSeg'); if (gq) { const R3 = global.NBA2K_R3D; const paint = () => { const cur = R3 && R3.gfxSetting ? R3.gfxSetting() : 'auto'; $$('#gfxSeg button').forEach(b => b.classList.toggle('on', b.dataset.g === cur)); }; paint(); $$('#gfxSeg button').forEach(b => b.addEventListener('click', () => { try { localStorage.setItem('nba2k27w_gfx', b.dataset.g); } catch (e) { } paint(); SFX.ui(); if (S.r3d && S.game) { const g = S.game, mode = S.r3d.cameraMode; try { S.r3d.dispose(); } catch (e) { } const hold = g.friendMode; g.friendMode = true; S.r3d = new R3.R3D(g, $('#glCanvas')); g.friendMode = hold; S.r3d.cameraMode = mode; } })); }
-    $('#guideBtn').addEventListener('click', () => { SFX.ui(); if (APP.modes.guideModal) APP.modes.guideModal(); });
+    const gq = $('#gfxSeg'); if (gq) {
+      const R3 = global.NBA2K_R3D; const paint = () => { const cur = R3 && R3.gfxSetting ? R3.gfxSetting() : 'auto'; $$('#gfxSeg button').forEach(b => b.classList.toggle('on', b.dataset.g === cur)); }; paint();
+      $$('#gfxSeg button').forEach(b => b.addEventListener('click', () => {
+        try { localStorage.setItem('nba2k27w_gfx', b.dataset.g); } catch (e) { } paint(); SFX.ui();
+        if (S.r3d && S.game) { const g = S.game, mode = S.r3d.cameraMode; try { S.r3d.dispose(); } catch (e) { } const hold = g.friendMode; g.friendMode = true; S.r3d = new R3.R3D(g, $('#glCanvas')); g.friendMode = hold; S.r3d.cameraMode = mode; }
+      }));
+    }
+    $('#guideBtn').addEventListener('click', () => { SFX.ui(); if (global.NBA2K_GUIDE) global.NBA2K_GUIDE.open(); });
     $('#infoBtn').addEventListener('click', () => { SFX.ui(); if (global.NBA2K_UPDATE) global.NBA2K_UPDATE.openPatchNotes(); });
     document.addEventListener('keydown', e => {
       if (e.code === 'Escape' && $('#modalRoot').classList.contains('on') && modalDismissable) { closeModal(true); }
     });
-    // guest friend match keyboard listener (engine keys disabled in replay mode)
     window.addEventListener('keydown', e => {
       if (S.friendRole !== 'guest' || !S.game || e.repeat) return;
       const act = S.game.mapKey(e.code); if (!act) return;
@@ -564,7 +474,7 @@
     }, { passive: false });
   }
 
-  // ── in-game events → toasts/banners ────────────────────────────────────
+  // ── in-game events → toasts/banners + league/friend capture ─────────────
   let toastN = 0;
   function addToast(text, kind) {
     const box = $('#toasts'); if (!box) return;
@@ -584,7 +494,16 @@
   const TO_NAME = { shoot: '슈팅', finish: '피니싱', play: '플레이메이킹', def: '수비', reb: '리바운드' };
   function onGameEvent(ev) {
     if (!ev) return;
-    const g = S.game;
+    const g = S.game; const cfg = S.gameCfg;
+    // ── capture for league quarter scores + friend match highlights ──
+    try {
+      if (ev.type === 'quarter' && g) S.liveQ.push({ home: ev.score.home, away: ev.score.away });
+      if (cfg && cfg.friend && g) {
+        if (ev.type === 'made') S.liveHl.push({ k: 'made', side: ev.side, name: ev.name, pts: ev.pts, st: ev.shotType, green: !!ev.green, foul: !!ev.foul, q: g.quarter, c: Math.max(0, g.clock), sc: { home: ev.score.home, away: ev.score.away } });
+        else if (ev.type === 'block') S.liveHl.push({ k: 'block', side: null, name: ev.name, q: g.quarter, c: Math.max(0, g.clock), sc: { home: g.score.home, away: g.score.away } });
+        else if (ev.type === 'steal') S.liveHl.push({ k: 'steal', side: ev.side, name: ev.name, q: g.quarter, c: Math.max(0, g.clock), sc: { home: g.score.home, away: g.score.away } });
+      }
+    } catch (e) { }
     switch (ev.type) {
       case 'toast': addToast(ev.text, ev.kind); break;
       case 'green': if (ev.side !== 'away') addToast('🟢 완벽한 릴리스! ' + ev.name, 'good'); if (S.r3d) S.r3d.cheer('green', ev); break;
@@ -621,10 +540,30 @@
     requestAnimationFrame(() => { el.style.transition = 'opacity .38s ease-out'; el.style.opacity = '0'; });
   }
 
+  // ── quarter score calculation from captured quarter events ─────────────
+  function calcQuarters(res, cfg) {
+    const home = [], away = [];
+    const cuts = S.liveQ || []; let ph = 0, pa = 0;
+    for (const c of cuts) { home.push(Math.max(0, c.home - ph)); away.push(Math.max(0, c.away - pa)); ph = c.home; pa = c.away; }
+    home.push(Math.max(0, res.score.home - ph)); away.push(Math.max(0, res.score.away - pa));
+    // stripes with zero only if nothing captured at all → split into 4
+    if (!cuts.length) {
+      const h = res.score.home, a = res.score.away, hs = [], as = [];
+      for (let i = 0; i < 4; i++) { const hi = Math.round(h * (i + 1) / 4) - Math.round(h * i / 4); const ai = Math.round(a * (i + 1) / 4) - Math.round(a * i / 4); hs.push(hi); as.push(ai); }
+      return { home: hs, away: as };
+    }
+    return { home, away };
+  }
+
   // ── end of game ────────────────────────────────────────────────────────
   function onGameEnd(res, cfg) {
     SFX.good();
-    if (cfg.friend && S.friendRole === 'host' && global.NBA2K_FRIEND) { global.NBA2K_FRIEND.hostGameEnded(res); }
+    try { res.quarterScores = calcQuarters(res, cfg); } catch (e) { res.quarterScores = null; }
+    try {
+      if (cfg.friend && S.friendRole === 'host' && global.NBA2K_FREC) global.NBA2K_FREC.addFromResult('host', res, cfg, S.liveHl);
+      if (cfg.mode === 'league' && global.NBA2K_LEAGUE && global.NBA2K_LEAGUE.onDirectEnd) global.NBA2K_LEAGUE.onDirectEnd(res, cfg);
+      if (cfg.friend && S.friendRole === 'host' && global.NBA2K_FRIEND) global.NBA2K_FRIEND.hostGameEnded(res);
+    } catch (e) { console.warn('onGameEnd', e); }
     const rw = computeReward(res, cfg);
     showResultModal(res, cfg, rw);
   }
@@ -633,23 +572,15 @@
     const title = (win ? '🏆 승리!' : '경기 종료') + ' — ' + res.score.home + ' : ' + res.score.away;
     const body = `
       <div class="reward-row">
-        <div class="reward"><b>+${fmt(rw.vc)} VC</b><span>획득 VC</span></div>
         ${rw.extra.map(x => `<div class="reward"><b>${esc(x.v)}</b><span>${esc(x.k)}</span></div>`).join('')}
       </div>
       ${rw.note ? `<p class="small muted" style="margin:-4px 0 12px">${esc(rw.note)}</p>` : ''}
       ${boxHtml(res, cfg)}`;
-    const footer = `<button class="btn ghost" data-act="again" type="button">🔁 한 번 더</button><button class="btn" data-act="back" type="button">돌아가기</button>`;
+    const footer = `<button class="btn" data-act="back" type="button">돌아가기</button>`;
     modal(title, body, footer, () => { onResultBack(cfg); });
     const root = $('#modalRoot');
-    root.querySelector('[data-act="back"]').addEventListener('click', () => { closeModal(); onResultBack(cfg); });
-    const again = root.querySelector('[data-act="again"]');
-    if (again) again.addEventListener('click', () => {
-      closeModal();
-      if (cfg.friend) { onResultBack(cfg); return; }
-      quitGame();
-      if (cfg.rebuild) { const c2 = cfg.rebuild(); startGame(c2); }
-      else setView(cfg.returnView || 'ai');
-    });
+    const bk = root.querySelector('[data-act="back"]');
+    if (bk) bk.addEventListener('click', () => { closeModal(); onResultBack(cfg); });
   }
   function onResultBack(cfg) {
     if (cfg.friend && global.NBA2K_FRIEND) { const r = global.NBA2K_FRIEND.leaveFromGame(); if (r === 'handled') return; }
@@ -672,38 +603,37 @@
   }
   function computeReward(res, cfg) {
     const win = res.winner === 'home';
-    const tot = res.box.homeTot;
-    let vc = 0, extra = [], note = '';
-    if (cfg.friend) {
-      vc = 250 + (win ? 250 : 0);
-      extra.push({ k: '친구 대전', v: win ? '승리' : '패배' });
-      note = '친구 대전 보상: 참가 250 VC' + (win ? ' + 승리 250 VC' : '');
-    } else {
-      vc = 150 + tot.pts * 2 + (win ? 300 : 0);
-      extra.push({ k: '승리 보너스', v: win ? '+300' : '+0' });
-      note = '득점 보너스 +' + (tot.pts * 2) + ' VC' + (win ? ' · 승리 +300 VC' : '');
-    }
-    addVC(vc);
-    // MyCAREER XP (revived player growth): earned every game, levels up → skill points
-    if (S.myteam && S.myteam.career) {
-      const xp = 60 + tot.pts * 2 + (win ? 45 : 0) + (cfg.friend ? 20 : 0);
-      const up = APP.careerAddXp(xp);
-      if (up) { extra.push({ k: '내 선수 XP', v: '+' + xp }); if (up.ups > 0) { extra.push({ k: '레벨 업!', v: 'Lv.' + up.level + ' (+' + (up.ups * 2) + ' SP)' }); note += ' · 🎉 내 선수 Lv.' + up.level + ' 달성! 스킬 포인트 +' + (up.ups * 2); } }
-    }
-    return { vc, extra, note };
+    const extra = [{ k: '결과', v: win ? '승리' : '패배' }];
+    const note = cfg && cfg.mode === 'league' && cfg.leagueCtx ? (cfg.leagueCtx.label + ' · 리그 결과가 반영되었습니다') : (cfg && cfg.friend ? '친구 대전 기록이 저장되었습니다' : '');
+    return { vc: 0, extra, note };
+  }
+
+  // ── contest (coming soon) ───────────────────────────────────────────────
+  function renderContest() {
+    const el = $('#view-contest'); if (!el) return;
+    el.innerHTML = `
+      <div class="contest-wrap">
+        <div class="contest-soon">
+          <div class="cs-glow"></div>
+          <div class="cs-ico">🎮</div>
+          <div class="cs-kick">CONTEST</div>
+          <h1>콘테스트</h1>
+          <div class="cs-badge">COMING SOON</div>
+          <p>새로운 콘테스트를 준비하고 있습니다.<br>곧 이곳에서 만나요!</p>
+        </div>
+      </div>`;
   }
 
   // ── public API ─────────────────────────────────────────────────────────
   const APP = global.NBA2K_APP = {
-    S, K, D, SFX, APP_VERSION, portraitCss, faceHtml, load, save, saveWallet, addVC, spendVC, fmt, esc, rnd, pick, clamp, $, $$,
-    setView, renderTop, toastGlobal, modal, closeModal, startGame, quitGame, toGameTeam, boxHtml, showResultModal, computeReward,
-    myGameTeam, ensureMyTeam, myRoster, playerPoly, myStarters, myBench, myTeamOvr, myTeamAbbr, boostCost, MAX_BOOST,
-    CAREER_ARCH, ovrOf, careerFullAttrs, SKINS, HAIRS, POS_ORDER, POS_H,
-    careerAddXp, careerNeed, careerAsPlayer, lookOverride,
+    S, K, D, SFX, APP_VERSION, portraitCss, faceHtml, load, save, fmt, esc, rnd, pick, clamp, $, $$,
+    setView, renderTop, toastGlobal, modal, closeModal, startGame, quitGame, toGameTeam, leagueEngineTeam, boxHtml, showResultModal, computeReward,
+    myGameTeam, myTeamAbbr, lookOverride,
     isModalOpen: () => $('#modalRoot').classList.contains('on'),
-    updateOrientationHint, tryLockLandscape,
+    updateOrientationHint, tryLockLandscape, updateMailBadge, routeAfterAuth, hideGate, renderContest,
     modes: {}, onGameEvent, gPress, gJoy, flashScreen
   };
+  APP.modes.contest = renderContest;
 
   function initOverlayRefs() {
     const sm = $('#shotMeter');
@@ -711,14 +641,27 @@
     const ft = $('#ftMeter');
     if (ft) { ft._zone = ft.querySelector('.sm-zone'); ft._fill = ft.querySelector('.sm-fill'); ft._mark = ft.querySelector('.sm-mark'); ft._lbl = ft.querySelector('.ft-lbl'); }
   }
+  function loadAll() {
+    S.muted = !!load(K.muted, false);
+    S.nick = load(K.nick, '') || '';
+    S.faces = load(K.faces, {}) || {};
+    S.looks = load(K.looks, {}) || {};
+    SFX.muted = S.muted; SFX.setMuted(S.muted);
+  }
   function boot() {
     loadAll();
     bindStaticOnce();
     initTouchOnce();
     initOverlayRefs();
+    if (global.NBA2K_ACCT) {
+      try {
+        global.NBA2K_ACCT.init();
+        // 로그아웃 등으로 세션이 사라지면 즉시 로그인 게이트로 되돌린다
+        global.NBA2K_ACCT.setAuthHook(me => { if (!me && global.NBA2K_GATE) global.NBA2K_GATE.route(null); });
+      } catch (e) { console.warn('acct', e); }
+    }
     renderTop();
-    if (global.NBA2K_ACCT) { try { global.NBA2K_ACCT.init(); } catch (e) { console.warn('acct', e); } }
-    setView('myteam');
+    routeAfterAuth();
     if (global.NBA2K_UPDATE) global.NBA2K_UPDATE.init();
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();

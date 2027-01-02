@@ -39,6 +39,18 @@
     const pool = D.TEAMS.filter(t => t.abbr !== avoid); return pool[Math.floor(Math.random() * pool.length)].abbr;
   }
   function genCode() { return String(1000 + Math.floor(Math.random() * 9000)); }
+  // v3.0.0: 나의 카드 팀(선발 라인업·카드 능력치)을 메타에 실어 친구와 대전한다
+  function myMetaInfo() {
+    const tm = APP.myGameTeam();
+    return { nick: myNick(), team: (tm && tm.abbr) || APP.myTeamAbbr() || 'LAL', teamName: tm ? tm.name : '', teamOvr: tm ? tm.ovr : 0, roster: tm ? tm.players : [], ready: false, present: true, ts: Date.now() };
+  }
+  function teamFromMeta(meta) {
+    if (meta && meta.roster && meta.roster.length) {
+      const t = teamOf(meta.team);
+      return { abbr: t.abbr, name: meta.teamName || (t.city + ' ' + t.name), colors: { c1: t.c1, c2: t.c2 }, ovr: meta.teamOvr || 0, players: meta.roster.slice() };
+    }
+    return APP.toGameTeam(teamOf(meta && meta.team));
+  }
   function setErr(msg) { F.err = msg || ''; updateRoomUI(); }
   function errHtml() {
     if (!F.err) return '';
@@ -185,15 +197,17 @@
   // ───────────────────────── window render ─────────────────────────
   function renderWindow() {
     const el = $('#view-friend'); if (!el) return;
+    if (!F.nick && global.NBA2K_ACCT && global.NBA2K_ACCT.me && global.NBA2K_ACCT.me()) { F.nick = global.NBA2K_ACCT.me().nick; try { save(APP.K.nick, F.nick); } catch (e) { } }
     const tab = F.phase === 'room' ? roomHtml() : lobbyHtml();
     el.innerHTML = `
       <div class="win-head">
-        <div><div class="kick">WINDOW 03 · FRIEND MATCH</div><h1>친구 대전</h1><p>4자리 방 코드로 친구와 1:1 실시간 대전. 호스트가 방을 만들고, 친구가 코드로 참가해 양쪽 모두 <b>준비</b>를 누른 뒤 호스트가 경기를 시작합니다.</p></div>
+        <div><div class="kick">FRIEND MATCH · 친구와 매치</div><h1>친구와 매치</h1><p>4자리 방 코드로 친구와 1:1 실시간 대전. <b>나의 팀</b>(선발 라인업·카드 능력치)으로 호스트가 방을 만들고, 친구가 코드로 참가해 양쪽 모두 <b>준비</b>를 누른 뒤 호스트가 경기를 시작합니다.</p></div>
         <div class="ft-status ${F.server.state === 'denied' ? 'bad' : (F.server.state === 'ok' ? 'good' : '')}" id="ftStatus">${esc(F.server.msg || '서버 상태 확인 중…')}</div>
       </div>
       ${tab}`;
     bindWindow();
     if (global.NBA2K_ACCT) { const box = $('#acctCardBody'); if (box) global.NBA2K_ACCT.bindSocial(box); }
+    if (F.phase === 'lobby' && global.NBA2K_FREC) { try { global.NBA2K_FREC.bindLobby(el, () => { if (S.view === 'friend' && F.phase === 'lobby') renderWindow(); }); } catch (e) { console.warn('frec', e); } }
     updateRoomUI();
     if (F.phase === 'lobby') probeServer();
   }
@@ -240,12 +254,13 @@ Firebase 콘솔 → Realtime Database → 규칙에 기존 규칙을 유지한 �
         <h3>👤 계정 · 친구 <small class="muted" style="font-weight:400;font-size:11.5px">로그인 후 친구에게 방을 초대하거나 친구 방에 바로 참가</small></h3>
         <div id="acctCardBody">${global.NBA2K_ACCT ? global.NBA2K_ACCT.friendListHtml() : ''}</div>
       </div>
+      <div id="frecWrap">${global.NBA2K_FREC ? global.NBA2K_FREC.lobbySectionsHtml() : ''}</div>
       <div class="card ft-help">
         <h3>친구 대전 진행 순서</h3>
         <div class="ft-steps">
           <div><b>1</b><span>호스트가 <b>방 만들기</b> → 4자리 코드 발급</span></div>
           <div><b>2</b><span>게스트가 코드 입력 후 <b>참가하기</b></span></div>
-          <div><b>3</b><span>대기실에서 양쪽이 <b>팀 선택</b> + <b>준비</b></span></div>
+          <div><b>3</b><span>대기실에서 양쪽이 <b>나의 팀</b>으로 <b>준비</b></span></div>
           <div><b>4</b><span>호스트가 <b>경기 시작</b> → 실시간 1:1 대전</span></div>
         </div>
         <p class="small muted" style="margin-top:8px">조작: 게스트도 호스트와 동일한 키(또는 모바일 4버튼·조이스틱)로 내 팀을 조작합니다. 호스트가 시뮬레이션을 담당하고 게스트 화면은 약 18Hz 스냅샷을 부드럽게 보간해 그립니다.</p>
@@ -289,12 +304,10 @@ Firebase 콘솔 → Realtime Database → 규칙에 기존 규칙을 유지한 �
         <div class="sl-wait">${who === 'guest' ? '친구가 코드로 참가하길 기다리는 중…' : '호스트를 기다리는 중…'}</div>`;
     }
     const t = teamOf(meta.team);
-    const sel = isMe
-      ? `<div class="field"><label>내 팀</label><select id="ftTeamSel" ${F.ready ? 'disabled' : ''}>${teamOptionsHtml(meta.team || t.abbr, null)}</select></div>`
-      : '';
+    const nameList = (meta.roster || []).slice(0, 5).map(p => esc(p.name) + ' ' + p.ovr).join(' · ');
     return `<div class="sl-head"><span class="badge">${label}</span>${isMe ? '<span class="badge g">나</span>' : ''}<span class="badge ${meta.ready ? 'g' : ''}">${meta.ready ? '준비 완료' : '대기 중'}</span></div>
-      <div class="sl-team" style="--c1:${t.c1};--c2:${t.c2}"><div class="ab">${esc(t.abbr)}</div><div><b>${esc(meta.nick || '플레이어')}</b><span>${esc(t.city)} ${esc(t.name)} · OVR ${t.ovr}</span></div></div>
-      ${sel}`;
+      <div class="sl-team" style="--c1:${t.c1};--c2:${t.c2}"><div class="ab">${esc(t.abbr)}</div><div><b>${esc(meta.nick || '플레이어')}</b><span>${esc(meta.teamName || (t.city + ' ' + t.name))} · 카드 팀 OVR ${meta.teamOvr || t.ovr}</span></div></div>
+      <div class="small muted sl-roster">${nameList ? '선발: ' + nameList : '나의 팀 선발 라인업으로 출전'}</div>`;
   }
 
   function updateRoomUI() {
@@ -312,23 +325,20 @@ Firebase 콘솔 → Realtime Database → 규칙에 기존 규칙을 유지한 �
     const mm = hostView ? hostView.team : null, gm = guestView ? guestView.team : null;
     sh.style.setProperty('--c1', (mm ? teamOf(mm).c1 : '#2c3442'));
     sg.style.setProperty('--c1', (gm ? teamOf(gm).c1 : '#2c3442'));
-    const sel = $('#ftTeamSel'); if (sel) sel.addEventListener('change', e => { F.team = e.target.value; F.ready = false; const my = { nick: myNick(), team: F.team, ready: false, present: true, ts: Date.now() }; F.meta[F.role] = my; T.set('meta/' + F.role, my); updateRoomUI(); });
     const rb = $('#ftReady'); if (rb) { rb.textContent = F.ready ? '✅ 준비 완료 (취소)' : '준비'; rb.classList.toggle('good', F.ready); }
     const stb = $('#ftStart');
     if (stb) {
       const other = F.role === 'host' ? guestView : hostView;
       const mine = F.role === 'host' ? hostView : guestView;
-      const sameTeam = hostView && guestView && hostView.team === guestView.team;
-      const canStart = F.role === 'host' && !!other && !!mine && !!other.ready && !!mine.ready && !sameTeam;
+      const canStart = F.role === 'host' && !!other && !!mine && !!other.ready && !!mine.ready;
       stb.style.display = F.role === 'host' ? '' : 'none';
       stb.disabled = !canStart;
       const wm = $('#ftWaitMsg');
       if (wm) {
         if (F.role === 'host') {
-          wm.textContent = sameTeam ? '⚠ 두 사람이 같은 팀을 골랐습니다 — 다른 팀을 골라 주세요.'
-            : (!other ? '게스트가 참가하길 기다리는 중…' : (!other.ready || !mine.ready ? '양쪽 모두 준비를 누르면 경기를 시작할 수 있습니다.' : '준비 완료! 경기 시작을 누르세요.'));
+          wm.textContent = !other ? '게스트가 참가하길 기다리는 중…' : (!other.ready || !mine.ready ? '양쪽 모두 준비를 누르면 경기를 시작할 수 있습니다.' : '준비 완료! 경기 시작을 누르세요.');
         } else {
-          wm.textContent = sameTeam ? '⚠ 두 사람이 같은 팀을 골랐습니다 — 다른 팀을 골라 주세요.' : (F.ready ? '준비 완료 — 호스트가 경기를 시작하길 기다리는 중…' : '팀을 고르고 준비를 누르세요. 호스트가 경기를 시작합니다.');
+          wm.textContent = F.ready ? '준비 완료 — 호스트가 경기를 시작하길 기다리는 중…' : '준비를 누르면 호스트가 경기를 시작할 수 있습니다.';
         }
       }
     }
@@ -380,7 +390,8 @@ Firebase 콘솔 → Realtime Database → 규칙에 기존 규칙을 유지한 �
     }
     F.room = code; F.role = 'host'; F.ready = false;
     F.team = APP.myTeamAbbr();
-    F.meta = { host: { nick, team: F.team, ready: false, present: true, ts: Date.now() }, guest: null, state: 'lobby', cfg: null };
+    const hostMeta = Object.assign(myMetaInfo(), { nick, ready: false });
+    F.meta = { host: hostMeta, guest: null, state: 'lobby', cfg: null };
     F.phase = 'room';
     // pre-bind listeners BEFORE source render
     T.onDisconnectRemove('');  // 호스트가 창을 닫으면 방 전체 정리
@@ -411,8 +422,9 @@ Firebase 콘솔 → Realtime Database → 규칙에 기존 규칙을 유지한 �
     const stt = await T.get('meta/state');
     if (stt === 'playing') { F.room = null; F.role = null; setErr('이미 경기가 시작된 방입니다. 새 방 코드를 받으세요.'); return; }
     F.meta.host = hostMeta;
-    F.team = randomGuestTeam(hostMeta.team);
-    F.meta.guest = { nick: myNick(), team: F.team, ready: false, present: true, ts: Date.now() };
+    F.team = APP.myTeamAbbr();
+    const guestMeta = Object.assign(myMetaInfo(), { nick: myNick(), ready: false });
+    F.meta.guest = guestMeta;
     F.phase = 'room';
     T.onDisconnectRemove('meta/guest');
     T.on('meta/host', v => { onHostMeta(v); });
@@ -420,7 +432,7 @@ Firebase 콘솔 → Realtime Database → 규칙에 기존 규칙을 유지한 �
     T.on('meta/cfg', v => { F.meta.cfg = v; });
     T.on('st', v => onSnap(v));
     T.on('res', v => onRes(v));
-    try { await T.set('meta/guest', { nick: myNick(), team: F.team, ready: false, present: true, ts: Date.now() }); }
+    try { await T.set('meta/guest', guestMeta); }
     catch (e) { F.phase = 'lobby'; F.role = null; F.room = null; updateRoomUI(); if (!F.err) setErr(PERM_MSG); return; }
     SFX.good(); renderWindow();
   }
@@ -454,7 +466,7 @@ Firebase 콘솔 → Realtime Database → 규칙에 기존 규칙을 유지한 �
   function toggleReady() {
     if (!F.role) return;
     F.ready = !F.ready; SFX.ui();
-    const my = { nick: myNick(), team: F.team, ready: F.ready, present: true, ts: Date.now() };
+    const my = Object.assign(myMetaInfo(), { nick: myNick(), ready: F.ready });
     F.meta[F.role] = my;
     T.set('meta/' + F.role, my);
     updateRoomUI();
@@ -483,17 +495,17 @@ Firebase 콘솔 → Realtime Database → 규칙에 기존 규칙을 유지한 �
   function hostStartGame() {
     if (F.role !== 'host' || !F.meta.guest || !F.meta.host) return;
     if (!F.meta.guest.ready || !F.meta.host.ready) return;
-    if (F.meta.host.team === F.meta.guest.team) { setErr('같은 팀끼리는 대전할 수 없습니다 — 한쪽이 팀을 바꿔 주세요.'); return; }
     F.err = '';
     const hostAbbr = F.meta.host.team, guestAbbr = F.meta.guest.team;
     const cfg = { homeAbbr: hostAbbr, awayAbbr: guestAbbr, court: 'today', quarterMinutes: 2, difficulty: 'pro', hostNick: F.meta.host.nick, guestNick: F.meta.guest.nick };
     SFX.good();
-    const home = (hostAbbr === APP.myTeamAbbr()) ? APP.myGameTeam() : APP.toGameTeam(teamOf(hostAbbr));
-    const away = APP.toGameTeam(teamOf(guestAbbr));
+    const home = teamFromMeta(F.meta.host);
+    const away = teamFromMeta(F.meta.guest);
+    const finfo = { myNick: F.meta.host.nick, oppNick: F.meta.guest.nick };
     const gcfg = {
       mode: 'friend', friend: true, remote: true, returnView: 'friend', home, away, court: cfg.court, quarterMinutes: cfg.quarterMinutes, difficulty: cfg.difficulty,
       label: '친구 대전 · ' + (cfg.hostNick || '호스트') + ' vs ' + (cfg.guestNick || '게스트'),
-      onStart: hostSetupNet
+      friendInfo: finfo, onStart: hostSetupNet
     };
     S.friendRole = 'host';
     APP.startGame(gcfg);
@@ -576,9 +588,10 @@ Firebase 콘솔 → Realtime Database → 규칙에 기존 규칙을 유지한 �
     F.snaps = []; F.lastSnapF = 0; F.inpSeq = 0; F.inActs = []; F.joy = { x: 0, y: 0 }; F.lastInpSent = 0;
     const gcfg = {
       mode: 'friend', friend: true, replay: true, returnView: 'friend',
-      home: APP.toGameTeam(teamOf(guestAbbr)), away: APP.toGameTeam(teamOf(hostAbbr)),
+      home: teamFromMeta(F.meta.guest), away: teamFromMeta(F.meta.host),
       court: cfg.court || 'today', quarterMinutes: cfg.quarterMinutes || 2, difficulty: cfg.difficulty || 'pro',
       label: '친구 대전 · ' + ((F.meta.guest && F.meta.guest.nick) || '나') + ' vs ' + ((F.meta.host && F.meta.host.nick) || '호스트'),
+      friendInfo: { myNick: (F.meta.guest && F.meta.guest.nick) || myNick(), oppNick: (F.meta.host && F.meta.host.nick) || '호스트' },
       onStart: guestSetupNet
     };
     S.friendRole = 'guest';
@@ -618,8 +631,14 @@ Firebase 콘솔 → Realtime Database → 규칙에 기존 규칙을 유지한 �
     // final visual state
     const last = F.snaps[F.snaps.length - 1];
     if (last) { g.score.home = last.s[1]; g.score.away = last.s[0]; g.quarter = last.q; g.clock = last.c; }
-    const rw = APP.computeReward(res, S.gameCfg);
-    APP.showResultModal(res, S.gameCfg, rw);
+    try { if (global.NBA2K_FREC && S.gameCfg) global.NBA2K_FREC.addFromResult('guest', res, S.gameCfg, S.liveHl); } catch (e) { console.warn('frec guest', e); }
+    // 결과 모달은 게스트 시점(내 팀 = home)으로 뒤집어서 보여 준다
+    const gv = { score: { home: res.score.away, away: res.score.home }, winner: res.winner === 'home' ? 'away' : (res.winner === 'away' ? 'home' : 'tie'),
+      quarterScores: res.quarterScores ? { home: res.quarterScores.away, away: res.quarterScores.home } : null,
+      box: { home: res.box.away, away: res.box.home, homeTot: res.box.awayTot, awayTot: res.box.homeTot },
+      home: res.away, away: res.home };
+    const rw = APP.computeReward(gv, S.gameCfg);
+    APP.showResultModal(gv, S.gameCfg, rw);
   }
   function applyPlayerPose(p, a, b, f) {
     p.x = a[0] + (b[0] - a[0]) * f; p.y = a[1] + (b[1] - a[1]) * f; p.z = a[2] + (b[2] - a[2]) * f;

@@ -1,9 +1,26 @@
-/* NBA 2K27 Web v2.2.0 — update.js : version.json check + patch notes (ℹ️ modal) */
+/* NBA 2K27 Web v3.0.0 — update.js : version.json check + patch notes (ℹ️ modal) */
 (function (global) {
   'use strict';
   const APP = global.NBA2K_APP; if (!APP) return;
   const VERSION = APP.APP_VERSION;
   const PATCH_NOTES = [
+    {
+      version: '3.0.0', date: '2027-01-02', items: [
+        '🔐 [입장 게이트] 비로그인 상태에서는 회원가입·로그인 화면만 먼저 표시 — 섯다·서바이벌 공용 계정 저장소(pickle.accounts.v1 · pickle.session.v1, salt + SHA-256)와 호환',
+        '🏀 [온보딩] 로그인 후 30팀(동부 15·서부 15) 중 1팀 선택 → 그 팀의 현역 대표 선수 2명(1옵션·2옵션) 중 1명 선택 → 일반카드(OVR 60~70) 1장 + 무료 선수팩 10장을 우편함으로 지급',
+        '🎁 [무료 팩 10장] 개봉하면 PG·SG·SF·PF·C 각 2명, OVR 30~50 선수가 골고루 나와 나의 팀을 구성. 우편함에는 미수령 배지, 개별 받기/팩 열기, 모두 받기, 받은 우편 기록',
+        '📊 [세부 능력치] 신체 7가지(속력·가속력·민첩성·밸런스·스테미너·힘·점프력) + 농구 12가지(골 밑 슛·레이업·플로터·미드레인지·3점 슛·딥쓰리·패스·드리블·스틸·블록·수비·리바운드), 100점 만점. 모든 카드의 OVR = 세부 능력치 평균을 반올림한 정수',
+        '🃏 [나의 팀] 카드를 누르면 세부 능력치 전체와 평균 OVR을 보여 주고, PG·SG·SF·PF·C 선발 라인업을 직접 편성',
+        '🏆 [리그 모드] 고른 팀의 실제 동부/서부 컨퍼런스 반영, 정규시즌 82경기 → 플레이인(7~10위) → 플레이오프(1라운드·컨퍼런스 준결승·결승·NBA 파이널, 7전 4선승). NBA 컵 없음',
+        '🏀 [리그 · 경기] 팀 로고 VS 매치업 연출 + 경기 시작 → 직접 플레이(쿼터당 2분 × 4쿼터, 3D 엔진) 또는 자동 진행(드래그 슬라이더 1~남은 경기, 경기당 약 15초, 카운트다운·진행 바·결과 토스트/로그·일시정지/중단)',
+        '📊 [리그 · 전체 순위] 동부/서부/전체 전환, 30팀 승·패·승률·게임차(GB)·연승/연패·득실 — 다른 AI 팀 경기도 선수 능력치 기반으로 자동 시뮬레이션',
+        '👑 [리그 · 개인 순위] 직접/자동/AI 경기의 개인 기록을 누적해 PPG·RPG·APG·SPG·BPG·FG% 정렬',
+        '📋 [리그 · 기록지] 완료된 경기별 스코어·쿼터 점수·양 팀 선수 박스스코어 상세 열람. 시즌 진행 상태는 계정별 localStorage 저장',
+        '👥 [친구와 매치] 나의 팀(선발 라인업·카드 능력치)으로 Firebase RTDB nba2k/ 실시간 대전 · 최근 10경기 · 24시간 이내 하이라이트 타임라인(득점·3점·덩크·블록·클러치) · 1일 지나면 하이라이트만 만료 · 최대 5경기 영구 저장(초과 시 안내·교체/삭제) · 선수별 평균 스탯·최다 득점 집계',
+        '🎮 [콘테스트] 커밍순 화면으로 정리 · 상단 탭은 나의 팀 / 리그 모드 / 친구와 매치 / 콘테스트 / 우편함',
+        '🏟️ 기존 v2.2.0의 3D 선수·아레나·경기 렌더러(human3d·arena3d·anim3d·renderer3d·profiles)와 얼굴·관중·사운드 자산은 그대로 유지'
+      ]
+    },
     {
       version: '2.2.0', date: '2027-01-02', items: [
         '🧑 주요 선수 100명 전원 3D 얼굴 — 얼굴형·턱·코·눈·눈썹·입술·피부톤·헤어(페이드, 곱슬, 아프로, 콘로우, 드레드, 트위스트, 번 등)·수염을 선수마다 따로 모델링. 사진을 붙인 것이 아니라 얼굴 자체를 입체로 만든 방식이며, 롤 플레이어 200명도 서로 다른 얼굴',
@@ -110,7 +127,7 @@
     }
   }
   function openPatchNotes() {
-    const body = `<div class="version-line"><span class="badge o">v${VERSION}</span><span class="small muted">최신 버전 · 2027-01-02 · build 20270102d</span>${latest && cmp(latest.version, VERSION) > 0 ? `<span class="badge g">새 버전 v${latest.version} 있음</span>` : ''}</div>`
+    const body = `<div class="version-line"><span class="badge o">v${VERSION}</span><span class="small muted">최신 버전 · 2027-01-02 · build 20270102e</span>${latest && cmp(latest.version, VERSION) > 0 ? `<span class="badge g">새 버전 v${latest.version} 있음</span>` : ''}</div>`
       + PATCH_NOTES.map(n => `<h4 style="margin:14px 0 4px;font-size:14px">v${n.version} <span class="small muted" style="font-weight:400">${n.date}</span></h4>` + n.items.map(i => `<div class="pt-item">${APP.esc(i)}</div>`).join('')).join('');
     APP.modal('ℹ️ 패치 노트 · 버전 정보', body, '<button class="btn ghost" id="updCheck" type="button">🔄 업데이트 확인</button><button class="btn" data-close="1" type="button">닫기</button>');
     const uc = document.getElementById('updCheck'); if (uc) uc.addEventListener('click', () => check(true));
