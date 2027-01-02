@@ -724,3 +724,12 @@ input[type=range] { width: 100%; accent-color: #e8873a; height: 28px; }
 /* v3.2.1: 비밀번호 칸도 다른 입력칸과 같은 다크 스타일 (브라우저 기본 흰 배경 제거) */
 input[type=password] { width: 100%; background: #0d1420; border: 1px solid var(--line2); border-radius: 10px; padding: 10px 12px; color: var(--tx); outline: none; -webkit-appearance: none; appearance: none; }
 input::placeholder { color: var(--dim); opacity: 1; }
+
+/* ══ v3.3.0 페이스 온 — 투명 384×384 얼굴+상체 이미지(assets/players/*.webp) ══
+   카드(.playercard·.sr-card)는 동그란 틀·배경색 없이 투명하게, 목록·라인업의 동그란 틀은 그대로 유지한다 */
+.p3.fo { background-image: none; }
+.pc-face .p3.fo, .sr-face .p3.fo { background: none; }
+.pc-face .p3.fo img, .sr-face .p3.fo img { width: 100%; height: 100%; object-fit: contain; object-position: center bottom; display: block; }
+.pcm-portrait .p3.fo { background: none; }
+.pcm-portrait .p3.fo img { width: 100%; height: 100%; object-fit: contain; object-position: center bottom; display: block; }
+.p3.fo.xs img, .p3.fo.sm img { object-fit: cover; object-position: center 18%; }

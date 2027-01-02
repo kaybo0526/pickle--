@@ -1,4 +1,4 @@
-/* NBA 2K27 Web v3.2.0 — playerdetail.js
+/* NBA 2K27 Web v3.3.0 — playerdetail.js
  * 타 팀 선수 열람: 전체 순위→팀별 로스터 / 개인 순위 / 기록지 박스스코어 / 결과 모달 등 어디서든
  * 선수를 클릭하면 세부 능력치 20개(자유투 포함) + 3D 페이스 온(얼굴·전신 3D 뷰어) 모달을 연다.
  */
@@ -48,7 +48,22 @@
     if (!S1 || typeof S1.find !== 'function' || !name) return null;
     return S1.find(name) || null;
   }
-  function seasonBlockHtml(name) {
+  // ── v3.3.0: 올스타 카드(season: 'allstar') — NBA2K_ALLSTAR.infoHtml(이름) : 출전 연도·MVP·최고의 해·7년 합계 기록·장점·약점 ──
+  function allstarProfile(name) {
+    const AS = global.NBA2K_ALLSTAR;
+    if (!AS || typeof AS.find !== 'function' || !name) return null;
+    return AS.find(name) || null;
+  }
+  function allstarBlockHtml(name) {
+    const AS = global.NBA2K_ALLSTAR; if (!AS || typeof AS.infoHtml !== 'function' || !allstarProfile(name)) return '';
+    return AS.infoHtml(name);
+  }
+  // v3.3.0: card.season === 'allstar' 이면 올스타전 기록을 먼저 보여 주고, 시즌1 데이터가 있으면 2026-27 시즌 정보도 이어서 보여 준다
+  function seasonBlockHtml(name, card) {
+    if (card && card.season === 'allstar' && allstarProfile(name)) return allstarBlockHtml(name) + season1BlockHtml(name);
+    return season1BlockHtml(name);
+  }
+  function season1BlockHtml(name) {
     const p = seasonProfile(name); if (!p) return '';
     const st = p.stats || {};
     const has = v => v !== undefined && v !== null && isFinite(Number(v));
@@ -110,7 +125,7 @@
           </div>
           <div class="c3-ovrnote">세부 능력치 ${CARD().ATTR_KEYS.length}개 평균 반올림 = <b>OVR ${ovrCheck}</b> (100점 만점 · 자유투 포함)</div>
           ${prof && prof.style ? `<div class="pd-style">${esc(prof.style)}${prof.h ? ' · ' + prof.h + 'cm / ' + prof.w + 'kg' : ''}</div>` : ''}
-          ${seasonBlockHtml(card.name)}
+          ${seasonBlockHtml(card.name, card)}
           <div class="c3-attrs pd-attrs">${attrHtml(card)}</div>
         </div>
       </div>`;
@@ -151,5 +166,5 @@
     });
   }
 
-  global.NBA2K_PLAYER = { open, bind, cardFor, disposeViewer, seasonProfile, seasonBlockHtml };
+  global.NBA2K_PLAYER = { open, bind, cardFor, disposeViewer, seasonProfile, allstarProfile, allstarBlockHtml, seasonBlockHtml };
 })(window);

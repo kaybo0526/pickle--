@@ -35,6 +35,8 @@
   function seasonName(card) { return seasonOf(card).name; }
   function seasonBgUrl(card) { return seasonOf(card).bg + '?v=' + SEASON_BG_VER; }
   function cardStyle(card, tierColor) { return '--rc:' + (tierColor || '#ffb648') + ';background-image:url(\'' + seasonBgUrl(card) + '\')'; }
+  // ── v3.3.0: 페이스 온(얼굴+상체) 이미지 보유 여부 — assets/players/<id>.webp 가 있는 선수만 뽑기 풀에 넣는다 ──
+  function hasFaceOn(name) { return !!(name && APP.faceOnUrl && APP.faceOnUrl({ name })); }
 
   const POS_MOD = {
     PG: { speed: 8, acceleration: 9, agility: 9, balance: 1, stamina: 4, strength: -11, vertical: -3, closeShot: -10, layup: 3, floater: 6, midRange: 2, three: 4, deepThree: 5, freeThrow: 5, pass: 10, ballHandle: 10, steal: 4, block: -14, defense: -1, rebound: -13 },
@@ -196,7 +198,14 @@
   // ── 대표 선수 2명 (1옵션 · 2옵션) ──
   function repPlayers(teamAbbr) {
     const t = D.TEAM_BY_ABBR[teamAbbr]; if (!t) return [];
-    return t.roster.slice().sort((a, b) => ((b.star ? 1 : 0) - (a.star ? 1 : 0)) || (b.ovr - a.ovr)).slice(0, 2).map((p, i) => ({
+    // v3.3.0: 페이스 온 이미지가 있는 선수만 대표 선수 후보로 (없는 선수는 제외, 부족하면 그 팀 시즌1 로스터에서 페이스 온 보유자로 보충)
+    const list = t.roster.filter(p => hasFaceOn(p.name));
+    if (list.length < 2) {
+      const S1 = global.NBA2K_SEASON1;
+      const extra = S1 && S1.byTeam ? S1.byTeam(teamAbbr).filter(p => hasFaceOn(p.name) && !list.some(x => x.name === p.name)).sort((a, b) => b.ovr - a.ovr) : [];
+      for (const p of extra) { if (list.length >= 2) break; list.push({ name: p.name, pos: p.pos, number: p.num, ovr: p.ovr, star: false, fromS1: true }); }
+    }
+    return list.sort((a, b) => ((b.star ? 1 : 0) - (a.star ? 1 : 0)) || (b.ovr - a.ovr)).slice(0, 2).map((p, i) => ({
       option: i + 1, name: p.name, pos: p.pos, num: p.number, realOvr: p.ovr, star: !!p.star
     }));
   }
@@ -210,7 +219,11 @@
     const rng = rngOf(seedBase || hashStr(String(teamAbbr) + '|freepacks'));
     const posSeq = ['PG', 'PG', 'SG', 'SG', 'SF', 'SF', 'PF', 'PF', 'C', 'C'];
     for (let i = posSeq.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); const tv = posSeq[i]; posSeq[i] = posSeq[j]; posSeq[j] = tv; }
-    const rolePool = D.PLAYERS.filter(p => !p.star);
+    // v3.3.0: 무료 팩 10장도 페이스 온(얼굴+상체) 이미지가 있는 선수만 — 2026-27 시즌1 로스터(OVR 34~55 · 435명)에서 뽑는다.
+    // (기존 data.js 롤플레이어 200명 중 새 페이스 온이 있는 2명을 뺀 198명은 풀에서 제외. 부족할 때만 페이스 온 보유자로 폴백)
+    const S1 = global.NBA2K_SEASON1;
+    let rolePool = S1 && Array.isArray(S1.players) ? S1.players.filter(p => p.active && p.ovr <= 55 && hasFaceOn(p.name)) : [];
+    if (rolePool.length < 10) rolePool = D.PLAYERS.filter(p => !p.star && hasFaceOn(p.name));
     const usedNames = {};
     const out = [];
     for (let i = 0; i < posSeq.length; i++) {
@@ -221,7 +234,7 @@
       usedNames[pick.name] = 1;
       const targetOvr = 30 + Math.floor(rng() * 21); // 30~50
       const seed = Math.floor(rng() * 0xffffffff) >>> 0;
-      out.push({ name: pick.name, pos, num: pick.number !== undefined ? pick.number : (1 + Math.floor(rng() * 55)), targetOvr, seed });
+      out.push({ name: pick.name, pos, num: pick.num !== undefined ? pick.num : (pick.number !== undefined ? pick.number : (1 + Math.floor(rng() * 55))), targetOvr, seed });
     }
     return out;
   }
@@ -509,7 +522,7 @@
     ATTR_GROUPS, ATTR_KEYS, ATTR_NAME, POS_LIST, POS_KR, ARCHETYPES,
     SEASONS, seasonKey, seasonOf, seasonName, seasonBgUrl, cardStyle,
     ovrOf, ovrMean, genAttrs, makeCard, aiRoster, aiTargetOvr, tierOf, logoHtml,
-    repPlayers, repTargetOvr, genPackRewards,
+    repPlayers, repTargetOvr, genPackRewards, hasFaceOn,
     state, setAccount, accId, save, isFresh, pullCloud, cloudPushNow, nextUid, cardByUid, lineupCards, starters, slotOfCard,
     completeOnboarding, autoFillLineup, bestLineup, assignSlot, benchCard,
     unclaimed, claimedList, claimMail, claimAll,

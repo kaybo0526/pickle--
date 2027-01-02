@@ -246,7 +246,27 @@
     const src = (global.NBA2K_IMG && global.NBA2K_IMG[c[0]]) || 'assets/faces3d/' + c[0] + '.webp?v=301';
     return "background-image:url('" + src + "');background-size:" + c[2] * 100 + '% ' + c[3] * 100 + '%;background-position:' + (c[1] % c[2]) / (c[2] - 1) * 100 + '% ' + Math.floor(c[1] / c[2]) / Math.max(1, c[3] - 1) * 100 + '%;';
   }
-  function faceHtml(p, cls, color) { const own = S.faces[p.name] || S.faces[p.id]; if (own) return '<span class="p3 ' + (cls || '') + '" style="--tc:' + (color || '#2a3a52') + '"><img src="' + esc(own) + '" alt=""></span>'; const st = portraitCss(p); return '<span class="p3 ' + (cls || '') + '" style="--tc:' + (color || '#2a3a52') + '">' + (st ? '<i style="' + st + '"></i>' : '<b>' + esc(p.num !== undefined ? p.num : (p.number === undefined || p.number === null ? '' : p.number)) + '</b>') + '</span>'; }
+  // ── v3.3.0: 투명 페이스 온(얼굴+상체) — assets/players/<id>.webp ──
+  // 시즌1 537명은 season1_faces.js의 선수 id(s1_*), 올스타 전용 4명(폴·라우리·워커·웨스트브룩)은 allstar_cards.js의 as_* 얼굴을 쓴다.
+  // 얼굴 이미지가 있는 선수만 이 경로로 그리고, 없으면 기존 3D 초상화 시트(assets/faces3d) → 등번호 순으로 폴백한다.
+  const FACE_ON_VER = '330';
+  function faceOnUrl(p) {
+    if (!p) return '';
+    const name = p.name || p.match || ''; if (!name) return '';
+    const S1 = global.NBA2K_SEASON1;
+    if (S1 && typeof S1.find === 'function') { const s = S1.find(name); if (s && s.id) return 'assets/players/' + s.id + '.webp?v=' + FACE_ON_VER; }
+    const AS = global.NBA2K_ALLSTAR;
+    if (AS && typeof AS.find === 'function') { const a = AS.find(name); if (a && a.look && a.id) return 'assets/players/' + a.id + '.webp?v=' + FACE_ON_VER; }
+    return '';
+  }
+  function faceHtml(p, cls, color) {
+    const own = S.faces[p.name] || S.faces[p.id];
+    if (own) return '<span class="p3 ' + (cls || '') + '" style="--tc:' + (color || '#2a3a52') + '"><img src="' + esc(own) + '" alt=""></span>';
+    const fon = faceOnUrl(p);
+    if (fon) return '<span class="p3 fo ' + (cls || '') + '" style="--tc:' + (color || '#2a3a52') + '"><img class="fon" src="' + esc(fon) + '" alt="" draggable="false" decoding="async"></span>';
+    const st = portraitCss(p);
+    return '<span class="p3 ' + (cls || '') + '" style="--tc:' + (color || '#2a3a52') + '">' + (st ? '<i style="' + st + '"></i>' : '<b>' + esc(p.num !== undefined ? p.num : (p.number === undefined || p.number === null ? '' : p.number)) + '</b>') + '</span>';
+  }
   function setupHudStatic(cfg) {
     const h = cfg.home, a = cfg.away;
     $('#sbAbH').textContent = h.abbr; $('#sbAbA').textContent = a.abbr;
@@ -797,7 +817,7 @@
 
   // ── public API ─────────────────────────────────────────────────────────
   const APP = global.NBA2K_APP = {
-    S, K, D, SFX, APP_VERSION, portraitCss, faceHtml, load, save, fmt, esc, rnd, pick, clamp, $, $$,
+    S, K, D, SFX, APP_VERSION, portraitCss, faceOnUrl, faceHtml, load, save, fmt, esc, rnd, pick, clamp, $, $$,
     setView, renderTop, toastGlobal, modal, closeModal, startGame, quitGame, toGameTeam, leagueEngineTeam, boxHtml, showResultModal, computeReward, awardReward,
     convertToAutoFinish, simulateAutoRemaining,
     myGameTeam, myTeamAbbr, lookOverride,

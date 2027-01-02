@@ -1,4 +1,4 @@
-/* NBA 2K27 Web v3.0.0 — myteam.js : 나의 팀(카드·세부 능력치·선발 라인업) · 우편함 · 가이드 */
+/* NBA 2K27 Web v3.3.0 — myteam.js : 나의 팀(카드·세부 능력치·선발 라인업) · 우편함 · 가이드 */
 (function (global) {
   'use strict';
   const APP = global.NBA2K_APP; const D = APP.D, S = APP.S, SFX = APP.SFX;
@@ -8,7 +8,7 @@
 
   function cardDisplay(card) { const canon = D.PLAYER_BY_NAME && D.PLAYER_BY_NAME[card.name]; return { id: canon ? canon.id : undefined, name: card.name, pos: card.pos, num: card.num, prof: D.profileFor(card.name) || null }; }
   function cardFace(card, team, cls) { return APP.faceHtml(cardDisplay(card), cls || 'fill', team ? team.c1 : '#2a3a52'); }
-  function cardKindLabel(card) { return card.kind === 'rep' ? '대표 선수 일반카드' : (card.kind === 'ai' ? '리그 로스터' : (card.kind === 'shop' ? '상점 카드팩' : '무료팩 카드')); }
+  function cardKindLabel(card) { if (card.season === 'allstar') return '올스타 카드'; return card.kind === 'rep' ? '대표 선수 일반카드' : (card.kind === 'ai' ? '리그 로스터' : (card.kind === 'shop' ? '상점 카드팩' : '무료팩 카드')); }
   function dtStr(ts) {
     try { const d = new Date(ts); const p = n => String(n).padStart(2, '0'); return (d.getMonth() + 1) + '월 ' + d.getDate() + '일 ' + p(d.getHours()) + ':' + p(d.getMinutes()); } catch (e) { return ''; }
   }
@@ -119,7 +119,7 @@
     const st = CARD().state(); const card = CARD().cardByUid(st, uid); if (!card) return;
     const team = D.TEAM_BY_ABBR[st.team]; const tier = CARD().tierOf(card.ovr); const slot = CARD().slotOfCard(st, uid);
     const ovrCheck = CARD().ovrOf(card.attrs);
-    const s1Html = (global.NBA2K_PLAYER && global.NBA2K_PLAYER.seasonBlockHtml) ? global.NBA2K_PLAYER.seasonBlockHtml(card.name) : '';
+    const s1Html = (global.NBA2K_PLAYER && global.NBA2K_PLAYER.seasonBlockHtml) ? global.NBA2K_PLAYER.seasonBlockHtml(card.name, card) : '';
     const body = `
       <div class="pcm c3" style="--rc:${tier.color}">
         <div class="pcm-head">
@@ -213,7 +213,7 @@
   }
 
   // ════════════════════════════ 가이드 ════════════════════════════
-  const GTABS = [['intro', '입문 순서'], ['buttons', '버튼 대응표'], ['controls', '조작 요약'], ['pnr', '픽앤롤'], ['mistakes', '초보 실수'], ['changes', 'v3.2.0 변경점'], ['rules', 'NBA 룰'], ['proplay', 'ProPLAY'], ['facescan', '페이스 스캔'], ['codex', '30팀 도감']];
+  const GTABS = [['intro', '입문 순서'], ['buttons', '버튼 대응표'], ['controls', '조작 요약'], ['pnr', '픽앤롤'], ['mistakes', '초보 실수'], ['changes', 'v3.3.0 변경점'], ['rules', 'NBA 룰'], ['proplay', 'ProPLAY'], ['facescan', '페이스 스캔'], ['codex', '30팀 도감']];
   function guidePanelHtml(tab) {
     const G = D.GUIDE;
     if (tab === 'intro') return `<h2>${esc(G.intro.title)}</h2>${G.intro.steps.map(s => `<div class="gstep"><div class="n">${s[0]}</div><div><b>${esc(s[1])}</b><span>${esc(s[2])}</span></div></div>`).join('')}</div>`;
@@ -222,7 +222,14 @@
       <h3 class="gh3">🛡️ 수비</h3><table class="gtable"><tbody>${G.controls.defense.map(r => `<tr><td style="width:130px">${esc(r[0])}</td><td>${esc(r[1])}</td></tr>`).join('')}</tbody></table>`;
     if (tab === 'pnr') return `<h2>${esc(G.pnr.title)}</h2>${G.pnr.steps.map(s => `<div class="gstep"><div class="n">${s[0][0]}</div><div><b>${esc(s[0])}</b><span>${esc(s[1])}</span></div></div>`).join('')}`;
     if (tab === 'mistakes') return `<h2>${esc(G.mistakes.title)}</h2><ul class="glist">${G.mistakes.items.map(x => `<li>${esc(x)}</li>`).join('')}</ul>`;
-    if (tab === 'changes') return `<h2>v3.2.0 변경점</h2><ul class="glist">
+    if (tab === 'changes') return `<h2>v3.3.0 변경점</h2><ul class="glist">
+      <li>🖼️ <b>페이스 온 537명</b> — 2026-27 시즌 카드 537명 전원에게 투명 얼굴·상체 이미지(384×384 WebP, assets/players/s1_*.webp)를 붙였습니다. 카드 가운데와 상세 모달·선발 라인업·목록에서 동그란 틀·배경색 없이 얼굴이 나오고, 등번호 폴백은 사라졌습니다</li>
+      <li>⭐ <b>올스타 카드 68명</b> — 2020~2026 올스타전 출전 선수 68명(OVR 65~80) 카드 데이터를 추가했습니다. 올스타 카드는 올스타 배경(allstar.webp) · "올스타" 라벨 · 상세 화면에 올스타전 기록(출전 연도·MVP·최고의 해·7년 합계·장점·약점)을 보여 줍니다. 올스타 전용 얼굴 4명은 as_*.webp, 나머지 64명은 시즌1 페이스 온을 씁니다</li>
+      <li>🧍 <b>3D 얼굴·체형 연결</b> — 새로 추가된 437명의 3D 얼굴·체형 데이터(season1_faces.js)로 3D 선수 모델과 페이스 온 뷰어가 537명 전원의 얼굴을 갖습니다</li>
+      <li>🙅 <b>페이스 온 없는 선수 뽑기 제외</b> — 새 페이스 온 이미지가 없는 선수는 뽑기 풀에서 뺐습니다. 무료 선수팩 10장은 페이스 온이 있는 2026-27 시즌 선수(OVR 34~55) 중에서 뽑고, 대표 선수 2명도 페이스 온이 있는 선수로만 고릅니다. 시즌 카드팩 537명·올스타 68명은 전원 페이스 온 보유(누락 0명). 이미 가진 카드·계정 데이터는 그대로 유지됩니다</li>
+      <li>🛍️ 올스타 카드팩은 아직 상점에 열지 않았습니다 (올스타 카드 데이터·배경·상세·3D 연결만 준비)</li>
+    </ul>
+    <h2 style="margin-top:14px">v3.2.0 변경점</h2><ul class="glist">
       <li>🃏 <b>카드 배경 3종 · 5:7 카드</b> — 나의 팀 카드와 상점 개봉 카드가 세로 5:7 비율에 배경 이미지를 꽉 채워(cover) 깝니다. 배경은 시즌(기본) · 올스타 · 타이틀홀더 3종이며, 시즌 값이 없는 기존 카드는 모두 '시즌'으로 처리됩니다</li>
       <li>🧍 <b>카드 레이아웃 개편</b> — 왼쪽 위 OVR·포지션, 가운데는 동그란 틀과 배경색을 뺀 투명한 선수 얼굴, 아래는 이름과 시즌 이름</li>
       <li>📊 <b>2026-27 시즌 카드 537명</b> — 상점 일반 시즌 카드팩(100원)·팀 선택 일반 시즌 카드팩(200원)이 시즌 카드 537명(2026-12-31 기준 · OVR 최고 웸반야마 70) 중에서 나옵니다. 카드 상세 화면에 키·몸무게·나이·시즌 기록·장점·약점을 표시합니다</li>

@@ -5,7 +5,7 @@
 (function (global) {
   'use strict';
 
-  const VERSION = '3.2.1';
+  const VERSION = '3.3.0';
 
   // ── Team definitions. stars: [name, ovr, pos] as provided by the user ──
   const TEAM_DEFS = [
