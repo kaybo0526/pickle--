@@ -1,4 +1,4 @@
-/* NBA 2K27 Web v3.4.0 — shop.js
+/* NBA 2K27 Web v3.4.1 — shop.js
  * 상점 탭(시즌 그룹 구조) · 계정 재화(원) · 카드팩 구매/개봉 연출 · 전술 설정 UI(나의 팀 / 리그 경기 전 / 일시정지)
  */
 (function (global) {
@@ -138,6 +138,18 @@
     const S1 = global.NBA2K_SEASON1;
     // v3.3.0: 페이스 온(얼굴+상체) 이미지가 없는 선수는 뽑기 풀에서 제외 — 시즌1 537명 전원 보유, 안전장치로 한 번 더 거른다
     const hasFace = name => !!(CARD().hasFaceOn && CARD().hasFaceOn(name));
+    // v3.4.1: 올스타 카드팩 — allstar_cards.js 의 NBA2K_ALLSTAR(68명, OVR 65~80)에서 뽑아 season:'allstar' 카드로 만든다
+    if (pack.type === 'allstar') {
+      const AS = global.NBA2K_ALLSTAR;
+      if (AS) {
+        let a = AS.roll();
+        if (a && !hasFace(a.name)) {
+          const pool = AS.players.filter(x => hasFace(x.name));
+          if (pool.length) a = pool[Math.floor(Math.random() * pool.length)];
+        }
+        if (a) return AS.toCard(a, { kind: 'shop' });
+      }
+    }
     let p = S1.roll(pack.type === 'team' ? teamAbbr : null);
     if (p && !hasFace(p.name)) {
       const pool = (pack.type === 'team' ? S1.byTeam(teamAbbr) : S1.players.filter(x => x.active)).filter(x => hasFace(x.name));

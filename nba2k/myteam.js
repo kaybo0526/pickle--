@@ -1,4 +1,4 @@
-/* NBA 2K27 Web v3.4.0 — myteam.js : 나의 팀(카드·세부 능력치·선발 라인업·카드 강화·같은 팀 시너지) · 우편함 · 가이드 */
+/* NBA 2K27 Web v3.4.1 — myteam.js : 나의 팀(카드·세부 능력치·선발 라인업·카드 강화·같은 팀 시너지) · 우편함 · 가이드 */
 (function (global) {
   'use strict';
   const APP = global.NBA2K_APP; const D = APP.D, S = APP.S, SFX = APP.SFX;
@@ -456,7 +456,7 @@
   }
 
   // ════════════════════════════ 가이드 ════════════════════════════
-  const GTABS = [['intro', '입문 순서'], ['buttons', '버튼 대응표'], ['controls', '조작 요약'], ['pnr', '픽앤롤'], ['mistakes', '초보 실수'], ['changes', 'v3.4.0 변경점'], ['rules', 'NBA 룰'], ['proplay', 'ProPLAY'], ['facescan', '페이스 스캔'], ['codex', '30팀 도감']];
+  const GTABS = [['intro', '입문 순서'], ['buttons', '버튼 대응표'], ['controls', '조작 요약'], ['pnr', '픽앤롤'], ['mistakes', '초보 실수'], ['changes', 'v3.4.1 변경점'], ['rules', 'NBA 룰'], ['proplay', 'ProPLAY'], ['facescan', '페이스 스캔'], ['codex', '30팀 도감']];
   function guidePanelHtml(tab) {
     const G = D.GUIDE;
     if (tab === 'intro') return `<h2>${esc(G.intro.title)}</h2>${G.intro.steps.map(s => `<div class="gstep"><div class="n">${s[0]}</div><div><b>${esc(s[1])}</b><span>${esc(s[2])}</span></div></div>`).join('')}</div>`;
@@ -465,7 +465,14 @@
       <h3 class="gh3">🛡️ 수비</h3><table class="gtable"><tbody>${G.controls.defense.map(r => `<tr><td style="width:130px">${esc(r[0])}</td><td>${esc(r[1])}</td></tr>`).join('')}</tbody></table>`;
     if (tab === 'pnr') return `<h2>${esc(G.pnr.title)}</h2>${G.pnr.steps.map(s => `<div class="gstep"><div class="n">${s[0][0]}</div><div><b>${esc(s[0])}</b><span>${esc(s[1])}</span></div></div>`).join('')}`;
     if (tab === 'mistakes') return `<h2>${esc(G.mistakes.title)}</h2><ul class="glist">${G.mistakes.items.map(x => `<li>${esc(x)}</li>`).join('')}</ul>`;
-    if (tab === 'changes') return `<h2>v3.4.0 변경점</h2><ul class="glist">
+    if (tab === 'changes') return `<h2>v3.4.1 변경점</h2><ul class="glist">
+      <li>⭐ <b>올스타 카드팩 500원 오픈</b> — 상점에 올스타 카드팩(500원)이 추가되었습니다. 2020~2026 올스타전에 출전한 올스타 68명(OVR 65~80) 중 무작위 선수 1명이 나오며, 올스타 배경(allstar.webp) · "올스타" 라벨 · 페이스 온(68명 누락 0) · 상세 화면의 올스타전 기록(출전 연도·MVP·최고의 해·합계 기록·장점·약점)이 그대로 적용됩니다</li>
+      <li>🎬 <b>최고 등급 시네마틱 개봉</b> — 올스타 카드는 모두 최고 등급(슈퍼스타/올스타)으로 열려 카드 뒷면 떨림 → 3D Y축 플립 → 이중 충격파 · 다중 빛줄기 · 풀 파티클 · 지속 광택 림과 등급별 화음이 터집니다</li>
+      <li>🔗 <b>기존 시스템 그대로 호환</b> — 올스타 카드도 나의 팀 자동 배치 · 카드 강화(+0~+5) · 같은 팀 시너지 · 리그 · 3D 직접플레이 · 친구 매치 · 클라우드 백업에 그대로 쓰입니다. 기존 계정·카드·세이브는 변경 없이 유지됩니다</li>
+      <li>🃏 <b>상점 구성</b> — 일반 시즌 1 그룹(일반 시즌 카드팩 100원 · 팀 선택 일반 시즌 카드팩 200원) 아래에 올스타 그룹(올스타 카드팩 500원)이 추가되었습니다. 타이틀홀더 카드팩은 아직 열지 않았습니다</li>
+      <li>🐛 버전 v3.4.1 · 캐시 버스트 ?v=341 (build 20270102m)</li>
+    </ul>
+    <h2 style="margin-top:14px">v3.4.0 변경점</h2><ul class="glist">
       <li>⚡ <b>카드 강화 (+0 → +5)</b> — 카드를 누르면 나오는 상세 화면에 강화 섹션을 추가했습니다. +1은 능력치 +1 · 100원 · 성공률 100%, +2는 +2 · 200원 · 80%, +3은 +3 · 350원 · 60%, +4는 +4 · 550원 · 45%, +5는 +5 · 800원 · 30%이며, <b>+N이 되면 모든 세부 능력치 20개와 OVR에 +N</b>이 실제로 더해집니다 (원본 능력치 데이터는 그대로). <b>안전 강화</b>라서 실패해도 대상 카드는 파괴되거나 강화 수치가 떨어지지 않고 그대로 유지됩니다</li>
       <li>🧩 <b>중복 카드 재료</b> — 같은 선수의 보유 중인 다른 중복 카드(선발에 안 들어간 카드 우선, 자기 자신 제외)를 재료로 고르면 <b>성공률 +25%</b>(최대 100%). 재료 카드는 성공·실패와 관계없이 소모되므로 확인 체크 후 강화할 수 있습니다. 코인만으로도 강화할 수 있습니다</li>
       <li>🔗 <b>같은 팀 시너지</b> — 선발 라인업 5명 중 같은 팀 선수가 2명 +1 · 3명 +2 · 4명 +3 · 5명 전원 +5. 그 팀 소속 선발 선수 전원의 세부 능력치와 OVR에 추가됩니다. 나의 팀 상단의 시너지 바(팀 로고 · N명 · +B · 다음 단계 안내), 발동 중인 선발 카드의 ▲+B 표시, 카드 상세의 “기본 OVR + 강화 +N + 시너지 +B = 최종 OVR” 계산식으로 한눈에 보입니다</li>

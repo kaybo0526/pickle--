@@ -5,7 +5,7 @@
 (function (global) {
   'use strict';
 
-  const VERSION = '3.4.0';
+  const VERSION = '3.4.1';
 
   // ── Team definitions. stars: [name, ovr, pos] as provided by the user ──
   const TEAM_DEFS = [
@@ -605,6 +605,13 @@
         packs: [
           { id: 's1_standard', name: '일반 시즌 카드팩', cost: 100, type: 'random', icon: '🎴', color: '#4ea1ff', desc: '30팀 전체에서 무작위 선수 1명', odds: '30팀 랜덤 선수 카드' },
           { id: 's1_team', name: '팀 선택 일반 시즌 카드팩', cost: 200, type: 'team', icon: '🎽', color: '#ffb648', desc: '원하는 팀을 선택하면 그 팀 소속 선수 1명', odds: '선택한 팀 소속 선수 카드' }
+        ]
+      },
+      // ── v3.4.1: 올스타 카드팩 오픈 (타이틀홀더 카드팩은 아직 열지 않음) ──
+      {
+        id: 'allstar', name: '올스타', tag: 'AS', badge: '2020~2026 올스타전', desc: '올스타전에 출전한 68명의 올스타 카드가 들어 있습니다.',
+        packs: [
+          { id: 'allstar_pack', name: '올스타 카드팩', cost: 500, type: 'allstar', icon: '⭐', color: '#ffd76a', desc: '올스타 68명 중 무작위 선수 1명 (OVR 65~80)', odds: '올스타 카드 · 최고 등급 시네마틱 개봉' }
         ]
       }
     ]
