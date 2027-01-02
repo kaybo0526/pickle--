@@ -306,7 +306,7 @@ Firebase 콘솔 → Realtime Database → 규칙에 기존 규칙을 유지한 �
     const t = teamOf(meta.team);
     const nameList = (meta.roster || []).slice(0, 5).map(p => esc(p.name) + ' ' + p.ovr).join(' · ');
     return `<div class="sl-head"><span class="badge">${label}</span>${isMe ? '<span class="badge g">나</span>' : ''}<span class="badge ${meta.ready ? 'g' : ''}">${meta.ready ? '준비 완료' : '대기 중'}</span></div>
-      <div class="sl-team" style="--c1:${t.c1};--c2:${t.c2}"><div class="ab">${esc(t.abbr)}</div><div><b>${esc(meta.nick || '플레이어')}</b><span>${esc(meta.teamName || (t.city + ' ' + t.name))} · 카드 팀 OVR ${meta.teamOvr || t.ovr}</span></div></div>
+      <div class="sl-team" style="--c1:${t.c1};--c2:${t.c2}">${global.NBA2K_CARD ? global.NBA2K_CARD.logoHtml(t.abbr, 46) : `<div class="ab">${esc(t.abbr)}</div>`}<div><b>${esc(meta.nick || '플레이어')}</b><span>${esc(meta.teamName || (t.city + ' ' + t.name))} · 카드 팀 OVR ${meta.teamOvr || t.ovr}</span></div></div>
       <div class="small muted sl-roster">${nameList ? '선발: ' + nameList : '나의 팀 선발 라인업으로 출전'}</div>`;
   }
 

@@ -9,6 +9,11 @@ body.gated #topbar, body.gated #views, body.gated #modalRoot, body.gated #gameSc
 .tlogo .tl-glow { position: absolute; inset: 0; background: radial-gradient(circle at 32% 24%, rgba(255, 255, 255, .34), transparent 55%); }
 .tlogo .tl-seam { position: absolute; inset: 12%; border-radius: 50%; border: 1.5px dashed rgba(255, 255, 255, .22); }
 .tlogo::after { content: ''; position: absolute; left: 50%; top: 12%; bottom: 12%; width: 1.5px; background: rgba(255, 255, 255, .18); transform: rotate(18deg); }
+/* v3.0.1 — 실제 팀 로고 이미지: 흰 둥근 사각 배지 안에 비율 유지 중앙 정렬 */
+.tlogo.has-img { border-radius: 26%; background: linear-gradient(155deg, #ffffff 0%, #f4f7fb 55%, #e6ebf2 100%); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .95), inset 0 -2px 4px rgba(15, 25, 40, .14), 0 0 0 1px rgba(8, 12, 20, .55), 0 6px 14px -7px #000; color: #1b2434; }
+.tlogo.has-img::after, .tlogo.has-img .tl-glow, .tlogo.has-img .tl-seam { display: none; }
+.tlogo.has-img img { position: relative; z-index: 2; display: block; width: 86%; height: 86%; object-fit: contain; object-position: center; pointer-events: none; -webkit-user-drag: none; user-select: none; }
+.tlogo.has-img b { display: none; }
 
 /* ── auth gate ── */
 .gate-wrap { max-width: 430px; margin: 5vh auto 0; }
@@ -75,7 +80,7 @@ body.gated #topbar, body.gated #views, body.gated #modalRoot, body.gated #gameSc
 .navbadge.hidden { display: none; }
 
 /* ── MY TEAM ── */
-.mt-badge .tlogo { margin-right: 2px; }
+.mt-badge .tlogo { margin-right: 2px; color: #fff; }
 .mt3-lineup { padding: 14px; }
 .mt3-lh { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
 .mt3-lh h3 { margin: 0; }
@@ -222,8 +227,8 @@ body.gated #topbar, body.gated #views, body.gated #modalRoot, body.gated #gameSc
 .stand-tbl tr.me td, .leaders-tbl tr.me td { background: rgba(232, 135, 58, .12); }
 .stand-tbl tr.me td:first-child { box-shadow: inset 3px 0 0 var(--acc); }
 .st-team { display: flex; align-items: center; gap: 7px; min-width: 0; }
-.st-team b { font-size: 12.5px; width: 34px; flex: 0 0 auto; }
-.st-team span { color: var(--mut); font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.st-team > b { font-size: 12.5px; width: 34px; flex: 0 0 auto; }
+.st-team .st-city { color: var(--mut); font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .stand-tbl .pos { color: var(--good); } .stand-tbl .neg { color: #ff9c9c; }
 .sortable { cursor: pointer; user-select: none; color: var(--mut); }
 .sortable.on { color: var(--acc2); }
@@ -367,8 +372,8 @@ input[type=range] { width: 100%; accent-color: #e8873a; height: 28px; }
   .st-pfpa { display: none; }
   .lv-pfpa { display: none; }
   .stand-tbl td, .stand-tbl th, .leaders-tbl td, .leaders-tbl th { padding: 6px 5px; font-size: 11.5px; }
-  .st-team span { display: none; }
-  .st-team b { width: auto; }
+  .st-team .st-city { display: none; }
+  .st-team > b { width: auto; }
   .lr-go { display: none; }
   .mail-stat { width: 100%; justify-content: space-between; }
   .c3-assign-btns { width: 100%; }

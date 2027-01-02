@@ -5,6 +5,14 @@
   const VERSION = APP.APP_VERSION;
   const PATCH_NOTES = [
     {
+      version: '3.0.1', date: '2027-01-02', items: [
+        '🖼️ [팀 로고] 30팀 실제 팀 로고 이미지 적용 — 보준님이 보내주신 로고 30장(동부 15 · 서부 15)을 팀별로 식별해 흰 배경을 제거하고 192×192 경량 WebP(assets/logos/<TEAM>.webp)로 최적화. 어두운 UI에서도 잘 보이도록 흰 둥근 사각 배지 안에 비율을 유지한 채 중앙 정렬(object-fit: contain)',
+        '📍 [로고 표시 위치] 로그인 후 30팀 선택 · 대표 선수 선택 · 나의 팀 헤더 · 리그 VS 매치업 · 전체 순위 · 개인 순위 · 기록지 · 박스스코어 · 플레이오프 브래킷 · 친구와 매치 대기실/기록에 모두 적용',
+        '⏱️ [리그 자동 진행] 경기 수와 상관없이 총 5초로 변경 — 1경기든 10경기든 82경기든 선택한 만큼 5초 동안 균등하게 나누어 진행(진행 바·5초→0초 카운트다운·결과 토스트/로그가 실시간 반영). 일시정지·중단·중간 저장 동작 유지',
+        '📝 [안내 문구] 자동 진행 안내를 “총 5초” 기준으로 수정, 버전 v3.0.1 · 캐시 버스트 ?v=301'
+      ]
+    },
+    {
       version: '3.0.0', date: '2027-01-02', items: [
         '🔐 [입장 게이트] 비로그인 상태에서는 회원가입·로그인 화면만 먼저 표시 — 섯다·서바이벌 공용 계정 저장소(pickle.accounts.v1 · pickle.session.v1, salt + SHA-256)와 호환',
         '🏀 [온보딩] 로그인 후 30팀(동부 15·서부 15) 중 1팀 선택 → 그 팀의 현역 대표 선수 2명(1옵션·2옵션) 중 1명 선택 → 일반카드(OVR 60~70) 1장 + 무료 선수팩 10장을 우편함으로 지급',
@@ -127,7 +135,7 @@
     }
   }
   function openPatchNotes() {
-    const body = `<div class="version-line"><span class="badge o">v${VERSION}</span><span class="small muted">최신 버전 · 2027-01-02 · build 20270102e</span>${latest && cmp(latest.version, VERSION) > 0 ? `<span class="badge g">새 버전 v${latest.version} 있음</span>` : ''}</div>`
+    const body = `<div class="version-line"><span class="badge o">v${VERSION}</span><span class="small muted">최신 버전 · 2027-01-02 · build 20270102f</span>${latest && cmp(latest.version, VERSION) > 0 ? `<span class="badge g">새 버전 v${latest.version} 있음</span>` : ''}</div>`
       + PATCH_NOTES.map(n => `<h4 style="margin:14px 0 4px;font-size:14px">v${n.version} <span class="small muted" style="font-weight:400">${n.date}</span></h4>` + n.items.map(i => `<div class="pt-item">${APP.esc(i)}</div>`).join('')).join('');
     APP.modal('ℹ️ 패치 노트 · 버전 정보', body, '<button class="btn ghost" id="updCheck" type="button">🔄 업데이트 확인</button><button class="btn" data-close="1" type="button">닫기</button>');
     const uc = document.getElementById('updCheck'); if (uc) uc.addEventListener('click', () => check(true));

@@ -10,7 +10,7 @@
   const POS_LIST = ['PG', 'SG', 'SF', 'PF', 'C'];
   const ROUND_NAME = { 1: '1라운드', 2: '컨퍼런스 준결승', 3: '컨퍼런스 결승', 4: 'NBA 파이널' };
   const HOME_PATTERN = ['hi', 'hi', 'lo', 'lo', 'hi', 'lo', 'hi'];
-  const LG = { tab: 'match', standConf: 'E', sortKey: 'ppg', auto: null, autoLog: [], STEP_MS: 15000 };
+  const LG = { tab: 'match', standConf: 'E', sortKey: 'ppg', auto: null, autoLog: [], TOTAL_MS: 5000 };
 
   function stNow() { return CARD().state(); }
   function teamName(abbr) { const t = D.TEAM_BY_ABBR[abbr]; return t ? t.city + ' ' + t.name : abbr; }
@@ -394,8 +394,8 @@
     return null;
   }
 
-  // auto-sim my next game
-  function autoStep() {
+  // auto-sim my next game (skipSave: autoTick batches saves once per tick)
+  function autoStep(skipSave) {
     const st = stNow(); const lg = ensureLeague(); if (!lg) return null;
     const info = nextGameInfo(lg); if (!info) return null;
     const my = lg.my;
@@ -406,7 +406,7 @@
       const boxMy = myHome ? sim.box.home : sim.box.away, boxOpp = myHome ? sim.box.away : sim.box.home;
       const qMy = myHome ? sim.quarters.home : sim.quarters.away, qOpp = myHome ? sim.quarters.away : sim.quarters.home;
       const r = advanceWithMyResult(lg, { type: 'regular' }, { myScore: ms, oppScore: os, boxMy, boxOpp, qMy, qOpp });
-      CARD().save();
+      if (!skipSave) CARD().save();
       return Object.assign(r, { text: info.label + ' · ' + teamName(my) + ' ' + ms + ' : ' + os + ' ' + teamName(g.opp) + ' — ' + (ms > os ? '승리' : '패배') });
     }
     if (info.type === 'playin') {
@@ -416,7 +416,7 @@
       const boxMy = myIsHi ? sim.box.home : sim.box.away, boxOpp = myIsHi ? sim.box.away : sim.box.home;
       const qMy = myIsHi ? sim.quarters.home : sim.quarters.away, qOpp = myIsHi ? sim.quarters.away : sim.quarters.home;
       const r = advanceWithMyResult(lg, { type: 'playin' }, { myScore: ms, oppScore: os, boxMy, boxOpp, qMy, qOpp });
-      CARD().save();
+      if (!skipSave) CARD().save();
       return Object.assign(r, { text: r.label + ' · ' + ms + ' : ' + os + ' — ' + (ms > os ? '승리' : '패배') });
     }
     if (info.type === 'playoffs') {
@@ -428,7 +428,7 @@
       const boxMy = myIsHome ? sim.box.home : sim.box.away, boxOpp = myIsHome ? sim.box.away : sim.box.home;
       const qMy = myIsHome ? sim.quarters.home : sim.quarters.away, qOpp = myIsHome ? sim.quarters.away : sim.quarters.home;
       const r = advanceWithMyResult(lg, { type: 'playoffs' }, { myScore: ms, oppScore: os, boxMy, boxOpp, qMy, qOpp });
-      CARD().save();
+      if (!skipSave) CARD().save();
       return Object.assign(r, { text: info.label + ' · ' + ms + ' : ' + os + ' — ' + (ms > os ? '승리' : '패배') });
     }
     return null;
@@ -447,12 +447,13 @@
     CARD().save();
   }
 
-  // ────────────────────────── auto runner (15s per game) ──────────────────────────
+  // ────────────────────────── auto runner (v3.0.1: 경기 수와 무관하게 총 5초) ──────────────────────────
+  function autoCountdown(a) { return Math.max(0, Math.round((LG.TOTAL_MS - a.elapsed) / 1000)); }
   function updateAutoDom() {
     const a = LG.auto; if (!a) return;
-    const pct = clamp(a.elapsed / LG.STEP_MS, 0, 1) * 100;
+    const pct = clamp(a.elapsed / LG.TOTAL_MS, 0, 1) * 100;
     const bar = $('#lgAutoBar'); if (bar) bar.style.width = pct.toFixed(1) + '%';
-    const cd = $('#lgAutoCd'); if (cd) cd.textContent = a.paused ? '일시정지' : Math.max(0, Math.ceil((LG.STEP_MS - a.elapsed) / 1000)) + '초';
+    const cd = $('#lgAutoCd'); if (cd) cd.textContent = a.paused ? '일시정지' : autoCountdown(a) + '초';
     const pr = $('#lgAutoProg'); if (pr) pr.textContent = '진행 ' + a.done + ' / ' + a.total + '경기';
   }
   function stopAuto(quiet) {
@@ -460,6 +461,7 @@
     if (a.timer) clearInterval(a.timer);
     LG.autoLog = a.log || [];
     LG.auto = null;
+    if (a.done > 0) CARD().save();
     if (!quiet && a.done > 0) APP.toastGlobal('자동 진행을 중단했습니다 — ' + a.done + '경기는 반영되었습니다');
     if (S.view === 'league') renderLeague(); else APP.renderTop();
   }
@@ -468,24 +470,32 @@
     if (a.timer) clearInterval(a.timer);
     LG.autoLog = a.log || [];
     LG.auto = null;
-    APP.toastGlobal('자동 진행 완료 — ' + a.done + '경기 반영');
+    if (a.done > 0) CARD().save();
+    APP.toastGlobal(msg || ('자동 진행 완료 — ' + a.done + '경기 반영 (5초)'));
     if (S.view === 'league') renderLeague(); else APP.renderTop();
   }
   function autoTick() {
     const a = LG.auto; if (!a || !a.running) return;
     const now = Date.now(); const dt = now - (a.lastTick || now); a.lastTick = now;
     if (a.paused) return;
-    a.elapsed += Math.min(600, dt);
-    if (a.elapsed >= LG.STEP_MS) {
-      a.elapsed = 0;
+    a.elapsed += Math.min(500, Math.max(0, dt));
+    // 5초 전체를 a.total 경기에 균등 배분 — 경기 수와 상관없이 5초 안에 모두 반영
+    const perGame = LG.TOTAL_MS / a.total;
+    const target = Math.min(a.total, Math.floor(a.elapsed / perGame + 1e-6));
+    let changed = false;
+    while (a.done < target) {
       let r = null;
-      try { r = autoStep(); } catch (e) { console.warn('autoStep', e); }
+      try { r = autoStep(true); } catch (e) { console.warn('autoStep', e); }
       if (!r) { finishAuto(); return; }
-      a.done++; a.log.unshift(r);
-      APP.toastGlobal('🏀 ' + r.text);
+      a.done++; a.log.unshift(r); changed = true;
+      APP.toastGlobal('🏀 ' + a.done + '/' + a.total + ' · ' + r.text);
       const st = stNow(); const lg = st && st.league;
-      if (a.done >= a.total || ctxKey(lg) !== a.ctx0) { finishAuto(); return; }
-      if (S.view === 'league') renderLeague();
+      if (ctxKey(lg) !== a.ctx0) { finishAuto(); return; }
+    }
+    if (a.done >= a.total) { finishAuto(); return; }
+    if (changed) {
+      if (!a.lastSave || now - a.lastSave >= 400) { CARD().save(); a.lastSave = now; }
+      if (S.view === 'league') renderLeague(); else { APP.renderTop(); updateAutoDom(); }
     } else updateAutoDom();
   }
   function startAuto(n) {
@@ -493,9 +503,9 @@
     const max = maxAutoCount(lg); n = clamp(Math.round(Number(n) || 1), 1, Math.max(1, max));
     if (LG.auto) stopAuto(true);
     LG.autoLog = [];
-    LG.auto = { running: true, paused: false, total: n, done: 0, elapsed: 0, ctx0: ctxKey(lg), log: [], timer: null, lastTick: Date.now() };
+    LG.auto = { running: true, paused: false, total: n, done: 0, elapsed: 0, ctx0: ctxKey(lg), log: [], timer: null, lastTick: Date.now(), lastSave: 0 };
     LG.auto.timer = setInterval(autoTick, 100);
-    APP.toastGlobal('⏱ 자동 진행 시작 — ' + n + '경기 (경기당 약 15초)');
+    APP.toastGlobal('⏱ 자동 진행 시작 — ' + n + '경기 (총 5초)');
     if (S.view === 'league') renderLeague();
   }
 
@@ -522,7 +532,7 @@
         </div>
         <div class="start-opt">
           <div class="so-ico">⏩</div>
-          <div class="so-info"><b>자동 진행</b><span>한 경기당 <strong>약 15초</strong> 페이스 · 진행 바 / 카운트다운 / 경기 결과 토스트·로그 · 중간에 일시정지·중단 가능</span>
+          <div class="so-info"><b>자동 진행</b><span>경기 수와 상관없이 <strong>총 5초</strong> · 진행 바 / 5초→0초 카운트다운 / 경기 결과가 순서대로 토스트·로그에 반영 · 중간에 일시정지·중단 가능</span>
             <label class="auto-range-lbl" for="lgAutoRange">진행할 경기 수 <b id="lgAutoVal">1</b>경기 <span class="small muted">(최대 ${max}경기)</span></label>
             <input type="range" id="lgAutoRange" min="1" max="${max}" value="1" step="1" aria-label="자동 진행 경기 수">
           </div>
@@ -572,11 +582,11 @@
   // ── 경기 탭 ──
   function autoPanelHtml() {
     const a = LG.auto; if (!a) return '';
-    const pct = clamp(a.elapsed / LG.STEP_MS, 0, 1) * 100;
+    const pct = clamp(a.elapsed / LG.TOTAL_MS, 0, 1) * 100;
     return `<div class="card auto-panel" id="lgAutoPanel">
       <div class="ap-head"><h3>⏱ 자동 진행 중</h3><span class="badge o" id="lgAutoProg">진행 ${a.done} / ${a.total}경기</span></div>
-      <div class="auto-row"><div class="auto-bar"><i id="lgAutoBar" style="width:${pct.toFixed(1)}%"></i></div><b class="auto-cd" id="lgAutoCd">${a.paused ? '일시정지' : Math.max(0, Math.ceil((LG.STEP_MS - a.elapsed) / 1000)) + '초'}</b></div>
-      <div class="small muted">한 경기당 약 15초 · 경기 결과는 한 경기가 끝날 때마다 반영됩니다</div>
+      <div class="auto-row"><div class="auto-bar"><i id="lgAutoBar" style="width:${pct.toFixed(1)}%"></i></div><b class="auto-cd" id="lgAutoCd">${a.paused ? '일시정지' : autoCountdown(a) + '초'}</b></div>
+      <div class="small muted">총 5초 · 경기 수와 상관없이 5초 안에 모든 경기가 반영됩니다</div>
       <div class="auto-btns"><button class="btn sm ghost" id="lgAutoPause" type="button">${a.paused ? '▶ 계속하기' : '⏸ 일시정지'}</button><button class="btn sm danger" id="lgAutoStop" type="button">■ 중단</button></div>
       <div class="auto-log">${(a.log || []).slice(0, 6).map(x => `<div class="al-row ${x.win ? 'w' : 'l'}"><i>${x.win ? '승' : '패'}</i><span>${esc(x.text)}</span></div>`).join('')}</div>
     </div>`;
@@ -650,7 +660,7 @@
       const gb = ((leader.w - t.w) + (t.l - leader.l)) / 2; const diff = t.pf - t.pa;
       return `<tr class="${t.abbr === st.team ? 'me' : ''}">
         <td class="num">${i + 1}</td>
-        <td><div class="st-team">${CARD().logoHtml(t.abbr, 26)}<b>${t.abbr}</b><span>${esc(tm.city)} ${esc(tm.name)}</span></div></td>
+        <td><div class="st-team">${CARD().logoHtml(t.abbr, 26)}<b>${t.abbr}</b><span class="st-city">${esc(tm.city)} ${esc(tm.name)}</span></div></td>
         <td class="num"><b>${t.w}</b></td><td class="num">${t.l}</td>
         <td class="num">${gp ? pct.toFixed(3).replace(/^0/, '') : '.000'}</td>
         <td class="num">${gb === 0 ? '—' : gb.toFixed(1)}</td>

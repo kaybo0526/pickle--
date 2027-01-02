@@ -112,11 +112,19 @@
     return { key: 'bronze', name: '브론즈', color: '#c98b4a' };
   }
 
-  // ── 팀 엠블럼 (컬러 + 약어 로고 마크) ──
+  // ── 팀 엠블럼 (v3.0.1: 실제 팀 로고 이미지 + 흰 배지 / 로고 없는 팀·로드 실패 시 약어 컬러 배지) ──
+  const LOGO_VER = '301';
+  const LOGO_TEAMS = { BOS: 1, BKN: 1, NYK: 1, PHI: 1, TOR: 1, CHI: 1, CLE: 1, DET: 1, IND: 1, MIL: 1, ATL: 1, CHA: 1, MIA: 1, ORL: 1, WAS: 1, DEN: 1, MIN: 1, OKC: 1, POR: 1, UTA: 1, GSW: 1, LAC: 1, LAL: 1, PHX: 1, SAC: 1, DAL: 1, HOU: 1, MEM: 1, NOP: 1, SAS: 1 };
+  function hasLogo(abbr) { return !!LOGO_TEAMS[abbr]; }
   function logoHtml(abbr, size, cls) {
     const t = D.TEAM_BY_ABBR[abbr]; if (!t) return '';
     const s = size || 44;
-    return '<span class="tlogo ' + (cls || '') + '" style="--c1:' + t.c1 + ';--c2:' + t.c2 + ';width:' + s + 'px;height:' + s + 'px;font-size:' + Math.round(s * 0.31) + 'px" role="img" aria-label="' + esc(t.city + ' ' + t.name) + '"><i class="tl-glow"></i><i class="tl-seam"></i><b>' + esc(t.abbr) + '</b></span>';
+    const label = esc(t.city + ' ' + t.name);
+    const baseStyle = '--c1:' + t.c1 + ';--c2:' + t.c2 + ';width:' + s + 'px;height:' + s + 'px;font-size:' + Math.round(s * 0.31) + 'px';
+    if (hasLogo(t.abbr)) {
+      return `<span class="tlogo has-img ${cls || ''}" style="${baseStyle}" role="img" aria-label="${label}"><img src="assets/logos/${t.abbr}.webp?v=${LOGO_VER}" alt="" draggable="false" decoding="async" onerror="this.parentNode.classList.remove('has-img');this.remove()"><b>${esc(t.abbr)}</b></span>`;
+    }
+    return '<span class="tlogo ' + (cls || '') + '" style="' + baseStyle + '" role="img" aria-label="' + label + '"><i class="tl-glow"></i><i class="tl-seam"></i><b>' + esc(t.abbr) + '</b></span>';
   }
 
   // ── 대표 선수 2명 (1옵션 · 2옵션) ──
