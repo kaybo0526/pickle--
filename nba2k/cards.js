@@ -1,4 +1,4 @@
-/* NBA 2K27 Web v3.2.0 — cards.js
+/* NBA 2K27 Web v3.2.1 — cards.js
  * 세부 능력치(100점 만점, 20개: 신체 7 + 농구 13 — 자유투 포함) · OVR = 세부 능력치 평균 반올림 정수
  * 카드 생성(대표 선수 60~70 / 무료 팩 30~50, PG·SG·SF·PF·C 분포) · 실제 선수 성향(3점/자유투/돌파·골밑) 반영 ·
  * 계정별 상태 저장(잔액 원 · 전술 설정) · 우편함 · 팀 엠블럼 · 3D 엔진 능력치 변환
@@ -250,6 +250,7 @@
     if (typeof st.seq !== 'number') st.seq = st.cards.length + st.mailbox.length + 1;
     // 카드/라인업 정합성
     // v3.2.0: 시즌 값이 없는 기존 카드는 'season'으로 처리(카드·계정 데이터는 그대로 보존)
+    st.cards = st.cards.filter(c => c && typeof c === 'object');
     st.cards.forEach(c => { if (!c.season || !SEASONS[c.season]) c.season = 'season'; });
     st.mailbox.forEach(m => { if (m && m.card && (!m.card.season || !SEASONS[m.card.season])) m.card.season = 'season'; });
     const valid = {}; st.cards.forEach(c => { valid[c.uid] = 1; if (c.attrs) c.ovr = ovrOf(c.attrs); });
@@ -280,18 +281,68 @@
   }
   function setAccount(accId) {
     if (!accId) { CUR = null; return null; }
+    let raw = null;
+    try { raw = localStorage.getItem(KEY_PREFIX + accId); } catch (e) { raw = null; }
     let st = null;
-    try { st = JSON.parse(localStorage.getItem(KEY_PREFIX + accId) || 'null'); } catch (e) { st = null; }
+    try { st = raw ? JSON.parse(raw) : null; } catch (e) { st = null; }
+    const hadLocal = !!(st && typeof st === 'object' && st.v === 3);
     st = normalizeState(st, accId);
-    CUR = { accId, state: st };
+    CUR = { accId, state: st, fresh: !hadLocal };
+    cloudLastFp = '';
     save();
     return st;
   }
+  function isFresh() { return !!(CUR && CUR.fresh); }
   function state() { return CUR ? CUR.state : null; }
   function accId() { return CUR ? CUR.accId : null; }
-  function save() {
+  function save(skipCloud) {
     if (!CUR) return;
     try { localStorage.setItem(KEY_PREFIX + CUR.accId, JSON.stringify(CUR.state)); } catch (e) { console.warn('state save failed', e); }
+    if (!skipCloud && !CUR.fresh) scheduleCloudPush();
+  }
+  // ── v3.2.1: 계정 진행(카드·리그·원) 클라우드 백업/복구 ──
+  // 이 브라우저에 진행이 없으면(다른 브라우저·iOS 홈 화면 웹앱 등 저장소가 분리된 곳) 클라우드 백업에서 되살린다.
+  // 로컬에 이미 진행이 있으면 절대 덮어쓰지 않는다(로컬 우선). 업로드 내용은 state JSON 문자열 하나(raw)로 보관해 null/빈배열 손실을 막는다.
+  const CLOUD_SAVE_BASE = 'https://seotda-3458e-default-rtdb.asia-southeast1.firebasedatabase.app/nba2k/saves/';
+  let cloudTimer = 0, cloudLastFp = '';
+  function stateFingerprint(s) { let h = 5381; for (let i = 0; i < s.length; i++) h = ((h * 33) ^ s.charCodeAt(i)) >>> 0; return s.length + ':' + h.toString(36); }
+  function cloudUrl(id) { return CLOUD_SAVE_BASE + encodeURIComponent(id) + '.json'; }
+  function scheduleCloudPush() {
+    if (!CUR) return;
+    const id = CUR.accId;
+    clearTimeout(cloudTimer);
+    cloudTimer = setTimeout(() => { cloudPushNow(id); }, 1600);
+  }
+  function cloudPushNow(id) {
+    try {
+      if (!CUR || CUR.accId !== id || CUR.fresh) return;
+      const raw = JSON.stringify(CUR.state);
+      if (raw.length > 3 * 1024 * 1024) return;
+      const fp = stateFingerprint(raw);
+      if (fp === cloudLastFp) return;
+      cloudLastFp = fp;
+      fetch(cloudUrl(id), { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ v: 1, at: Date.now(), raw }) }).catch(() => { });
+    } catch (e) { }
+  }
+  async function pullCloud(id) {
+    if (!id) return null;
+    try {
+      if (CUR && CUR.accId === id) CUR.fresh = false;
+      const res = await Promise.race([
+        fetch(cloudUrl(id) + '?ts=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.json() : null).catch(() => null),
+        new Promise(r => setTimeout(() => r('__t__'), 4500))
+      ]);
+      if (!res || res === '__t__' || typeof res.raw !== 'string') return null;
+      if (!CUR || CUR.accId !== id) return null;
+      let st = JSON.parse(res.raw);
+      if (!st || typeof st !== 'object' || st.v !== 3) return null;
+      st.accId = id;
+      st = normalizeState(st, id);
+      CUR = { accId: id, state: st, fresh: false };
+      cloudLastFp = stateFingerprint(JSON.stringify(st));
+      save(true);
+      return st;
+    } catch (e) { return null; }
   }
   function nextUid(st, prefix) { st.seq = (st.seq || 1) + 1; return (prefix || 'c') + (st.seq).toString(36) + Math.floor(Math.random() * 1296).toString(36).padStart(2, '0'); }
 
@@ -459,7 +510,7 @@
     SEASONS, seasonKey, seasonOf, seasonName, seasonBgUrl, cardStyle,
     ovrOf, ovrMean, genAttrs, makeCard, aiRoster, aiTargetOvr, tierOf, logoHtml,
     repPlayers, repTargetOvr, genPackRewards,
-    state, setAccount, accId, save, nextUid, cardByUid, lineupCards, starters, slotOfCard,
+    state, setAccount, accId, save, isFresh, pullCloud, cloudPushNow, nextUid, cardByUid, lineupCards, starters, slotOfCard,
     completeOnboarding, autoFillLineup, bestLineup, assignSlot, benchCard,
     unclaimed, claimedList, claimMail, claimAll,
     wonOf, addWon, spendWon, addCardToState, tacticsOf, setTactics,

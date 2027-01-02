@@ -1,4 +1,4 @@
-/* NBA 2K27 Web v3.0.0 — gate.js : 로그인/회원가입 게이트 · 30팀 선택 · 대표 선수 2명 중 1명 선택 온보딩 */
+/* NBA 2K27 Web v3.2.1 — gate.js : 로그인/회원가입 게이트 · 30팀 선택 · 대표 선수 2명 중 1명 선택 온보딩 */
 (function (global) {
   'use strict';
   const APP = global.NBA2K_APP; const D = APP.D;
@@ -6,14 +6,24 @@
   const CARD = () => global.NBA2K_CARD;
   const ACCT = () => global.NBA2K_ACCT;
 
-  const G = { tab: 'login', nick: '', msg: '', busy: false, step: 'team', conf: 'E', team: null };
+  const G = { tab: 'login', nick: '', pw: '', msg: '', busy: false, step: 'team', conf: 'E', team: null, routeTok: 0 };
 
   function gateEl() { return $('#gate'); }
+  function buildTag() { return (global.NBA2K_UPDATE && global.NBA2K_UPDATE.BUILD) || ''; }
+  function openUpdate() { if (global.NBA2K_UPDATE) global.NBA2K_UPDATE.openUpdateModal(); }
 
-  function route(me) {
+  async function route(me) {
+    const tok = ++G.routeTok;
     if (APP.isModalOpen()) { try { APP.closeModal(); } catch (e) { } }
     if (!me || !ACCT()) { showAuth('login'); return; }
-    const st = CARD().setAccount(me.id);
+    let st = null;
+    try { st = CARD().setAccount(me.id); }
+    catch (e) { console.warn('setAccount', e); G.msg = '계정 데이터를 불러오지 못했습니다: ' + (e && e.message ? e.message : e); showAuth(G.tab); return; }
+    if (CARD().isFresh && CARD().isFresh()) {
+      // v3.2.1: 이 브라우저에 저장된 진행이 없으면 클라우드 백업에서 복구(다른 브라우저·홈 화면 웹앱에서 이어하기)
+      try { const pulled = await CARD().pullCloud(me.id); if (pulled) st = pulled; } catch (e) { }
+      if (tok !== G.routeTok) return;
+    }
     if (!st.team || !st.onboarded) { G.step = st.team ? 'rep' : 'team'; G.team = st.team || null; showOnboarding(me); return; }
     enterApp();
   }
@@ -35,38 +45,47 @@
     el.innerHTML = `
       <div class="gate-wrap">
         <div class="gate-card">
-          <div class="gate-brand"><span class="logo">🏀</span><div><b>NBA 2K27</b><small>v${esc(APP.APP_VERSION || '3.2.0')} · Web Edition 3D</small></div></div>
+          <div class="gate-brand"><span class="logo">🏀</span><div><b>NBA 2K27</b><small>v${esc(APP.APP_VERSION || '3.2.1')} · Web Edition 3D</small></div></div>
           <h1>${isLogin ? '로그인' : '회원가입'}</h1>
           <p class="gate-sub">로그인하고 30개 팀 중 하나를 골라<br>나만의 선수 카드 팀을 만들어 보세요.</p>
           <div class="seg gate-tabs">
             <button type="button" data-gtab="login" class="${isLogin ? 'on' : ''}">🔑 로그인</button>
             <button type="button" data-gtab="signup" class="${isLogin ? '' : 'on'}">✨ 회원가입</button>
           </div>
-          <div class="field"><label>닉네임</label><input type="text" id="gateNick" maxlength="12" placeholder="${isLogin ? '닉네임' : '닉네임 (2~12자)'}" value="${esc(G.nick)}" autocomplete="username"></div>
-          <div class="field" style="margin-top:9px"><label>비밀번호</label><input type="password" id="gatePw" maxlength="40" placeholder="${isLogin ? '비밀번호' : '비밀번호 (4자 이상)'}" autocomplete="${isLogin ? 'current-password' : 'new-password'}"></div>
+          <div class="field"><label>${isLogin ? '닉네임 (또는 내 아이디)' : '닉네임'}</label><input type="text" id="gateNick" maxlength="30" placeholder="${isLogin ? '닉네임 또는 내 아이디' : '닉네임 (2~12자)'}" value="${esc(G.nick)}" autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false"></div>
+          <div class="field" style="margin-top:9px"><label>비밀번호</label><input type="password" id="gatePw" maxlength="40" placeholder="${isLogin ? '비밀번호' : '비밀번호 (4자 이상)'}" value="${esc(G.pw)}" autocomplete="${isLogin ? 'current-password' : 'new-password'}"></div>
           ${isLogin ? '' : `<div class="field" style="margin-top:9px"><label>비밀번호 확인</label><input type="password" id="gatePw2" maxlength="40" placeholder="한 번 더 입력" autocomplete="new-password"></div>`}
           <div class="gate-msg ${G.msg ? 'on' : ''}" id="gateMsg">${esc(G.msg)}</div>
           <button class="btn lg blk" id="gateSubmit" type="button" ${G.busy ? 'disabled' : ''}>${G.busy ? '처리 중…' : (isLogin ? '🔑 로그인' : '✨ 회원가입 · 시작하기')}</button>
-          <p class="gate-note">섯다·서바이벌과 같은 공용 계정(<code>pickle.accounts.v1</code>)을 사용합니다. 비밀번호는 salt + SHA-256 해시로만 저장됩니다.</p>
+          <p class="gate-note">섯다·서바이벌과 같은 공용 계정(<code>pickle.accounts.v1</code>)을 사용합니다. 비밀번호는 salt + SHA-256 해시로만 저장됩니다. 다른 브라우저·홈 화면 앱에서 만든 계정도 로그인됩니다.</p>
+          <div class="gate-foot">
+            <span class="gate-ver">v${esc(APP.APP_VERSION || '3.2.1')}${buildTag() ? ' · build ' + esc(buildTag()) : ''}</span>
+            <button type="button" class="btn ghost sm" id="gateUpdBtn">🔄 업데이트</button>
+          </div>
         </div>
       </div>`;
     el.classList.add('on');
-    $$('#gate [data-gtab]').forEach(b => b.addEventListener('click', () => { G.msg = ''; G.busy = false; showAuth(b.dataset.gtab); }));
+    $$('#gate [data-gtab]').forEach(b => b.addEventListener('click', () => { G.msg = ''; G.busy = false; G.pw = ''; showAuth(b.dataset.gtab); }));
+    const gu = $('#gateUpdBtn'); if (gu) gu.addEventListener('click', openUpdate);
     const inp = $('#gateNick'); if (inp) inp.addEventListener('input', e => { G.nick = e.target.value; });
+    const pwInp = $('#gatePw'); if (pwInp) pwInp.addEventListener('input', e => { G.pw = e.target.value; });
     const submit = $('#gateSubmit');
     const run = async () => {
       if (G.busy) return;
-      const nick = ($('#gateNick') || {}).value || ''; const pw = ($('#gatePw') || {}).value || '';
+      const nick = (($('#gateNick') || {}).value || '').trim(); const pw = ($('#gatePw') || {}).value || '';
       const pw2 = ($('#gatePw2') || {}).value;
-      G.nick = nick; G.busy = true; G.msg = ''; showAuth(G.tab);
+      G.nick = nick; G.pw = pw; G.busy = true; G.msg = ''; showAuth(G.tab);
       let r;
       try { r = (G.tab === 'signup') ? await ACCT().signup(nick, pw, pw2) : await ACCT().login(nick, pw); }
       catch (e) { r = { err: '처리 중 오류가 발생했습니다: ' + (e && e.message ? e.message : e) }; }
       G.busy = false;
-      if (!r || r.err) { G.msg = (r && r.err) || '로그인에 실패했습니다.'; showAuth(G.tab); return; }
-      G.msg = '';
-      // authHook (route)가 화면을 이어서 그린다
-      if (global.NBA2K_ACCT && global.NBA2K_ACCT.me && global.NBA2K_ACCT.me()) route(global.NBA2K_ACCT.me());
+      if (!r || r.err) { G.msg = (r && r.err) || '로그인에 실패했습니다.'; G.busy = false; showAuth(G.tab); return; }
+      G.msg = ''; G.pw = '';
+      // authHook (route)가 화면을 이어서 그린다 — 라우팅 중 오류로 게이트가 멈추지 않게 감싼다
+      if (global.NBA2K_ACCT && global.NBA2K_ACCT.me && global.NBA2K_ACCT.me()) {
+        try { await route(global.NBA2K_ACCT.me()); }
+        catch (e) { console.warn('route', e); G.msg = '로그인은 되었지만 화면을 여는 중 문제가 생겼습니다: ' + (e && e.message ? e.message : e) + ' — 새로고침해 주세요.'; G.tab = 'login'; showAuth(G.tab); }
+      }
     };
     if (submit) submit.addEventListener('click', run);
     ['gateNick', 'gatePw', 'gatePw2'].forEach(id => { const f = $('#' + id); if (f) f.addEventListener('keydown', e => { if (e.key === 'Enter') run(); }); });
@@ -83,8 +102,11 @@
     el.innerHTML = `
       <div class="gate-wrap ob-wrap">
         <div class="ob-top">
-          <div class="gate-brand"><span class="logo">🏀</span><div><b>NBA 2K27</b><small>처음 오신 것을 환영합니다, ${esc(me.nick)}님</small></div></div>
-          <button class="btn ghost sm" id="obLogout" type="button">로그아웃</button>
+          <div class="gate-brand"><span class="logo">🏀</span><div><b>NBA 2K27</b><small>처음 오신 것을 환영합니다, ${esc(me.nick)}님${buildTag() ? ' · v' + esc(APP.APP_VERSION || '3.2.1') : ''}</small></div></div>
+          <div class="ob-actions">
+            <button class="btn ghost sm" id="obUpdBtn" type="button">🔄 업데이트</button>
+            <button class="btn ghost sm" id="obLogout" type="button">로그아웃</button>
+          </div>
         </div>
         <div class="ob-steps">
           <div class="ob-step ${G.step === 'team' ? 'on' : 'done'}"><i>1</i><span>30팀 중 내 팀 선택</span></div>
@@ -95,6 +117,7 @@
       </div>`;
     el.classList.add('on');
     $('#obLogout').addEventListener('click', logout);
+    const obu = $('#obUpdBtn'); if (obu) obu.addEventListener('click', openUpdate);
     if (G.step === 'rep') bindRepStep(el); else bindTeamStep(el);
   }
   function teamStepHtml() {

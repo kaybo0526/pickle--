@@ -1,4 +1,4 @@
-/* NBA 2K27 Web v2.2.0 — account.js
+/* NBA 2K27 Web v3.2.1 — account.js
  * 회원가입 · 로그인 · 로그아웃 · 친구추가(검색/요청/수락/거절/목록) · 친구 대전 방 초대
  *  - 섯다/서바이벌과 같은 공용 계정 저장소(pickle.accounts.v1 · pickle.session.v1)를 그대로 사용한다.
  *    (기존 계정 데이터는 절대 덮어쓰지 않고, 새 계정만 같은 스키마로 추가한다 — 비밀번호는 salt + SHA-256 해시)
@@ -38,26 +38,105 @@
     return sha256HexJS(str);
   }
   function rid(n) { const abc = 'abcdefghijkmnpqrstuvwxyz23456789'; let s = ''; const a = new Uint8Array(n || 8); if (global.crypto && global.crypto.getRandomValues) global.crypto.getRandomValues(a); else for (let i = 0; i < a.length; i++) a[i] = Math.floor(Math.random() * 256); for (const v of a) s += abc[v % abc.length]; return s; }
-  function normNick(raw) { return String(raw == null ? '' : raw).trim().replace(/\s+/g, ' '); }
+  // v3.2.1: iOS 한글 입력(NFD 자모 분해)과 NFC가 같은 글자로 비교되도록 NFC로 통일 + 줄바꿈 없는 공백(NBSP·전각 공백) 정리
+  function normNick(raw) { return String(raw == null ? '' : raw).normalize('NFC').replace(/[\u00a0\u3000]/g, ' ').trim().replace(/\s+/g, ' '); }
   function nickKey(s) { return normNick(s).toLowerCase(); }
   async function hashPw(pw, salt) { return sha256Hex(String(salt) + ':' + String(pw)); }
 
   // ── 공용 계정 저장소 (pickle.accounts.v1 / pickle.session.v1) ──
-  function readStore() {
+  // v3.2.1: 공용 저장소는 섯다·서바이벌과 함께 쓰므로
+  //   · 쓰기 직전 저장소를 다시 읽어 다른 탭/앱이 추가한 계정을 합친다(기존 계정 보존)
+  //   · nba2k가 쓴 계정은 로컬 미러(nba2k.accounts_mirror_v1)에 따로 보관해, 다른 앱이 덮어써도 로그인 때 되살린다
+  //   · 저장소 원문이 깨져 있으면 원문을 nba2k.accounts_bad_raw_v1 에 보관한 뒤 복구한다
+  const KEY_MIRROR = 'nba2k.accounts_mirror_v1';
+  const KEY_BADRAW = 'nba2k.accounts_bad_raw_v1';
+  function parseStore(raw) {
     try {
-      const d = JSON.parse(localStorage.getItem(KEY_ACC) || 'null');
+      const d = JSON.parse(raw || 'null');
       if (d && typeof d === 'object' && d.accounts && typeof d.accounts === 'object') {
         if (typeof d.ver !== 'number') d.ver = 1;
         if (typeof d.current !== 'string') d.current = d.current || null;
         return d;
       }
     } catch (e) { }
-    return { ver: 1, current: null, accounts: {} };
+    return null;
   }
-  function writeStore(d) { try { localStorage.setItem(KEY_ACC, JSON.stringify(d)); return localStorage.getItem(KEY_ACC) !== null; } catch (e) { return false; } }
+  function mirrorRead() { try { const m = JSON.parse(localStorage.getItem(KEY_MIRROR) || 'null'); return (m && m.accounts && typeof m.accounts === 'object') ? m.accounts : {}; } catch (e) { return {}; } }
+  function mirrorWrite(d) {
+    try {
+      const o = {}; for (const id in d.accounts) { const a = d.accounts[id]; if (a && a.nick && a.nba) o[id] = a; }
+      if (Object.keys(o).length) localStorage.setItem(KEY_MIRROR, JSON.stringify({ at: Date.now(), accounts: o }));
+    } catch (e) { }
+  }
+  function readStore() {
+    let raw = null; try { raw = localStorage.getItem(KEY_ACC); } catch (e) { }
+    let d = parseStore(raw);
+    if (!d) {
+      if (raw) { try { if (!localStorage.getItem(KEY_BADRAW)) localStorage.setItem(KEY_BADRAW, raw); } catch (e) { } }
+      d = { ver: 1, current: null, accounts: {} };
+      const m = mirrorRead();
+      for (const id in m) if (m[id] && m[id].nick) d.accounts[id] = m[id];
+      return d;
+    }
+    return d;
+  }
+  function writeStore(d) {
+    try {
+      const cur = parseStore(localStorage.getItem(KEY_ACC));
+      if (cur && cur.accounts) for (const id in cur.accounts) { if (!d.accounts[id] && cur.accounts[id] && cur.accounts[id].nick) d.accounts[id] = cur.accounts[id]; }
+      localStorage.setItem(KEY_ACC, JSON.stringify(d));
+      mirrorWrite(d);
+      return localStorage.getItem(KEY_ACC) !== null;
+    } catch (e) { console.warn('account store write failed', e); return false; }
+  }
   function readSession() { try { return localStorage.getItem(KEY_SES) || null; } catch (e) { return null; } }
   function writeSession(id) { try { if (id) localStorage.setItem(KEY_SES, id); else localStorage.removeItem(KEY_SES); } catch (e) { } }
   function findAccount(id) { if (!id) return null; const d = readStore(); return d.accounts[id] || null; }
+  // 닉네임(대소문자·유니코드 정규화 무시) 또는 내 아이디로 로컬 계정 찾기 — 없으면 로컬 미러에서 복구
+  function findLocal(d, query) {
+    const q = normNick(query); if (!q) return null;
+    if (d.accounts[q] && d.accounts[q].nick) return d.accounts[q];
+    const k = nickKey(q);
+    for (const a of Object.values(d.accounts)) if (a && a.nick && nickKey(a.nick) === k) return a;
+    const m = mirrorRead();
+    if (m[q] && m[q].nick) { d.accounts[q] = m[q]; return m[q]; }
+    for (const a of Object.values(m)) if (a && a.nick && nickKey(a.nick) === k) { d.accounts[a.id] = a; return a; }
+    return null;
+  }
+
+  // ── v3.2.1: 클라우드 계정 확인 — 다른 브라우저/홈 화면 웹앱(iOS는 저장소가 분리됨)에서 가입한 계정도 로그인되도록 ──
+  function tmo(p, ms) { return Promise.race([Promise.resolve(p).catch(() => null), new Promise(res => setTimeout(() => res('__timeout__'), ms))]); }
+  async function acctKey(nk) { return sha256Hex('nba2k-acct-v1|' + nk); }
+  async function cloudGetAccount(nickRaw) {
+    const nk = nickKey(nickRaw); if (!nk) return { ok: false, acc: null };
+    try {
+      const k = await acctKey(nk);
+      const res = await tmo((async () => {
+        const r = await fetch(DB_URL + 'nba2k/accounts/' + k + '.json?ts=' + Date.now(), { cache: 'no-store' });
+        if (!r.ok) return { ok: false, acc: null };
+        const j = await r.json();
+        return { ok: true, acc: (j && typeof j === 'object' && j.id && j.salt && j.hash) ? j : null };
+      })(), 4500);
+      return (res && res !== '__timeout__' && typeof res === 'object') ? res : { ok: false, acc: null };
+    } catch (e) { return { ok: false, acc: null }; }
+  }
+  async function cloudPutAccount(acc) {
+    if (!acc || !acc.nick || !acc.salt || !acc.hash) return false;
+    try {
+      const k = await acctKey(nickKey(acc.nick));
+      const body = JSON.stringify({ id: acc.id, nick: acc.nick, salt: acc.salt, hash: acc.hash, created: acc.created || Date.now(), app: 'nba2k', ts: Date.now() });
+      const r = await tmo(fetch(DB_URL + 'nba2k/accounts/' + k + '.json', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body }).then(x => x.ok), 4500);
+      return r === true;
+    } catch (e) { return false; }
+  }
+  async function cloudClaimAccount(acc) {
+    try {
+      const g = await cloudGetAccount(acc.nick);
+      if (!g.ok) return false;
+      if (g.acc) return g.acc.id === acc.id;
+      return await cloudPutAccount(acc);
+    } catch (e) { return false; }
+  }
 
   // ── RTDB REST (권한 거부/오프라인 시 같은 브라우저 로컬 폴백) ──
   const S = { fbDenied: false, local: false };
@@ -111,7 +190,7 @@
 
   async function publishProfile() {
     if (!A.me) return;
-    await rdbSet('nba2k/users/' + A.me.id, { id: A.me.id, nick: A.me.nick, game: 'nba2k', ts: Date.now() });
+    try { await rdbSet('nba2k/users/' + A.me.id, { id: A.me.id, nick: A.me.nick, game: 'nba2k', ts: Date.now() }); } catch (e) { }
   }
   async function refreshSocial() {
     if (!A.me || A.busy) return;
@@ -142,45 +221,75 @@
   }
 
   // ── auth API ──
+  async function verifyPw(acc, pw) {
+    if (!acc || !acc.salt || !acc.hash) return false;
+    if ((await hashPw(pw, acc.salt)) === acc.hash) return true;
+    if (Array.isArray(acc.alts)) for (const alt of acc.alts) { if (alt && alt.s && alt.h && (await hashPw(pw, alt.s)) === alt.h) return true; }
+    return false;
+  }
+  async function finishAuth(d, acc) {
+    const nn = normNick(acc.nick); if (nn && nn !== acc.nick) acc.nick = nn;   // NFD로 저장된 옛 닉네임도 NFC로 정리(같은 계정)
+    if (!acc.nba) acc.nba = { joined: Date.now() };
+    acc.seen = Date.now(); d.current = acc.id;
+    if (!writeStore(d)) return { err: '브라우저 저장 공간에 쓸 수 없습니다 — 시크릿(비공개) 모드를 끄거나 저장 공간을 비워 주세요.' };
+    writeSession(acc.id);
+    A.me = acc; A.sent = loadSent();
+    refreshChip(); refreshCardDom();
+    // Firebase 응답이 느리거나 막혀도 로그인 화면이 멈추지 않도록 기다리지 않는다
+    publishProfile(); startPolling(); refreshSocial();
+    notifyAuth();
+    return { ok: true, account: acc };
+  }
   async function signup(nickRaw, pw, pw2) {
     const nick = normNick(nickRaw);
     if (nick.length < 2 || nick.length > 12) return { err: '닉네임은 2~12자로 정해 주세요.' };
     if (!pw || String(pw).length < 4) return { err: '비밀번호는 4자 이상으로 해 주세요.' };
     if (pw2 !== undefined && String(pw) !== String(pw2)) return { err: '비밀번호 확인이 일치하지 않습니다.' };
     const d = readStore();
-    for (const a of Object.values(d.accounts)) if (a && nickKey(a.nick) === nickKey(nick)) return { err: '이미 같은 닉네임의 계정이 있습니다 — 로그인해 주세요.' };
+    const dup = findLocal(d, nick);
+    if (dup) return { err: "이미 '" + dup.nick + "' 닉네임의 계정이 있습니다 — 「로그인」 탭에서 그때 정한 비밀번호로 로그인해 주세요." };
+    // 다른 브라우저·홈 화면 웹앱에 이미 같은 닉네임으로 가입된 계정이 있는지도 확인한다(덮어쓰기 방지)
+    const cg = await cloudGetAccount(nick);
+    if (cg.ok && cg.acc) return { err: "이미 '" + (cg.acc.nick || nick) + "' 닉네임의 계정이 있습니다 — 「로그인」 탭에서 그때 정한 비밀번호로 로그인해 주세요." };
     const id = 'a' + Date.now().toString(36) + rid(4);
     const salt = rid(16);
     const hash = await hashPw(pw, salt);
     const acc = { id, nick, salt, hash, created: Date.now(), seen: Date.now(), nba: { joined: Date.now() } };
     d.accounts[id] = acc; d.current = id;
-    if (!writeStore(d)) return { err: '브라우저 저장 공간에 쓸 수 없습니다(시크릿 모드 확인).' };
-    writeSession(id);
-    A.me = acc; A.sent = loadSent();
-    refreshChip(); refreshCardDom();
-    await publishProfile(); startPolling(); refreshSocial();
-    notifyAuth();
-    return { ok: true, account: acc };
+    const r = await finishAuth(d, acc);
+    if (r.err) { delete d.accounts[id]; return r; }
+    if (cg.ok && !cg.acc) cloudPutAccount(acc);   // 다른 브라우저·홈 화면 웹앱에서도 로그인할 수 있게 클라우드에 계정 등록
+    return r;
   }
   async function login(nickRaw, pw) {
     const nick = normNick(nickRaw);
     if (!nick) return { err: '닉네임을 입력해 주세요.' };
+    if (pw === undefined || pw === null || String(pw) === '') return { err: '비밀번호를 입력해 주세요.' };
     const d = readStore();
-    let acc = null;
-    for (const a of Object.values(d.accounts)) if (a && nickKey(a.nick) === nickKey(nick)) { acc = a; break; }
-    if (!acc) return { err: '이 기기에 그 닉네임의 계정이 없습니다 — 처음이면 「회원가입」을 눌러 주세요.' };
-    if (!acc.salt || !acc.hash) return { err: '이 계정에는 비밀번호가 없습니다 — 섯다/서바이벌에서 비밀번호를 설정하거나 새 계정을 만들어 주세요.' };
-    let ok = (await hashPw(pw, acc.salt)) === acc.hash;
-    if (!ok && Array.isArray(acc.alts)) for (const alt of acc.alts) { if (alt && alt.s && alt.h && (await hashPw(pw, alt.s)) === alt.h) { ok = true; break; } }
-    if (!ok) return { err: '비밀번호가 맞지 않습니다.' };
-    acc.seen = Date.now(); d.current = acc.id;
-    if (!writeStore(d)) return { err: '브라우저 저장 공간에 쓸 수 없습니다.' };
-    writeSession(acc.id);
-    A.me = acc; A.sent = loadSent();
-    refreshChip(); refreshCardDom();
-    await publishProfile(); startPolling(); refreshSocial();
-    notifyAuth();
-    return { ok: true, account: acc };
+    let acc = findLocal(d, nick);
+    if (acc && await verifyPw(acc, pw)) {
+      const r = await finishAuth(d, acc);
+      if (r.ok) cloudClaimAccount(acc);   // 예전에 만든 계정도 클라우드에 없으면 등록(남의 계정은 덮어쓰지 않음)
+      return r;
+    }
+    // 로컬에 없거나 비밀번호가 다르면 클라우드 계정(다른 브라우저·홈 화면 웹앱에서 가입) 확인
+    const c = await cloudGetAccount(nick);
+    if (c.ok && c.acc && await verifyPw(c.acc, pw)) {
+      if (!acc) {
+        const ex = d.accounts[c.acc.id];
+        acc = ex || { id: c.acc.id, nick: c.acc.nick || nick, salt: c.acc.salt, hash: c.acc.hash, created: c.acc.created || Date.now(), seen: Date.now(), nba: { joined: Date.now() }, fromCloud: true };
+        d.accounts[acc.id] = acc;
+      } else {
+        // 이 브라우저의 같은 닉네임 계정과 비밀번호가 다르면, 클라우드 비밀번호도 함께 허용(기존 비밀번호는 그대로 유지)
+        acc.alts = Array.isArray(acc.alts) ? acc.alts : [];
+        if (!acc.alts.some(a => a && a.h === c.acc.hash)) acc.alts.push({ s: c.acc.salt, h: c.acc.hash });
+      }
+      return await finishAuth(d, acc);
+    }
+    if (acc && (!acc.salt || !acc.hash)) return { err: '이 계정에는 비밀번호가 없습니다 — 섯다/서바이벌에서 비밀번호를 설정하거나 새 계정을 만들어 주세요.' };
+    if (acc) return { err: '비밀번호가 맞지 않습니다. (닉네임 대소문자·앞뒤 공백은 무시되지만 비밀번호는 정확히 입력해야 합니다)' };
+    if (!c.ok) return { err: "이 브라우저에 '" + nick + "' 계정이 없고, 온라인 계정 확인에도 실패했습니다 — 인터넷 연결을 확인한 뒤 다시 시도해 주세요. 처음이면 「회원가입」을 눌러 주세요." };
+    return { err: "이 브라우저에 '" + nick + "' 계정이 없습니다 — 닉네임을 확인해 주세요(다른 브라우저나 홈 화면 웹앱에서 가입했다면 그 계정은 여기서도 로그인됩니다). 처음이면 「회원가입」을 눌러 주세요." };
   }
   function logout() {
     const d = readStore(); d.current = null; writeStore(d); writeSession(null);
@@ -192,7 +301,12 @@
   }
   function restore() {
     const sid = readSession();
-    if (sid) { const acc = findAccount(sid); if (acc) A.me = acc; }
+    if (sid) {
+      const d = readStore();
+      let acc = d.accounts[sid] || null;
+      if (!acc) { const m = mirrorRead(); acc = m[sid] || null; if (acc) { d.accounts[sid] = acc; writeStore(d); } }
+      if (acc) A.me = acc;
+    }
     if (A.me) { A.sent = loadSent(); publishProfile(); startPolling(); refreshSocial(); }
   }
 
@@ -406,6 +520,6 @@
     searchUsers, sendRequest, acceptRequest, rejectRequest, removeFriend,
     publishRoom, inviteFriend, clearInvite, friendListHtml, refreshCardDom, bindSocial, refreshChip,
     setAuthHook: fn => { A.authHook = fn; },
-    me: () => A.me, sha256Hex
+    me: () => A.me, sha256Hex, findLocal, cloudGetAccount, cloudPutAccount, acctKey
   };
 })(window);

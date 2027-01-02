@@ -1,9 +1,19 @@
-/* NBA 2K27 Web v3.2.0 — update.js : version.json check + patch notes (ℹ️ modal) */
+/* NBA 2K27 Web v3.2.1 — update.js : version.json 확인 · 앱 안에서 원클릭 업데이트/강제 새로고침 · 패치 노트 */
 (function (global) {
   'use strict';
   const APP = global.NBA2K_APP; if (!APP) return;
   const VERSION = APP.APP_VERSION;
+  const BUILD = '20270102j';
   const PATCH_NOTES = [
+    {
+      version: '3.2.1', date: '2027-01-02', items: [
+        '🔐 [회원가입 후 로그인 안 되던 문제 긴급 수정] 계정이 이 브라우저 저장소(pickle.accounts.v1)에만 남아 있어, iOS 홈 화면 웹앱과 사파리처럼 저장소가 분리된 곳에서 다시 로그인하면 계정을 찾지 못했습니다. 이제 가입한 계정을 클라우드(Firebase nba2k/accounts)에도 등록해 어느 화면에서든 같은 닉네임·비밀번호로 로그인됩니다. 그 화면에 진행(카드·리그·원)이 없으면 클라우드 백업(nba2k/saves)에서 되살리고, 이미 로컬에 진행이 있으면 절대 덮어쓰지 않습니다',
+        '🧹 [계정 조회 강화] 닉네임을 유니코드 NFC로 통일해 iOS 한글 입력(NFD)에서도 같은 글자로 찾고, 내 아이디로도 로그인됩니다. 공용 저장소에 쓰기 전 다른 앱(섯다·서바이벌)이 추가한 계정을 합쳐 보존하고, nba2k 계정 미러(nba2k.accounts_mirror_v1)로 저장소가 덮어써져도 되살립니다. 깨진 저장소 원문은 지우지 않고 nba2k.accounts_bad_raw_v1에 보관합니다',
+        '💬 [로그인 안내 개선] 실패 원인을 한글로 정확히 알려 줍니다 — 계정 없음(이 브라우저/온라인 확인 구분) · 비밀번호 불일치 · 비밀번호 없는 계정 · 저장 공간 부족. 실패해도 입력한 닉네임·비밀번호를 유지해 바로 다시 시도할 수 있고, Firebase 응답이 느려도 「처리 중…」에서 멈추지 않습니다',
+        '🔄 [앱 안에서 업데이트] 로그인 게이트 화면과 앱 상단에 「업데이트」 버튼을 추가했습니다. 누르면 version.json을 새로 확인해 새 버전이 있으면 「지금 업데이트」 한 번으로 caches·서비스워커를 비우고 ?v=버전&t=시각 주소로 새로 불러옵니다. 최신이어도 「강제 새로고침」으로 iOS 웹앱에 남은 캐시를 직접 탈출할 수 있습니다. 계정·카드·리그 저장 데이터는 지우지 않습니다',
+        '🐛 기타 수정 및 버전 v3.2.1 · 캐시 버스트 ?v=321 (build 20270102j)'
+      ]
+    },
     {
       version: '3.2.0', date: '2027-01-02', items: [
         '🃏 [카드 배경 3종 · 5:7 카드] 나의 팀 카드(.playercard)와 카드 개봉 카드(.sr-card)를 세로 5:7 비율(aspect-ratio: 5 / 7)로 바꾸고 배경 이미지를 cover로 꽉 채웠습니다. 카드 데이터에 season 값(season · allstar · title)을 추가했으며, 값이 없는 기존 카드는 모두 season(시즌)으로 처리됩니다. 배경 3종(assets/cards/season.webp · allstar.webp · title.webp)은 보준님이 보내주신 원본 그대로입니다',
@@ -152,34 +162,111 @@
     for (let i = 0; i < Math.max(pa.length, pb.length); i++) { const x = pa[i] || 0, y = pb[i] || 0; if (x !== y) return x - y; }
     return 0;
   }
-  let latest = null;
+  function isNewer(v) { return !!v && cmp(v, VERSION) > 0; }
+  let latest = null, phase = 'idle', open = false, notesFirst = false;
+
+  async function fetchLatest() {
+    const res = await fetch('./version.json?t=' + Date.now(), { cache: 'no-store' });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const j = await res.json();
+    if (!j || !j.version) throw new Error('version.json 형식 오류');
+    return j;
+  }
+  function refreshChip() {
+    const b = document.getElementById('updBtn'); if (!b) return;
+    const nw = isNewer(latest && latest.version);
+    b.classList.toggle('has-new', nw);
+    b.title = nw ? ('새 버전 v' + latest.version + ' — 눌러서 업데이트') : ('업데이트 · 현재 v' + VERSION);
+    b.setAttribute('aria-label', nw ? ('업데이트 — 새 버전 v' + latest.version + ' 있음') : '업데이트');
+  }
   async function check(manual) {
-    const chip = document.getElementById('updCheck');
-    if (manual && chip) chip.textContent = '확인 중…';
+    phase = 'checking'; if (open) render();
     try {
-      const res = await fetch('version.json?ts=' + Date.now(), { cache: 'no-store' });
-      if (!res.ok) throw new Error('HTTP ' + res.status);
-      const j = await res.json();
-      latest = j;
-      const newer = cmp(j.version, VERSION) > 0;
-      if (chip) chip.textContent = newer ? ('⬆ 새 버전 v' + j.version + ' — 새로고침하세요') : (manual ? '최신 버전 ✓' : '업데이트 확인');
-      if (manual) {
-        if (newer) APP.toastGlobal('새 버전 v' + j.version + '이 있습니다 — 새로고침(Ctrl+Shift+R)하세요');
-        else APP.toastGlobal('최신 버전입니다 (v' + VERSION + ')');
-      }
+      const j = await fetchLatest(); latest = j; phase = 'ok'; checkErr = ''; refreshChip();
+      if (manual && !open) APP.toastGlobal(isNewer(j.version) ? ('⬆ 새 버전 v' + j.version + '이 있습니다 — 업데이트 버튼을 눌러 주세요') : ('최신 버전입니다 (v' + VERSION + ')'));
+      if (open) render();
       return j;
     } catch (e) {
-      if (chip) chip.textContent = '업데이트 확인';
-      if (manual) APP.toastGlobal('업데이트 확인 실패 — 오프라인일 수 있습니다');
+      checkErr = String(e && e.message ? e.message : e); phase = 'err'; refreshChip();
+      if (manual && !open) APP.toastGlobal('업데이트 확인 실패 — 오프라인일 수 있습니다');
+      if (open) render();
       return null;
     }
   }
-  function openPatchNotes() {
-    const body = `<div class="version-line"><span class="badge o">v${VERSION}</span><span class="small muted">최신 버전 · 2027-01-02 · build 20270102i</span>${latest && cmp(latest.version, VERSION) > 0 ? `<span class="badge g">새 버전 v${latest.version} 있음</span>` : ''}</div>`
-      + PATCH_NOTES.map(n => `<h4 style="margin:14px 0 4px;font-size:14px">v${n.version} <span class="small muted" style="font-weight:400">${n.date}</span></h4>` + n.items.map(i => `<div class="pt-item">${APP.esc(i)}</div>`).join('')).join('');
-    APP.modal('ℹ️ 패치 노트 · 버전 정보', body, '<button class="btn ghost" id="updCheck" type="button">🔄 업데이트 확인</button><button class="btn" data-close="1" type="button">닫기</button>');
-    const uc = document.getElementById('updCheck'); if (uc) uc.addEventListener('click', () => check(true));
+  let checkErr = '';
+
+  function overlay() {
+    let o = document.getElementById('updOverlay');
+    if (!o) { o = document.createElement('div'); o.id = 'updOverlay'; document.body.appendChild(o); }
+    return o;
   }
-  function init() { setTimeout(() => check(false), 500); }
-  global.NBA2K_UPDATE = { check, openPatchNotes, init, VERSION };
+  function closeModal() { const o = overlay(); o.classList.remove('on'); o.innerHTML = ''; open = false; }
+  function statusHtml() {
+    if (phase === 'checking' || phase === 'idle') return '⏳ 최신 버전 확인 중…';
+    if (phase === 'err') return '⚠ 버전 정보를 확인하지 못했습니다 <span class="muted">(' + APP.esc(checkErr || 'offline') + ') — 오프라인일 수 있지만 「강제 새로고침」은 그대로 쓸 수 있습니다.</span>';
+    if (isNewer(latest && latest.version)) return '⬆ 새 버전 <b>v' + APP.esc(latest.version) + '</b>이 있습니다 <span class="muted">(지금 v' + APP.esc(VERSION) + ')</span>';
+    return '✅ <b>최신 버전</b>입니다 <span class="muted">(v' + APP.esc(VERSION) + ' · build ' + APP.esc((latest && latest.build) || BUILD) + ')</span>';
+  }
+  function notesHtml() {
+    return PATCH_NOTES.map(n => `<h4>v${APP.esc(n.version)} <span class="muted">${APP.esc(n.date)}</span></h4>` + n.items.map(i => `<div class="pt-item">${APP.esc(i)}</div>`).join('')).join('');
+  }
+  function render() {
+    const o = overlay();
+    const nw = isNewer(latest && latest.version);
+    o.innerHTML = `
+      <div class="upd-bd" data-upd-close="1"></div>
+      <div class="upd-card" role="dialog" aria-modal="true" aria-label="업데이트">
+        <div class="upd-head">
+          <span class="upd-ico">🔄</span>
+          <div class="upd-title"><b>업데이트</b><small>NBA 2K27 · 지금 v${APP.esc(VERSION)} (build ${APP.esc(BUILD)})</small></div>
+          <button class="upd-x" type="button" data-upd-close="1" aria-label="닫기">✕</button>
+        </div>
+        <div class="upd-state" id="updState">${statusHtml()}</div>
+        <div class="upd-btns">
+          <button class="btn good blk" id="updNow" type="button">${nw ? '⬆ 지금 업데이트 (v' + APP.esc(latest.version) + ')' : '⬆ 최신 버전으로 새로고침'}</button>
+          <div class="upd-row">
+            <button class="btn ghost" id="updForce" type="button">🔄 강제 새로고침</button>
+            <button class="btn ghost" id="updRecheck" type="button">🔍 다시 확인</button>
+          </div>
+        </div>
+        <p class="upd-note">업데이트해도 <b>계정 · 카드 · 리그 진행 데이터는 그대로</b> 남아 있습니다. 브라우저 캐시만 비우고 새로 불러옵니다.</p>
+        <div class="upd-notes-head">ℹ️ 패치 노트</div>
+        <div class="upd-notes" id="updNotes">${notesHtml()}</div>
+      </div>`;
+    o.classList.add('on');
+    o.querySelectorAll('[data-upd-close]').forEach(b => b.addEventListener('click', closeModal));
+    const now = document.getElementById('updNow'); if (now) now.addEventListener('click', () => { forceUpdate(nw ? latest.version : VERSION); });
+    const force = document.getElementById('updForce'); if (force) force.addEventListener('click', () => { forceUpdate(VERSION); });
+    const re = document.getElementById('updRecheck'); if (re) re.addEventListener('click', () => { latest = null; phase = 'checking'; render(); check(false); });
+    if (notesFirst) { notesFirst = false; try { const n = document.getElementById('updNotes'); if (n) n.scrollIntoView({ block: 'start' }); } catch (e) { } }
+  }
+  function openUpdateModal() {
+    open = true; notesFirst = false; latest = null; phase = 'checking';
+    render();
+    check(false);
+  }
+  function openPatchNotes() { open = true; notesFirst = true; latest = null; phase = 'checking'; render(); check(false); }
+
+  // 캐시·서비스워커만 비우고 새 URL(?v=버전&t=시각)로 새로 연다. localStorage(계정·카드·리그)는 절대 건드리지 않는다.
+  async function forceUpdate(targetVer) {
+    const st = document.getElementById('updState');
+    if (st) st.textContent = '🔄 캐시를 비우고 새 버전을 불러오는 중…';
+    try { if (global.caches && global.caches.keys) { const ks = await global.caches.keys(); await Promise.all(ks.map(k => global.caches.delete(k))); } } catch (e) { }
+    try {
+      if (navigator.serviceWorker && navigator.serviceWorker.getRegistrations) {
+        const regs = await navigator.serviceWorker.getRegistrations();
+        for (const r of regs) { try { await r.update(); } catch (e) { } try { await r.unregister(); } catch (e) { } }
+      }
+    } catch (e) { }
+    const v = encodeURIComponent(String(targetVer || VERSION));
+    const url = location.origin + location.pathname + '?v=' + v + '&t=' + Date.now();
+    try { location.replace(url); } catch (e) { location.href = url; }
+  }
+  function init() {
+    const b = document.getElementById('updBtn');
+    if (b) b.addEventListener('click', () => { try { APP.SFX && APP.SFX.ui && APP.SFX.ui(); } catch (e) { } openUpdateModal(); });
+    refreshChip();
+    setTimeout(() => { check(false); }, 700);
+  }
+  global.NBA2K_UPDATE = { check, openPatchNotes, openUpdateModal, forceUpdate, init, VERSION, BUILD, latest: () => latest, isNewer };
 })(window);
