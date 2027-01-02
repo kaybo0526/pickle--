@@ -1,7 +1,9 @@
-/* NBA 2K27 Web v3.2.1 — cards.js
+/* NBA 2K27 Web v3.4.0 — cards.js
  * 세부 능력치(100점 만점, 20개: 신체 7 + 농구 13 — 자유투 포함) · OVR = 세부 능력치 평균 반올림 정수
  * 카드 생성(대표 선수 60~70 / 무료 팩 30~50, PG·SG·SF·PF·C 분포) · 실제 선수 성향(3점/자유투/돌파·골밑) 반영 ·
  * 계정별 상태 저장(잔액 원 · 전술 설정) · 우편함 · 팀 엠블럼 · 3D 엔진 능력치 변환
+ * v3.4.0: 카드 강화(+0~+5, 안전 강화 · 중복 카드 재료 +25%) · 같은 팀 시너지(선발 5명 2명 +1 / 3명 +2 / 4명 +3 / 5명 +5)
+ *         원본 attrs 는 그대로 두고 effectiveAttrs(card, synergyBonus) / effectiveOvr(card, synergyBonus) 로 합산 계산
  */
 (function (global) {
   'use strict';
@@ -149,7 +151,7 @@
       uid: opts.uid || ('c' + (+new Date()).toString(36) + (++_uidTmp).toString(36)),
       name: String(opts.name || '선수'), pos, num: opts.num === undefined || opts.num === null ? 7 : opts.num,
       season: seasonKey({ season: opts.season }),
-      ovr: ovrOf(g.attrs), attrs: g.attrs, archetype: g.arch.name, kind: opts.kind || 'pack', teamAbbr: opts.teamAbbr || null, seed
+      ovr: ovrOf(g.attrs), attrs: g.attrs, archetype: g.arch.name, kind: opts.kind || 'pack', teamAbbr: opts.teamAbbr || null, seed, enh: 0
     };
   }
   // AI 리그 팀 로스터용 카드 (저장하지 않고 결정적으로 재생성)
@@ -264,8 +266,9 @@
     // 카드/라인업 정합성
     // v3.2.0: 시즌 값이 없는 기존 카드는 'season'으로 처리(카드·계정 데이터는 그대로 보존)
     st.cards = st.cards.filter(c => c && typeof c === 'object');
-    st.cards.forEach(c => { if (!c.season || !SEASONS[c.season]) c.season = 'season'; });
-    st.mailbox.forEach(m => { if (m && m.card && (!m.card.season || !SEASONS[m.card.season])) m.card.season = 'season'; });
+    // v3.4.0: 강화 수치(enh 0~5) 안전 마이그레이션 — 값이 없거나 잘못된 기존 카드는 0으로 두고 카드 자체는 절대 삭제하지 않는다
+    st.cards.forEach(c => { if (!c.season || !SEASONS[c.season]) c.season = 'season'; c.enh = enhOf(c); });
+    st.mailbox.forEach(m => { if (m && m.card) { if (!m.card.season || !SEASONS[m.card.season]) m.card.season = 'season'; m.card.enh = enhOf(m.card); } });
     const valid = {}; st.cards.forEach(c => { valid[c.uid] = 1; if (c.attrs) c.ovr = ovrOf(c.attrs); });
     const used = {};
     POS_LIST.forEach(p => { const u = st.lineup[p]; if (u && (!valid[u] || used[u])) st.lineup[p] = null; else if (u) used[u] = 1; });
@@ -358,6 +361,126 @@
     } catch (e) { return null; }
   }
   function nextUid(st, prefix) { st.seq = (st.seq || 1) + 1; return (prefix || 'c') + (st.seq).toString(36) + Math.floor(Math.random() * 1296).toString(36).padStart(2, '0'); }
+
+  // ══════════════════════════ v3.4.0: 카드 강화(+0~+5) & 같은 팀 시너지 ══════════════════════════
+  // 강화 단계 표 — +N 이 되면 모든 세부 능력치와 OVR 에 +N (안전 강화: 실패해도 카드는 그대로 유지)
+  const ENH_MAX = 5;
+  const ENH_STEPS = [
+    null,
+    { level: 1, gain: 1, cost: 100, rate: 100 },
+    { level: 2, gain: 2, cost: 200, rate: 80 },
+    { level: 3, gain: 3, cost: 350, rate: 60 },
+    { level: 4, gain: 4, cost: 550, rate: 45 },
+    { level: 5, gain: 5, cost: 800, rate: 30 }
+  ];
+  const ENH_DUP_BONUS = 25; // 같은 선수 중복 카드를 재료로 쓰면 성공률 +25% (최대 100%)
+  // 같은 팀 시너지 — 선발 5명 중 같은 팀 인원수에 따라 그 팀 선발 전원에게 추가 능력치
+  const SYNERGY_BONUS = [0, 0, 1, 2, 3, 5]; // 0명 0 · 1명 0 · 2명 +1 · 3명 +2 · 4명 +3 · 5명 +5
+
+  function enhOf(card) { const n = card && Number(card.enh); return (isFinite(n) && n > 0) ? Math.min(ENH_MAX, Math.floor(n)) : 0; }
+  function enhStep(card) { const e = enhOf(card); return e >= ENH_MAX ? null : ENH_STEPS[e + 1]; }
+  function synBonusOfCount(n) { n = Math.max(0, Math.min(5, Math.round(Number(n) || 0))); return SYNERGY_BONUS[n] || 0; }
+  // 팀 약어 정규화(공백/대소문자 무시). 값이 없는 기존 카드는 정식 선수 로스터의 소속 팀으로 대신한다
+  function normTeam(t) { const s = String(t === undefined || t === null ? '' : t).replace(/\s+/g, '').toUpperCase(); return s; }
+  function cardTeam(card) {
+    if (!card) return '';
+    let t = normTeam(card.teamAbbr);
+    if (!t) { const p = D.PLAYER_BY_NAME && D.PLAYER_BY_NAME[card.name]; if (p) t = normTeam(p.team); }
+    return t;
+  }
+  function rosterTeamAbbr(t) { t = normTeam(t); return t || null; }
+  // 선발 라인업 5명 기준 팀별 인원수 · 발동 보너스 · 다음 단계 안내
+  function calcTeamSynergy(state) {
+    const st = state || (CUR && CUR.state);
+    if (!st || !st.lineup || typeof st.lineup !== 'object') return [];
+    const counts = {}, order = [];
+    POS_LIST.forEach(pos => {
+      const c = cardByUid(st, st.lineup[pos]); if (!c) return;
+      const t = cardTeam(c); if (!t) return;
+      if (counts[t] === undefined) { counts[t] = 0; order.push(t); }
+      counts[t]++;
+    });
+    const out = order.map(team => {
+      const count = counts[team];
+      const bonus = count >= 2 ? synBonusOfCount(count) : 0;
+      const nextCount = count < 5 ? count + 1 : null;
+      const nextBonus = nextCount ? synBonusOfCount(nextCount) : 0;
+      return { team, count, bonus, nextCount, nextBonus };
+    });
+    out.sort((a, b) => (b.bonus - a.bonus) || (b.count - a.count) || String(a.team).localeCompare(String(b.team)));
+    return out;
+  }
+  function synergyMapOf(state) { const m = {}; calcTeamSynergy(state).forEach(r => { m[r.team] = r.bonus; }); return m; }
+  // 원본 card.attrs 는 절대 바꾸지 않는다 — 강화(+N) + 시너지(+B) 를 더한 사본을 돌려준다 (각 능력치 0~99 클램프)
+  function effectiveAttrs(card, synergyBonus) {
+    const base = (card && card.attrs) || {};
+    const add = enhOf(card) + Math.max(0, Math.round(Number(synergyBonus) || 0));
+    const out = {};
+    for (const k of ATTR_KEYS) out[k] = clamp(Math.round(Number(base[k]) || 0) + add, 0, 99);
+    return out;
+  }
+  function effectiveOvr(card, synergyBonus) {
+    if (!card) return 0;
+    const base = (typeof card.ovr === 'number' && isFinite(card.ovr)) ? Math.round(card.ovr) : ovrOf(card.attrs || {});
+    return clamp(base + enhOf(card) + Math.max(0, Math.round(Number(synergyBonus) || 0)), 0, 99);
+  }
+  function playerKeyOf(card) {
+    if (!card) return '';
+    if (card.pid) return 'p:' + String(card.pid);
+    const canon = (D.PLAYER_BY_NAME && D.PLAYER_BY_NAME[card.name]) || null;
+    if (canon && canon.id) return 'p:' + String(canon.id);
+    return 'n:' + String(card.name || '').replace(/\s+/g, ' ').trim().toLowerCase();
+  }
+  function samePlayerCard(a, b) {
+    if (!a || !b) return false;
+    if (a.uid && b.uid && a.uid === b.uid) return false;
+    if (String(a.name || '').trim() === String(b.name || '').trim()) return true;
+    if (a.pid && b.pid && String(a.pid) === String(b.pid)) return true;
+    const ca = (D.PLAYER_BY_NAME && D.PLAYER_BY_NAME[a.name]) || null;
+    const cb = (D.PLAYER_BY_NAME && D.PLAYER_BY_NAME[b.name]) || null;
+    if (ca && cb && ca.id && ca.id === cb.id) return true;
+    return playerKeyOf(a) === playerKeyOf(b);
+  }
+  // 강화 재료 후보: 자기 자신 제외, 같은 선수의 보유 중인 다른 카드 (선발에 안 들어간 카드 우선)
+  function dupCandidates(st, card) {
+    st = st || (CUR && CUR.state); if (!st || !card) return [];
+    const onCourt = u => !!slotOfCard(st, u);
+    return st.cards.filter(c => c && c.uid !== card.uid && samePlayerCard(c, card))
+      .sort((a, b) => ((onCourt(a.uid) ? 1 : 0) - (onCourt(b.uid) ? 1 : 0)) || ((a.ovr || 0) - (b.ovr || 0)));
+  }
+  function enhChance(card, useDup) { const step = enhStep(card); if (!step) return 0; return Math.min(100, step.rate + (useDup ? ENH_DUP_BONUS : 0)); }
+  let enhRollFn = null; // 테스트용 주입(없으면 Math.random)
+  function setEnhRoll(fn) { enhRollFn = (typeof fn === 'function') ? fn : null; }
+  // 강화 실행: 코인 차감 → (재료 사용 시) 재료 카드 소모 → 성공 시 +1, 실패해도 대상 카드는 그대로(안전 강화)
+  function enhanceCard(uid, materialUid) {
+    const st = state(); if (!st) return { ok: false, err: 'no_state' };
+    const card = cardByUid(st, uid); if (!card) return { ok: false, err: 'no_card' };
+    const step = enhStep(card); if (!step) return { ok: false, err: 'max' };
+    let mat = null;
+    if (materialUid) {
+      mat = cardByUid(st, materialUid);
+      if (!mat || mat.uid === card.uid || !samePlayerCard(mat, card)) return { ok: false, err: 'bad_material' };
+    }
+    const cost = step.cost, before = enhOf(card);
+    if ((Number(st.won) || 0) < cost) return { ok: false, err: 'no_won', cost, won: Number(st.won) || 0 };
+    st.won = (Number(st.won) || 0) - cost;
+    const baseRate = step.rate, chance = Math.min(100, baseRate + (mat ? ENH_DUP_BONUS : 0));
+    let r = (typeof enhRollFn === 'function') ? Number(enhRollFn()) : Math.random();
+    if (!isFinite(r)) r = 0;
+    const success = r < 1 && (r * 100) < chance;
+    let matSlot = null, matName = null;
+    if (mat) {
+      matSlot = slotOfCard(st, mat.uid); matName = mat.name;
+      st.cards = st.cards.filter(c => c.uid !== mat.uid);
+      if (matSlot) st.lineup[matSlot] = null;
+    }
+    if (success) card.enh = before + 1;
+    save();
+    return {
+      ok: true, success, before, after: enhOf(card), gain: enhOf(card) - before, baseRate, bonus: mat ? ENH_DUP_BONUS : 0, chance,
+      dupUsed: !!mat, materialUid: mat ? mat.uid : null, materialName: matName, materialSlot: matSlot, cost, won: st.won, uid: card.uid, name: card.name, nextLevel: step.level
+    };
+  }
 
   // ── v3.1.0: 계정 잔액(원) · 전술 설정 · 카드 추가 ──
   function wonOf(st) { st = st || state(); return st ? Math.max(0, Math.round(Number(st.won) || 0)) : 0; }
@@ -472,8 +595,8 @@
 
   // ── 3D 엔진 능력치 변환 (카드 세부 능력치 → 엔진이 쓰는 0~99 스케일) ──
   const ENG_POS_H = { PG: 6.1667, SG: 6.4167, SF: 6.6667, PF: 6.8333, C: 7 };
-  function engineAttrs(card) {
-    const a = card.attrs || {};
+  function engineAttrs(card, synergyBonus) {
+    const a = effectiveAttrs(card, synergyBonus); // v3.4.0: 강화 + 시너지가 더해진 사본
     const sc = v => Math.round(clamp(40 + (Number(v) || 0) * 0.75, 40, 99));
     const pos = card.pos || 'SF';
     const hBase = ENG_POS_H[pos] || 6.6667;
@@ -497,18 +620,21 @@
         : Math.round((hBase + hJit) * 10000) / 10000
     };
   }
-  function enginePlayer(card, slotPos, idx) {
+  function enginePlayer(card, slotPos, idx, synergyBonus) {
+    const syn = Math.max(0, Math.round(Number(synergyBonus) || 0));
     return {
-      name: card.name, ovr: card.ovr, pos: slotPos || card.pos, attrs: engineAttrs(card), number: card.num,
+      name: card.name, ovr: effectiveOvr(card, syn), pos: slotPos || card.pos, attrs: engineAttrs(card, syn), number: card.num,
+      enh: enhOf(card), synergy: syn,
       look: null, prof: D.profileFor(card.name) || null, faceUrl: null
     };
   }
   function myTeamEngine(st) {
     st = st || state(); if (!st || !st.team) return null;
     const t = D.TEAM_BY_ABBR[st.team]; if (!t) return null;
+    const synMap = synergyMapOf(st);
     const startersArr = []; const used = {};
-    POS_LIST.forEach(pos => { const c = cardByUid(st, st.lineup[pos]); if (c) { used[c.uid] = 1; startersArr.push(enginePlayer(c, pos)); } });
-    const bench = st.cards.filter(c => !used[c.uid]).sort((a, b) => b.ovr - a.ovr).slice(0, 5).map((c, i) => enginePlayer(c, c.pos, 5 + i));
+    POS_LIST.forEach(pos => { const c = cardByUid(st, st.lineup[pos]); if (c) { used[c.uid] = 1; startersArr.push(enginePlayer(c, pos, undefined, synMap[cardTeam(c)] || 0)); } });
+    const bench = st.cards.filter(c => !used[c.uid]).sort((a, b) => effectiveOvr(b) - effectiveOvr(a)).slice(0, 5).map((c, i) => enginePlayer(c, c.pos, 5 + i, 0));
     const ovr = startersArr.length ? Math.round(startersArr.reduce((s, p) => s + p.ovr, 0) / startersArr.length) : 0;
     return { abbr: t.abbr, name: t.city + ' ' + t.name, colors: { c1: t.c1, c2: t.c2 }, ovr, players: startersArr.concat(bench) };
   }
@@ -527,6 +653,8 @@
     completeOnboarding, autoFillLineup, bestLineup, assignSlot, benchCard,
     unclaimed, claimedList, claimMail, claimAll,
     wonOf, addWon, spendWon, addCardToState, tacticsOf, setTactics,
-    engineAttrs, enginePlayer, myTeamEngine, teamOvrOfCards, netSnapshot, hashStr
+    engineAttrs, enginePlayer, myTeamEngine, teamOvrOfCards, netSnapshot, hashStr,
+    ENH_MAX, ENH_STEPS, ENH_DUP_BONUS, SYNERGY_BONUS, enhOf, enhStep, enhChance, enhanceCard, setEnhRoll, dupCandidates, samePlayerCard, playerKeyOf,
+    effectiveAttrs, effectiveOvr, calcTeamSynergy, synergyMapOf, cardTeam, normTeam, rosterTeamAbbr, synBonusOfCount
   };
 })(window);

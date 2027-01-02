@@ -1,4 +1,4 @@
-/* NBA 2K27 Web v3.3.0 — shop.js
+/* NBA 2K27 Web v3.4.0 — shop.js
  * 상점 탭(시즌 그룹 구조) · 계정 재화(원) · 카드팩 구매/개봉 연출 · 전술 설정 UI(나의 팀 / 리그 경기 전 / 일시정지)
  */
 (function (global) {
@@ -164,26 +164,67 @@
     const slot = CARD().slotOfCard(st, card.uid);
     const sInfo = CARD().seasonOf(card);
     const pl = D.PLAYER_BY_NAME && D.PLAYER_BY_NAME[card.name];
-    const body = `<div class="shop-reveal" style="--rc:${tier.color};--pc:${pack.color}">
+    // v3.4.0: 등급별 개봉 연출 — 일반(0) · 레어(1) · 엘리트(2) · 슈퍼스타/올스타(3)
+    const rvT = APP.revealTierOf ? APP.revealTierOf(card) : 0;
+    const tName = (APP.REVEAL_TIER_NAME || [])[rvT] || ''; const tCol = (APP.REVEAL_TIER_COLOR || [])[rvT] || tier.color;
+    const rimCol = rvT >= 2 ? tCol : tier.color;
+    const sparkCols = rvT === 3 ? ['#ffe08a', '#ffffff', '#c79bff', '#5fe0a8', '#8fd8ff'] : rvT === 2 ? ['#c79bff', '#ffd76a', '#ffffff', '#8fd8ff'] : rvT === 1 ? ['#5fe0c2', '#8fd8ff', '#ffffff'] : ['#ffffff', '#bcd8ff', '#8fb8e8'];
+    const sparkN = rvT === 3 ? 34 : rvT === 2 ? 24 : rvT === 1 ? 16 : 8;
+    const sparks = APP.revealSparksHtml ? APP.revealSparksHtml(sparkN, sparkCols) : '';
+    const rvLayers = rvT === 3 ? '<div class="rv-ring r1"></div><div class="rv-ring r2"></div><div class="rv-ring r3"></div><div class="rv-rays"></div><div class="rv-rays slow"></div>' : rvT === 2 ? '<div class="rv-ring r1"></div><div class="rv-ring r2"></div><div class="rv-rays"></div>' : rvT === 1 ? '<div class="rv-ring r1"></div><div class="rv-rays soft"></div>' : '<div class="rv-ring r1"></div>';
+    const body = `<div class="shop-reveal rv-t${rvT}" data-rv-tier="${rvT}" style="--rc:${rimCol};--pc:${pack.color};--tc:${tCol}">
         <div class="sr-burst"></div>
-        <div class="sr-kicker">${esc(pack.icon)} ${esc(pack.name)} 개봉!</div>
-        <div class="sr-card" style="${CARD().cardStyle(card, tier.color)}">
-          <div class="sr-top"><span class="sr-ovr">${card.ovr}<small>OVR</small></span><span class="sr-pos">${esc(card.pos)}</span><span class="sr-tier">${esc(tier.name)}</span></div>
-          <div class="sr-face">${APP.faceHtml({ id: pl ? pl.id : undefined, name: card.name, pos: card.pos, num: card.num, prof: D.profileFor(card.name) }, 'fill', team.c1)}</div>
-          <div class="sr-bottom">
-            <div class="sr-nm">${esc(card.name)}</div>
-            <div class="sr-season">${esc(sInfo.name)}</div>
-            <div class="sr-meta">#${esc(card.num)} · ${esc(card.archetype)} · ${esc(team.city)} ${esc(team.name)}</div>
+        <div class="rv-layer" aria-hidden="true"><div class="rv-flash"></div>${rvLayers}<div class="rv-sparks">${sparks}</div></div>
+        <div class="sr-kicker">${esc(pack.icon)} ${esc(pack.name)} 개봉! <span class="rv-tierlbl">${esc(tName)}</span></div>
+        <div class="sr-stage">
+          <div class="sr-flip">
+            <div class="sr-cardback rv-back"><i class="bk-shine"></i><div class="bk-ico">🏀</div><b>NBA 2K27</b><span>${esc(pack.name)}</span></div>
+            <div class="sr-card rv-front ${rvT >= 3 ? 't3-glow' : ''}" style="${CARD().cardStyle(card, rimCol)}">
+              <div class="sr-top"><span class="sr-ovr">${card.ovr}<small>OVR</small></span><span class="sr-pos">${esc(card.pos)}</span><span class="sr-tier">${esc(tier.name)}</span></div>
+              <div class="sr-face">${APP.faceHtml({ id: pl ? pl.id : undefined, name: card.name, pos: card.pos, num: card.num, prof: D.profileFor(card.name) }, 'fill', team.c1)}</div>
+              <div class="sr-bottom">
+                <div class="sr-nm">${esc(card.name)}</div>
+                <div class="sr-season">${esc(sInfo.name)}</div>
+                <div class="sr-meta">#${esc(card.num)} · ${esc(card.archetype)} · ${esc(team.city)} ${esc(team.name)}</div>
+              </div>
+              <i class="rv-shine" aria-hidden="true"></i>
+            </div>
           </div>
         </div>
         <div class="sr-new">${slot ? '선발 ' + slot + ' 자동 배치' : '나의 팀 카드에 추가'}${card.attrs && card.attrs.freeThrow !== undefined ? ' · 자유투 ' + card.attrs.freeThrow : ''}</div>
         <div class="sr-bal">남은 금액 <b>${wonFmt(won)}원</b></div>
+        <div class="rv-skip">화면을 탭하면 바로 볼 수 있어요</div>
       </div>`;
     const canAgain = won >= pack.cost && pack.type !== 'team';
     const footer = `<button class="btn ghost" data-close="1" type="button">확인</button>${canAgain ? `<button class="btn good" id="srAgain" type="button">한 번 더 (${wonFmt(pack.cost)}원)</button>` : ''}`;
     APP.modal('🎁 카드 개봉 결과', body, footer, () => { if (APP.S.view === 'shop') renderShop(); else APP.renderTop(); });
     const again = $('#srAgain');
     if (again) again.addEventListener('click', () => { APP.closeModal(); SFX.ui(); openBuyConfirm(season, pack, teamAbbr); });
+    // ── 플립 타임라인: 뒷면 떨림 → 3D Y축 플립 → 등급별 버스트. 탭하면 즉시 스킵 ──
+    const rv = $('#modalRoot .shop-reveal'); if (!rv) return;
+    const flipEl = rv.querySelector('.sr-flip'); const modalEl = rv.closest('.modal');
+    const waitMs = [420, 480, 560, 700][rvT]; const flipMs = [520, 620, 760, 980][rvT];
+    let done = false, t1 = 0, t2 = 0;
+    const fire = () => {
+      if (done) return; done = true; clearTimeout(t1); clearTimeout(t2);
+      rv.classList.add('rv-flipped', 'rv-revealed');
+      if (flipEl) flipEl.classList.add('flipped');
+      if (rvT >= 2 && modalEl && !(global.matchMedia && global.matchMedia('(prefers-reduced-motion: reduce)').matches)) { modalEl.classList.remove('rv-shake'); void modalEl.offsetWidth; modalEl.classList.add('rv-shake'); }
+      try { if (SFX.packReveal) SFX.packReveal(rvT); } catch (e) { }
+    };
+    const reduced = !!(global.matchMedia && global.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    if (reduced) { fire(); }
+    else {
+      t1 = setTimeout(() => {
+        rv.classList.add('rv-flipping'); if (flipEl) flipEl.classList.add('flipped');
+        try { if (SFX.packFlip) SFX.packFlip(); } catch (e) { }
+        t2 = setTimeout(fire, flipMs);
+      }, waitMs);
+    }
+    rv.addEventListener('click', ev => {
+      if (ev.target.closest('#srAgain') || ev.target.closest('[data-close]')) return;
+      if (!rv.classList.contains('rv-revealed')) { ev.preventDefault(); fire(); }
+    });
   }
 
   APP.modes.shop = renderShop;

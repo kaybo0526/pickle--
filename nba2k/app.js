@@ -815,12 +815,39 @@
       </div>`;
   }
 
+  // ── v3.4.0: 카드 개봉(뽑기) 연출 등급 — 0 일반(~54) · 1 레어(55~64) · 2 엘리트(65~74) · 3 슈퍼스타/올스타(75+ 또는 allstar) ──
+  function revealTierOf(card) {
+    if (!card) return 0;
+    const ovr = Math.round(Number(card.ovr) || 0);
+    if (card.season === 'allstar' || ovr >= 75) return 3;
+    if (ovr >= 65) return 2;
+    if (ovr >= 55) return 1;
+    return 0;
+  }
+  const REVEAL_TIER_NAME = ['일반', '레어', '엘리트', '슈퍼스타'];
+  const REVEAL_TIER_COLOR = ['#8fb8e8', '#5fe0c2', '#c79bff', '#ffd76a'];
+  // 방사형 스파크/컨페티 파티클 — CSS 변수(--a 각도, --d 거리, --c 색, --s 크기)로 GPU transform 만 사용
+  function revealSparksHtml(n, colors) {
+    const cs = colors && colors.length ? colors : ['#ffffff', '#ffe08a', '#8fd8ff'];
+    let out = '';
+    for (let i = 0; i < n; i++) {
+      const a = Math.round(i * 360 / n + ((i * 37) % 23) - 11);
+      const d = 78 + ((i * 53) % 132);
+      const c = cs[i % cs.length];
+      const s = 0.65 + ((i * 29) % 5) * 0.16;
+      const k = i % 6;
+      out += `<i style="--a:${a}deg;--d:${d}px;--c:${c};--s:${s.toFixed(2)};--k:${k}"></i>`;
+    }
+    return out;
+  }
+
   // ── public API ─────────────────────────────────────────────────────────
   const APP = global.NBA2K_APP = {
     S, K, D, SFX, APP_VERSION, portraitCss, faceOnUrl, faceHtml, load, save, fmt, esc, rnd, pick, clamp, $, $$,
     setView, renderTop, toastGlobal, modal, closeModal, startGame, quitGame, toGameTeam, leagueEngineTeam, boxHtml, showResultModal, computeReward, awardReward,
     convertToAutoFinish, simulateAutoRemaining,
     myGameTeam, myTeamAbbr, lookOverride,
+    revealTierOf, REVEAL_TIER_NAME, REVEAL_TIER_COLOR, revealSparksHtml,
     isModalOpen: () => $('#modalRoot').classList.contains('on'),
     updateOrientationHint, tryLockLandscape, updateMailBadge, updateAchBadge, routeAfterAuth, hideGate, renderContest,
     modes: {}, onGameEvent, gPress, gJoy, flashScreen

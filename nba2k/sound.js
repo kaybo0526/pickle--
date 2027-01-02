@@ -207,6 +207,72 @@
       if (!this._ok('takeover', 400)) return;
       [392, 523, 659, 784].forEach((f, i) => this._tone(f, 0.34, 'sine', 0.13, { cut: 2600, delay: i * 0.09 }));
       this._noise(0.9, 0.1, 'bandpass', 700, 1100, 0.5, { attack: 0.2 });
+    },
+    // ══ v3.4.0: 카드 강화 · 팩 개봉 — 부드럽고 따뜻한 Web Audio (고음 배음 없이 lowpass 1.8~3kHz) ══
+    // 강화 충전: 0.75초 동안 빛이 모이는 상승 스웰
+    enhCharge() {
+      if (!this._ok('enhCharge', 250)) return;
+      this._tone(180, 0.72, 'sine', 0.13, { to: 420, cut: 1300, delay: 0.02 });
+      this._tone(270, 0.72, 'triangle', 0.07, { to: 630, cut: 1700, delay: 0.04 });
+      this._noise(0.72, 0.05, 'bandpass', 500, 1900, 0.7, { attack: 0.5 });
+    },
+    // 강화 성공 — tier 1(+1~2): 밝은 블루/화이트, tier 2(+3~4): 퍼플/에메랄드, tier 3(+5 MAX): 웅장한 화음
+    enhSuccess(tier) {
+      if (!this._ok('enhSuccess', 180)) return;
+      const t = tier || 1;
+      if (t <= 1) {
+        this._tone(523, 0.34, 'sine', 0.15, { cut: 2400 });
+        this._tone(784, 0.4, 'sine', 0.12, { cut: 2600, delay: 0.06 });
+        this._tone(988, 0.42, 'sine', 0.08, { cut: 2500, delay: 0.12 });
+        this._noise(0.35, 0.07, 'bandpass', 1900, 900, 0.6, { attack: 0.03 });
+      } else if (t === 2) {
+        [392, 523, 659, 784].forEach((f, i) => this._tone(f, 0.5, 'sine', 0.13, { cut: 2500, delay: i * 0.055 }));
+        this._tone(196, 0.5, 'triangle', 0.14, { cut: 800 });
+        this._noise(0.55, 0.09, 'bandpass', 1300, 2200, 0.5, { attack: 0.06 });
+      } else {
+        [262, 392, 523, 659, 784, 1047].forEach((f, i) => this._tone(f, 0.9, 'sine', 0.12, { cut: 2700, delay: i * 0.07 }));
+        this._tone(131, 0.9, 'triangle', 0.18, { cut: 700 });
+        this._tone(196, 0.85, 'sine', 0.12, { cut: 900, delay: 0.02 });
+        this._noise(1.0, 0.11, 'bandpass', 800, 2100, 0.45, { attack: 0.08 });
+        this._noise(0.5, 0.08, 'lowpass', 900, 420, 0.5, { delay: 0.02 });
+      }
+    },
+    // 강화 실패: 낮고 묵직한 "쿵" + 짧은 하강음 (귀를 찌르지 않게)
+    enhFail() {
+      if (!this._ok('enhFail', 160)) return;
+      this._tone(120, 0.24, 'sine', 0.26, { to: 58, cut: 420 });
+      this._tone(180, 0.22, 'triangle', 0.08, { to: 110, cut: 700, delay: 0.03 });
+      this._noise(0.16, 0.08, 'lowpass', 650, 260, 0.5);
+    },
+    // 팩 개봉 카드 뒤집기 휘익
+    packFlip() {
+      if (!this._ok('packFlip', 120)) return;
+      this._noise(0.3, 0.12, 'bandpass', 480, 1500, 0.7, { attack: 0.09 });
+      this._tone(240, 0.24, 'sine', 0.07, { to: 460, cut: 1200 });
+    },
+    // 팩 개봉 등급별 오픈 사운드 — 0 일반 · 1 레어(에메랄드/시안) · 2 엘리트(퍼플/골드) · 3 슈퍼스타/올스타
+    packReveal(tier) {
+      if (!this._ok('packReveal', 220)) return;
+      const t = Math.max(0, Math.min(3, tier | 0));
+      if (t === 0) {
+        this._tone(523, 0.3, 'sine', 0.12, { cut: 2200 });
+        this._tone(659, 0.34, 'sine', 0.09, { cut: 2300, delay: 0.06 });
+        this._noise(0.26, 0.06, 'bandpass', 1500, 900, 0.6, { attack: 0.03 });
+      } else if (t === 1) {
+        [440, 554, 659, 880].forEach((f, i) => this._tone(f, 0.4, 'sine', 0.11, { cut: 2400, delay: i * 0.055 }));
+        this._noise(0.5, 0.07, 'bandpass', 1200, 1900, 0.55, { attack: 0.05 });
+      } else if (t === 2) {
+        [392, 494, 587, 784, 988].forEach((f, i) => this._tone(f, 0.55, 'sine', 0.11, { cut: 2500, delay: i * 0.06 }));
+        this._tone(174, 0.55, 'triangle', 0.15, { cut: 760 });
+        this._tone(261, 0.5, 'sine', 0.09, { cut: 900, delay: 0.03 });
+        this._noise(0.65, 0.09, 'bandpass', 900, 2000, 0.5, { attack: 0.06 });
+      } else {
+        [262, 330, 392, 523, 659, 784, 1047].forEach((f, i) => this._tone(f, 0.95, 'sine', 0.11, { cut: 2700, delay: i * 0.065 }));
+        this._tone(131, 1.0, 'triangle', 0.18, { cut: 700 });
+        this._tone(196, 0.95, 'sine', 0.12, { cut: 850, delay: 0.02 });
+        this._noise(1.1, 0.11, 'bandpass', 750, 2100, 0.45, { attack: 0.09 });
+        this._noise(0.5, 0.09, 'lowpass', 900, 420, 0.5, { delay: 0.02 });
+      }
     }
   };
   global.NBA2K_SFX = SFX;

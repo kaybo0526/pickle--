@@ -1,4 +1,4 @@
-/* NBA 2K27 Web v3.1.1 — league.js
+/* NBA 2K27 Web v3.4.0 — league.js
  * 리그 모드: 정규시즌 82경기 → 플레이인(7~10위) → 플레이오프(1라운드·컨퍼런스 준결승·결승·NBA 파이널, 7전 4선승)
  * NBA 컵 없음 · 실제 동부/서부 컨퍼런스 반영 · 경기(직접/자동) · 전체 순위 · 개인 순위 · 기록지
  * v3.1.1: 플레이오프/플레이인 매치업을 항상 내 팀(lg.my) 기준으로 고정·검증, 자동진행 원 일일 1,000원 한도,
@@ -150,13 +150,16 @@
   }
 
   // ────────────────────────── rosters / power ──────────────────────────
+  // v3.4.0: 내 팀 로스터(리그 시뮬용) — 선발 5명은 강화(+N) + 같은 팀 시너지(+B), 벤치는 강화만 반영된 사본으로 돌려준다 (원본 카드 데이터는 그대로)
   function myRosterCards(st) {
     const used = {}; const out = [];
-    POS_LIST.forEach(pos => { const c = CARD().cardByUid(st, st.lineup[pos]); if (c) { used[c.uid] = 1; out.push(Object.assign({}, c, { pos })); } });
-    const rest = st.cards.filter(c => !used[c.uid]).sort((a, b) => b.ovr - a.ovr);
-    rest.forEach(c => { if (out.length < 5) { used[c.uid] = 1; out.push(Object.assign({}, c)); } });
+    const synMap = CARD().synergyMapOf(st);
+    const effCopy = (c, b, pos) => Object.assign({}, c, { pos: pos || c.pos, baseOvr: c.ovr, ovr: CARD().effectiveOvr(c, b), attrs: CARD().effectiveAttrs(c, b), synergy: b });
+    POS_LIST.forEach(pos => { const c = CARD().cardByUid(st, st.lineup[pos]); if (c) { used[c.uid] = 1; out.push(effCopy(c, synMap[CARD().cardTeam(c)] || 0, pos)); } });
+    const rest = st.cards.filter(c => !used[c.uid]).sort((a, b) => CARD().effectiveOvr(b, 0) - CARD().effectiveOvr(a, 0));
+    rest.forEach(c => { if (out.length < 5) { used[c.uid] = 1; out.push(effCopy(c, 0)); } });
     let benchN = 0;
-    rest.forEach(c => { if (!used[c.uid] && benchN < 5) { used[c.uid] = 1; benchN++; out.push(c); } });
+    rest.forEach(c => { if (!used[c.uid] && benchN < 5) { used[c.uid] = 1; benchN++; out.push(effCopy(c, 0)); } });
     return out;
   }
   function rosterFor(lg, abbr) { const st = stNow(); return abbr === lg.my ? myRosterCards(st) : aiRosterBoosted(st, abbr); }
@@ -670,11 +673,13 @@
 
   // ────────────────────────── direct game start ──────────────────────────
   // v3.1.1: 내 보유 카드/선발 라인업(MYTEAM)으로만 내 팀을 구성한다 (AI 기본 로스터로 스폰되는 것 방지)
+  // v3.4.0: 선발 5명에게 강화 + 같은 팀 시너지를 합산한 엔진 능력치로 내 팀을 구성한다
   function buildMyTeamFromLineup(st, starters) {
     const t = D.TEAM_BY_ABBR[st.team]; if (!t) return null;
+    const synMap = CARD().synergyMapOf(st);
     const used = {}; starters.forEach(c => { used[c.uid] = 1; });
-    const bench = st.cards.filter(c => !used[c.uid]).sort((a, b) => (b.ovr || 0) - (a.ovr || 0)).slice(0, 5);
-    const players = starters.map((c, i) => CARD().enginePlayer(c, POS_LIST[i], i)).concat(bench.map((c, i) => CARD().enginePlayer(c, c.pos, 5 + i)));
+    const bench = st.cards.filter(c => !used[c.uid]).sort((a, b) => CARD().effectiveOvr(b, 0) - CARD().effectiveOvr(a, 0)).slice(0, 5);
+    const players = starters.map((c, i) => CARD().enginePlayer(c, POS_LIST[i], i, synMap[CARD().cardTeam(c)] || 0)).concat(bench.map((c, i) => CARD().enginePlayer(c, c.pos, 5 + i, 0)));
     const ovr = Math.round(players.slice(0, 5).reduce((s, p) => s + (p.ovr || 0), 0) / 5);
     return { abbr: t.abbr, name: t.city + ' ' + t.name, colors: { c1: t.c1, c2: t.c2 }, ovr, players };
   }
@@ -902,7 +907,7 @@
         <span class="rr-face">${APP.faceHtml(disp, 'fill', t.c1)}</span>
         <span class="rr-ovr">${c.ovr}</span>
         <span class="rr-pos">${esc(c.pos)}</span>
-        <span class="rr-nm"><b>${esc(c.name)}</b><small>#${esc(c.num)} · ${esc(c.archetype || (c.kind === 'ai' ? '리그 로스터' : '내 카드'))}</small></span>
+        <span class="rr-nm"><b>${esc(c.name)}</b><small>#${esc(c.num)} · ${esc(c.archetype || (c.kind === 'ai' ? '리그 로스터' : '내 카드'))}${CARD().enhOf(c) ? ' · 강화 +' + CARD().enhOf(c) : ''}${c.synergy ? ' · 시너지 +' + c.synergy : ''}</small></span>
         <span class="rr-go">능력치 · 3D ›</span>
       </button>`;
     }).join('') || '<p class="small muted">로스터 정보가 없습니다.</p>';

@@ -1,4 +1,4 @@
-/* NBA 2K27 Web v3.3.0 — myteam.js : 나의 팀(카드·세부 능력치·선발 라인업) · 우편함 · 가이드 */
+/* NBA 2K27 Web v3.4.0 — myteam.js : 나의 팀(카드·세부 능력치·선발 라인업·카드 강화·같은 팀 시너지) · 우편함 · 가이드 */
 (function (global) {
   'use strict';
   const APP = global.NBA2K_APP; const D = APP.D, S = APP.S, SFX = APP.SFX;
@@ -14,13 +14,38 @@
   }
 
   // ════════════════════════════ 나의 팀 ════════════════════════════
+  // v3.4.0: 같은 팀 시너지 바 — 발동 중인 팀(로고 + 팀명 N명 · +B + 다음 단계), 없으면 안내
+  function synergyBarHtml(syn) {
+    const rules = '2명 +1 · 3명 +2 · 4명 +3 · 5명 +5';
+    const active = syn.filter(r => r.bonus > 0);
+    const head = `<div class="syn-head"><span class="syn-ico">🔗</span><b>같은 팀 시너지</b><span class="syn-rules">${rules}</span></div>`;
+    if (!syn.length) return `<div class="card syn-bar none" id="synBar">${head}<div class="syn-hint">같은 팀 2명 이상 선발 시 시너지 발동 — 선발 5명을 채우면 자동으로 계산됩니다</div></div>`;
+    if (!active.length) {
+      return `<div class="card syn-bar none" id="synBar">${head}<div class="syn-hint">같은 팀 2명 이상 선발 시 시너지 발동 — ${syn.map(r => `<span class="syn-mini">${esc(r.team)} ${r.count}명${r.nextCount ? ' <em>' + (r.nextCount - r.count) + '명 더 → +' + r.nextBonus + '</em>' : ''}</span>`).join('')}</div></div>`;
+    }
+    const rows = active.map(r => {
+      const t = D.TEAM_BY_ABBR[r.team];
+      const nm = t ? (t.city + ' ' + t.name) : r.team;
+      const logo = t ? CARD().logoHtml(r.team, 32) : `<span class="syn-ab">${esc(r.team)}</span>`;
+      const next = r.count >= 5 ? '🔥 풀 케미 달성!' : ((r.nextCount - r.count) + '명 더 → +' + r.nextBonus);
+      return `<div class="syn-row" style="--c1:${t ? t.c1 : '#445'};--c2:${t ? t.c2 : '#778'}">${logo}
+        <div class="syn-info"><b>${esc(nm)} <span class="syn-cnt">${r.count}명</span></b><small>${esc(next)}</small></div>
+        <span class="syn-badge">+${r.bonus}</span></div>`;
+    }).join('');
+    return `<div class="card syn-bar on" id="synBar">${head}<div class="syn-rows">${rows}</div></div>`;
+  }
+
   function renderMyTeam() {
     const el = $('#view-myteam'); if (!el) return;
     const st = CARD().state(); if (!st || !st.team) return;
     const team = D.TEAM_BY_ABBR[st.team];
     const lineup = CARD().lineupCards(st);
     const starters = lineup.filter(Boolean);
-    const teamOvr = starters.length ? Math.round(starters.reduce((s, c) => s + c.ovr, 0) / starters.length) : 0;
+    const syn = CARD().calcTeamSynergy(st);
+    const synMap = {}; syn.forEach(r => { synMap[r.team] = r.bonus; });
+    const synFor = c => (c ? (synMap[CARD().cardTeam(c)] || 0) : 0);
+    const effOf = c => CARD().effectiveOvr(c, synFor(c));
+    const teamOvr = starters.length ? Math.round(starters.reduce((s, c) => s + effOf(c), 0) / starters.length) : 0;
     const lg = st.league && st.league.teams ? st.league.teams[st.team] : null;
     const un = CARD().unclaimed(st).length;
     const won = CARD().wonOf(st);
@@ -28,21 +53,24 @@
     const slotHtml = POS_LIST.map((pos, i) => {
       const c = lineup[i];
       if (!c) return `<button type="button" class="lu-slot empty" data-slot="${pos}"><span class="ls-pos">${pos}</span><span class="ls-plus">＋</span><span class="ls-hint">카드 배치</span></button>`;
-      const tier = CARD().tierOf(c.ovr);
+      const enh = CARD().enhOf(c), synB = synFor(c), eff = CARD().effectiveOvr(c, synB);
+      const tier = CARD().tierOf(eff);
       return `<button type="button" class="lu-slot" data-slot="${pos}" style="--rc:${tier.color}">
         <span class="ls-pos">${pos}</span>
         <span class="ls-face">${cardFace(c, team, 'fill')}</span>
-        <b class="ls-ovr">${c.ovr}</b>
+        <b class="ls-ovr">${eff}</b>
+        ${(enh || synB) ? `<span class="ls-tags">${enh ? `<i class="ls-enh">+${enh}</i>` : ''}${synB ? `<i class="ls-syn">▲+${synB}</i>` : ''}</span>` : ''}
         <span class="ls-nm">${esc(c.name)}</span>
         <small>${c.pos}${c.pos !== pos ? ' · 비포지션' : ''}</small>
       </button>`;
     }).join('');
 
     const inLineup = {}; POS_LIST.forEach((p, i) => { if (lineup[i]) inLineup[lineup[i].uid] = p; });
-    const cardsHtml = st.cards.slice().sort((a, b) => b.ovr - a.ovr).map(c => {
-      const tier = CARD().tierOf(c.ovr); const slot = inLineup[c.uid];
+    const cardsHtml = st.cards.slice().sort((a, b) => CARD().effectiveOvr(b, 0) - CARD().effectiveOvr(a, 0)).map(c => {
+      const slot = inLineup[c.uid]; const enh = CARD().enhOf(c); const synB = slot ? synFor(c) : 0; const eff = CARD().effectiveOvr(c, synB);
+      const tier = CARD().tierOf(eff);
       return `<button type="button" class="playercard ${slot ? 'is-starter' : ''}" data-card="${esc(c.uid)}" style="${CARD().cardStyle(c, tier.color)}">
-        <div class="pc-top"><span class="pc-ovr">${c.ovr}</span><span class="pc-pos">${c.pos}</span>${slot ? `<span class="pc-starter">선발 ${slot}</span>` : ''}</div>
+        <div class="pc-top"><span class="pc-ovr">${eff}</span><span class="pc-pos">${c.pos}</span>${synB ? `<span class="pc-syn" title="같은 팀 시너지 +${synB}">▲+${synB}</span>` : ''}${(enh || slot) ? `<span class="pc-tr">${enh ? `<span class="pc-enh" title="카드 강화 +${enh}">+${enh}</span>` : ''}${slot ? `<span class="pc-starter">선발 ${slot}</span>` : ''}</span>` : ''}</div>
         <div class="pc-face">${cardFace(c, team, 'fill')}</div>
         <div class="pc-bottom">
           <div class="pc-nm">${esc(c.name)}</div>
@@ -53,12 +81,13 @@
 
     el.innerHTML = `
       <div class="win-head">
-        <div><div class="kick">MY TEAM · 나의 카드 팀</div><h1>나의 팀</h1><p>선택한 팀의 <b>대표 선수 카드</b>와 <b>무료 팩</b>으로 꾸린 나의 팀입니다. 카드를 누르면 신체·농구 세부 능력치 전체가 열리고, PG·SG·SF·PF·C 선발 라인업을 바꿀 수 있습니다.</p></div>
+        <div><div class="kick">MY TEAM · 나의 카드 팀</div><h1>나의 팀</h1><p>선택한 팀의 <b>대표 선수 카드</b>와 <b>무료 팩</b>으로 꾸린 나의 팀입니다. 카드를 누르면 신체·농구 세부 능력치 전체가 열리고 <b>카드 강화</b>와 <b>같은 팀 시너지</b>를 확인할 수 있습니다.</p></div>
         <div class="mt-badge" style="--c1:${team.c1};--c2:${team.c2}">
           ${CARD().logoHtml(team.abbr, 46)}
           <div><b>${esc(team.city)} ${esc(team.name)}</b><span>${team.conf === 'E' ? '동부 컨퍼런스' : '서부 컨퍼런스'} · 팀 OVR <strong>${teamOvr}</strong>${lg ? ' · ' + lg.w + '승 ' + lg.l + '패' : ''} · 보유 <strong>${fmt(won)}원</strong></span></div>
         </div>
       </div>
+      ${synergyBarHtml(syn)}
       <div class="card mt3-lineup">
         <div class="sec-h mt3-lh"><h3>선발 라인업 <small>포지션 슬롯을 누르면 가진 카드로 교체할 수 있습니다</small></h3>
           <div class="mt3-acts"><button class="btn ghost sm" id="mtBest" type="button">⚡ OVR 순 자동 편성</button><button class="btn sm" id="mtGoMail" type="button">📬 우편함${un ? ' (' + un + ')' : ''}</button></div></div>
@@ -84,13 +113,15 @@
   function openSlotPicker(pos) {
     const st = CARD().state(); const team = D.TEAM_BY_ABBR[st.team];
     const cur = st.lineup[pos];
-    const list = st.cards.slice().sort((a, b) => ((b.pos === pos ? 1 : 0) - (a.pos === pos ? 1 : 0)) || (b.ovr - a.ovr));
+    const eff = c => CARD().effectiveOvr(c, 0);
+    const list = st.cards.slice().sort((a, b) => ((b.pos === pos ? 1 : 0) - (a.pos === pos ? 1 : 0)) || (eff(b) - eff(a)));
     const body = `<p class="small muted" style="margin:0 0 10px"><b>${pos}</b> 슬롯에 배치할 카드를 고르세요. 이미 다른 슬롯에 있는 카드를 고르면 서로 자리를 바꿉니다.</p>
       <div class="pick-list">${list.map(c => {
-        const tier = CARD().tierOf(c.ovr); const slot = CARD().slotOfCard(st, c.uid);
+        const enh = CARD().enhOf(c); const ov = eff(c);
+        const tier = CARD().tierOf(ov); const slot = CARD().slotOfCard(st, c.uid);
         return `<button type="button" class="pick-row ${slot === pos ? 'on' : ''}" data-pick="${esc(c.uid)}" style="--rc:${tier.color}">
           <span class="pr-face">${cardFace(c, team, 'fill')}</span>
-          <span class="pr-ovr">${c.ovr}</span><span class="pr-pos">${c.pos}</span>
+          <span class="pr-ovr">${ov}${enh ? `<small>+${enh}</small>` : ''}</span><span class="pr-pos">${c.pos}</span>
           <span class="pr-nm">${esc(c.name)}</span>
           <span class="pr-slot">${slot ? (slot === pos ? '현재 ' + pos : '선발 ' + slot) : '벤치'}</span>
         </button>`;
@@ -105,50 +136,250 @@
     const cl = $('#pickClear'); if (cl) cl.addEventListener('click', () => { CARD().benchCard(st, cur); APP.closeModal(); SFX.ui(); renderMyTeam(); });
   }
 
-  function attrGroupHtml(card) {
+  function attrGroupHtml(card, synergyBonus) {
+    const ea = CARD().effectiveAttrs(card, synergyBonus);
+    const add = CARD().enhOf(card) + (Number(synergyBonus) || 0);
     return CARD().ATTR_GROUPS.map(g => `<div class="attr-group">
-      <h4>${g.icon} ${esc(g.name)}</h4>
+      <h4>${g.icon} ${esc(g.name)}${add ? ` <small class="attr-add">강화 +${CARD().enhOf(card)}${synergyBonus ? ' · 시너지 +' + synergyBonus : ''}</small>` : ''}</h4>
       <div class="attr-list">${g.attrs.map(([k, n]) => {
-        const v = Math.round(card.attrs[k] || 0);
-        return `<div class="attr-row2"><span class="an">${esc(n)}</span><div class="ab2"><i style="width:${APP.clamp(v, 0, 100)}%"></i></div><b class="av">${v}</b></div>`;
+        const v = Math.round(ea[k] || 0);
+        return `<div class="attr-row2 ${add ? 'buffed' : ''}" data-attr="${k}"><span class="an">${esc(n)}</span><div class="ab2"><i style="width:${APP.clamp(v, 0, 100)}%"></i></div><b class="av">${v}</b></div>`;
       }).join('')}</div>
     </div>`).join('');
   }
 
-  function openCardModal(uid) {
+  // ── v3.4.0: 카드 강화 UI 상태 (모달 안에서만 유지) ──
+  let enhUI = { uid: null, mat: null, showDup: false, confirm: false, last: null, busy: false };
+
+  function cardCalc(st, card) {
+    const enh = CARD().enhOf(card);
+    const slot = CARD().slotOfCard(st, card.uid);
+    const t = CARD().cardTeam(card);
+    const row = CARD().calcTeamSynergy(st).find(r => r.team === t);
+    const synB = slot && row ? row.bonus : 0;
+    const baseOvr = (typeof card.ovr === 'number' && isFinite(card.ovr)) ? Math.round(card.ovr) : CARD().ovrOf(card.attrs || {});
+    return { enh, slot, synB, baseOvr, effOvr: CARD().effectiveOvr(card, synB) };
+  }
+  function formulaHtml(c) {
+    return `기본 OVR <b>${c.baseOvr}</b> + 강화 <b>+${c.enh}</b> + 시너지 <b>+${c.synB}</b> = 최종 OVR <b class="eff-ovr">${c.effOvr}</b>${!c.slot ? ' <small>(벤치 — 시너지 미적용)</small>' : ''}`;
+  }
+
+  function enhBoxHtml(st, card, synB) {
+    const enh = CARD().enhOf(card), step = CARD().enhStep(card), won = CARD().wonOf(st);
+    const last = (enhUI.last && enhUI.last.uid === card.uid) ? enhUI.last : null;
+    const resHtml = last ? `<div class="enh-result ${last.success ? 'ok' : 'fail'}">${last.success ? '🎉 강화 성공! +' + last.before + ' → +' + last.after + ' (모든 세부 능력치·OVR +' + last.after + ')' : '💥 강화 실패 — 카드는 그대로 유지됩니다 (강화 수치 하락 없음)'}${last.dupUsed ? ' · 재료 카드 ' + esc(last.materialName || '') + ' 소모' : ''} · -${fmt(last.cost)}원</div>` : '';
+    const head = `<div class="enh-head"><b>⚡ 카드 강화</b><span class="enh-lv">현재 <em>+${enh}</em>${step ? ' → 다음 <em>+' + step.level + '</em>' : ''}</span><span class="enh-safe">🛡️ 안전 강화 · 실패해도 카드 유지</span></div>`;
+    if (!step) {
+      const cls = last ? (last.success ? ' just-ok' : ' just-fail') : '';
+      return `<div class="enh-box max${cls}">${head}${resHtml}<div class="enh-max">🔥 최대 강화 (+${CARD().ENH_MAX}) 달성 — 모든 세부 능력치와 OVR 에 +${CARD().ENH_MAX} 반영 중</div></div>`;
+    }
+    const dups = CARD().dupCandidates(st, card);
+    let mat = enhUI.mat ? dups.find(c => c.uid === enhUI.mat) : null;
+    if (enhUI.mat && !mat) { enhUI.mat = null; enhUI.confirm = false; }
+    const chance = Math.min(100, step.rate + (mat ? CARD().ENH_DUP_BONUS : 0));
+    const needConfirm = !!mat && !enhUI.confirm;
+    const canAfford = won >= step.cost;
+    const dupRows = dups.map(c => {
+      const slot = CARD().slotOfCard(st, c.uid);
+      const ov = CARD().effectiveOvr(c, 0);
+      const tier = CARD().tierOf(ov);
+      const on = enhUI.mat === c.uid;
+      return `<button type="button" class="enh-dup-row ${on ? 'on' : ''}" data-enhmat="${esc(c.uid)}" style="--rc:${tier.color}">
+        <span class="edr-face">${cardFace(c, D.TEAM_BY_ABBR[st.team], 'fill')}</span>
+        <span class="edr-ovr">${ov}</span>
+        <span class="edr-nm">${esc(c.name)} <small>${esc(c.pos)} · ${esc(CARD().seasonName(c))}${CARD().enhOf(c) ? ' · +' + CARD().enhOf(c) : ''}</small></span>
+        <span class="edr-slot">${slot ? '선발 ' + slot : '벤치'}</span>
+        <span class="edr-on">${on ? '✓ 재료' : '선택'}</span>
+      </button>`;
+    }).join('');
+    const dupHtml = dups.length
+      ? `<button type="button" class="enh-dup-toggle ${enhUI.showDup ? 'open' : ''}" id="enhDupToggle" aria-expanded="${enhUI.showDup ? 'true' : 'false'}">🧩 중복 카드 재료 사용 <em>+${CARD().ENH_DUP_BONUS}%</em> <small>후보 ${dups.length}장${mat ? ' · 선택: ' + esc(mat.name) : ''}</small><i>${enhUI.showDup ? '▴' : '▾'}</i></button>
+        ${enhUI.showDup ? `<div class="enh-dup-list">${dupRows}<p class="small muted">재료로 고른 중복 카드는 <b>성공·실패와 관계없이 소모</b>됩니다. (자기 자신은 재료가 될 수 없고, 선발에 안 들어간 카드가 먼저 나옵니다)</p></div>` : ''}`
+      : `<div class="enh-dup-none">🧩 같은 선수의 중복 카드가 없습니다 — 코인만으로도 강화할 수 있습니다</div>`;
+    const confirmHtml = mat ? `<label class="enh-confirm ${enhUI.confirm ? 'on' : ''}"><input type="checkbox" id="enhMatConfirm" ${enhUI.confirm ? 'checked' : ''}> <span>재료 카드 <b>${esc(mat.name)}</b>(OVR ${CARD().effectiveOvr(mat, 0)})가 <b>성공·실패와 관계없이 소모</b>됨을 확인합니다</span></label>` : '';
+    const sum = `<div class="enh-sum"><span>합산 성공률</span><b class="enh-chance">${chance}%</b><small>기본 ${step.rate}%${mat ? ' + 재료 ' + CARD().ENH_DUP_BONUS + '%' : ''} · 실패해도 대상 카드는 파괴·하락 없이 유지</small></div>`;
+    const info = `<div class="enh-info"><span>상승치 <b>+${step.gain}</b> <small>(현재 +${enh} → +${step.level} · 모든 능력치·OVR)</small></span><span>비용 <b>${fmt(step.cost)}원</b></span><span>기본 성공률 <b>${step.rate}%</b></span><span>보유 <b>${fmt(won)}원</b></span></div>`;
+    const btnTxt = !canAfford ? ('원 부족 · 필요 ' + fmt(step.cost) + '원') : (needConfirm ? '재료 소모 확인 후 강화 가능' : '⚡ 강화하기 · ' + fmt(step.cost) + '원');
+    const btn = `<button type="button" class="btn good blk enh-go" id="enhGo" ${(!canAfford || needConfirm) ? 'disabled' : ''}>${btnTxt}</button>`;
+    const cls = last ? (last.success ? ' just-ok' : ' just-fail') : '';
+    return `<div class="enh-box${cls}">${head}${resHtml}${info}${dupHtml}${confirmHtml}${sum}${btn}</div>`;
+  }
+
+  function drawCardModal(uid) {
     const st = CARD().state(); const card = CARD().cardByUid(st, uid); if (!card) return;
-    const team = D.TEAM_BY_ABBR[st.team]; const tier = CARD().tierOf(card.ovr); const slot = CARD().slotOfCard(st, uid);
+    const team = D.TEAM_BY_ABBR[st.team]; const c = cardCalc(st, card);
+    const tier = CARD().tierOf(c.effOvr);
     const ovrCheck = CARD().ovrOf(card.attrs);
     const s1Html = (global.NBA2K_PLAYER && global.NBA2K_PLAYER.seasonBlockHtml) ? global.NBA2K_PLAYER.seasonBlockHtml(card.name, card) : '';
     const body = `
       <div class="pcm c3" style="--rc:${tier.color}">
         <div class="pcm-head">
           <div class="pcm-portrait" style="--rc:${tier.color}">${cardFace(card, team, 'fill')}</div>
-          <div class="pcm-ov">${card.ovr}<span>OVR</span></div>
+          <div class="pcm-ov">${c.effOvr}<span>OVR</span></div>
           <div style="min-width:0">
-            <div class="pcm-nm">${esc(card.name)} ${slot ? '<em class="mine">선발 ' + slot + '</em>' : ''}</div>
-            <div class="pcm-meta">${card.pos} · #${esc(card.num)} · ${esc(card.archetype)} · ${esc(tier.name)}<br>${esc(CARD().seasonName(card))} · ${esc(cardKindLabel(card))} · ${esc(team.city)} ${esc(team.name)}</div>
+            <div class="pcm-nm">${esc(card.name)} ${c.enh ? `<span class="pcm-enh">+${c.enh}</span>` : ''} ${c.slot ? '<em class="mine">선발 ' + c.slot + '</em>' : ''}</div>
+            <div class="pcm-meta">${card.pos} · #${esc(card.num)} · ${esc(card.archetype)} · ${esc(CARD().tierOf(c.baseOvr).name)}<br>${esc(CARD().seasonName(card))} · ${esc(cardKindLabel(card))} · ${esc(team.city)} ${esc(team.name)} · 강화 +${c.enh}</div>
           </div>
         </div>
-        <div class="c3-ovrnote">세부 능력치 ${CARD().ATTR_KEYS.length}개 평균을 반올림한 정수 = <b>OVR ${ovrCheck}</b> (100점 만점)</div>
+        <div class="c3-ovrnote">세부 능력치 ${CARD().ATTR_KEYS.length}개 평균을 반올림한 정수 = 기본 OVR ${ovrCheck} (100점 만점)<div class="c3-formula">${formulaHtml(c)}</div></div>
+        ${enhBoxHtml(st, card, c.synB)}
         ${s1Html}
-        <div class="c3-attrs">${attrGroupHtml(card)}</div>
-        <div class="c3-assign"><b>선발 라인업 배치</b><span class="small muted">${slot ? '현재 ' + slot + ' 슬롯' : '현재 벤치'} — 포지션을 누르면 배치됩니다</span></div>
+        <div class="c3-attrs">${attrGroupHtml(card, c.synB)}</div>
+        <div class="c3-assign"><b>선발 라인업 배치</b><span class="small muted">${c.slot ? '현재 ' + c.slot + ' 슬롯' : '현재 벤치'} — 포지션을 누르면 배치됩니다</span></div>
       </div>`;
-    const btns = POS_LIST.map(p => `<button class="btn sm ${slot === p ? 'good' : 'ghost'}" data-assign="${p}" type="button">${p}</button>`).join('');
-    const footer = `<div class="c3-assign-btns">${btns}${slot ? '<button class="btn sm ghost" data-bench="1" type="button">벤치로</button>' : ''}</div><button class="btn ghost" data-close="1" type="button">닫기</button>`;
-    APP.modal('🃏 ' + esc(card.name) + ' — OVR ' + card.ovr, body, footer);
+    const btns = POS_LIST.map(p => `<button class="btn sm ${c.slot === p ? 'good' : 'ghost'}" data-assign="${p}" type="button">${p}</button>`).join('');
+    const footer = `<div class="c3-assign-btns">${btns}${c.slot ? '<button class="btn sm ghost" data-bench="1" type="button">벤치로</button>' : ''}</div><button class="btn ghost" data-close="1" type="button">닫기</button>`;
+    APP.modal('🃏 ' + esc(card.name) + ' — OVR ' + c.effOvr, body, footer);
     $$('#modalRoot [data-assign]').forEach(b => b.addEventListener('click', () => {
       CARD().assignSlot(st, uid, b.dataset.assign); APP.closeModal(); SFX.good();
       APP.toastGlobal(card.name + ' → 선발 ' + b.dataset.assign + ' 배치'); renderMyTeam(); APP.updateMailBadge();
     }));
     const bn = $('#modalRoot [data-bench]'); if (bn) bn.addEventListener('click', () => { CARD().benchCard(st, uid); APP.closeModal(); SFX.ui(); APP.toastGlobal(card.name + ' 선수를 벤치로 내렸습니다'); renderMyTeam(); });
+    bindEnh();
+  }
+
+  function bindEnh() {
+    const st = CARD().state(); const card = enhUI.uid ? CARD().cardByUid(st, enhUI.uid) : null; if (!st || !card) return;
+    const redraw = () => { const host = $('#modalRoot .enh-box'); if (!host) return; const c = cardCalc(st, card); const tmp = document.createElement('div'); tmp.innerHTML = enhBoxHtml(st, card, c.synB); const fresh = tmp.firstElementChild; if (enhUI.last && enhUI.last.uid === card.uid) fresh.classList.add(enhUI.last.success ? 'just-ok' : 'just-fail'); host.replaceWith(fresh); bindEnh(); };
+    const tog = $('#enhDupToggle');
+    if (tog) tog.addEventListener('click', () => { SFX.ui(); enhUI.showDup = !enhUI.showDup; redraw(); });
+    $$('#modalRoot [data-enhmat]').forEach(b => b.addEventListener('click', () => {
+      SFX.ui(); const u = b.dataset.enhmat;
+      enhUI.mat = (enhUI.mat === u) ? null : u; enhUI.confirm = false; redraw();
+    }));
+    const cb = $('#enhMatConfirm');
+    if (cb) cb.addEventListener('change', () => {
+      enhUI.confirm = !!cb.checked; SFX.ui();
+      const label = cb.closest('.enh-confirm'); if (label) label.classList.toggle('on', enhUI.confirm);
+      const go = $('#enhGo'); if (go) { const step = CARD().enhStep(card); const afford = step && CARD().wonOf(st) >= step.cost; const need = !enhUI.confirm; go.disabled = !afford || need; go.textContent = !afford ? ('원 부족 · 필요 ' + fmt(step.cost) + '원') : (need ? '재료 소모 확인 후 강화 가능' : '⚡ 강화하기 · ' + fmt(step.cost) + '원'); }
+    });
+    const go = $('#enhGo');
+    if (go) go.addEventListener('click', () => {
+      if (go.disabled || enhUI.busy) return;
+      enhUI.busy = true;
+      const beforeCalc = cardCalc(st, card);
+      const oldEff = beforeCalc.effOvr; const oldEnh = beforeCalc.enh;
+      go.disabled = true; go.textContent = '⚡ 강화 중…';
+      startEnhChargeFx();
+      try { if (SFX.enhCharge) SFX.enhCharge(); } catch (e) { }
+      const chargeMs = reducedMotion() ? 140 : 750;
+      setTimeout(() => {
+        enhUI.busy = false;
+        const res = CARD().enhanceCard(card.uid, enhUI.mat || null);
+        clearEnhChargeFx();
+        if (!res.ok) {
+          SFX.bad();
+          APP.toastGlobal(res.err === 'no_won' ? ('원이 부족합니다 (필요 ' + fmt(res.cost) + '원 · 보유 ' + fmt(res.won) + '원)') : (res.err === 'max' ? '이미 최대 강화입니다' : '강화할 수 없습니다'));
+          redraw(); return;
+        }
+        enhUI.last = res; enhUI.mat = null; enhUI.confirm = false; enhUI.showDup = false;
+        if (res.success) { SFX.good(); APP.toastGlobal('⚡ 강화 성공! ' + res.name + ' +' + res.before + ' → +' + res.after + (res.dupUsed ? ' · 재료 카드 소모' : '') + ' · -' + fmt(res.cost) + '원'); }
+        else { SFX.bad(); APP.toastGlobal('💥 강화 실패 — ' + res.name + ' 카드는 그대로 유지됩니다' + (res.dupUsed ? ' (재료 카드 ' + res.materialName + ' 소모)' : '') + ' · -' + fmt(res.cost) + '원'); }
+        refreshCardModal(card.uid);
+        renderMyTeam();
+        const st2 = CARD().state(); const card2 = CARD().cardByUid(st2, card.uid);
+        const newEff = card2 ? cardCalc(st2, card2).effOvr : oldEff;
+        runEnhResultFx(res, oldEff, newEff);
+      }, chargeMs);
+    });
+  }
+
+  // ── v3.4.0: 강화 연출 — 충전(빛이 모이는 링) → 성공 등급별 버스트 / 실패 수축 링·안전 배지 ──
+  function reducedMotion() { try { return !!(global.matchMedia && global.matchMedia('(prefers-reduced-motion: reduce)').matches); } catch (e) { return false; } }
+  function enhFxLayer() {
+    const root = $('#modalRoot'); if (!root) return null;
+    let fx = root.querySelector('#enhFx'); if (fx) return fx;
+    fx = document.createElement('div'); fx.id = 'enhFx'; fx.className = 'fx-layer'; fx.setAttribute('aria-hidden', 'true');
+    root.appendChild(fx); return fx;
+  }
+  function startEnhChargeFx() {
+    const fx = enhFxLayer(); if (!fx) return;
+    fx.className = 'fx-layer charging';
+    fx.innerHTML = '<div class="fx-charge"><i></i><i></i><i></i><b>⚡</b></div>';
+    const pcm = $('#modalRoot .pcm.c3'); if (pcm) pcm.classList.add('enh-charging');
+  }
+  function clearEnhChargeFx() {
+    const pcm = $('#modalRoot .pcm.c3'); if (pcm) pcm.classList.remove('enh-charging');
+    const fx = $('#modalRoot #enhFx'); if (fx) { fx.className = 'fx-layer'; fx.innerHTML = ''; }
+  }
+  function countUpEl(el, from, to, ms) {
+    if (!el || !el.firstChild || from === to || reducedMotion()) return;
+    const start = performance.now();
+    const tick = now => {
+      const p = Math.min(1, (now - start) / ms); const e = 1 - Math.pow(1 - p, 3);
+      if (el.firstChild) el.firstChild.nodeValue = String(Math.round(from + (to - from) * e));
+      if (p < 1) requestAnimationFrame(tick); else if (el.firstChild) el.firstChild.nodeValue = String(to);
+    };
+    if (el.firstChild) el.firstChild.nodeValue = String(from);
+    requestAnimationFrame(tick);
+  }
+  function runEnhResultFx(res, oldEff, newEff) {
+    const fx = enhFxLayer(); if (!fx) return;
+    const rm = reducedMotion();
+    const tier = !res.success ? 0 : (res.after >= 5 ? 3 : (res.after >= 3 ? 2 : 1));
+    const cls = !res.success ? 'fail' : ('t' + tier);
+    const colors = !res.success ? ['#9fb2c8', '#e6a15c', '#7b8aa0'] : (tier === 1 ? ['#ffffff', '#bfe6ff', '#6fc3ff'] : tier === 2 ? ['#c79bff', '#5fe0a8', '#8fd8ff', '#ffe08a'] : ['#ffe08a', '#ffffff', '#c79bff', '#5fe0a8', '#8fd8ff']);
+    let html = '';
+    if (!res.success) {
+      html += `<div class="fx-ring contract"></div><div class="fx-safe">🛡️ 카드 안전하게 유지 · 강화 수치 그대로 +${res.after}</div><div class="fx-sparks soft">${APP.revealSparksHtml(8, colors)}</div>`;
+    } else {
+      html += `<div class="fx-flash"></div><div class="fx-ring r1"></div>` + (tier >= 2 ? '<div class="fx-ring r2"></div>' : '') + (tier >= 3 ? '<div class="fx-ring r3"></div><div class="fx-rays"></div><div class="fx-rays slow"></div>' : (tier === 2 ? '<div class="fx-rays"></div>' : '')) + `<div class="fx-sparks">${APP.revealSparksHtml(tier === 3 ? 30 : (tier === 2 ? 20 : 12), colors)}</div>` + (tier >= 3 ? `<div class="fx-badge">+${res.after} MAX</div>` : '');
+    }
+    fx.className = 'fx-layer show fx-' + cls + (rm ? ' rm' : '');
+    fx.innerHTML = html;
+    const pcm = $('#modalRoot .pcm.c3'); const head = $('#modalRoot .pcm-head'); const modal = $('#modalRoot .modal');
+    if (res.success) {
+      try { if (SFX.enhSuccess) SFX.enhSuccess(tier); } catch (e) { }
+      if (pcm) { pcm.classList.remove('fx-pop', 'fx-fail-shake'); void pcm.offsetWidth; pcm.classList.add('fx-pop'); }
+      if (head) { head.classList.remove('fx-shine'); void head.offsetWidth; head.classList.add('fx-shine'); }
+      if (tier >= 2 && modal) { modal.classList.remove('fx-shake'); void modal.offsetWidth; modal.classList.add('fx-shake'); }
+      const ov = $('#modalRoot .pcm-ov'); if (ov) countUpEl(ov, oldEff, typeof newEff === 'number' ? newEff : oldEff, rm ? 0 : 520);
+    } else {
+      try { if (SFX.enhFail) SFX.enhFail(); } catch (e) { }
+      if (pcm) { pcm.classList.remove('fx-pop', 'fx-fail-shake'); void pcm.offsetWidth; pcm.classList.add('fx-fail-shake'); }
+    }
+    const dur = rm ? 500 : (!res.success ? 1600 : (tier >= 3 ? 2900 : 1950));
+    clearTimeout(runEnhResultFx._t);
+    runEnhResultFx._t = setTimeout(() => {
+      const f = $('#modalRoot #enhFx'); if (f) f.remove();
+      ['fx-pop', 'fx-shake', 'fx-fail-shake'].forEach(c => { const el = $('#modalRoot .' + c); if (el) el.classList.remove(c); });
+      const h = $('#modalRoot .fx-shine'); if (h) h.classList.remove('fx-shine');
+    }, dur);
+  }
+
+  function refreshCardModal(uid) {
+    const st = CARD().state(); const card = CARD().cardByUid(st, uid); if (!card) return;
+    const team = D.TEAM_BY_ABBR[st.team]; const c = cardCalc(st, card); const tier = CARD().tierOf(c.effOvr);
+    const root = $('#modalRoot'); if (!root) return;
+    const h3 = root.querySelector('.modal header h3'); if (h3) h3.textContent = '🃏 ' + card.name + ' — OVR ' + c.effOvr;
+    const pcm = root.querySelector('.pcm.c3'); if (pcm) pcm.style.setProperty('--rc', tier.color);
+    const ov = root.querySelector('.pcm-ov'); if (ov) ov.innerHTML = c.effOvr + '<span>OVR</span>';
+    const nm = root.querySelector('.pcm-nm'); if (nm) nm.innerHTML = `${esc(card.name)} ${c.enh ? `<span class="pcm-enh">+${c.enh}</span>` : ''} ${c.slot ? '<em class="mine">선발 ' + c.slot + '</em>' : ''}`;
+    const meta = root.querySelector('.pcm-meta'); if (meta) meta.innerHTML = `${card.pos} · #${esc(card.num)} · ${esc(card.archetype)} · ${esc(CARD().tierOf(c.baseOvr).name)}<br>${esc(CARD().seasonName(card))} · ${esc(cardKindLabel(card))} · ${esc(team.city)} ${esc(team.name)} · 강화 +${c.enh}`;
+    const note = root.querySelector('.c3-ovrnote'); if (note) note.innerHTML = `세부 능력치 ${CARD().ATTR_KEYS.length}개 평균을 반올림한 정수 = 기본 OVR ${CARD().ovrOf(card.attrs)} (100점 만점)<div class="c3-formula">${formulaHtml(c)}</div>`;
+    const attrs = root.querySelector('.c3-attrs'); if (attrs) attrs.innerHTML = attrGroupHtml(card, c.synB);
+    const host = root.querySelector('.enh-box');
+    if (host) {
+      const tmp = document.createElement('div'); tmp.innerHTML = enhBoxHtml(st, card, c.synB);
+      const fresh = tmp.firstElementChild; if (enhUI.last && enhUI.last.uid === uid) fresh.classList.add(enhUI.last.success ? 'just-ok' : 'just-fail');
+      host.replaceWith(fresh);
+    }
+    bindEnh();
+  }
+
+  function openCardModal(uid) {
+    enhUI = { uid, mat: null, showDup: false, confirm: false, last: null, busy: false };
+    drawCardModal(uid);
   }
 
   // ════════════════════════════ 우편함 ════════════════════════════
-  function revealCardHtml(card, team, extra) {
+  // v3.4.0: 카드 등급별 개봉 연출 — rv-t0 일반 · rv-t1 레어 · rv-t2 엘리트 · rv-t3 슈퍼스타/올스타 (3D 플립 + 스태거)
+  function revealCardHtml(card, team, extra, idx, peak) {
     const tier = CARD().tierOf(card.ovr);
-    return `<div class="reveal-mini" style="--rc:${tier.color}">
+    const rvT = APP.revealTierOf ? APP.revealTierOf(card) : 0;
+    const tCol = (APP.REVEAL_TIER_COLOR || [])[rvT] || tier.color;
+    return `<div class="reveal-mini rv-t${rvT} ${peak ? 'rm-peak' : ''}" data-rv-tier="${rvT}" style="--rc:${tier.color};--tc:${tCol};--i:${idx || 0}">
+      <div class="rm-flash" aria-hidden="true"></div>
       <div class="rm-ovr">${card.ovr}<span>OVR</span></div>
       <div class="rm-face">${cardFace(card, team, 'fill')}</div>
       <div class="rm-pos">${card.pos}</div>
@@ -206,14 +437,26 @@
     renderMailbox();
   }
   function showRevealModal(title, cards, team, subTitle) {
-    const body = `<div class="reveal-wrap"><p class="small muted" style="margin:0 0 10px">${esc(subTitle || '')} · 총 ${cards.length}명이 나의 팀에 추가되었습니다. 선발 슬롯은 자동으로 채워집니다.</p>
-      <div class="reveal-grid">${cards.map(c => revealCardHtml(c, team, c.kind === 'rep' ? '대표카드' : '팩')).join('')}</div></div>`;
+    const tOf = c => (APP.revealTierOf ? APP.revealTierOf(c) : 0);
+    const maxT = cards.reduce((m, c) => Math.max(m, tOf(c)), 0);
+    let peakIdx = -1; for (let i = 0; i < cards.length; i++) if (tOf(cards[i]) === maxT) { peakIdx = i; break; }
+    const cols = maxT === 3 ? ['#ffe08a', '#ffffff', '#c79bff', '#5fe0a8', '#8fd8ff'] : maxT === 2 ? ['#c79bff', '#ffd76a', '#ffffff', '#8fd8ff'] : maxT === 1 ? ['#5fe0c2', '#8fd8ff', '#ffffff'] : ['#ffffff', '#bcd8ff', '#8fb8e8'];
+    const sparks = APP.revealSparksHtml ? APP.revealSparksHtml(maxT === 3 ? 30 : maxT === 2 ? 20 : maxT === 1 ? 14 : 8, cols) : '';
+    const fxLayers = (maxT >= 3 ? '<div class="rv-ring r1"></div><div class="rv-ring r2"></div><div class="rv-rays"></div><div class="rv-rays slow"></div>' : maxT === 2 ? '<div class="rv-ring r1"></div><div class="rv-rays"></div>' : maxT === 1 ? '<div class="rv-ring r1"></div><div class="rv-rays soft"></div>' : '') + `<div class="rv-sparks">${sparks}</div>`;
+    const body = `<div class="reveal-wrap rv-multi m${maxT}" data-rv-tier="${maxT}"><div class="rv-multi-fx" aria-hidden="true">${fxLayers}</div><p class="small muted" style="margin:0 0 10px">${esc(subTitle || '')} · 총 ${cards.length}명이 나의 팀에 추가되었습니다. 선발 슬롯은 자동으로 채워집니다.</p>
+      <div class="reveal-grid">${cards.map((c, i) => revealCardHtml(c, team, c.kind === 'rep' ? '대표카드' : '팩', i, maxT >= 2 && i === peakIdx)).join('')}</div>
+      <div class="rv-skip">화면을 탭하면 바로 볼 수 있어요</div></div>`;
     APP.modal(title, body, '<button class="btn" data-close="1" type="button" id="revealOk">확인</button>', () => { APP.updateMailBadge(); if (S.view === 'mailbox') renderMailbox(); else if (S.view === 'myteam') renderMyTeam(); });
     const ok = $('#revealOk'); if (ok) ok.addEventListener('click', () => { APP.closeModal(); APP.updateMailBadge(); APP.setView(S.view); });
+    const wrap = $('#modalRoot .reveal-wrap');
+    if (wrap) {
+      setTimeout(() => { try { if (SFX.packReveal) SFX.packReveal(maxT); } catch (e) { } }, 120);
+      wrap.addEventListener('click', ev => { if (ev.target.closest('[data-close]')) return; wrap.classList.add('rv-fast'); try { if (SFX.packReveal) SFX.packReveal(maxT); } catch (e) { } });
+    }
   }
 
   // ════════════════════════════ 가이드 ════════════════════════════
-  const GTABS = [['intro', '입문 순서'], ['buttons', '버튼 대응표'], ['controls', '조작 요약'], ['pnr', '픽앤롤'], ['mistakes', '초보 실수'], ['changes', 'v3.3.0 변경점'], ['rules', 'NBA 룰'], ['proplay', 'ProPLAY'], ['facescan', '페이스 스캔'], ['codex', '30팀 도감']];
+  const GTABS = [['intro', '입문 순서'], ['buttons', '버튼 대응표'], ['controls', '조작 요약'], ['pnr', '픽앤롤'], ['mistakes', '초보 실수'], ['changes', 'v3.4.0 변경점'], ['rules', 'NBA 룰'], ['proplay', 'ProPLAY'], ['facescan', '페이스 스캔'], ['codex', '30팀 도감']];
   function guidePanelHtml(tab) {
     const G = D.GUIDE;
     if (tab === 'intro') return `<h2>${esc(G.intro.title)}</h2>${G.intro.steps.map(s => `<div class="gstep"><div class="n">${s[0]}</div><div><b>${esc(s[1])}</b><span>${esc(s[2])}</span></div></div>`).join('')}</div>`;
@@ -222,7 +465,17 @@
       <h3 class="gh3">🛡️ 수비</h3><table class="gtable"><tbody>${G.controls.defense.map(r => `<tr><td style="width:130px">${esc(r[0])}</td><td>${esc(r[1])}</td></tr>`).join('')}</tbody></table>`;
     if (tab === 'pnr') return `<h2>${esc(G.pnr.title)}</h2>${G.pnr.steps.map(s => `<div class="gstep"><div class="n">${s[0][0]}</div><div><b>${esc(s[0])}</b><span>${esc(s[1])}</span></div></div>`).join('')}`;
     if (tab === 'mistakes') return `<h2>${esc(G.mistakes.title)}</h2><ul class="glist">${G.mistakes.items.map(x => `<li>${esc(x)}</li>`).join('')}</ul>`;
-    if (tab === 'changes') return `<h2>v3.3.0 변경점</h2><ul class="glist">
+    if (tab === 'changes') return `<h2>v3.4.0 변경점</h2><ul class="glist">
+      <li>⚡ <b>카드 강화 (+0 → +5)</b> — 카드를 누르면 나오는 상세 화면에 강화 섹션을 추가했습니다. +1은 능력치 +1 · 100원 · 성공률 100%, +2는 +2 · 200원 · 80%, +3은 +3 · 350원 · 60%, +4는 +4 · 550원 · 45%, +5는 +5 · 800원 · 30%이며, <b>+N이 되면 모든 세부 능력치 20개와 OVR에 +N</b>이 실제로 더해집니다 (원본 능력치 데이터는 그대로). <b>안전 강화</b>라서 실패해도 대상 카드는 파괴되거나 강화 수치가 떨어지지 않고 그대로 유지됩니다</li>
+      <li>🧩 <b>중복 카드 재료</b> — 같은 선수의 보유 중인 다른 중복 카드(선발에 안 들어간 카드 우선, 자기 자신 제외)를 재료로 고르면 <b>성공률 +25%</b>(최대 100%). 재료 카드는 성공·실패와 관계없이 소모되므로 확인 체크 후 강화할 수 있습니다. 코인만으로도 강화할 수 있습니다</li>
+      <li>🔗 <b>같은 팀 시너지</b> — 선발 라인업 5명 중 같은 팀 선수가 2명 +1 · 3명 +2 · 4명 +3 · 5명 전원 +5. 그 팀 소속 선발 선수 전원의 세부 능력치와 OVR에 추가됩니다. 나의 팀 상단의 시너지 바(팀 로고 · N명 · +B · 다음 단계 안내), 발동 중인 선발 카드의 ▲+B 표시, 카드 상세의 “기본 OVR + 강화 +N + 시너지 +B = 최종 OVR” 계산식으로 한눈에 보입니다</li>
+      <li>🏀 <b>실제 경기 반영</b> — 강화 + 시너지가 합산된 능력치·OVR이 리그 시뮬레이션 · 3D 직접플레이 · 친구 매치 스냅샷에 모두 반영됩니다. 카드 우상단에는 +N 배지가 표시됩니다</li>
+      <li>✨ <b>강화 시네마틱 이펙트</b> — 강화하기를 누르면 약 0.75초 충전(빛의 링이 모이며 카드가 살짝 들림) → 성공 시 충격파 링 · 카드 pop & 대각선 광택 스위프 · 방사형 스파크 · OVR 카운트업. +1~2 블루/화이트, +3~4 퍼플/에메랄드 버스트 + 미세 진동, +5 MAX는 삼중 충격파 + 회전 빛줄기 + 풀 파티클 + “+5 MAX” 배지 슬램. 실패는 차분한 수축 링 + 미세 흔들림 + “카드 안전하게 유지” 배지</li>
+      <li>🎴 <b>카드 뽑기 시네마틱</b> — 상점·우편함 팩 모두 카드 뒷면 떨림 → 3D Y축 플립 → 등급별 버스트(일반 화이트/블루 · 레어 55~64 에메랄드/시안 · 엘리트 65~74 퍼플/골드 선버스트 · 슈퍼스타/올스타 75+ 또는 allstar 이중 충격파+다중 빛줄기+지속 광택 림). 멀티 개봉은 최고 등급 카드 피크 연출 + 탭 스킵</li>
+      <li>🔊 <b>부드러운 사운드</b> — 강화 충전/성공/실패, 카드 플립/개봉 등급별 화음을 따뜻한 lowpass(고음 배음 없음)로 추가 — 음소거 설정 연동 · GPU 가속(transform·opacity)만 사용 · prefers-reduced-motion 존중</li>
+      <li>🐛 기존 카드(enh 없는 저장 데이터)는 enh 0으로 안전 유지 · 클라우드 백업/복구에도 강화 수치 보존 · 버전 v3.4.0 · 캐시 버스트 ?v=340 (build 20270102l)</li>
+    </ul>
+    <h2 style="margin-top:14px">v3.3.0 변경점</h2><ul class="glist">
       <li>🖼️ <b>페이스 온 537명</b> — 2026-27 시즌 카드 537명 전원에게 투명 얼굴·상체 이미지(384×384 WebP, assets/players/s1_*.webp)를 붙였습니다. 카드 가운데와 상세 모달·선발 라인업·목록에서 동그란 틀·배경색 없이 얼굴이 나오고, 등번호 폴백은 사라졌습니다</li>
       <li>⭐ <b>올스타 카드 68명</b> — 2020~2026 올스타전 출전 선수 68명(OVR 65~80) 카드 데이터를 추가했습니다. 올스타 카드는 올스타 배경(allstar.webp) · "올스타" 라벨 · 상세 화면에 올스타전 기록(출전 연도·MVP·최고의 해·7년 합계·장점·약점)을 보여 줍니다. 올스타 전용 얼굴 4명은 as_*.webp, 나머지 64명은 시즌1 페이스 온을 씁니다</li>
       <li>🧍 <b>3D 얼굴·체형 연결</b> — 새로 추가된 437명의 3D 얼굴·체형 데이터(season1_faces.js)로 3D 선수 모델과 페이스 온 뷰어가 537명 전원의 얼굴을 갖습니다</li>
